@@ -9,9 +9,9 @@
  * - the page stops saying in visible text what PostJr is for, or what a Google or GitHub sign-in is used for (Google rejected a homepage that did not explain the app)
  * - /privacy, /terms or /data-deletion on postjr.com stop answering 301 to the same path on app.postjr.com (they are listed in Google's branding settings)
  * - the app name "PostJr" is not visible, or the title, description, Open Graph image or favicon is missing or does not load
- * - the phone gets the 1440 screenshot, or the page scrolls sideways at 390
+ * - the page scrolls sideways at 390
  * - a console error: a blocked font, a missing image, a CSP violation
- * - the Classic / Agentic tabs stop switching, lose arrow-key support, or hide both panels without JavaScript; the Agentic video is missing, is not MP4, is too big, autoplays under reduced motion, does not start with its tab, or keeps playing behind the other tab
+ * - the Classic / Agentic tabs stop switching, lose arrow-key support, or hide both panels without JavaScript; the Agentic or Classic video is missing, is not MP4, is too big, autoplays under reduced motion, does not start with its tab, or keeps playing behind the other tab
  * - /agents loses the MCP address or a client's setup step, or a script/media source is blocked by the Content-Security-Policy
  * - the header's start button wraps off the screen at 390
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
@@ -96,13 +96,15 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(about).toContainText("Signing in with Google or GitHub is only used to create and sign in to your PostJr account")
       await expect(about).toContainText("no access to your Gmail, Drive or contacts")
 
-      // The screenshot is behind the Classic tab; the Agentic video is open first.
-      const shot = page.getByRole("img", { name: /week calendar/ })
+      // The Classic video is behind its tab; the Agentic video is open first. With reduced motion neither starts.
+      const classicVideo = page.locator("video#classic-video")
       await page.getByRole("tab", { name: "Classic" }).click()
-      await expect(shot).toBeVisible()
-      // It loads lazily, once its tab shows it.
-      await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
-      expect(await shot.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain(phone ? "/calendar-390.png" : "/calendar-1440.png")
+      await expect(classicVideo).toBeVisible()
+      await expect(classicVideo).toHaveAttribute("poster", "/demos/postjr-classic-poster.png")
+      await expect(classicVideo.locator("source")).toHaveAttribute("src", "/demos/postjr-classic.mp4")
+      await expect(classicVideo).toHaveAttribute("data-small", "/demos/postjr-classic-1280.mp4")
+      await expect(classicVideo).toHaveAttribute("controls", "")
+      expect(await classicVideo.evaluate((el: HTMLVideoElement) => el.paused), "the Classic video autoplays with reduced motion").toBe(true)
 
       await page.getByRole("tab", { name: "Agentic" }).click()
 
@@ -115,7 +117,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await page.screenshot({ path: join(OUT, `site-${name}.png`), animations: "disabled" })
       await page.screenshot({ path: join(OUT, `site-${name}-full.png`), animations: "disabled", fullPage: true })
 
-      // Agentic / Classic: Agentic (the video) is open first; Classic shows the calendar screenshot.
+      // Agentic / Classic: Agentic is open first; Classic shows its own video.
       const classic = page.getByRole("tab", { name: "Classic" })
       const agentic = page.getByRole("tab", { name: "Agentic" })
       await expect(agentic).toHaveAttribute("aria-selected", "true")
@@ -126,11 +128,11 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await agentic.click()
       await expect(agentic).toHaveAttribute("aria-selected", "true")
       await expect(page.getByRole("tabpanel", { name: "Agentic" })).toBeVisible()
-      await expect(shot).toBeHidden()
+      await expect(classicVideo).toBeHidden()
 
       // One video for every agent. With reduced motion it shows its poster and its own controls, and does not start.
       const video = page.locator("video#agentic-video")
-      await expect(page.locator("figure.demo")).toHaveCount(1)
+      await expect(page.locator("figure.demo")).toHaveCount(2)
       await expect(video).toBeVisible()
       await expect(video).toHaveAttribute("poster", "/demos/postjr-agentic-poster.png")
       await expect(video.locator("source")).toHaveAttribute("src", "/demos/postjr-agentic.mp4")
@@ -147,7 +149,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await page.keyboard.press("ArrowLeft")
       await expect(classic).toHaveAttribute("aria-selected", "true")
       await expect(classic).toBeFocused()
-      await expect(shot).toBeVisible()
+      await expect(classicVideo).toBeVisible()
 
       // The agents page: what an agent needs to connect.
       await page.goto(`${origin}/agents`)
@@ -175,8 +177,9 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     const bare = await plain.newPage()
     await bare.goto(origin)
     await expect(bare.getByRole("tablist")).toBeHidden()
-    await expect(bare.getByRole("img", { name: /week calendar/ })).toBeVisible()
+    await expect(bare.locator("figure.demo")).toHaveCount(2)
     await expect(bare.locator("figure.demo").first()).toBeVisible()
+    await expect(bare.locator("figure.demo").last()).toBeVisible()
     await bare.screenshot({ path: join(OUT, "site-1440-nojs.png"), animations: "disabled", fullPage: true })
     await plain.close()
 
@@ -187,13 +190,13 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", "https://postjr.com/og.png")
     await expect(page.locator("meta[property='og:title']")).toHaveAttribute("content", /handled/)
 
-    for (const path of ["/og.png", "/favicon.svg", "/apple-touch-icon.png", "/site.js", "/demos/postjr-agentic-poster.png"]) {
+    for (const path of ["/og.png", "/favicon.svg", "/apple-touch-icon.png", "/site.js", "/demos/postjr-agentic-poster.png", "/demos/postjr-classic-poster.png"]) {
       const asset = await page.request.get(`${origin}${path}`)
       expect(asset.ok(), path).toBe(true)
     }
 
-    // Both video files load, are real MP4s (an ftyp box) and stay small enough for a phone's data plan.
-    for (const [path, limit] of [["/demos/postjr-agentic.mp4", 4_000_000], ["/demos/postjr-agentic-1280.mp4", 2_500_000]] as const) {
+    // Every video file loads, is a real MP4 (an ftyp box) and stays small enough for a phone's data plan.
+    for (const [path, limit] of [["/demos/postjr-agentic.mp4", 4_000_000], ["/demos/postjr-agentic-1280.mp4", 2_500_000], ["/demos/postjr-classic.mp4", 4_000_000], ["/demos/postjr-classic-1280.mp4", 2_500_000]] as const) {
       const asset = await page.request.get(`${origin}${path}`)
       expect(asset.ok(), path).toBe(true)
       expect(asset.headers()["content-type"], path).toBe("video/mp4")
@@ -219,6 +222,10 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect.poll(() => demo.evaluate((el: HTMLVideoElement) => !el.paused)).toBe(true)
       await moving.getByRole("tab", { name: "Classic" }).click()
       expect(await demo.evaluate((el: HTMLVideoElement) => el.paused), "the video keeps playing behind the other tab").toBe(true)
+      const classicDemo = moving.locator("video#classic-video")
+      await expect.poll(() => classicDemo.evaluate((el: HTMLVideoElement) => !el.paused && el.currentTime > 0), "the Classic video does not start with its tab").toBe(true)
+      await moving.getByRole("tab", { name: "Agentic" }).click()
+      expect(await classicDemo.evaluate((el: HTMLVideoElement) => el.paused), "the Classic video keeps playing behind the other tab").toBe(true)
     }
 
     await motion.close()

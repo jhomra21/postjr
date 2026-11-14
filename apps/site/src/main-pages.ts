@@ -87,11 +87,12 @@ const homeBody = () => {
 
         <div id="panel-classic" role="tabpanel" aria-labelledby="tab-classic" class="panel">
           <h3 class="panel-title">Classic</h3>
-          <figure class="shot">
-            <picture>
-              <source media="(max-width: 47.99rem)" srcset="/calendar-390.png" width="390" height="844" />
-              <img src="/calendar-1440.png" width="1440" height="900" loading="lazy" decoding="async" alt="PostJr's week calendar: scheduled, publishing and failed posts for several accounts, each with its network and time." />
-            </picture>
+          <p class="panel-lede">Write a post, pick your accounts, choose a time. It goes out on time.</p>
+          <!-- Rendered by e2e/render-demo-video.ts classic; site.js plays it like the Agentic one. -->
+          <figure class="demo">
+            <video id="classic-video" controls muted loop playsinline preload="none" poster="/demos/postjr-classic-poster.png" width="1920" height="1080" data-small="/demos/postjr-classic-1280.mp4" aria-label="PostJr used by hand: open a new post, choose accounts, type the words, add a photo, check each network's version, pick a time, then see it on the calendar, move it with a drag and watch it publish on time.">
+              <source src="/demos/postjr-classic.mp4" type="video/mp4" />
+            </video>
           </figure>
         </div>
       </section>

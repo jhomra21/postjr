@@ -1,15 +1,16 @@
 <!doctype html>
 <!--
-  The Agentic video's scenes, drawn at 1920x1080 and stepped one frame at a time by e2e/render-demo-video.ts: `window.setup(config)` once, then
-  `await window.seek(seconds)` before each screenshot. Nothing here runs on its own clock, so a render is the same every time.
-  The ChatGPT and terminal windows, and the Bluesky post, are drawn for the video. The calendar, the drag and the composer are footage of the real app (clip frames),
-  and the PostJr rows in the last scene are screenshots of the real agenda and history.
+  The scenes of both homepage videos (Agentic and Classic), drawn at 1920x1080 and stepped one frame at a time by e2e/render-demo-video.ts: `window.setup(config)` once,
+  then `await window.seek(seconds)` before each screenshot. Nothing here runs on its own clock, so a render is the same every time.
+  The config lists the scenes in order (`{ key, duration, mark? }`), their titles, the intro card (Classic), the end card's tagline and the last scene's note. A scene with a `mark`
+  is footage of the real app (clip frames from that second of the take); `chat` and `term` are the ChatGPT and terminal windows (Agentic), drawn for the video, as is the Bluesky post.
+  The PostJr rows in the `sent` scene are screenshots of the real agenda and history.
   Style: Ferry (DESIGN.md): Fraunces and Work Sans, sand ground, sea blue as the one hue; the fonts and the network marks come from apps/site/public.
 -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>PostJr Agentic video scenes</title>
+    <title>PostJr demo video scenes</title>
     <link rel="stylesheet" href="/site.css" />
     <style>
       :root {
@@ -98,6 +99,10 @@
       .note { position: absolute; left: 0; right: 0; top: 930px; text-align: center; color: var(--muted-foreground); font: 500 28px/36px var(--sans); opacity: 0; }
       .link { display: none; position: absolute; height: 4px; border-radius: 2px; background: var(--primary); opacity: 0; transform-origin: left center; }
 
+      #intro { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; }
+      #intro h1 { margin: 0; max-width: none; font: 600 92px/104px var(--display); letter-spacing: -0.014em; }
+      #intro p { margin: 22px 0 0; color: var(--muted-foreground); font: 500 34px/44px var(--sans); }
+
       #end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; }
       #end .name { display: flex; align-items: center; gap: 22px; font: 600 92px/100px var(--display); }
       #end .tag { margin: 28px 0 0; font: 500 52px/64px var(--display); letter-spacing: -0.01em; }
@@ -112,6 +117,7 @@
     <div id="stage">
       <div id="bg"></div>
       <div class="titles" id="titles"></div>
+      <div id="intro"><h1></h1><p></p></div>
 
       <div class="win" id="chat">
         <div class="bar-row"><i></i>ChatGPT</div>
@@ -181,7 +187,7 @@
           </div>
         </div>
       </div>
-      <div class="note" id="note">Your laptop can be shut. Your agent can be done.</div>
+      <div class="note" id="note"></div>
 
       <div id="end">
         <div class="name">
@@ -193,7 +199,7 @@
           </svg>
           PostJr
         </div>
-        <p class="tag">Your social posts, handled.<br /><span>By you or your AI agent.</span></p>
+        <p class="tag" id="tag"></p>
         <div class="url">postjr.com</div>
         <div class="nets">
           <svg class="logo"><use href="#logo-bluesky" /></svg><svg class="logo"><use href="#logo-mastodon" /></svg><svg class="logo"><use href="#logo-x" /></svg><svg class="logo"><use href="#logo-tiktok" /></svg>
@@ -216,15 +222,9 @@
         { marks: ["mastodon"], when: "Fri 09:00", text: "Small batches, roasted in our own shop. Harbor Blend is the first one we would drink every day." },
         { marks: ["tiktok"], when: "Sat 10:30", text: "The first shot of Harbor Blend. Sound on." },
       ]
-      const TITLES = {
-        chat: ["Tell your agent what to post", "In ChatGPT"],
-        term: ["Or from your terminal", "Claude Code, Codex and others"],
-        cal: ["It lands on your calendar", "The real PostJr week view"],
-        drag: ["Move a post with a drag", "It keeps its accounts and its hour"],
-        compose: ["See each network's version", "Bluesky, X and Mastodon each get their own preview"],
-        sent: ["It goes out on time, with nothing open", "Published to Bluesky"],
-      }
-      const ORDER = ["chat", "term", "cal", "drag", "compose", "sent", "end"]
+      let TITLES = {}
+      let ORDER = []
+      let appStart = 0
 
       const mark = (n) => `<svg class="logo"><use href="#logo-${n}" /></svg>`
       const NAMES = { bluesky: "Bluesky", mastodon: "Mastodon", x: "X", tiktok: "TikTok" }
@@ -246,9 +246,18 @@
 
       window.setup = (config) => {
         cfg = config
+        cfg.durations = Object.fromEntries(cfg.scenes.map((s) => [s.key, s.duration]))
+        cfg.marks = Object.fromEntries(cfg.scenes.flatMap((s) => (s.mark === undefined ? [] : [[s.key, s.mark]])))
+        TITLES = Object.fromEntries(cfg.scenes.flatMap((s) => (s.title ? [[s.key, s.title]] : [])))
+        ORDER = cfg.scenes.map((s) => s.key)
         let t = 0
         for (const key of ORDER) { at[key] = t; t += cfg.durations[key] }
         length = t
+        appStart = Math.min(...Object.keys(cfg.marks).map((k) => at[k]))
+        $("intro").querySelector("h1").textContent = cfg.intro?.[0] ?? ""
+        $("intro").querySelector("p").textContent = cfg.intro?.[1] ?? ""
+        $("tag").innerHTML = `${cfg.tag[0]}<br /><span>${cfg.tag[1]}</span>`
+        $("note").textContent = cfg.note
 
         $("titles").innerHTML = ORDER.filter((k) => TITLES[k]).map((k) => `<div class="title" id="title-${k}"><h1>${TITLES[k][0]}</h1><p>${TITLES[k][1]}</p></div>`).join("")
 
@@ -342,9 +351,8 @@
       function titleOpacity(key, t) {
         const a = at[key]
         const b = a + cfg.durations[key]
-        const lastScene = key === "sent"
         const fadeIn = out(prog(t, a + 0.15, a + 0.65))
-        const fadeOut = lastScene || key === "chat" || key === "term" || key === "cal" || key === "drag" || key === "compose" ? 1 - inn(prog(t, b - 0.3, b)) : 1
+        const fadeOut = 1 - inn(prog(t, b - 0.3, b))
         return { v: fadeIn * fadeOut, y: (1 - fadeIn) * 18 - (1 - fadeOut) * 10 }
       }
 
@@ -363,24 +371,35 @@
 
         // Windows
         const S = at, D = cfg.durations
-        place($("chat"), merge(arrive(t, S.chat + 0.1, 0.9), t >= S.term - 0.3 ? depart(t, S.term - 0.3, 0.5) : {}))
-        place($("claude"), merge(arrive(t, S.term + 0.25, 0.8), t >= S.cal - 0.1 ? depart(t, S.cal - 0.1, 0.5) : {}))
-        place($("codex"), merge(arrive(t, S.term + 5.7, 0.7), t >= S.cal - 0.1 ? depart(t, S.cal - 0.1, 0.5) : {}))
-        $("chat").style.zIndex = "1"
-        $("claude").style.zIndex = "2"
-        $("codex").style.zIndex = "3"
+        // The agent windows (Agentic only) leave as the real app arrives.
+        if ("chat" in S) {
+          place($("chat"), merge(arrive(t, S.chat + 0.1, 0.9), t >= S.term - 0.3 ? depart(t, S.term - 0.3, 0.5) : {}))
+          place($("claude"), merge(arrive(t, S.term + 0.25, 0.8), t >= appStart - 0.1 ? depart(t, appStart - 0.1, 0.5) : {}))
+          place($("codex"), merge(arrive(t, S.term + 5.7, 0.7), t >= appStart - 0.1 ? depart(t, appStart - 0.1, 0.5) : {}))
+          $("chat").style.zIndex = "1"
+          $("claude").style.zIndex = "2"
+          $("codex").style.zIndex = "3"
 
-        if (t < S.cal) {
-          drawChat(t - S.chat)
-          drawTerm(t - S.term)
+          if (t < appStart) {
+            drawChat(t - S.chat)
+            drawTerm(t - S.term)
+          }
         }
 
-        // The real app: one window over the three footage scenes.
-        const appIn = merge(arrive(t, S.cal + 0.05, 0.8), t >= S.sent - 0.1 ? depart(t, S.sent - 0.1, 0.55) : {})
+        // The intro card (Classic only).
+        if ("intro" in S) {
+          const iT = t - S.intro
+          const introIn = out(prog(iT, 0.2, 0.8))
+          $("intro").style.opacity = String(introIn * (1 - inn(prog(iT, D.intro - 0.4, D.intro))))
+          $("intro").style.transform = `translateY(${(1 - introIn) * 20}px)`
+        }
+
+        // The real app: one window over the footage scenes.
+        const appIn = merge(arrive(t, appStart + 0.05, 0.8), t >= S.sent - 0.1 ? depart(t, S.sent - 0.1, 0.55) : {})
         place($("app"), appIn)
 
-        if (t >= S.cal - 0.1 && t < S.sent) {
-          const scene = t >= S.compose ? "compose" : t >= S.drag ? "drag" : "cal"
+        if (t >= appStart - 0.1 && t < S.sent) {
+          const scene = Object.keys(cfg.marks).filter((k) => S[k] <= t).at(-1) ?? Object.keys(cfg.marks)[0]
           const clipT = cfg.marks[scene] + (t - S[scene])
           const index = Math.min(cfg.frames, Math.max(1, Math.floor(clipT * 30) + 1))
 
