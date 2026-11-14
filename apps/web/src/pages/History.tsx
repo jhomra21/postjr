@@ -94,52 +94,11 @@ const HistoryPage = () => {
   return (
     <>
       {/* The tabs and the account rail count deliveries (one post to one account), so the header says what they are made of. */}
-      {/* From lg up the list has the account rail beside it, level with the title; below that the list takes the width. */}
+      <PageHeader narrow="list" title="History" finding={<Facts facts={[{ value: items().length, label: `${items().length === 1 ? "delivery" : "deliveries"} from ${posts()} ${posts() === 1 ? "post" : "posts"}` }]} />} />
+      {/* The tabs and the search run over both columns; from lg up the account rail then starts level with the list. */}
       <PageBody
         template="list"
-        header={<PageHeader title="History" finding={<Facts facts={[{ value: items().length, label: `${items().length === 1 ? "delivery" : "deliveries"} from ${posts()} ${posts() === 1 ? "post" : "posts"}` }]} />} />}
-        aside={
-      <aside class="card max-lg:hidden" aria-labelledby="history-accounts-heading" data-testid="history-accounts">
-        <h2 class="mb-1.5 t-head" id="history-accounts-heading">Deliveries by account</h2>
-        <ul>
-          <For each={perAccount()} keyed={(a) => a.channel.handle}>
-            {(a) => {
-              const picked = () => search().trim().toLowerCase() === a().channel.handle.toLowerCase()
-
-              return (
-                <li class={["flex flex-wrap items-center rounded-field hover:bg-accent/60", { "bg-accent font-medium": picked() }]}>
-                  <button
-                    class="t-meta flex h-9 max-w-full min-w-0 flex-[1_0_auto] items-center gap-2 rounded-field px-2 text-left"
-                    type="button"
-                    aria-pressed={picked() ? "true" : "false"}
-                    title={`Search ${a().channel.handle}`}
-                    onClick={() => setSearch(picked() ? "" : a().channel.handle)}
-                  >
-                    {/* The handle keeps its whole width; a failure count that no longer fits moves under it rather than breaking it. */}
-                    <Account channel={a().channel} size="sm" label class="flex-1 [&>span:last-child]:whitespace-normal" />
-                    <span class="text-muted-foreground tabular-nums" title={`${a().n} ${a().n === 1 ? "delivery" : "deliveries"}`}>{a().n}</span>
-                  </button>
-                  {/* An account's failures are one click from its Failed list. */}
-                  <Show when={a().failed > 0}>
-                    {/* Under the handle: 8px padding + 24px mark + 10px gap. */}
-                    <button
-                      class="t-meta mb-1 flex min-h-7 w-full items-center rounded-field pr-2 pl-[2.625rem] text-left font-medium whitespace-nowrap text-rust-ink underline underline-offset-2"
-                      type="button"
-                      title={`Show ${a().channel.handle}'s failed deliveries`}
-                      onClick={() => (setSearch(a().channel.handle), setTab("failed"))}
-                    >
-                      {a().failed} failed
-                    </button>
-                  </Show>
-                </li>
-              )
-            }}
-          </For>
-        </ul>
-      </aside>
-        }
-      >
-      <div class="space-y-4">
+        lead={
         <div class="flex flex-wrap items-center justify-between gap-3">
           {/* A phone lists every state in one select, so no tab is cut off. A failure count rides in its option, so there is one control and no second shortcut. */}
           <div class="flex items-center gap-2 max-md:order-2 max-md:w-full md:hidden">
@@ -190,6 +149,49 @@ const HistoryPage = () => {
             </Show>
           </div>
         </div>
+        }
+        aside={
+      <aside class="card max-lg:hidden" aria-labelledby="history-accounts-heading" data-testid="history-accounts">
+        <h2 class="mb-1.5 t-head" id="history-accounts-heading">Deliveries by account</h2>
+        <ul>
+          <For each={perAccount()} keyed={(a) => a.channel.handle}>
+            {(a) => {
+              const picked = () => search().trim().toLowerCase() === a().channel.handle.toLowerCase()
+
+              return (
+                <li class={["flex flex-wrap items-center rounded-field hover:bg-accent/60", { "bg-accent font-medium": picked() }]}>
+                  <button
+                    class="t-meta flex h-9 max-w-full min-w-0 flex-[1_0_auto] items-center gap-2 rounded-field px-2 text-left"
+                    type="button"
+                    aria-pressed={picked() ? "true" : "false"}
+                    title={`Search ${a().channel.handle}`}
+                    onClick={() => setSearch(picked() ? "" : a().channel.handle)}
+                  >
+                    {/* The handle keeps its whole width; a failure count that no longer fits moves under it rather than breaking it. */}
+                    <Account channel={a().channel} size="sm" label class="flex-1 [&>span:last-child]:whitespace-normal" />
+                    <span class="text-muted-foreground tabular-nums" title={`${a().n} ${a().n === 1 ? "delivery" : "deliveries"}`}>{a().n}</span>
+                  </button>
+                  {/* An account's failures are one click from its Failed list. */}
+                  <Show when={a().failed > 0}>
+                    {/* Under the handle: 8px padding + 24px mark + 10px gap. */}
+                    <button
+                      class="t-meta mb-1 flex min-h-7 w-full items-center rounded-field pr-2 pl-[2.625rem] text-left font-medium whitespace-nowrap text-rust-ink underline underline-offset-2"
+                      type="button"
+                      title={`Show ${a().channel.handle}'s failed deliveries`}
+                      onClick={() => (setSearch(a().channel.handle), setTab("failed"))}
+                    >
+                      {a().failed} failed
+                    </button>
+                  </Show>
+                </li>
+              )
+            }}
+          </For>
+        </ul>
+      </aside>
+        }
+      >
+      <div class="space-y-4">
         <Show when={selection.ids().size > 0}>
           <BatchAction
             label={`Delete selected from networks (${selection.ids().size})`}
