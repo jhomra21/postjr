@@ -522,10 +522,23 @@ const CalendarPage = () => {
 
   const dragged = () => all().find((b) => b.key === dragging())
 
-  // The browser's own drag image would be taken after the card dims; a copy kept off screen until the drag ends is lifted and fully drawn.
+  // The browser's own drag image is blank in some webviews and Windows setups, and is taken after the card dims. The native image is made invisible and a copy of the card follows the pointer instead, moved by the document's dragover events (transform only).
   let ghost: HTMLElement | undefined
+  let stopFollowing: (() => void) | undefined
+  let blank: HTMLImageElement | undefined
+
+  const blankImage = () => {
+    if (!blank) {
+      blank = new Image(1, 1)
+      blank.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+    }
+
+    return blank
+  }
 
   const endDrag = () => {
+    stopFollowing?.()
+    stopFollowing = undefined
     ghost?.remove()
     ghost = undefined
     setDragging(null)
@@ -541,12 +554,29 @@ const CalendarPage = () => {
     const box = card.getBoundingClientRect()
     // SAFETY: cloneNode of an element is an element.
     const copy = card.cloneNode(true) as HTMLElement
-    copy.style.cssText = `position:fixed;top:-10000px;left:0;width:${box.width}px;opacity:.92;background:var(--color-card);box-shadow:0 8px 24px rgba(31,42,55,.28);`
+    const grabX = e.clientX - box.left
+    const grabY = e.clientY - box.top
+
+    const place = (x: number, y: number) => {
+      copy.style.transform = `translate3d(${x - grabX}px,${y - grabY}px,0) rotate(1.5deg) scale(1.02)`
+    }
+
+    copy.style.cssText = `position:fixed;top:0;left:0;z-index:2147483647;pointer-events:none;will-change:transform;width:${box.width}px;opacity:.92;background:var(--color-card);box-shadow:0 8px 24px rgba(31,42,55,.28);`
+    place(e.clientX, e.clientY)
 
     for (const el of [copy, ...copy.querySelectorAll("[data-testid]")]) el.removeAttribute("data-testid")
+    copy.dataset.testid = "drag-ghost-card"
     document.body.append(copy)
     ghost = copy
-    e.dataTransfer?.setDragImage(copy, e.clientX - box.left, e.clientY - box.top)
+
+    // Some browsers report 0,0 on the last events of a drag; those are not the pointer.
+    const follow = (ev: DragEvent) => {
+      if (ev.clientX || ev.clientY) place(ev.clientX, ev.clientY)
+    }
+
+    document.addEventListener("dragover", follow, true)
+    stopFollowing = () => document.removeEventListener("dragover", follow, true)
+    e.dataTransfer?.setDragImage(blankImage(), 0, 0)
     e.dataTransfer?.setData(DRAG_TYPE, block.key)
 
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"
@@ -689,7 +719,9 @@ const CalendarPage = () => {
     <div class="relative" data-row>
       <div
         class={[
-          "transition-opacity duration-150 ease-(--ease-out) rounded-field",
+          // The outline marks the card a press would pick up; only where a pointer hovers, and not while a drag is on.
+          "outline outline-1 outline-transparent outline-offset-0 transition-[opacity,outline-color] duration-120 ease-(--ease-out) rounded-field",
+          { "[@media(hover:hover)]:hover:outline-primary/45": dragging() === null },
           props.kind === "week" ? "@container flex flex-col gap-0.5 px-1 py-1" : "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 px-1.5 py-1",
           fill(props.block),
           "select-none",
@@ -785,9 +817,13 @@ const CalendarPage = () => {
   }
 
   const MonthMark = (props: { at: number }) => (
-    <div class="pointer-events-none flex items-center gap-1.5" data-testid="drop-marker" data-at={props.at}>
+    <div
+      class="pointer-events-none shrink-0 rounded-field border-2 border-dashed border-primary px-1.5 py-0.5"
+      style={{ height: `${MONTH_EVENT}px` }}
+      data-testid="drop-marker"
+      data-at={props.at}
+    >
       <DropTime at={props.at} />
-      <i class="h-0.5 flex-1 rounded-full bg-primary" />
     </div>
   )
 
@@ -806,8 +842,9 @@ const CalendarPage = () => {
                 {(day) => (
                   <div
                     class={[
-                      "flex min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-rule p-1.5 pb-1 last:border-r-0",
-                      { "bg-weekend": isWeekend(day), "bg-primary/[.05]": sameDay(day, now()), "bg-sea-soft": over() === isoDay(day) },
+                      "flex min-w-0 flex-col gap-0.5 border-r border-rule p-1.5 pb-1 last:border-r-0",
+                      // The tint stays, lighter: the dashed box shows where, the tint shows which day when the cell is crowded. No scrollbar while dragging, so the box never narrows the cards.
+                      { "bg-weekend": isWeekend(day), "bg-primary/[.05]": sameDay(day, now()), "bg-sea-soft/50": over() === isoDay(day), "overflow-y-auto": dragging() === null, "overflow-y-hidden": dragging() !== null },
                     ]}
                     data-row
                     data-today={sameDay(day, now()) ? "" : undefined}

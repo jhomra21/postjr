@@ -16,12 +16,13 @@ The whole card is the handle: time, state, logos, words and picture. Only the "â
 
 ## While dragging
 
-- **Ghost**: a copy of the card follows the pointer at the card's size, lifted (shadow), slightly transparent. The card left behind stays at 40% opacity in its place.
+- **Ghost**: the native drag image is a transparent pixel (some webviews and Windows setups draw nothing for a clone). A fixed copy of the card (`data-testid="drag-ghost-card"`, 92% opacity, shadow, scale 1.02, 1.5Â° rotation) follows the pointer at the grab offset, moved with `translate3d` by capture-phase `dragover` events on the document, and removed on drop, dragend or Escape. The card left behind stays at 40% opacity in its place. Month and Week use the same ghost.
+- **Hover**: a card shows a 1px sea outline at 45% on hover (mouse only, 120ms ease-out), not while a drag is on.
 - **Target day** (the cell in Month, the column in Week under the pointer):
-  - today or later: tinted (`bg-sea-soft`), every other day plain;
+  - today or later: tinted (`bg-sea-soft`; in Month at half strength, since the dashed box carries the place), every other day plain;
   - before today: no tint, the pointer shows "not allowed" (`dropEffect = "none"`), and a drop there does nothing.
 - **Where in the day it lands**:
-  - Month: the drop keeps the post's clock time. A 2px sea line with the time ("14:15") is drawn between the cards of that day where the post would sort; above the first card, below the last, or alone in an empty day. If the day folds behind "+N more" and the slot is in the fold, the line sits above "+N more" and the label says the time.
+  - Month: the drop keeps the post's clock time. A dashed outline the size of a month card, with the time ("14:15") inside, is drawn between the cards of that day where the post would sort; above the first card, below the last, or alone in an empty day. If the day folds behind "+N more" and the slot is in the fold, the outline sits under the last card drawn and the label says the time. The cell does not scroll during a drag, so the box never narrows the cards.
   - Week: a dashed outline the card's height is drawn at the snapped time (15 minutes) under the pointer, with its time; other posts in the column stay where they are.
   - Over the post's own day and time: no line, and a drop is a no-op.
 - **Today, time already past** (Month keeps the clock time; it may be earlier than now): the line shows the time in muted text with "passed"; a drop of a scheduled post is refused with the existing toast; a drop of a done post opens Post again with the next 15-minute slot from now chosen and a note that the original time has passed.
