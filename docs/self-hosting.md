@@ -103,6 +103,8 @@ SMTP_PASSWORD=<app password>
 
 Deploy again. `GET <APP_URL>/v1/health` then reports `"mail": true`, and the sign-in page shows "Forgot your password?".
 
+"Help and feedback" (web app, `postjr support`, the `contact_support` tool) stores each request in the database and, with mail on, emails it to `SUPPORT_EMAIL` (default `support@postjr.com`) with the person's address as Reply-To. Set `SUPPORT_EMAIL` to your own inbox on a self-hosted instance. Without mail the request is still stored (table `support_request`) and the person still sees "Thanks, we got it". Each person may send 10 an hour.
+
 ## 7. After deploying
 
 - **Scheduling.** Each workspace's alarm publishes posts at their time; nothing polls. The one cron runs once a day (04:17 UTC) to refresh channel tokens, check channels, and re-arm every workspace as a last resort.

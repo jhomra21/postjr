@@ -12,6 +12,7 @@
  *   bun local-state.ts review-expire <token>              moves the link's expiry into the past
  *   bun local-state.ts review-fill <postId> <kind> <n>    inserts n comments (kind "comment") or decisions (kind "approved" or "changes_requested") on the post
  *   bun local-state.ts hill-climb-freeze <epochMs> <json> fixes the server's stamped times and the channels' networks for e2e/specs/hill-climb.spec.ts
+ *   bun local-state.ts support-rows <workspaceId>         prints the workspace's stored support requests
  *   bun local-state.ts channel-network <handle> <network> sets the network a channel draws as, for e2e/specs/demo-video.spec.ts
  *   bun local-state.ts link-provider <email> <providerId> gives the account a GitHub or Google sign-in, as a finished OAuth link would
  */
@@ -176,6 +177,9 @@ if (command === "footprint" && a && b) {
     d1.query("UPDATE api_key SET created_at = ?1").run(now - 2 * day)
   })()
   console.log(JSON.stringify({ frozen: now }))
+} else if (command === "support-rows" && a) {
+  // The stored support requests of one workspace, oldest first.
+  console.log(JSON.stringify(open("d1", "support_request").query("SELECT id, user_id AS userId, email, kind, message, page, context, created_at AS createdAt, emailed_at AS emailedAt FROM support_request WHERE workspace_id = ?1 ORDER BY created_at, id").all(a)))
 } else if (command === "channel-network" && a && b) {
   // Fake channels draw as a real network (the demo video's footage) and go back to "fake" while the fake network publishes for them.
   open("d1", "post", false).query("UPDATE channel SET network = ?2 WHERE handle = ?1").run(a, b)
@@ -186,5 +190,5 @@ if (command === "footprint" && a && b) {
   d1.query(`INSERT INTO account (id, accountId, providerId, userId, createdAt, updatedAt) SELECT ?1, ?2, ?3, id, ?4, ?4 FROM "user" WHERE email = ?5`).run(crypto.randomUUID(), crypto.randomUUID(), b, now, a)
   console.log(JSON.stringify({ linked: b }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | hill-climb-freeze <epochMs> <json> | channel-network <handle> <network> | link-provider <email> <providerId>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | hill-climb-freeze <epochMs> <json> | support-rows <workspaceId> | channel-network <handle> <network> | link-provider <email> <providerId>")
 }

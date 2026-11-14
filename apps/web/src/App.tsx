@@ -8,6 +8,7 @@ import { LoadFailed } from "./components/LoadFailed.tsx"
 import { FerryMark } from "./components/Marks.tsx"
 import { PageSkeleton } from "./components/PageHeader.tsx"
 import { Sidebar, SidebarToggle } from "./components/Sidebar.tsx"
+import { SupportDialog } from "./components/Support.tsx"
 import { useLiveEvents } from "./events.ts"
 import { useFreshBundle } from "./fresh-bundle.ts"
 import { legalPage } from "./pages/Legal.tsx"
@@ -99,6 +100,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
       </main>
       <CommandPalette open={paletteOpen()} onOpenChange={setPaletteOpen} onToggleSidebar={narrow() ? undefined : toggleSidebar} />
       <DeleteReport />
+      <SupportDialog />
       <Toaster />
     </div>
   )

@@ -3,6 +3,9 @@ import { BUILD_HEADER } from "@postjr/domain/api"
 /** This bundle's build id (apps/web/vite.config.ts); empty in dev, where no tab reloads. */
 declare const __BUILD_ID__: string
 
+/** This bundle's build id, or undefined in dev, where there is none. */
+export const bundleBuild = () => __BUILD_ID__ || undefined
+
 /** The build id the one reload for it was already spent on: a deploy that keeps serving an older bundle must not loop. */
 const RELOADED = "postjr:reloaded-for-build"
 

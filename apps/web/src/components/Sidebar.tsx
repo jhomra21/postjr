@@ -7,6 +7,7 @@ import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
 import { Account, AccountSet } from "./Account.tsx"
 import { Icon, type IconName } from "./Icons.tsx"
+import { openSupport } from "./Support.tsx"
 import { LoadFailed } from "./LoadFailed.tsx"
 import { FerryMark } from "./Marks.tsx"
 import { useAccountOf } from "./PublicationItem.tsx"
@@ -225,7 +226,7 @@ const Departures = () => {
 const menuItem = "flex h-9 w-full items-center gap-2 rounded-field px-2.5 t-body hover:bg-accent focus-visible:bg-accent"
 
 /** `side`: beside the sidebar on desktop; above the trigger in the phone's Sheet, which has no room beside it. */
-const User = (props: { side: "right" | "top" }) => {
+const User = (props: { side: "right" | "top"; onNavigate?: () => void }) => {
   const me = createMemo(() => getMe())
   const initial = () => me().name.slice(0, 1).toUpperCase()
 
@@ -257,6 +258,18 @@ const User = (props: { side: "right" | "top" }) => {
           <Icon name="settings" class="text-muted-foreground" />
           Settings
         </a>
+        <button
+          class={menuItem}
+          type="button"
+          onClick={(e) => {
+            closeMenu(e.currentTarget)
+            props.onNavigate?.()
+            openSupport()
+          }}
+        >
+          <Icon name="help" class="text-muted-foreground" />
+          Help and feedback
+        </button>
         <Separator class="my-1" />
         <button class={menuItem} type="button" onClick={signOut}>
           <Icon name="signOut" class="text-muted-foreground" />
@@ -369,7 +382,7 @@ export const Sidebar = (props: SidebarProps) => {
             {/* Pinned to the bottom in both states: the rail drops the departure card, and the account menu stays where it was. */}
             <div class="mt-auto pt-5">
               <Departures />
-              <User side={props.docked ? "right" : "top"} />
+              <User side={props.docked ? "right" : "top"} onNavigate={props.onNavigate} />
             </div>
           </Loading>
         </LoadFailed>

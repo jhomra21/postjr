@@ -11,6 +11,7 @@ import { Kbd } from "../ui/kbd.tsx"
 import { isDraft } from "./DeletePost.tsx"
 import { Icon, type IconName } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
+import { openSupport } from "./Support.tsx"
 
 /** How long typing pauses before the server is asked for matching posts. */
 const SEARCH_PAUSE_MS = 150
@@ -147,6 +148,8 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
       })),
       ...(props.onToggleSidebar ? [{ id: "sidebar", group: "Actions", label: "Toggle sidebar", icon: "panel", shortcut: [MOD, "B"], run: props.onToggleSidebar } satisfies Command] : []),
       { id: "create-key", group: "Actions", label: "Create API key", icon: "settings", ...go("/settings?section=developer") },
+      { id: "report-problem", group: "Actions", label: "Report a problem", icon: "help", run: () => openSupport("bug") },
+      { id: "send-feedback", group: "Actions", label: "Send feedback", icon: "help", run: () => openSupport("idea") },
       { id: "sign-out", group: "Actions", label: "Sign out", icon: "signOut", run: () => void signOut() },
     ]
   })

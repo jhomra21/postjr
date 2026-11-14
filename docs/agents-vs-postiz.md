@@ -6,7 +6,7 @@ Postiz facts are verified against its source at `e0991b2` and its docs on 2026-1
 
 | | PostJr | Postiz |
 | --- | --- | --- |
-| MCP tools | 46, each a thin adapter over one `HttpApi` endpoint | 22 in the source registry (docs list 13), filtered by what is enabled; includes delete and upload from a URL; no analytics tool |
+| MCP tools | 47, each a thin adapter over one `HttpApi` endpoint | 22 in the source registry (docs list 13), filtered by what is enabled; includes delete and upload from a URL; no analytics tool |
 | Retrying a create | A client ULID `id` makes it safe: the same body replays with no writes, a different body gets 409 | No idempotency key or client id; a retry can post twice |
 | API, MCP and CLI agree | One contract; `parity.spec.ts` checks the three return the same bodies | MCP and REST share `PostsService` but map and validate separately, so they can differ |
 | Network rules | Checked per account before saving; `check_post` is a dry run using the same function | Checked before creating (MCP and REST); `integrationSchema` is advised, not required |

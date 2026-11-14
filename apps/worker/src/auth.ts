@@ -196,11 +196,11 @@ const mailOptions = (options: ReturnType<typeof authOptions>) =>
             if (user.emailVerified) await Effect.runPromise(revokeOAuthCredentials(user.id))
             else await Effect.runPromise(adoptAccount(user.id))
           },
-          sendResetPassword: ({ user, token }: { user: { email: string }; token: string }) => Effect.runPromise(sendMail(resetMail(user.email, token))),
+          sendResetPassword: ({ user, token }: { user: { email: string }; token: string }) => Effect.runPromise(Effect.asVoid(sendMail(resetMail(user.email, token)))),
         },
         emailVerification: {
           sendOnSignUp: true,
-          sendVerificationEmail: ({ user, url }: { user: { email: string }; url: string }) => Effect.runPromise(sendMail(verifyMail(user.email, url))),
+          sendVerificationEmail: ({ user, url }: { user: { email: string }; url: string }) => Effect.runPromise(Effect.asVoid(sendMail(verifyMail(user.email, url)))),
         },
       }
     : {}

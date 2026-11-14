@@ -1,5 +1,5 @@
 import { type Client, makeClient, toProblem } from "@postjr/client"
-import { type ApiKey, type BillingStatus, type Channel, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput, type WebhookEndpoint } from "@postjr/domain/api"
+import { type ApiKey, type BillingStatus, type Channel, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type SupportRequestInput, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput, type WebhookEndpoint } from "@postjr/domain/api"
 import { query } from "@solidjs/router"
 import { Array as Arr, Effect, Schema } from "effect"
 import { createMemo } from "solid-js"
@@ -313,6 +313,7 @@ export const api = {
   /** Where to send the browser to pay (Stripe Checkout) or to manage the plan (the customer portal). */
   startCheckout: () => run((c) => c.billing.checkout()),
   openPortal: () => run((c) => c.billing.portal()),
+  sendSupport: (input: typeof SupportRequestInput.Type) => run((c) => c.support.send({ payload: input })),
   connectFake: (handle: string) => mutate(["channels"], () => run((c) => c.channels.connectFake({ payload: { handle } }))),
   connectBluesky: (identifier: string, appPassword: string, service?: string, channelId?: string) =>
     mutate(["channels"], () => run((c) => c.channels.connectBluesky({ payload: { identifier, appPassword, service: service || undefined, channelId } }))),

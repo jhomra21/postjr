@@ -149,6 +149,12 @@ const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>, r
 const status = Command.make("status", {}, () => out((c) => c.system.health())).pipe(Command.withDescription("What the instance offers"))
 const whoami = Command.make("whoami", {}, () => out((c) => c.account.me())).pipe(Command.withDescription("The user and workspace of the API key"))
 
+const support = Command.make(
+  "support",
+  { message: Argument.String("message"), kind: Flag.Literals("kind", ["bug", "question", "idea"]).pipe(Flag.withDefault("question"), Flag.withDescription("bug, question or idea")), page: Flag.String("page").pipe(Flag.optional) },
+  ({ message, kind, page }) => out((c) => c.support.send({ payload: { kind, message, page: opt(page), context: { userAgent: "postjr-cli" } } })),
+).pipe(Command.withDescription("Send a bug report, question or idea to PostJr support; they reply by email. Never include tokens or passwords"))
+
 const billing = Command.make("billing", {}, () => out((c) => c.billing.status())).pipe(
   Command.withDescription("The workspace's plan: status, trial end or next charge, accounts used, and whether it can schedule and connect"),
 )
@@ -550,7 +556,7 @@ const series = Command.make("series").pipe(
 
 const postjr = Command.make("postjr").pipe(
   Command.withDescription("The PostJr API from a terminal: JSON out, problems on stderr"),
-  Command.withSubcommands([status, whoami, billing, login, channelsCommand, groups, feeds, webhooks, media, posts, review, publications, series]),
+  Command.withSubcommands([status, whoami, support, billing, login, channelsCommand, groups, feeds, webhooks, media, posts, review, publications, series]),
 )
 
 /** --help and --version print as usual on stdout; a mistyped command is reported below instead, as JSON. */

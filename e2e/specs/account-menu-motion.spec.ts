@@ -131,8 +131,8 @@ test("tapping outside the account menu in the phone sheet closes the menu throug
   try {
     await open(page, true)
     const panel = page.getByRole("dialog", { name: "Account" })
-    // Empty space in the sheet, above the menu: the menu closes, the sheet stays.
-    await page.touchscreen.tap(200, 540)
+    // Empty space in the sheet, above the menu (which is taller by each item): the menu closes, the sheet stays.
+    await page.touchscreen.tap(200, 440)
     await expect(panel).toBeHidden()
     const leaving = await read(page, "exit")
     expect(Math.min(...leaving.map((s) => s.opacity)), "it fades out").toBeLessThan(1)

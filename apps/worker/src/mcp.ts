@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@postjr/client"
-import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, PreviewFeedInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateFeedInput, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
+import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, PreviewFeedInput, ScheduleInput, SEARCH_CHARS, SupportRequestInput, type TooLarge, type TooManyRequests, type Unauthorized, UpdateFeedInput, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
 import { readableOn } from "@postjr/domain/networks"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
@@ -78,7 +78,7 @@ HttpApi.reflect(Api, {
 const client = Effect.runSync(makeClient({ baseUrl: env.APP_URL, fetch: (input, init) => apiHandler.handler(new Request(input, init)) }))
 
 /** What a call can fail with: the contract's errors (typed, though response-only mode answers them as responses), a request that got no answer, or arguments the contract refuses. */
-type CallError = HttpClientError.HttpClientError | Schema.SchemaError | Unauthorized | Forbidden | NotFound | Conflict | Invalid | TooLarge | ConnectFailed | PlanRequired | BadGateway
+type CallError = HttpClientError.HttpClientError | Schema.SchemaError | Unauthorized | Forbidden | NotFound | Conflict | Invalid | TooLarge | TooManyRequests | ConnectFailed | PlanRequired | BadGateway
 
 type Call = Effect.Effect<HttpClientResponse.HttpClientResponse, CallError>
 
@@ -149,6 +149,10 @@ const TOOLS: ReadonlyArray<Tool> = [
     summary: "The workspace's plan: status, trial end or next charge, accounts used of the limit, and whether it can schedule and connect now. Read-only; a refused schedule or connect (402 PlanRequired) is explained here.",
   }),
   tool({ name: "whoami", group: "account", endpoint: "me", request: () => ({}), summary: "The user and workspace this key acts for." }),
+  tool({
+    name: "contact_support", group: "support", endpoint: "send", schema: SupportRequestInput, request: (a) => ({ payload: a }),
+    summary: "Send a bug report, question or idea to PostJr support; they reply by email to this account's address. Required: kind (bug, question, idea) and message (1–5,000 chars). Optional page and context (build, userAgent, viewport). Never include tokens or passwords. At most 10 an hour.",
+  }),
   tool({ name: "list_channels", group: "channels", endpoint: "list", request: () => ({}), summary: "List connected channels with network, handle, status and limits." }),
   tool({
     name: "disconnect_channel", group: "channels", endpoint: "disconnect", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }),

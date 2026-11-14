@@ -6,6 +6,8 @@ export interface Mail {
   readonly to: string
   readonly subject: string
   readonly text: string
+  /** Where a reply goes; must be a plain address (checked before sending, so it cannot carry a header line). */
+  readonly replyTo?: string
 }
 
 /** The server answered with a code the step does not accept (535 is a refused password). The reply text is the server's, never ours. */
@@ -70,6 +72,7 @@ const compose = (mail: Mail, from: string) =>
   [
     `From: ${from}`,
     `To: ${mail.to}`,
+    ...(mail.replyTo ? [`Reply-To: ${mail.replyTo}`] : []),
     `Subject: ${encodedSubject(mail.subject)}`,
     `Date: ${new Date().toUTCString()}`,
     `Message-ID: <${crypto.randomUUID()}@${addressOf(from).split("@")[1]}>`,
@@ -166,16 +169,22 @@ const deliver = (mail: Mail, from: string, user: string, password: string) =>
 const validRecipient = (to: string) => /^[^\s<>"]+@[^\s<>"]+$/.test(to)
 
 /**
- * Sends one plain-text mail. It never fails its caller: Better Auth runs it
- * after answering, so a failure is logged (stage and SMTP code, never the
- * address, credentials or body) and the person asks again.
+ * Sends one plain-text mail and answers whether the server accepted it. It never
+ * fails its caller: Better Auth runs it after answering, so a failure is logged
+ * (stage and SMTP code, never the address, credentials or body) and the person asks again.
  */
 export const sendMail = (mail: Mail) =>
-  (validRecipient(mail.to) ? deliver(mail, env.MAIL_FROM!, env.SMTP_USER!, env.SMTP_PASSWORD!) : Effect.fail(new SmtpTransport({ stage: "recipient", cause: "not an address" }))).pipe(
+  (validRecipient(mail.to) && (mail.replyTo === undefined || validRecipient(mail.replyTo))
+    ? deliver(mail, env.MAIL_FROM!, env.SMTP_USER!, env.SMTP_PASSWORD!)
+    : Effect.fail(new SmtpTransport({ stage: "recipient", cause: "not an address" }))
+  ).pipe(
+    Effect.as(true),
     Effect.catch((error) =>
-      Effect.sync(() =>
-        console.error(`sending "${mail.subject}" failed at ${error.stage}`, error instanceof SmtpRejected ? `SMTP ${error.code} ${error.reply}` : String(error.cause)),
-      ),
+      Effect.sync(() => {
+        console.error(`sending "${mail.subject}" failed at ${error.stage}`, error instanceof SmtpRejected ? `SMTP ${error.code} ${error.reply}` : String(error.cause))
+
+        return false
+      }),
     ),
   )
 

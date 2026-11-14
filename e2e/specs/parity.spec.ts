@@ -404,6 +404,7 @@ const SURFACES = {
   "account.listKeys": ["web"],
   "account.createKey": ["web"],
   "account.revokeKey": ["web"],
+  "support.send": ["web", "mcp", "cli"],
   // Read-only status for every surface; Checkout and the portal are pages a browser opens.
   "billing.status": ["web", "mcp", "cli"],
   "billing.checkout": ["web"],
@@ -553,6 +554,20 @@ test("the tools and commands an agent was missing do what the web app does: grou
 
   try {
     expect(await mcpCall("whoami", {})).toEqual(await cliCall("whoami"))
+
+    // A request to support from the tool and the command, each stored and mailed to the support inbox.
+    const supportMarker = unique("support-parity")
+    const asked = await mcpCall("contact_support", { kind: "question", message: `${supportMarker} from the tool` })
+    const typed = await cliCall("support", `${supportMarker} from the command`, "--kind", "bug")
+    expect(asked).toMatchObject({ id: expect.stringMatching(/^[0-9A-Z]{26}$/), receivedAt: expect.any(Number) })
+    expect(typed).toMatchObject({ id: expect.stringMatching(/^[0-9A-Z]{26}$/), receivedAt: expect.any(Number) })
+
+    const supportMail = async () =>
+      (await json(await request.get(`${FAKE()}/__emails?to=support%40postjr.com`), Schema.Struct({ emails: Schema.Array(Schema.Struct({ subject: Schema.String, text: Schema.String })) }))).emails.filter((m) => m.text.includes(supportMarker))
+
+    await expect.poll(async () => (await supportMail()).length).toBe(2)
+    expect((await supportMail()).map((m) => m.subject).sort()).toEqual([`[PostJr bug] ${supportMarker} from the command`, `[PostJr question] ${supportMarker} from the tool`])
+    expect((await runCli(["support", "x", "--kind", "rant"], cliEnv)).code).toBe(1)
 
     // Delete a group.
     const channel = await connectFake(request, unique("parity-more"))

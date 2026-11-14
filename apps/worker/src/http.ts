@@ -47,6 +47,7 @@ import { addComment, createReviewLink, decide, getReview, openReview, resolveCom
 import { withChannelLease } from "./publisher/lease.ts"
 import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion, waitForPublications } from "./publications.ts"
 import { cancelSeries, listSeries } from "./series-api.ts"
+import { sendSupportRequest } from "./support.ts"
 import { createWebhook, deleteWebhook, listWebhooks, testWebhook } from "./webhooks.ts"
 
 const webRequest = Effect.gen(function* () {
@@ -460,8 +461,12 @@ const SeriesLive = HttpApiBuilder.group(Api, "series", (h) =>
     .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelSeries(workspaceId, params.id))),
 )
 
+const SupportLive = HttpApiBuilder.group(Api, "support", (h) =>
+  h.handle("send", ({ payload }) => Effect.flatMap(CurrentWorkspace, ({ workspaceId, userId }) => sendSupportRequest(workspaceId, userId, payload))),
+)
+
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(
-  Layer.provide([SystemLive, AccountLive, BillingLive, ChannelsLive, GroupsLive, FeedsLive, WebhooksLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive, SeriesLive]),
+  Layer.provide([SystemLive, AccountLive, SupportLive, BillingLive, ChannelsLive, GroupsLive, FeedsLive, WebhooksLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive, SeriesLive]),
   Layer.provide(AuthenticatedLive),
   Layer.provide(HttpServer.layerServices),
 )
