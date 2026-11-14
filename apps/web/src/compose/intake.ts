@@ -1,8 +1,5 @@
 import { IMAGE_MIME_TYPES } from "@postjr/domain/networks"
-import type { VideoFacts } from "../api.ts"
-import type { Prepared } from "../components/MediaEditor.tsx"
-import { describeFrame, prepareImage } from "../media/image.ts"
-import { prepareVideo } from "../media/video.ts"
+import { NO_EDITS, type Prepared, probeSource, processSource } from "./media-jobs.ts"
 
 export type FileKind = "image" | "video" | "text" | "refused"
 
@@ -20,20 +17,6 @@ export const classifyFile = (file: File): FileKind => {
 export const refusalMessage = (names: ReadonlyArray<string>) =>
   `PostJr can attach images, GIFs, videos and text files. ${names.join(", ")} ${names.length === 1 ? "is" : "are"} none of these.`
 
-/** Prepares an accepted file for a direct upload, shared by bulk intake and canvas drops. */
-export const prepareForUpload = async (file: File, signal: AbortSignal): Promise<Prepared> => {
-  if (classifyFile(file) === "video") {
-    const video = await prepareVideo(file, {}, () => {}, signal)
-
-    return {
-      blob: video.blob,
-      video: { width: video.width, height: video.height, durationMs: video.durationMs } satisfies VideoFacts,
-      caption: null,
-      frame: null,
-    }
-  }
-
-  const image = await prepareImage(file, null)
-
-  return { ...image, video: null, caption: null, frame: await describeFrame(image.blob) }
-}
+/** Prepares an accepted file for a direct upload, as the networks take it: canvas drops use it, with no edits to ask for. */
+export const prepareForUpload = async (file: File, signal: AbortSignal): Promise<Prepared> =>
+  processSource(await probeSource(file), NO_EDITS, () => {}, () => {}, signal)

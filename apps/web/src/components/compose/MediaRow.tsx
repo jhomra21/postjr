@@ -2,8 +2,9 @@ import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import { MAX_NOTE_CHARS, type Note } from "@postjr/domain/api"
 import { attachItemDrag } from "../../canvas/gestures.ts"
 import { CROP_PRESETS, type CropPreset } from "../../media/crop.ts"
-import type { DraftMedia } from "../../compose/draft.ts"
-import { inputClass } from "../../ui/input.tsx"
+import type { DraftMedia, MediaWork } from "../../compose/draft.ts"
+import { type Edits, sameEdits } from "../../compose/media-jobs.ts"
+import { Input, inputClass } from "../../ui/input.tsx"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../ui/dialog.tsx"
 import { Textarea } from "../../ui/textarea.tsx"
 
@@ -28,12 +29,40 @@ const RemoveButton = (props: { label: string; onRemove: () => void }) => (
   </button>
 )
 
+const RING = 2 * Math.PI * 11
+
+/** What is happening to a file: a ring that fills while it is processed and turns while it uploads, or the failure and its Retry. */
+const WorkOverlay = (props: { work: MediaWork; kind: string; index: number; onRetry: () => void }) => {
+  const label = () => {
+    if (props.work.state === "uploading") return "Uploading"
+
+    return `${Math.round(props.work.progress * 100)}%`
+  }
+
+  return <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-field bg-card/85 text-center" data-testid="media-work" data-state={props.work.state} title={props.work.error ?? props.work.note}>
+    <Show
+      when={props.work.state !== "failed"}
+      fallback={<>
+        <span class="t-meta flex items-center gap-1 font-medium text-rust-ink"><i class="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />Failed</span>
+        <button class="t-meta rounded-field bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`Retry ${props.kind} ${props.index + 1}`} onClick={(event) => { event.stopPropagation(); props.onRetry() }}>Retry</button>
+      </>}
+    >
+      <svg class={`size-7 -rotate-90 ${props.work.state === "uploading" ? "motion-safe:animate-spin" : ""}`} viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" stroke-width="3" class="text-border" />
+        <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" class="text-primary" stroke-dasharray={String(RING)} stroke-dashoffset={String(props.work.state === "uploading" ? RING * 0.7 : RING * (1 - props.work.progress))} />
+      </svg>
+      <span class="t-meta font-medium" role="status" aria-label={`${props.work.state === "uploading" ? "Uploading" : "Processing"} ${props.kind} ${props.index + 1}`}>{label()}</span>
+    </Show>
+  </div>
+}
+
 const Thumbnail = (props: {
   item: DraftMedia
   index: number
   insert: boolean
   insertEnd: boolean
   open: boolean
+  onRetry: () => void
   onToggle: () => void
   onDragAt: (e: PointerEvent | null) => void
   onDrop: (e: PointerEvent) => void
@@ -87,10 +116,14 @@ const Thumbnail = (props: {
         tiles[tiles.indexOf(event.currentTarget) + direction]?.focus()
       }}
     >
-      <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
+      {/* A new video shows its still until it is stored; the player takes over with the stored file. */}
+      <Show when={props.item.kind === "video" && !props.item.work?.fresh} fallback={<Show when={props.item.url} fallback={<div class="size-full rounded-field border border-border bg-muted" />}><img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" /></Show>}>
         <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
       </Show>
-      <Show when={reminder()}>
+      <Show when={props.item.work}>
+        {(work) => <WorkOverlay work={work()} kind={props.item.kind} index={props.index} onRetry={props.onRetry} />}
+      </Show>
+      <Show when={!props.item.work && reminder()}>
         {(text) => (
           <span class="t-meta absolute bottom-1 left-1 flex items-center gap-1 rounded-full bg-card px-1.5 font-medium" data-testid="alt-reminder">
             <i class={`size-1.5 shrink-0 rounded-full ${props.item.describeFailed ? "bg-destructive" : "bg-ochre"}`} aria-hidden="true" />
@@ -123,6 +156,58 @@ const MediaView = (props: { item: DraftMedia; index: number; open: boolean; onOp
   </Dialog>
 )
 
+/**
+ * What can be changed of an attachment, by its type. A picture takes a crop, applied as chosen. A video takes a
+ * crop, a frame rate and a trim, applied together by one button, since each application re-makes the file from
+ * its source. Applying what the asset already has does nothing.
+ */
+const EditTools = (props: { item: DraftMedia; index: number; onEdit: (edits: Edits) => void }) => {
+  const done = () => props.item.edit!.applied
+  const seconds = () => props.item.edit!.durationMs / 1000
+  const video = () => props.item.kind === "video"
+  const [crop, setCrop] = createSignal(done().crop)
+  const [rate, setRate] = createSignal(done().frameRate)
+  const [start, setStart] = createSignal(done().trim?.start ?? 0)
+  const [end, setEnd] = createSignal(done().trim?.end ?? seconds())
+  const trim = () => (start() > 0 || end() < seconds() ? { start: start(), end: end() } : undefined)
+  const edits = (): Edits => ({ crop: crop(), frameRate: rate(), trim: trim() })
+  // Negated so an empty field (NaN) fails too.
+  const trimError = () => (video() && !(start() >= 0 && end() > start() && end() <= seconds()) ? `Trim start must be before trim end, and trim end at most ${seconds()} seconds.` : null)
+  const id = () => props.item.assetId
+
+  const chooseCrop = (preset: CropPreset) => {
+    setCrop(preset)
+
+    // A signal written here is read back only after the update, so a picture's edits are built from the choice itself.
+    if (!video()) props.onEdit({ ...edits(), crop: preset })
+  }
+
+  return <>
+    <div class="flex flex-wrap items-end gap-2">
+      <label class="sr-only" for={`crop-${id()}`}>Crop</label>
+      <select id={`crop-${id()}`} class={`${inputClass} w-auto`} aria-label="Crop" value={crop()} onChange={(e) => chooseCrop(CROP_PRESETS.find((p) => p.id === e.currentTarget.value)?.id ?? "original")}>
+        <For each={CROP_PRESETS}>{(p) => <option value={p.id}>{p.label}</option>}</For>
+      </select>
+      <Show when={video()}>
+        <label class="t-meta flex flex-col gap-0.5" for={`rate-${id()}`}>Frame rate
+          <select id={`rate-${id()}`} class={`${inputClass} w-auto`} value={rate()} onChange={(e) => setRate(e.currentTarget.value === "30" ? "30" : "original")}>
+            <option value="original">Original</option>
+            <option value="30">30 fps (faster)</option>
+          </select>
+        </label>
+        <label class="t-meta flex flex-col gap-0.5" for={`trim-start-${id()}`}>Trim start (seconds)
+          <Input id={`trim-start-${id()}`} class="w-28" type="number" min="0" max={seconds()} step="0.1" value={start()} onInput={(e) => setStart(e.currentTarget.valueAsNumber)} />
+        </label>
+        <label class="t-meta flex flex-col gap-0.5" for={`trim-end-${id()}`}>Trim end (seconds)
+          <Input id={`trim-end-${id()}`} class="w-28" type="number" min="0" max={seconds()} step="0.1" value={end()} onInput={(e) => setEnd(e.currentTarget.valueAsNumber)} />
+        </label>
+        <button class={`${tool} bg-accent/60`} type="button" disabled={trimError() !== null || sameEdits(edits(), done())} onClick={() => props.onEdit(edits())}>Apply edits</button>
+      </Show>
+    </div>
+    <Show when={trimError()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
+  </>
+}
+
 export const MediaRow = (props: {
   media: ReadonlyArray<DraftMedia>
   /** Names the row for assistive technology; the post's own is "Media in the post". */
@@ -138,9 +223,10 @@ export const MediaRow = (props: {
   altIndex: () => number
   onToggleAlt: (assetId: string) => void
   onAlt: (index: number, text: string) => void
-  /** Whether the picture can be cropped again: only one attached in this session, whose file is still held. */
-  canCrop: (assetId: string) => boolean
-  onCrop: (assetId: string, preset: CropPreset) => void
+  /** Re-makes an attachment from its source file; only one attached in this session has its file still held. */
+  onEdit: (assetId: string, edits: Edits) => void
+  /** Runs a file that failed again. */
+  onRetry: (assetId: string) => void
   onRetryDescribe: (assetId: string) => void
   onMove: (index: number, by: number) => void
   onRemove: (index: number) => void
@@ -177,7 +263,7 @@ export const MediaRow = (props: {
   return <>
     <Show when={props.media.length}>
       <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3" aria-label={props.label ?? "Media in the post"} data-drop="media-row">
-        <For each={props.media}>{(item, index) => <Thumbnail item={item} index={index()} insert={mediaInsert() === index()} insertEnd={mediaInsert() === props.media.length && index() === props.media.length - 1} open={props.altOpen() === item.assetId}
+        <For each={props.media}>{(item, index) => <Thumbnail item={item} index={index()} insert={mediaInsert() === index()} insertEnd={mediaInsert() === props.media.length && index() === props.media.length - 1} open={props.altOpen() === item.assetId} onRetry={() => props.onRetry(item.assetId)}
           onToggle={() => {
             const closing = props.altOpen() === item.assetId
             props.onToggleAlt(item.assetId)
@@ -220,15 +306,24 @@ export const MediaRow = (props: {
           </Show>
         </p>
       </Show>
+      <Show when={item().work?.state === "failed"}>
+        <p class="t-meta flex flex-wrap items-center gap-2 text-rust-ink" role="status">
+          {item().work?.error}
+          <button class="rounded-field bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70 [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => props.onRetry(item().assetId)}>Retry</button>
+        </p>
+      </Show>
+      <Show when={item().work?.note}>{(note) => <p class="t-meta text-muted-foreground" role="status">{note()}</p>}</Show>
+      <Show when={item().edit && !item().edit!.canDecode}>
+        <p class="t-meta text-muted-foreground">This browser cannot decode this video's format, so it cannot crop or trim it. You can still post it unedited.</p>
+      </Show>
+      <div class="flex flex-col gap-1.5">
+        <Show when={item().edit?.canDecode && !item().work}><EditTools item={item()} index={props.altIndex()} onEdit={(edits) => props.onEdit(item().assetId, edits)} /></Show>
       <div class="flex flex-wrap items-center gap-1.5">
-        <Show when={item().kind === "image" && props.canCrop(item().assetId)}>
-          <label class="sr-only" for={`crop-${item().assetId}`}>Crop</label>
-          <select id={`crop-${item().assetId}`} class={`${inputClass} w-auto`} aria-label="Crop" onChange={(e) => props.onCrop(item().assetId, CROP_PRESETS.find((p) => p.id === e.currentTarget.value)?.id ?? "original")}>
-            <For each={CROP_PRESETS}>{(p) => <option value={p.id}>{p.label}</option>}</For>
-          </select>
+        <Show when={!item().work?.fresh}>
+          <button class={tool} type="button" aria-label={`View ${item().kind} ${props.altIndex() + 1}`} onClick={() => { setViewed(item().assetId); setViewOpen(true) }}>{item().kind === "video" ? "Play video" : "View image"}</button>
         </Show>
-        <button class={tool} type="button" aria-label={`View ${item().kind} ${props.altIndex() + 1}`} onClick={() => { setViewed(item().assetId); setViewOpen(true) }}>View {item().kind}</button>
         <button class={`${tool} text-rust-ink`} type="button" aria-label={`Remove ${item().kind} ${props.altIndex() + 1}`} onClick={() => props.onRemove(props.altIndex())}>Remove</button>
+      </div>
       </div>
     </div>}</Show>
     <Show when={props.noteOpen()} keyed>{(id) => {

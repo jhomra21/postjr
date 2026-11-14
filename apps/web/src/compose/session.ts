@@ -9,13 +9,12 @@ import { api, ApiError, getChannels, getGroups } from "../api.ts"
 import { dropTargetAt } from "../canvas/gestures.ts"
 import { type StageHandle } from "../components/canvas/Stage.tsx"
 import { isDraft } from "../components/DeletePost.tsx"
-import { type Picked } from "../components/MediaEditor.tsx"
 import { isMarkable } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft } from "../components/TikTokSettings.tsx"
 import { NOTE_SIZE } from "./canvas-items.ts"
 import { createComposerMedia } from "./composer-media.ts"
 import { openSession } from "./autosave.ts"
-import { blankOf, reorderIndex, type Draft, type DraftMedia, issuesOf, roomOf, rulesOf, timeChosen, toContent, toMedia } from "./draft.ts"
+import { blankOf, reorderIndex, type Draft, type DraftMedia, issuesOf, roomOf, rulesOf, settled, timeChosen, toContent, toMedia, uploadingAny } from "./draft.ts"
 import { sendPost } from "./publish.ts"
 import { fromRule, noRepeat, ruleOf } from "./repeat.ts"
 import { createSlashMenu } from "./slash-menu.ts"
@@ -96,7 +95,8 @@ export const createComposer = (props: ComposerProps) => {
   const [problems, setProblems] = createSignal<Record<string, ReadonlyArray<string>>>({})
   const [busy, setBusy] = createSignal(false)
   const [publishing, setPublishing] = createSignal(false)
-  const [picked, setPicked] = createSignal<Picked | null>(null)
+  /** Save or Schedule is waiting for files still going up. */
+  const [waitingForMedia, setWaitingForMedia] = createSignal(false)
   /** The copy tab showing: a channel id, or "all" for the shared text. */
   const [tab, setTab] = createSignal("all")
   /** The attachment whose alt text is open for editing. */
@@ -124,7 +124,6 @@ export const createComposer = (props: ComposerProps) => {
   const listOf = (d: Draft) => d.mediaOverrides[copyId() ?? ""] ?? d.media
   /** No more images or video fit; notes still do. */
   const mediaFull = () => listOf(draft).length >= maxMedia()
-  const full = () => picked() !== null || mediaFull()
   const altIndex = () => listOf(draft).findIndex((m) => m.assetId === altOpen())
   const networks = createMemo(() => [...new Set(selectedChannels().map((c) => c.network))])
 
@@ -218,10 +217,10 @@ export const createComposer = (props: ComposerProps) => {
   })
 
   const {
-    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, crop, canCrop, addFiles, addToPost, retryDescribe, move,
+    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, edit, retry, discard, settle, addFiles, addToPost, retryDescribe, move,
     moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas,
   } = createComposerMedia({
-    draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, listOf, signal: controller.signal, saveCanvas: session.now, altOpen, setAltOpen,
+    draft, setDraft, files, setFiles, setError, full: mediaFull, maxMedia, listOf, signal: controller.signal, saveCanvas: session.now, altOpen, setAltOpen,
   })
 
   /** An account's own media starts as a copy of the shared media; leaving it returns the account to the shared media. */
@@ -259,7 +258,11 @@ export const createComposer = (props: ComposerProps) => {
   const setAlt = (index: number, text: string) => setDraft((d) => void (listOf(d)[index]!.alt = text))
 
   const removeMedia = (index: number) => {
+    const item = listOf(draft)[index]
+
     setAltOpen(null)
+
+    if (item) discard(item.assetId)
     setDraft((d) => void listOf(d).splice(index, 1))
   }
 
@@ -270,6 +273,24 @@ export const createComposer = (props: ComposerProps) => {
     setError(null)
     setRefused(false)
     setProblems({})
+
+    // A post goes out with its media or not at all: Schedule waits for files still going up, and a file that failed stops it. Save draft does not wait: it saves the text now, and autosave attaches the media when it is stored.
+    if (schedule && uploadingAny(draft)) {
+      setWaitingForMedia(true)
+      const stored = await settle()
+      setWaitingForMedia(false)
+
+      if (controller.signal.aborted) return
+
+      if (!stored) {
+        setError("A file did not upload. Retry it or remove it, then schedule again.")
+        setBusy(false)
+        setPublishing(false)
+
+        return
+      }
+    }
+
     const dueAt = draft.when === "now" ? undefined : new Date(draft.at).getTime()
 
     // The client checks a save against the contract before sending it, so an empty date is caught here, in words.
@@ -350,7 +371,7 @@ export const createComposer = (props: ComposerProps) => {
   }
 
   /** Whether the draft has anything worth a post row: an empty composer never creates one. */
-  const hasContent = () => draft.body.trim() !== "" || draft.thread.length > 0 || draft.media.length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
+  const hasContent = () => draft.body.trim() !== "" || draft.thread.length > 0 || settled(draft.media).length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
   props.ref?.({ settle: session.settle })
 
   const addPart = () => setDraft((d) => void d.thread.push({ body: "", media: [], delayMinutes: 0 }))
@@ -504,9 +525,9 @@ export const createComposer = (props: ComposerProps) => {
 
   return {
     editNote, attachNote, toggleNote, removeNote, moveNote,
-    id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
+    id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, waitingForMedia, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
-    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, crop, canCrop, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
+    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,

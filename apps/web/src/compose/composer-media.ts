@@ -1,14 +1,18 @@
 import { MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type Media, type Note } from "@postjr/domain/api"
+import { flush } from "solid-js"
 import { ulid } from "ulid"
 import { api, messageOf } from "../api.ts"
 import { boundsOf } from "../canvas/camera.ts"
-import { pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
-import { cropFor, type CropPreset } from "../media/crop.ts"
-import { describeFrame, prepareImage } from "../media/image.ts"
 import type { Draft } from "./draft.ts"
-import { type DraftMedia, toDraft } from "./draft.ts"
+import { type DraftMedia, type MediaWork, toDraft } from "./draft.ts"
 import { moveCanvasItem, placedMedia, placedNote, withoutCanvasItem } from "./canvas-items.ts"
 import { classifyFile, prepareForUpload, refusalMessage } from "./intake.ts"
+import { type Edits, NO_EDITS, probeSource, processSource, sameEdits, type Source } from "./media-jobs.ts"
+
+/** Files processed and uploaded at once: more would only share the same connection and the same encoder. */
+const MAX_PARALLEL = 3
+
+const lists = (d: Draft) => [d.media, ...Object.values(d.mediaOverrides)]
 
 /** The room a freshly dropped canvas item fits, in world pixels: 160 tall is 96px on screen at the first view, the size of the post's attachment tile. */
 const DROP_BOX = { width: 320, height: 160 } as const
@@ -20,8 +24,6 @@ export const createComposerMedia = (deps: {
   files: Record<string, Media>
   setFiles: (update: (files: Record<string, Media>) => void) => void
   setError: (message: string | null) => string | null
-  picked: () => Picked | null
-  setPicked: (picked: Picked | null) => void
   full: () => boolean
   maxMedia: () => number
   /** The attachments an attach, move or removal works on now: an account's own media while its tab has some, else the post's. */
@@ -32,77 +34,221 @@ export const createComposerMedia = (deps: {
   altOpen: () => string | null
   setAltOpen: (assetId: string | null) => void
 }) => {
-  const { draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, listOf, signal, saveCanvas, altOpen, setAltOpen } = deps
-  /** The picture as chosen, by the asset made from it, so a crop starts from the whole frame and not from an earlier crop. */
-  const originals = new Map<string, { readonly file: File; readonly width: number; readonly height: number }>()
+  const { draft, setDraft, files, setFiles, setError, full, maxMedia, listOf, signal, saveCanvas, altOpen, setAltOpen } = deps
+  /** The file each attachment came from, by its asset (or its placeholder until it is stored), so an edit starts from the whole file and not from an earlier edit. */
+  const held = new Map<string, { readonly file: File; source?: Source }>()
+  /** Object URLs of the placeholders' pictures, let go once the stored asset is shown. */
+  const previews = new Map<string, string>()
+  signal.addEventListener("abort", () => [...previews.values()].forEach((url) => URL.revokeObjectURL(url)), { once: true })
+  /** What each attachment still to be made is asked to be: new files go up as the networks take them, an edit is what the person chose. */
+  const wanted = new Map<string, Edits>()
+  const stops = new Map<string, AbortController>()
+  const jobs = new Set<Promise<void>>()
   /** Every attachment the draft holds, the post's and each account's own. */
-  const everyMedia = (d: Draft) => [...d.media, ...Object.values(d.mediaOverrides).flat()]
+  const everyMedia = (d: Draft) => lists(d).flat()
+
+  const patch = (assetId: string, change: (item: DraftMedia) => void) =>
+    setDraft((d) => {
+      for (const item of everyMedia(d)) if (item.assetId === assetId) change(item)
+    })
+
+  const work = (assetId: string, next: Partial<MediaWork>) =>
+    patch(assetId, (item) => {
+      if (item.work) item.work = { ...item.work, ...next }
+    })
+
+  let running = 0
+  const waiting: Array<() => void> = []
+
+  /** Takes one of the MAX_PARALLEL places; a place handed over by `release` stays counted. */
+  const place = async () => {
+    if (running < MAX_PARALLEL) return void (running += 1)
+    await new Promise<void>((resolve) => waiting.push(resolve))
+  }
+
+  const release = () => {
+    const next = waiting.shift()
+
+    if (next) next()
+    else running -= 1
+  }
 
   /** Why one more attachment cannot join the post now, or null. */
   const refusal = (video: boolean) => {
-    if (full()) return picked() ? "Finish the attachment you are editing first." : `This post takes at most ${maxMedia()} attachments.`
+    if (full()) return `This post takes at most ${maxMedia()} attachments.`
 
     if (video ? listOf(draft).length > 0 : listOf(draft).some((m) => m.kind === "video")) return "Every supported network takes one video on its own. Remove the attached media to add this file."
 
     return null
   }
 
-  const pickFile = async (file: File | undefined) => {
+  const pickFile = (file: File | undefined) => {
     if (!file) return
 
     if (classifyFile(file) === "text") return void attachNotes([file])
     setError(null)
 
-    if (classifyFile(file) === "refused") {
-      setError(refusalMessage([file.name]))
-
-      return
-    }
-
+    if (classifyFile(file) === "refused") return void setError(refusalMessage([file.name]))
     const refused = refusal(file.type.startsWith("video/"))
 
-    if (refused) {
-      setError(refused)
-
-      return
-    }
-
-    try {
-      const chosen = await pickMedia(file)
-
-      // A video asks for its trim first; a picture is attached as it is, and its crop is one of the tools on its thumbnail.
-      if (chosen.kind === "video") return setPicked(chosen)
-      const image = await prepareImage(file, null)
-      await attach({ ...image, video: null, caption: chosen.caption, frame: await describeFrame(image.blob) }, { file, width: chosen.width, height: chosen.height })
-    } catch (e) {
-      setError(messageOf(e))
-    }
+    if (refused) return void setError(refused)
+    attachFile(file)
   }
 
-  /** Replaces a picture by a crop of the file it came from; its alt text stays, since the picture is the same. */
-  const crop = async (assetId: string, preset: CropPreset) => {
-    const source = originals.get(assetId)
+  /**
+   * Puts a file in the post at once, as a placeholder with its own progress, and makes the stored asset in the
+   * background: the person keeps writing, choosing accounts and a time while it goes up.
+   */
+  const attachFile = (file: File) => {
+    const id = `pending-${ulid()}`
+    held.set(id, { file })
+    wanted.set(id, NO_EDITS)
+    setDraft((d) => void listOf(d).push({ assetId: id, alt: "", url: "", kind: file.type.startsWith("video/") ? "video" : "image", mime: file.type, bytes: file.size, width: 0, height: 0, durationMs: null, work: { state: "processing", progress: 0, fresh: true } }))
+    // The next file of the same pick is checked against a list that already holds this one.
+    flush()
+    void run(id)
+  }
 
-    if (!source) return
-    setError(null)
+  const revoke = (assetId: string) => {
+    const url = previews.get(assetId)
 
-    try {
-      const image = await prepareImage(source.file, cropFor(source.width, source.height, preset))
-      const media = await api.upload(image.blob)
-      remember(media.id, await describeFrame(image.blob))
-      originals.set(media.id, source)
-      setDraft((d) => {
-        const list = listOf(d)
+    if (url) URL.revokeObjectURL(url)
+    previews.delete(assetId)
+  }
+
+  /** Probes the file once; the placeholder then shows the picture, or the video's still, and its facts. */
+  const open = async (assetId: string) => {
+    const entry = held.get(assetId)!
+
+    if (entry.source) return entry.source
+    const source = (entry.source = await probeSource(entry.file))
+    const still = source.kind === "image" ? source.file : source.poster
+
+    if (still) previews.set(assetId, URL.createObjectURL(still))
+    patch(assetId, (item) => Object.assign(item, { url: previews.get(assetId) ?? "", width: source.width, height: source.height, durationMs: source.kind === "video" ? source.durationMs : null }))
+
+    return source
+  }
+
+  /** Processes the file as `wanted` says and uploads it, then swaps the placeholder (or the asset being edited) for the stored one. */
+  const run = (assetId: string) => {
+    const stop = new AbortController()
+    stops.set(assetId, stop)
+    const cancelled = AbortSignal.any([stop.signal, signal])
+    const edits = wanted.get(assetId) ?? NO_EDITS
+    let percent = -1
+
+    const job = (async () => {
+      await place()
+
+      try {
+        work(assetId, { state: "processing", progress: 0, error: undefined, note: undefined })
+        const source = await open(assetId)
+        cancelled.throwIfAborted()
+
+        const prepared = await processSource(
+          source,
+          edits,
+          (fraction) => {
+            // The store hears about whole percents only: progress arrives for every packet.
+            if (Math.round(fraction * 100) !== percent) work(assetId, { progress: (percent = Math.round(fraction * 100)) / 100 })
+          },
+          (note) => work(assetId, { note: note ?? undefined }),
+          cancelled,
+        )
+
+        cancelled.throwIfAborted()
+        work(assetId, { state: "uploading", note: undefined })
+        const media = await api.upload(prepared.blob, prepared.video ?? undefined)
+        cancelled.throwIfAborted()
+        finish(assetId, media, prepared.frame, source, edits)
+      } catch (e) {
+        if (cancelled.aborted) return
+        const message = messageOf(e)
+        setError(message)
+
+        // A new file has nothing stored to fall back on, so it stays as a failed tile with Retry; a failed edit leaves the stored asset as it was.
+        if (everyMedia(draft).find((m) => m.assetId === assetId)?.work?.fresh) work(assetId, { state: "failed", error: message })
+        else patch(assetId, (item) => void (item.work = undefined))
+      } finally {
+        release()
+      }
+    })()
+
+    jobs.add(job)
+    void job.finally(() => jobs.delete(job))
+
+    return job
+  }
+
+  /** The stored asset takes the place of what it was made from; an edit keeps the alt text, since the picture is the same. */
+  const finish = (assetId: string, media: Media, frame: Blob | null, source: Source, edits: Edits) => {
+    remember(media.id, frame)
+    const entry = held.get(assetId)
+
+    if (entry) held.set(media.id, entry)
+    held.delete(assetId)
+    wanted.delete(assetId)
+    stops.delete(assetId)
+    revoke(assetId)
+    const facts = { durationMs: source.durationMs, canDecode: source.canDecode, applied: edits }
+    let swapped = false
+    let describing = false
+
+    setDraft((d) => {
+      for (const list of lists(d)) {
         const at = list.findIndex((m) => m.assetId === assetId)
+        const old = list[at]
 
-        if (at >= 0) list[at] = toDraft(media, list[at]!.alt)
-      })
-      setFiles((f) => void (f[media.id] = media))
+        if (!old) continue
+        const alt = old.alt || (old.work?.fresh ? (source.caption ?? "") : "")
+        describing = old.work?.fresh === true && !alt && (media.kind === "image" || frame !== null)
+        list[at] = { ...toDraft(media, alt), describing, edit: facts }
+        swapped = true
+      }
+    })
 
-      if (altOpen() === assetId) setAltOpen(media.id)
-    } catch (e) {
-      setError(messageOf(e))
-    }
+    if (!swapped) return
+    setFiles((f) => void (f[media.id] = media))
+
+    if (altOpen() === assetId) setAltOpen(media.id)
+
+    if (describing) void describe(media.id)
+  }
+
+  /** Re-makes an attachment from its source file with new edits; nothing runs when they are the ones it already has. */
+  const edit = (assetId: string, edits: Edits) => {
+    const current = everyMedia(draft).find((m) => m.assetId === assetId)
+
+    if (!current?.edit || current.work || sameEdits(current.edit.applied, edits)) return
+    setError(null)
+    wanted.set(assetId, edits)
+    patch(assetId, (item) => void (item.work = { state: "processing", progress: 0, fresh: false }))
+    void run(assetId)
+  }
+
+  /** Runs a failed attachment again, from its file, with the edits it was asked for. */
+  const retry = (assetId: string) => {
+    if (!held.has(assetId)) return
+    setError(null)
+    patch(assetId, (item) => void (item.work = { state: "processing", progress: 0, fresh: item.work?.fresh ?? false }))
+    void run(assetId)
+  }
+
+  /** Stops the work on an attachment that is being removed and lets go of its file. */
+  const discard = (assetId: string) => {
+    stops.get(assetId)?.abort()
+    stops.delete(assetId)
+    wanted.delete(assetId)
+    held.delete(assetId)
+    revoke(assetId)
+  }
+
+  /** Waits for every file still going up; false when one of them failed, so the post is not sent without it. */
+  const settle = async () => {
+    while (jobs.size > 0) await Promise.allSettled(jobs)
+
+    return !everyMedia(draft).some((m) => m.work?.fresh && m.work.state === "failed")
   }
 
   const attachNotes = async (files: ReadonlyArray<File>) => {
@@ -163,11 +309,8 @@ export const createComposerMedia = (deps: {
     for (const file of accepted) {
       const refused = refusal(file.type.startsWith("video/"))
 
-      if (refused) { setError(`${file.name}: ${refused}`); continue }
-
-      try {
-        await attach(await prepareForUpload(file, signal))
-      } catch (e) { setError(messageOf(e)) }
+      if (refused) setError(`${file.name}: ${refused}`)
+      else attachFile(file)
     }
   }
 
@@ -208,24 +351,6 @@ export const createComposerMedia = (deps: {
     })
 
     await describe(assetId)
-  }
-
-  const attach = async (prepared: Prepared, source?: { readonly file: File; readonly width: number; readonly height: number }) => {
-    const media = await api.upload(prepared.blob, prepared.video ?? undefined)
-    remember(media.id, prepared.frame)
-
-    if (source) originals.set(media.id, source)
-    const initialAlt = prepared.caption ?? ""
-    const canDescribe = !prepared.video || prepared.frame !== null
-    setDraft((d) => {
-      const list = listOf(d)
-
-      if (!list.some((m) => m.assetId === media.id)) list.push({ ...toDraft(media, initialAlt), describing: !initialAlt && canDescribe })
-    })
-    setFiles((f) => void (f[media.id] = media))
-    setPicked(null)
-
-    if (!initialAlt && canDescribe) await describe(media.id)
   }
 
   /**
@@ -322,9 +447,16 @@ export const createComposerMedia = (deps: {
 
         if (classifyFile(file) === "refused") return void setError(refusalMessage([file.name]))
 
-        const prepared = await prepareForUpload(file, signal)
-        const media = await api.upload(prepared.blob, prepared.video ?? undefined)
-        remember(media.id, prepared.frame)
+        await place()
+        let media: Media
+
+        try {
+          const prepared = await prepareForUpload(file, signal)
+          media = await api.upload(prepared.blob, prepared.video ?? undefined)
+          remember(media.id, prepared.frame)
+        } finally {
+          release()
+        }
 
         if (!signal.aborted) placeItem(media, at, i)
       } catch (e) {
@@ -376,5 +508,5 @@ export const createComposerMedia = (deps: {
     if (note) d.attachedNotes.splice(Math.max(0, Math.min(d.attachedNotes.length, index + by)), 0, note)
   })
 
-  return { editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, crop, canCrop: (assetId: string) => originals.has(assetId), addFiles, addToPost, retryDescribe, move, moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas }
+  return { editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, edit, retry, discard, settle, addFiles, addToPost, retryDescribe, move, moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas }
 }

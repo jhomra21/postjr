@@ -1,11 +1,37 @@
 import { type CanvasItem, type Channel, type Media, type MediaRef, Note } from "@postjr/domain/api"
-import { type MediaFacts, rulesFor, THREADS, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
+import { EMPTY_POST, type MediaFacts, rulesFor, THREADS, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
+import type { Edits } from "./media-jobs.ts"
 import type { RepeatDraft } from "./repeat.ts"
 
-export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean; describeFailed?: boolean }
+/**
+ * Work the browser is doing on an attachment: a new file is processed and uploaded, an edit re-processes the file it
+ * came from. A `fresh` item has no stored asset yet, so it stays out of saves, previews and checks until it has one.
+ */
+export interface MediaWork {
+  readonly state: "processing" | "uploading" | "failed"
+  /** Share of processing done, 0 to 1; upload has no measure. */
+  readonly progress: number
+  readonly fresh: boolean
+  /** Why it failed. */
+  readonly error?: string | undefined
+  /** What it is doing beyond the progress, such as resuming after the page was in the background. */
+  readonly note?: string | undefined
+}
+
+/** What can be edited of an attachment made in this session: its source file is held, and `applied` is what the stored asset was made with. */
+export interface MediaEdit {
+  readonly durationMs: number
+  readonly canDecode: boolean
+  readonly applied: Edits
+}
+
+export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean; describeFailed?: boolean; work?: MediaWork; edit?: MediaEdit }
+
+/** The attachments that are stored assets: a file still on its way up is not part of the post. */
+export const settled = (media: ReadonlyArray<DraftMedia>) => media.filter((m) => !m.work?.fresh)
 
 /** Index in the shortened list after removing `from`, for a pointer position within a target slot. */
 export const reorderIndex = (from: number, targetIndex: number, pointerAfterMid: boolean) => {
@@ -66,7 +92,7 @@ export const toMedia = (m: DraftMedia): Media => ({ id: m.assetId, kind: m.kind,
 export const toContent = (draft: Draft): Content => ({
   plannedAt: draft.when === "later" && Number.isFinite(Date.parse(draft.at)) ? Date.parse(draft.at) : null,
   body: draft.body,
-  media: draft.media.map(({ assetId, alt }) => ({ assetId, alt })),
+  media: settled(draft.media).map(({ assetId, alt }) => ({ assetId, alt })),
   canvas: draft.canvas.map((item) => ({ ...item })),
   notes: draft.notes.map((note) => ({ ...note })),
   attachedNotes: [...draft.attachedNotes],
@@ -79,19 +105,25 @@ export const toContent = (draft: Draft): Content => ({
     const community = draft.xCommunity[channelId]
 
     // The client's JSON codec would send an explicit undefined as null, so a variant without settings or media of its own has no such key.
-    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: own.map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }), ...(community && { xCommunityId: community }) }
+    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: settled(own).map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }), ...(community && { xCommunityId: community }) }
   }),
 })
 
-/** The media one account posts: its own once chosen, the shared media until then. */
-export const mediaOf = (draft: Draft, channelId: string) => draft.mediaOverrides[channelId] ?? draft.media
+/** Every attachment of one account's list, stored or not: its own once chosen, the shared media until then. */
+const listFor = (draft: Draft, channelId: string) => draft.mediaOverrides[channelId] ?? draft.media
+
+/** The media one account posts: its stored attachments. */
+export const mediaOf = (draft: Draft, channelId: string) => settled(listFor(draft, channelId))
+
+/** Whether any attachment of the draft, the post's or an account's own, is still being processed or uploaded. */
+export const uploadingAny = (draft: Draft) => [draft.media, ...Object.values(draft.mediaOverrides)].some((list) => list.some((m) => m.work && m.work.state !== "failed"))
 
 export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
 
 /** What a network that insists on media is missing: "video" where it takes no images, "media" where an image or a video would do; null when it has what it needs. */
 export const mediaNeedOf = (channel: Channel, draft: Draft): "video" | "media" | null => {
   const rules = rulesOf(channel)
-  const media = mediaOf(draft, channel.id)
+  const media = listFor(draft, channel.id)
 
   if (!rules.requiresMedia || media.some((m) => m.kind === "video")) return null
 
@@ -106,7 +138,7 @@ export const mediaNeedOf = (channel: Channel, draft: Draft): "video" | "media" |
 export const copyOf = (draft: Draft, channelId: string) => received(draft, withNotes(draft.overrides[channelId] ?? draft.body, draft.notes, draft.attachedNotes))
 
 /** True while the account's version has neither words nor media: nothing to check yet, so nothing is a fault. */
-export const blankOf = (draft: Draft, channel: Channel) => copyOf(draft, channel.id).trim() === "" && mediaOf(draft, channel.id).length === 0
+export const blankOf = (draft: Draft, channel: Channel) => copyOf(draft, channel.id).trim() === "" && listFor(draft, channel.id).length === 0
 
 /** The text as the network receives it, so every part of a thread is counted with its links shortened. */
 const received = (draft: Draft, text: string) => (draft.shortenLinks ? withShortLinks(text, window.location.origin) : text)
@@ -128,11 +160,14 @@ export const roomOf = (draft: Draft, channel: Channel) => {
 export const issuesOf = (channel: Channel, draft: Draft) => {
   const rules = rulesOf(channel)
   const follow = followUpsOf(draft, channel)
-  const first = validateVariant(rules, copyOf(draft, channel.id), mediaOf(draft, channel.id))
+  const own = listFor(draft, channel.id)
+  // A file still going up is not yet media to check, but it is not a missing one either.
+  const first = validateVariant(rules, copyOf(draft, channel.id), mediaOf(draft, channel.id)).filter((issue) => own.length === 0 || issue !== EMPTY_POST)
+  const failed = own.some((m) => m.work?.fresh && m.work.state === "failed") ? ["A file did not upload. Retry it or remove it."] : []
   const named = (index: number, issues: ReadonlyArray<string>) => (follow.length > 0 ? issues.map((issue) => `Part ${index + 1}: ${issue}`) : issues)
 
   return [
-    ...named(0, first),
+    ...named(0, [...first, ...failed]),
     // Media on a follow-up is checked by the server, which has the files' sizes.
     ...follow.flatMap((part, i) => named(i + 1, part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, received(draft, part.body), []))),
     ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),

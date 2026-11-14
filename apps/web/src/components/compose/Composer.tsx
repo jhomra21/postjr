@@ -10,7 +10,6 @@ import { SlashMenu } from "./SlashMenu.tsx"
 import { ThreadParts } from "./ThreadParts.tsx"
 import { ActionError } from "../Billing.tsx"
 import { Icon } from "../Icons.tsx"
-import { MediaEditor } from "../MediaEditor.tsx"
 import { PreviewColumn } from "../previews/PreviewColumn.tsx"
 import { PublishButton, WhenField } from "../PublishButton.tsx"
 import { ReviewPanel } from "../ReviewPanel.tsx"
@@ -31,9 +30,9 @@ const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
 export const Composer = (props: { composer: ComposerSession }) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, refused, busy, publishing,
-    picked, setPicked, setTab, altOpen, setAltOpen, crop, canCrop, noteOpen, setNoteOpen, dragging, setDragging, dropping,
+    waitingForMedia, setTab, altOpen, setAltOpen, edit, retry, noteOpen, setNoteOpen, dragging, setDragging, dropping,
     narrow, selectedChannels, copyId, mediaFull, altIndex, blocked, toggle, toggleGroup,
-    pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
+    pickInput, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
     openFilePicker, keyboard, addPart, editPart, delayPart, removePart, listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
@@ -113,8 +112,10 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
   /** What autosave is doing, in one place that stays put: beside Save draft in a window, on the notes line on a phone. */
   const saveState = () => (
+    <Show when={!waitingForMedia()} fallback={<span class="t-meta whitespace-nowrap text-muted-foreground" role="status" data-testid="waiting-for-media">Waiting for files to finish uploading…</span>}>
     <Show when={session.state() !== "idle"}>
       <span class={`t-meta whitespace-nowrap ${session.state() === "failed" || session.state() === "conflict" ? "text-rust-ink" : "text-muted-foreground"}`} data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
+    </Show>
     </Show>
   )
 
@@ -302,20 +303,12 @@ export const Composer = (props: { composer: ComposerSession }) => {
           </ul>
         </Show>
 
-        <Show when={picked()} keyed>
-          {(p) => (
-            <div class="px-4 pb-3">
-              <MediaEditor picked={p} onUse={attach} onDiscard={() => setPicked(null)} />
-            </div>
-          )}
-        </Show>
         <input
           ref={setFileInput}
           class="hidden"
           type="file"
           multiple
           accept={mediaFull() ? TEXT_ACCEPT : `${MEDIA_ACCEPT},${TEXT_ACCEPT}`}
-          disabled={picked() !== null}
           onChange={(e) => void pickInput(e.currentTarget)}
         />
         <MediaRow
@@ -332,8 +325,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
           altIndex={altIndex}
           onToggleAlt={(assetId) => setAltOpen(altOpen() === assetId ? null : assetId)}
           onAlt={setAlt}
-          canCrop={canCrop}
-          onCrop={(assetId, preset) => void crop(assetId, preset)}
+          onEdit={edit}
+          onRetry={retry}
           onRetryDescribe={(assetId) => void retryDescribe(assetId)}
           onMove={move}
           onRemove={removeMedia}
@@ -354,7 +347,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         <div class="border-t border-rule">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pr-4 pl-[7px]">
             <Tooltip>
-              <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon", class: "[@media(pointer:coarse)]:size-11" })} type="button" aria-label="Attach media" disabled={picked() !== null} onClick={openFilePicker}>
+              <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon", class: "[@media(pointer:coarse)]:size-11" })} type="button" aria-label="Attach media" onClick={openFilePicker}>
                 <Icon name="paperclip" />
               </TooltipTrigger>
               <TooltipContent>Attach media</TooltipContent>

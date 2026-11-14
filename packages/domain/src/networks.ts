@@ -355,13 +355,15 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`)
 const minutes = (ms: number) => (ms % 60_000 !== 0 ? `${Math.round(ms / 1000)} seconds` : ms === 60_000 ? "1 minute" : `${ms / 60_000} minutes`)
 
+export const EMPTY_POST = "Write something or attach media."
+
 export const validateVariant = (rules: NetworkRules, text: string, media: ReadonlyArray<MediaFacts>): ReadonlyArray<string> => {
   const problems: Array<string> = []
   const images = media.filter((m) => m.kind === "image")
   const videos = media.filter((m) => m.kind === "video")
   const length = rules.length(text)
 
-  if (text.trim().length === 0 && media.length === 0) problems.push("Write something or attach media.")
+  if (text.trim().length === 0 && media.length === 0) problems.push(EMPTY_POST)
 
   if (length > rules.maxChars) problems.push(`${rules.label} allows ${rules.maxChars} characters; this has ${length}.`)
   const extra = rules.extra?.(text)
