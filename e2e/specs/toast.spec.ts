@@ -8,8 +8,9 @@
  * - a copy that publishes while the agenda is open raises no "Departed" toast, or a toast per refetch instead of one per post
  * - the ferry sails under prefers-reduced-motion, or the toast is missing there altogether
  * - the toast is not announced (no role="status"), or cannot be dismissed
+ * - deleting a published post raises "Departed", since its copy's deletion arrives as a change to a published copy
  */
-import { addAccounts, scheduleAt, connectFake, createPost, expect, later, ownerState, schedule, test, tick, unique } from "../support.ts"
+import { addAccounts, scheduleAt, connectFake, createPost, expect, fakeFor, later, ownerState, schedule, test, tick, unique } from "../support.ts"
 
 test("scheduling from Compose raises a departure toast with the ferry and the account", async ({ page, request }) => {
   const handle = unique("toast")
@@ -77,4 +78,26 @@ test("under reduced motion the Departed toast appears, the ferry still", async (
   expect(animations).toEqual({ toast: "fade-in", ferry: "none", wave: "none", mark: "none" })
   await page.screenshot({ path: test.info().outputPath("toast-departed-reduced-motion.png") })
   await context.close()
+})
+
+test("deleting a published post from the network raises no Departed toast", async ({ page, request }) => {
+  const handle = unique("gone")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `Pulled back ${handle}`)
+  const due = later()
+  await schedule(request, post.id, [channel.id], due)
+  await tick(request, due)
+  await expect.poll(async () => (await (await request.get(`/v1/posts/${post.id}`)).json()).publications[0].state).toBe("published")
+  // A fresh page has not seen the copy publish, so the delete's event is the first "published" event it hears.
+  // The live socket must be open before the delete, or there is no event to hear: its first frame is the build message.
+  const socket = page.waitForEvent("websocket", (ws) => ws.url().includes("/v1/events"))
+  await page.goto("/agenda")
+  await (await socket).waitForEvent("framereceived")
+  // The network refuses the delete, so the copy stays readable as a published copy with a failed deletion, as one still being deleted does.
+  await fakeFor(request, handle, { publish: "error" })
+  expect((await request.post("/v1/posts/delete", { data: { postIds: [post.id], fromNetworks: true } })).ok()).toBe(true)
+  await tick(request, Date.now())
+  await expect.poll(async () => (await (await request.get(`/v1/posts/${post.id}`)).json()).publications[0].deletion).toBe("failed")
+  await page.waitForTimeout(1000)
+  await expect(page.locator("[data-slot=toast][data-departure=published]").filter({ hasText: handle })).toHaveCount(0)
 })

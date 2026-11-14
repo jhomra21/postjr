@@ -64,9 +64,12 @@ export const toast = (input: ToastInput) => {
 
 const published = new Set<string>()
 
-/** A copy published: its post's toast reads "Departed", with a mark for each copy that has landed so far. */
+/**
+ * A copy published: its post's toast reads "Departed", with a mark for each copy that has landed so far.
+ * A deletion also arrives as a change to a published copy, so a copy being or already deleted announces nothing.
+ */
 export const departed = (p: Publication) => {
-  if (published.has(p.id)) return
+  if (published.has(p.id) || p.deletion !== null) return
   published.add(p.id)
   const key = `post:${p.postId}`
   const current = toasts().find((t) => t.key === key && t.departure === "published" && !t.closing)
