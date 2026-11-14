@@ -5,6 +5,7 @@
  * - the sidebar or the command palette still offers a Canvas page, or /canvas does not land on Accounts
  * - the List | Board switch is still drawn, or ?view=board shows anything but the list
  * - "New group" is missing from the header, comes after "Add account", or is still repeated in the Groups card
+ * - Groups sits in the side column above "Add an account" instead of under the account list
  * - a network row with help text (X, TikTok) wraps its Connect button under the text, shrinks or wraps its label, or sits off the right edge
  * - the Connect button is not level with the network name, at the side column's 360px or on a phone
  * - a popover with more rows than the screen has room for runs past its edge and cannot scroll
@@ -33,13 +34,24 @@ test("Canvas is gone from the sidebar and the palette; /canvas opens Accounts wi
   await expect(dialog.getByRole("option").filter({ hasText: "Canvas" })).toHaveCount(0)
 })
 
-test("the header has New group, then Add account; ?view=board shows the list; the Groups card has no second New group", async ({ page, request }) => {
+test("the header has New group, then Add account; ?view=board shows the list; Groups sits under the accounts with no second New group", async ({ page, request }) => {
   const handle = unique("hdr-a")
-  await connectFake(request, handle)
+  const channel = await connectFake(request, handle)
+  await makeGroup(request, unique("Under"), [channel.id], true)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/accounts?view=board")
   await expect(page.getByRole("region", { name: "Groups" })).toBeVisible()
   await expect(page.getByTestId("channel").filter({ hasText: handle })).toBeVisible()
+
+  const [accounts, groups, addable] = await Promise.all([
+    page.getByTestId("channel").last().boundingBox(),
+    page.getByRole("region", { name: "Groups" }).boundingBox(),
+    page.getByRole("region", { name: "Add an account" }).boundingBox(),
+  ])
+
+  expect(Math.abs(groups!.x - accounts!.x)).toBeLessThanOrEqual(1)
+  expect(groups!.y).toBeGreaterThan(accounts!.y)
+  expect(addable!.x).toBeGreaterThan(groups!.x + groups!.width)
 
   const newGroup = page.getByRole("button", { name: "New group" })
   await expect(newGroup).toHaveCount(1)

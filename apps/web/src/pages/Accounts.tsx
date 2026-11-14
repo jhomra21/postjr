@@ -480,25 +480,20 @@ const NewGroup = () => {
   )
 }
 
-const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
-  const groups = createMemo(() => getGroups())
-
-  return (
-    <section class="space-y-3" aria-labelledby="groups-heading">
-      <h2 class="t-head" id="groups-heading">Groups</h2>
-      <Show when={groups().length === 0}>
-        <p class="t-meta text-muted-foreground">Group accounts to pick them together when you write.</p>
-      </Show>
-      {/* auto-fit drops empty tracks, so one group takes the row instead of leaving half of it blank. */}
-      <ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-3">
-        <For each={groups()} keyed={(g) => g.id}>{(g) => <GroupCard group={g()} channels={props.channels} />}</For>
-      </ul>
-    </section>
-  )
-}
+/** Drawn only once a group exists; until then "New group" in the header is the way in. */
+const Groups = (props: { groups: ReadonlyArray<Group>; channels: ReadonlyArray<Channel> }) => (
+  <section class="space-y-3" aria-labelledby="groups-heading">
+    <h2 class="t-head" id="groups-heading">Groups</h2>
+    {/* auto-fit drops empty tracks, so one group takes the row instead of leaving half of it blank. */}
+    <ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-3">
+      <For each={props.groups} keyed={(g) => g.id}>{(g) => <GroupCard group={g()} channels={props.channels} />}</For>
+    </ul>
+  </section>
+)
 
 export const Accounts = () => {
   const channels = createMemo(() => getChannels())
+  const groups = createMemo(() => getGroups())
   const health = createMemo(() => getHealth())
   const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string }>()
   const broken = () => channels().filter((c) => c.status === "needs_reconnect").length
@@ -559,15 +554,17 @@ export const Accounts = () => {
       <PageBody template="split" class="space-y-8">
         <Show when={search.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
-          {/* From 1200px: the connected accounts at the left, Groups and Add an account in a side column; below that one column in the same order. */}
+          {/* From 1200px: the connected accounts and then Groups at the left, Add an account in a side column; below that one column in the same order. */}
           <div class="space-y-8 min-[75rem]:grid min-[75rem]:grid-cols-[minmax(520px,1fr)_360px] min-[75rem]:items-start min-[75rem]:gap-x-6 min-[75rem]:space-y-0">
-          <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
-            <ul class="divide-y divide-rule overflow-hidden card-surface">
-              <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} failed={failedWeek().get(c().id)} />}</For>
-            </ul>
-          </Show>
           <div class="min-w-0 space-y-8">
-          <Groups channels={channels()} />
+            <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
+              <ul class="divide-y divide-rule overflow-hidden card-surface">
+                <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} failed={failedWeek().get(c().id)} />}</For>
+              </ul>
+            </Show>
+            <Show when={groups().length > 0}><Groups groups={groups()} channels={channels()} /></Show>
+          </div>
+          <div class="min-w-0 space-y-8">
           <Show when={channels().length > 0 && addable().length > 0}>
             <section class="space-y-3" aria-labelledby="addable-heading">
               <h2 class="t-head" id="addable-heading">Add an account</h2>
