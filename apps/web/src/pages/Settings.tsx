@@ -1,7 +1,8 @@
 import { derivePasswordKey } from "@postjr/domain/password"
-import { revalidate, useNavigate, useSearchParams } from "@solidjs/router"
+import { useNavigate, useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { getBilling, getHealth, getMe } from "../api.ts"
+import { refresh } from "../freshness.ts"
 import { ApiKeys } from "../components/ApiKeys.tsx"
 import { Webhooks } from "../components/Webhooks.tsx"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
@@ -150,7 +151,7 @@ const NameRow = (props: { name: string }) => {
     setBusy(false)
 
     if (result.error) return setError(result.error.message ?? "The name was not saved. Try again.")
-    revalidate("me")
+    refresh(["me"])
     setEditing(false)
   }
 

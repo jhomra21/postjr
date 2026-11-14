@@ -7,11 +7,12 @@
  * - a page asks the API for the same resource twice while it loads (two components, two fetches)
  * - a page waits on a chain of calls that could run side by side
  * - a static asset or an immutable media file is downloaded again on a repeat visit (no cache headers, no 304)
- * - moving to another page refetches data the app already holds
+ * - moving to another page refetches data the app already holds, including after the router's five-second cache expired
+ * - a live event or a reconnect fails to refetch what changed, now that data is kept until one arrives
  * - a page loads a payload far larger than what it draws
  */
 import { mkdirSync, writeFileSync } from "node:fs"
-import { expect, test, connectFake, createPost, later, schedule, unique, type Page } from "../support.ts"
+import { expect, test, connectFake, createPost, freshUser, later, pause, schedule, unique, type Page } from "../support.ts"
 
 const RESULTS = new URL("../results/requests/", import.meta.url)
 
@@ -148,5 +149,73 @@ test.describe("requests at 1440", () => {
     }
 
     await write("navigation", await log.stop())
+  })
+
+  /** What the app asks the API for: reads only, since the sequence below changes nothing. */
+  const apiReads = (entries: ReadonlyArray<Entry>) => entries.flatMap((e) => (e.method === "GET" && e.url.startsWith("/v1/") ? [e.url] : []))
+
+  const go = async (page: Page, path: string) => {
+    await page.locator(`a[href="${path}"]`).first().click()
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    await settle(page)
+  }
+
+  test("a session reads each thing once while nothing changes", async ({ browser, baseURL }) => {
+    // Its own workspace: other tests' media would show in the lists and are not what this counts.
+    const { context, request, page } = await freshUser(browser, baseURL!)
+    await seed(request)
+    const session = record(page)
+    await page.goto("/calendar")
+    await settle(page)
+    await expect(page.locator("main")).toBeVisible()
+
+    for (const path of ["/agenda", "/accounts", "/compose"]) await go(page, path)
+
+    // Back to pages already seen, once the router's own five-second cache has expired: the socket is open and no event arrived, so nothing is read.
+    await pause(5_500)
+    const revisits = record(page)
+
+    for (const path of ["/calendar", "/agenda"]) await go(page, path)
+
+    const revisited = await revisits.stop()
+
+    const all = await session.stop()
+    const summary = await write("navigation-session", all)
+    const reads = apiReads(all)
+    expect(reads.filter((url, i) => reads.indexOf(url) !== i)).toEqual([])
+    expect(apiReads(revisited)).toEqual([])
+    expect(summary.repeated).toEqual([])
+    await context.close()
+  })
+
+  test("a live event refetches what it names, and a reconnect refetches everything", async ({ page, request }) => {
+    const handle = unique("live")
+    const channel = await connectFake(request, handle)
+    const sockets: Array<{ close: () => void }> = []
+    // page.route does not see a WebSocket: the route lets the test close the page's end of the socket.
+    await page.routeWebSocket("**/v1/events", (ws) => {
+      ws.connectToServer()
+      sockets.push(ws)
+    })
+
+    await page.goto("/agenda")
+    await settle(page)
+    await expect.poll(() => sockets.length).toBe(1)
+
+    // Published through the API while the page is open: the events name the lists, and the post appears.
+    const text = `Live event ${handle}`
+    const log = record(page)
+    await schedule(request, (await createPost(request, text)).id, [channel.id])
+    await expect(page.getByText(text).first()).toBeVisible()
+    await settle(page)
+    const afterEvent = apiReads(await log.stop())
+    expect(afterEvent.some((url) => url.startsWith("/v1/publications"))).toBe(true)
+
+    // A gap in the socket: a post made meanwhile sends no event, so only the reconnect can bring it in.
+    // Channels change on no event of the ones above, so reading them again can only be the reconnect's catch-up.
+    const reread = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/v1/channels"), { timeout: 10_000 })
+    sockets[0]!.close()
+    await reread
+    await expect.poll(() => sockets.length).toBe(2)
   })
 })
