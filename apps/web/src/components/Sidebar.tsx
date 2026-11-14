@@ -224,7 +224,7 @@ const User = () => {
         </span>
         <Icon name="chevron" class={`text-muted-foreground ${railOnly}`} />
       </PopoverTrigger>
-      <PopoverContent class="w-56" aria-label="Account">
+      <PopoverContent class="w-[anchor-size(width)]! min-w-44" aria-label="Account">
         <div class="t-meta truncate px-2.5 pt-1.5 pb-1 text-muted-foreground">{me().email}</div>
         <button class="flex h-8 w-full items-center rounded-field px-2.5 t-body hover:bg-accent" type="button" onClick={signOut}>Sign out</button>
       </PopoverContent>
@@ -249,7 +249,7 @@ export const Sidebar = (props: SidebarProps) => {
   return (
     <CollapsedContext value={collapsed}>
       <aside
-        class="group/sidebar flex min-h-full flex-col px-3.5 py-[18px] data-[state=collapsed]:px-1.5 [&>*]:shrink-0"
+        class={["group/sidebar flex min-h-full flex-col px-3.5 py-[18px] data-[state=collapsed]:px-1.5 [&>*]:shrink-0", props.onToggle && "w-[220px] data-[state=collapsed]:w-12"]}
         data-state={collapsed() ? "collapsed" : "expanded"}
         onClick={(e) => e.target instanceof HTMLAnchorElement && props.onNavigate?.()}
       >
