@@ -55,9 +55,9 @@
     "typescript": "catalog:"
   },
   "scripts": {
-    "dev": "bun run --cwd apps/web build && bun run --cwd infra/alchemy dev",
+    "dev": "bun run --cwd apps/web build && bun run --cwd apps/site build && bun run --cwd infra/alchemy dev",
     "dev:web": "bun run --cwd apps/web dev",
-    "deploy": "bun run --cwd apps/web build && bun run --cwd infra/alchemy deploy",
+    "deploy": "bun run --cwd apps/web build && bun run --cwd apps/site build && bun run --cwd infra/alchemy deploy",
     "backup": "bun run --cwd infra/alchemy backup",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "lint": "effect-tsgo oxlint --type-aware --deny-warnings",

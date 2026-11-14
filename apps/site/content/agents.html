@@ -1,0 +1,72 @@
+<h1>Connect your AI agent to PostJr</h1>
+<div class="wave" aria-hidden="true"></div>
+<p class="lede">Add one address to Claude Code, Codex or ChatGPT, sign in to PostJr once, and ask. Your agent can write, schedule, check and cancel posts on the same calendar you see.</p>
+
+<section aria-labelledby="endpoint">
+  <h2 id="endpoint">The address</h2>
+  <pre><code>https://app.postjr.com/mcp</code></pre>
+  <p>This is PostJr's MCP server. Your agent finds the sign-in on its own: it opens PostJr in a browser, you sign in and approve what the app may do, and you are done. You need a PostJr account first, and the trial starts at $0 today.</p>
+  <p>To stop an agent, open Settings in PostJr. Connected agent apps are listed beside your API keys, and revoking one cuts its access at once.</p>
+</section>
+
+<section aria-labelledby="claude">
+  <h2 id="claude">Claude Code</h2>
+  <ol>
+    <li>Run this in your terminal:
+      <pre><code>claude mcp add --transport http postjr https://app.postjr.com/mcp</code></pre>
+    </li>
+    <li>Start <code>claude</code>, type <code>/mcp</code>, choose <strong>postjr</strong> and sign in.</li>
+    <li>Ask for a post (see the prompts below).</li>
+  </ol>
+</section>
+
+<section aria-labelledby="codex">
+  <h2 id="codex">Codex</h2>
+  <p>Codex CLI, the ChatGPT desktop app and the IDE extension share one config file.</p>
+  <ol>
+    <li>Add the server to <code>~/.codex/config.toml</code>:
+      <pre><code>[mcp_servers.postjr]
+url = "https://app.postjr.com/mcp"</code></pre>
+    </li>
+    <li>Sign in:
+      <pre><code>codex mcp login postjr</code></pre>
+    </li>
+    <li>Start <code>codex</code> and type <code>/mcp</code> to check that postjr is connected.</li>
+  </ol>
+  <p>On a machine with no browser, add <code>--no-browser</code> to the login command and paste the redirect URL back when asked.</p>
+</section>
+
+<section aria-labelledby="chatgpt">
+  <h2 id="chatgpt">ChatGPT</h2>
+  <ol>
+    <li>On chatgpt.com, open <strong>Plugins</strong>, press the plus button and choose <strong>Add custom MCP server</strong>.</li>
+    <li>Name it PostJr and enter <code>https://app.postjr.com/mcp</code> as the connection.</li>
+    <li>Pick OAuth for authentication, accept the risk warning and choose <strong>Create as a plugin</strong>.</li>
+    <li>Install it, sign in to PostJr when asked, then type <code>@PostJr</code> in a new chat.</li>
+  </ol>
+  <p>Custom MCP servers work on ChatGPT web only. Which plans can add one, and whether an admin must, is OpenAI's rule and changes: check <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">OpenAI's guide</a> before you start.</p>
+</section>
+
+<section aria-labelledby="try">
+  <h2 id="try">Things to ask</h2>
+  <ul class="prompts">
+    <li>“Post this to Bluesky and Mastodon tomorrow at 9am: We shipped dark mode.”</li>
+    <li>“Turn this changelog into five posts, one a day at 10:00 next week. Leave them as drafts.”</li>
+    <li>“Which posts failed this week, and why?”</li>
+    <li>“Cancel everything scheduled for Friday.”</li>
+  </ul>
+  <p>Your agent can also list your accounts, check a post against each network's limits before saving it, edit scheduled posts and delete them from the networks. It cannot make or remove API keys.</p>
+</section>
+
+<section aria-labelledby="keys">
+  <h2 id="keys">API keys</h2>
+  <p>For a script, or a tool that cannot sign in through a browser, make an API key in PostJr's Settings and send it as a bearer token. It works on the MCP address and on the REST API, which describes itself at <code>https://app.postjr.com/v1/openapi.json</code>.</p>
+  <pre><code>claude mcp add --transport http postjr https://app.postjr.com/mcp \
+  --header "Authorization: Bearer $POSTJR_API_KEY"</code></pre>
+  <pre><code>[mcp_servers.postjr]
+url = "https://app.postjr.com/mcp"
+bearer_token_env_var = "POSTJR_API_KEY"</code></pre>
+</section>
+
+<p class="doc-cta"><a class="button" href="https://app.postjr.com/">Start for $0</a></p>
+<p class="price">$0 today. 7 days free, card required, then $29 a month for up to 6 accounts.</p>

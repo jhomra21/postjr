@@ -1,0 +1,263 @@
+import { readFileSync } from "node:fs"
+import { logo } from "./layout.ts"
+import { NETWORK_PAGES } from "./networks.ts"
+import { APP, CHECKED, ORIGIN, type Faq, type Page } from "./page.ts"
+
+const PRICE_LINE = `<p class="price">$0 today. 7 days free, card required, then $29 a month for up to 6 accounts.</p>`
+
+const START = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
+      ${PRICE_LINE}`
+
+const SOFTWARE = {
+  "@type": "SoftwareApplication",
+  "@id": `${ORIGIN}/#app`,
+  name: "PostJr",
+  url: `${ORIGIN}/`,
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  description: "Schedules and publishes your own posts to X, Bluesky, Mastodon, LinkedIn and TikTok from one calendar, by hand or through an AI agent.",
+  offers: {
+    "@type": "Offer",
+    price: "29.00",
+    priceCurrency: "USD",
+    url: `${ORIGIN}/pricing`,
+    priceSpecification: { "@type": "UnitPriceSpecification", price: "29.00", priceCurrency: "USD", unitText: "month" },
+    description: "Up to 6 connected accounts. 7-day free trial, card required.",
+  },
+}
+
+const networkChips = () => `<ul class="chips">${NETWORK_PAGES.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("")}</ul>`
+
+const HOME_FAQ: Faq = [
+  ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes then, with nothing open on your side."],
+  ["How much does PostJr cost?", "$29 a month for up to 6 connected accounts. You start with 7 days free. A card is required, and it is charged on day 7."],
+  ["Which networks does PostJr publish to?", "X, Bluesky, Mastodon, LinkedIn (personal profiles) and TikTok. Threads, Instagram and Facebook are coming soon, once Meta approves the app."],
+  ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude Code, Codex or ChatGPT, sign in once, and ask. The same API is open to scripts through API keys."],
+  ["Does PostJr post when my computer is off?", "Yes. Publishing runs on Cloudflare, so no tab or laptop has to be open at the time."],
+]
+
+/** The home page body is the page the site always had; its network lists and links to the new pages are the changes. */
+const homeBody = () => {
+  const live = NETWORK_PAGES.slice(0, 5)
+  const soon = [...NETWORK_PAGES.slice(5), { id: "facebook", name: "Facebook", path: "" }]
+
+  return `<section class="hero">
+        <h1>Your social posts, handled. By you or your AI agent.</h1>
+        <div class="wave" aria-hidden="true"></div>
+        <p class="lede">You run a business and post on your own. PostJr schedules and publishes your own posts to your social accounts: write once, pick the accounts, choose a time. It goes out then, with nothing open on your side.</p>
+        <div class="actions">
+          <a class="button" href="${APP}/">Start for $0</a>
+          <a class="quiet" href="${APP}/">Sign in</a>
+        </div>
+        ${PRICE_LINE}
+
+        <div class="networks">
+          <ul class="network-list" aria-label="Publishes to">
+            ${live.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("\n            ")}
+          </ul>
+          <ul class="network-list soon" aria-label="Coming soon">
+            ${soon.map((n) => `<li>${n.path ? `<a href="${n.path}">${logo(n.id)}${n.name}</a>` : `${logo(n.id)}${n.name}`}</li>`).join("\n            ")}
+            <li class="soon-tag">Coming soon</li>
+          </ul>
+        </div>
+
+        <a class="door" href="/agents">
+          <span class="door-text"><strong>Using Claude, ChatGPT or Codex?</strong> Connect it in a minute.</span>
+          <span class="door-go" aria-hidden="true">Set up your agent →</span>
+        </a>
+      </section>
+
+      <section class="see" aria-labelledby="see-title">
+        <h2 id="see-title" class="sr-only">See PostJr at work</h2>
+        <div class="tabs" role="tablist" aria-label="How you use PostJr">
+          <button type="button" role="tab" id="tab-classic" aria-controls="panel-classic" aria-selected="true">Classic</button>
+          <button type="button" role="tab" id="tab-agentic" aria-controls="panel-agentic" aria-selected="false" tabindex="-1">Agentic</button>
+        </div>
+
+        <div id="panel-classic" role="tabpanel" aria-labelledby="tab-classic" class="panel">
+          <h3 class="panel-title">Classic</h3>
+          <figure class="shot">
+            <picture>
+              <source media="(max-width: 47.99rem)" srcset="/calendar-390.png" width="390" height="844" />
+              <img src="/calendar-1440.png" width="1440" height="900" loading="lazy" decoding="async" alt="PostJr's week calendar: scheduled, publishing and failed posts for several accounts, each with its network and time." />
+            </picture>
+          </figure>
+        </div>
+
+        <div id="panel-agentic" role="tabpanel" aria-labelledby="tab-agentic" class="panel" tabindex="0">
+          <h3 class="panel-title">Agentic</h3>
+          <p class="panel-lede">Tell your agent what to post and when. It uses the same calendar.</p>
+          <!-- Rendered by e2e/render-demo-video.ts. site.js plays it without controls while this tab is open (a click pauses it), unless the visitor prefers reduced motion; a phone gets the 1280 file. -->
+          <figure class="demo">
+            <video id="agentic-video" controls muted loop playsinline preload="none" poster="/demos/postjr-agentic-poster.png" width="1920" height="1080" data-small="/demos/postjr-agentic-1280.mp4" aria-label="PostJr with an AI agent: ask ChatGPT or Claude Code for four posts, see them on the calendar, move one, check each network's version, and watch it publish on time.">
+              <source src="/demos/postjr-agentic.mp4" type="video/mp4" />
+            </video>
+          </figure>
+        </div>
+      </section>
+
+      <section class="about" aria-labelledby="about-title">
+        <h2 id="about-title" class="sr-only">What you get</h2>
+        <ul>
+          <li>
+            <h3>Schedule once. It goes out on time.</h3>
+            <p>Write the post, pick your accounts, choose a time. PostJr publishes then, with your laptop shut and no tab open.</p>
+          </li>
+          <li>
+            <h3>See each network's version.</h3>
+            <p>Every network gets its own preview and its own edits, so you catch a cut-off line or a wrong image before it goes live. <a href="/features">All features</a>.</p>
+          </li>
+          <li>
+            <h3>Fill it from your agent or the API.</h3>
+            <p>One calendar, however you fill it. <a href="/agents">How to connect an agent</a>.</p>
+          </li>
+        </ul>
+        <p class="pricing">Start for $0 today: 7 days free, card required. After that it is $29 a month for up to 6 accounts. <a href="/pricing">See pricing</a>.</p>
+        <p class="signin-note">Signing in with Google or GitHub is only used to create and sign in to your PostJr account. PostJr sees your name and email, and has no access to your Gmail, Drive or contacts.</p>
+      </section>`
+}
+
+export const homePage = (): Page => ({
+  path: "/",
+  title: "PostJr: Social Media Scheduler for You and Your AI Agent",
+  description: "Schedule posts to X, Bluesky, Mastodon, LinkedIn and TikTok from one calendar, by hand or through your AI agent. 7 days free, then $29 a month for 6 accounts.",
+  body: homeBody(),
+  main: "",
+  crumbs: [],
+  card: ["Your social posts, handled.", "By you or your AI agent."],
+  faq: HOME_FAQ,
+  nodes: [SOFTWARE],
+  scripts: ["site.js"],
+  logos: true,
+  imageAlt: "PostJr's week calendar with scheduled posts for several accounts",
+})
+
+const PRICING_FAQ: Faq = [
+  ["How does the free trial work?", "You start for $0 today. A card is required at the start, and PostJr charges it on day 7 unless you cancel first. A workspace gets one trial."],
+  ["What counts as one of the 6 accounts?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile, a TikTok account. A disconnected account does not count. A seventh account is refused until you disconnect one."],
+  ["Is there a limit on posts?", "No. The plan limits connected accounts, not posts."],
+  ["Can I cancel at any time?", "Yes. You cancel yourself in the Stripe billing portal, with no message to us."],
+  ["What happens if a payment fails?", "You have 7 days from the first failed payment to fix it. After that PostJr stops you from connecting accounts or scheduling new posts. Posts already scheduled keep publishing, and drafts and published posts are never touched."],
+  ["Are the API, the command line and the MCP server extra?", "No. They are part of the one plan."],
+]
+
+export const pricingPage = (): Page => ({
+  path: "/pricing",
+  title: "PostJr Pricing: One Plan, $29 a Month for 6 Accounts",
+  description: "PostJr costs $29 a month for up to 6 connected accounts, with every feature, the API and the MCP server. 7 days free, card required. No per-post limit.",
+  main: "doc",
+  crumbs: [],
+  card: ["One plan. $29 a month.", "Up to 6 accounts. 7 days free."],
+  faq: PRICING_FAQ,
+  nodes: [SOFTWARE],
+  nav: "/pricing",
+  imageAlt: "PostJr pricing: $29 a month for up to 6 accounts",
+  body: `<h1>One plan: $29 a month</h1>
+      <div class="wave" aria-hidden="true"></div>
+      <p class="lede">Up to 6 connected accounts and every feature. You start with 7 days free.</p>
+
+      <section class="plan" aria-labelledby="plan-title">
+        <h2 id="plan-title">PostJr</h2>
+        <p class="plan-price"><span class="plan-amount">$29</span> a month</p>
+        <ul>
+          <li>Up to 6 connected accounts, on any mix of networks</li>
+          <li>No limit on posts</li>
+          <li>Calendar, drafts, recurring posts, threads and review links</li>
+          <li>REST API, command line, MCP server and webhooks</li>
+          <li>7 days free. Card required, charged on day 7</li>
+          <li>Cancel any time in the billing portal</li>
+        </ul>
+        <p><a class="button" href="${APP}/">Start for $0</a></p>
+        <p class="price">$0 today. Billed monthly. There is no yearly plan.</p>
+      </section>
+
+      <section aria-labelledby="not">
+        <h2 id="not">What the plan does not include</h2>
+        <p>PostJr is a scheduler, and it is small on purpose. It has no analytics, no inbox for comments, no AI writing or image tools, and no team seats: one person owns a workspace. It does not publish to Facebook, YouTube or Pinterest.</p>
+        <p>If you need those, <a href="/alternatives">compare the alternatives</a>. We list what each one costs, as of ${CHECKED}.</p>
+      </section>
+
+      <section aria-labelledby="where">
+        <h2 id="where">Where your money goes</h2>
+        <p>Payment runs through Stripe. PostJr keeps no card data. Posting to X spends X API credits, and PostJr shows an estimate for each post before you schedule it.</p>
+      </section>`,
+})
+
+export const featuresPage = (): Page => ({
+  path: "/features",
+  title: "PostJr Features: Scheduling, Previews, Threads, API and MCP",
+  description: "What PostJr does: one calendar, a preview and checks for each network, threads, recurring posts, review links, and one API for the app, the CLI and AI agents.",
+  main: "doc",
+  crumbs: [],
+  card: ["What PostJr does", "Calendar, previews, threads, review links, one API."],
+  nav: "/features",
+  logos: true,
+  imageAlt: "PostJr features",
+  body: `<h1>What PostJr does</h1>
+      <div class="wave" aria-hidden="true"></div>
+      <p class="lede">PostJr schedules and publishes your own posts to your social accounts. These are the parts of it, and the parts it does not have.</p>
+      ${networkChips()}
+      <p>Threads and Instagram are coming soon, once Meta approves the app. Each network above has a page with its exact limits.</p>
+
+      <section aria-labelledby="schedule">
+        <h2 id="schedule">Schedule once, published on time</h2>
+        <p>Write a post, pick the accounts, choose a time. PostJr publishes then, from Cloudflare, with your laptop shut and no tab open. The calendar shows scheduled, publishing, published and failed posts for every account. You can drag a post to a new time, duplicate it, or keep it as a draft.</p>
+        <p>PostJr never fills in a time for you. Schedule stays disabled until you choose one.</p>
+      </section>
+
+      <section aria-labelledby="versions">
+        <h2 id="versions">See each network's version</h2>
+        <p>Every network gets its own preview and its own edits. PostJr counts characters the way each network does, flags a post that breaks a limit before you schedule it, and says why a failed post failed. Try it with the <a href="/tools/character-counter">character counter</a>.</p>
+      </section>
+
+      <section aria-labelledby="threads">
+        <h2 id="threads">Threads and recurring posts</h2>
+        <p>On X, Bluesky and Mastodon you can write a thread, with an optional wait between parts. A post can repeat daily, weekly or monthly in a time zone you choose, and end on a date or after a number of posts.</p>
+      </section>
+
+      <section aria-labelledby="media">
+        <h2 id="media">Images and video</h2>
+        <p>PostJr crops, trims and compresses images and video in your browser, so the file fits each network's limits. It removes location data from images and video, and writes alt text you can edit.</p>
+      </section>
+
+      <section aria-labelledby="review">
+        <h2 id="review">Review links and groups</h2>
+        <p>Send a client a link to one post. They can read it, leave comments, approve it or ask for changes, without a PostJr account. Group accounts by client or brand to select them together.</p>
+        <p>PostJr can also turn the items of an RSS or Atom feed into drafts. It never publishes them on its own.</p>
+      </section>
+
+      <section aria-labelledby="api">
+        <h2 id="api">One API for the app, the command line and your agent</h2>
+        <p>The web app, the command line and the MCP server all call the same REST API, so an agent can do what you do. It can check a post against each network's limits before saving it, retry a create safely, wait for a post to publish, and delete a published post from the network where the network allows it. Webhooks tell your tools when a post changes state. <a href="/agents">Connect Claude Code, Codex or ChatGPT</a>.</p>
+      </section>
+
+      <section aria-labelledby="not">
+        <h2 id="not">What PostJr does not do yet</h2>
+        <ul>
+          <li>No analytics.</li>
+          <li>No inbox for comments and messages.</li>
+          <li>No AI writing or image tools.</li>
+          <li>No team seats. One person owns a workspace.</li>
+          <li>No Facebook, YouTube or Pinterest.</li>
+        </ul>
+        <p>See how that compares with <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
+      </section>
+      ${START}`,
+})
+
+/** The agents page is the one the site already had; it keeps its text and gains the shared head, header and footer. */
+export const agentsPage = (): Page => {
+  const source = readFileSync(new URL("../content/agents.html", import.meta.url), "utf8")
+
+  return {
+    path: "/agents",
+    title: "Connect Your AI Agent to PostJr: Claude Code, Codex, ChatGPT",
+    description: "Let Claude, Codex or ChatGPT schedule and publish your social posts. Add PostJr's MCP server at https://app.postjr.com/mcp, sign in once, and ask.",
+    main: "doc",
+    crumbs: [],
+    card: ["Connect your AI agent", "Claude Code, Codex and ChatGPT. One MCP address."],
+    nav: "/agents",
+    imageAlt: "Connect your AI agent to PostJr",
+    body: source,
+  }
+}

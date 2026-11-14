@@ -1,0 +1,14 @@
+{
+  "name": "PostJr",
+  "short_name": "PostJr",
+  "description": "Schedule social posts by hand or with your AI agent.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#f4ecdd",
+  "theme_color": "#f4ecdd",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

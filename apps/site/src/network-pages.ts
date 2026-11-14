@@ -1,0 +1,283 @@
+import { rulesFor, THREADS, VIDEO_TARGET, type Network, type NetworkRules } from "@postjr/domain/networks"
+import { esc, logo } from "./layout.ts"
+import { NETWORK_PAGES } from "./networks.ts"
+import { APP, type Faq, type Page } from "./page.ts"
+
+type Id = Exclude<Network, "fake">
+
+interface Copy {
+  readonly title: string
+  readonly description: string
+  readonly headline: string
+  readonly lede: string
+  /** Set while the network waits on its owner's app review. */
+  readonly soon?: string
+  readonly counted: string
+  readonly does: ReadonlyArray<string>
+  readonly know: ReadonlyArray<string>
+  readonly faq: Faq
+}
+
+/** Bytes as people write them: 5 MB, 8 MB, 976 KB. */
+const size = (bytes: number) => {
+  const whole = [1_048_576, 1_000_000].map((unit) => bytes / unit).find((n) => n >= 1 && Number.isInteger(n))
+
+  return whole ? `${whole} MB` : bytes >= 1_000_000 ? `${+(bytes / 1_000_000).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`
+}
+
+const minutes = (ms: number) => (ms < 60_000 ? `${ms / 1000} seconds` : `${ms / 60_000} minutes`)
+
+const imageTypes = (rules: NetworkRules) => (rules.imageMimes ? [...rules.imageMimes].map((m) => m.slice(6).toUpperCase()).join(", ") : "JPEG, PNG, WebP, GIF")
+
+const videoRows = (rules: NetworkRules): ReadonlyArray<readonly [string, string]> => {
+  const v = rules.video
+
+  if (!v) return [["Video", "Not sent yet"]]
+
+  const length = v.maxDurationMs === null ? "no length limit that PostJr checks" : `${v.minDurationMs ? `${minutes(v.minDurationMs)} to ` : "up to "}${minutes(v.maxDurationMs)}`
+
+  return [
+    ["Video", `One video, alone in the post, ${length}`],
+    ["Video file size", `Up to ${size(Math.min(v.maxBytes, VIDEO_TARGET.maxBytes))} (PostJr's upload limit)`],
+    ...(v.minSide ? [["Video size", `At least ${v.minSide} pixels on each side`] as const] : []),
+  ]
+}
+
+const imageRows = (rules: NetworkRules): ReadonlyArray<readonly [string, string]> =>
+  rules.maxImages === 0
+    ? [["Images", "Not accepted. TikTok takes video only."]]
+    : [
+        ["Images", `Up to ${Math.min(rules.maxImages, 4)} per post${rules.requiresMedia ? ", and the post needs an image or a video" : ""}`],
+        ["Image types", imageTypes(rules)],
+        ["Image file size", `Up to ${size(rules.imageBytes)}`],
+        ...(rules.imageAspect ? [["Image shape", `${rules.imageAspect.label} (width to height)`] as const] : []),
+      ]
+
+const limitsTable = (id: Id, copy: Copy) => {
+  const rules = rulesFor(id)
+
+  const rows: ReadonlyArray<readonly [string, string]> = [
+    ["Text", `Up to ${rules.maxChars.toLocaleString("en")} characters. ${copy.counted}`],
+    ...imageRows(rules),
+    ...videoRows(rules),
+    ["Threads of follow-up posts", THREADS.has(id) ? "Yes, with an optional wait between parts" : "No, PostJr sends the first part only"],
+  ]
+
+  return `<div class="table-wrap"><table><caption class="sr-only">Limits PostJr checks for ${esc(rules.label)}</caption><thead><tr><th scope="col">What</th><th scope="col">Limit</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table></div>`
+}
+
+const COPY: Record<Id, Copy> = {
+  x: {
+    title: "Schedule X (Twitter) Posts and Threads | PostJr",
+    description: "Schedule X posts and threads from one calendar. PostJr counts characters the way X does, checks images, and publishes with nothing open. 7 days free.",
+    headline: "Schedule X posts and threads",
+    lede: "Write the post, pick your X account, choose a time. PostJr counts it the way X counts it and publishes it on time, with your laptop shut.",
+    counted: "A link counts as 23 characters, and characters such as Chinese, Japanese and Korean count double, as X counts them.",
+    does: [
+      "Shows the X preview next to your text, so a cut-off line or a wrong image is visible before it goes out.",
+      "Sends a thread: write the first post and each follow-up, and choose how long to wait between parts, from a minute to 7 days.",
+      "Warns when a post breaks an X rule, such as more than one $cashtag in a post sent through the API.",
+      "Sends a post to an X Community when you paste the community's link.",
+      "Deletes a published post from X, from the calendar or through the API.",
+    ],
+    know: [
+      "PostJr keeps every X account to 280 characters, including accounts with X Premium.",
+      "X accepts JPEG, PNG and WebP from PostJr. GIFs are not sent.",
+      "X connects the account signed in on x.com in your browser. To connect another account, switch accounts on x.com first.",
+      "Posting through X's API spends X API credits, and the post's estimated cost is shown before you schedule it.",
+    ],
+    faq: [
+      ["How many characters can an X post have in PostJr?", "280. A link counts as 23 characters whatever its length, and characters outside the Latin ranges count double, as in X's own counter."],
+      ["Can I schedule an X thread?", "Yes. Add follow-up parts under the first post. PostJr sends each as a reply to the one before it, and you can set a wait between parts."],
+      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+    ],
+  },
+  bluesky: {
+    title: "Schedule Bluesky Posts and Threads | PostJr",
+    description: "Schedule Bluesky posts and threads from one calendar. PostJr counts the 300-character limit as Bluesky does and publishes with nothing open. 7 days free.",
+    headline: "Schedule Bluesky posts and threads",
+    lede: "Connect Bluesky with an app password, write once, and choose a time. PostJr checks the post against Bluesky's limits and publishes it when the time comes.",
+    counted: "Bluesky counts what you see as one character each (graphemes), so an emoji is one, and caps the post at 3,000 bytes as well.",
+    does: [
+      "Counts graphemes and bytes the way Bluesky does, and tells you which limit a post breaks.",
+      "Turns links, @mentions and hashtags into Bluesky's rich text.",
+      "Sends a thread as a chain of replies, with an optional wait between parts.",
+      "Compresses images in your browser so each fits Bluesky's file size limit.",
+      "Deletes a published post from Bluesky, from the calendar or through the API.",
+    ],
+    know: [
+      "You connect Bluesky with a handle and an app password, which you can revoke in Bluesky at any time. PostJr never sees your main password.",
+      "Video up to 10 minutes goes out as the only media in its post.",
+    ],
+    faq: [
+      ["What is Bluesky's post limit?", "300 characters, counted as graphemes, and 3,000 bytes. PostJr checks both before it saves the post."],
+      ["Do I have to give PostJr my Bluesky password?", "No. You create an app password in Bluesky's settings and give PostJr that. Deleting the app password cuts PostJr off."],
+      ["Can I schedule a Bluesky thread?", "Yes. Each part is sent as a reply to the one before it."],
+    ],
+  },
+  mastodon: {
+    title: "Schedule Mastodon Posts on Any Server | PostJr",
+    description: "Schedule Mastodon posts and threads on any server. PostJr reads your server's own limits, counts links the way Mastodon does, and publishes with nothing open.",
+    headline: "Schedule Mastodon posts and threads",
+    lede: "Enter your server, sign in on it, and schedule posts from one calendar. PostJr reads the limits your server sets and checks each post against them.",
+    counted: "The limit is your server's. The figures here are Mastodon's defaults, and every link counts as 23 characters.",
+    does: [
+      "Reads your server's own post length, image count and file size limits, and uses those once you connect.",
+      "Counts links as 23 characters and a mention of someone on another server as the name alone, as Mastodon does.",
+      "Sends a thread as a chain of replies, with an optional wait between parts.",
+      "Deletes a published post from your server, from the calendar or through the API.",
+    ],
+    know: [
+      "Mastodon connects the account signed in on that server in your browser. To connect another account, sign out there first.",
+      "Mastodon caps animated GIFs at a smaller size than still images.",
+    ],
+    faq: [
+      ["Does PostJr work with any Mastodon server?", "You enter the address of your server and sign in on it. PostJr then reads that server's limits."],
+      ["What is Mastodon's character limit?", "500 on a default server, and each server can change it. PostJr uses the limit your server reports."],
+      ["Can I schedule a Mastodon thread?", "Yes. Each part is sent as a reply to the one before it."],
+    ],
+  },
+  linkedin: {
+    title: "Schedule LinkedIn Posts to Your Profile | PostJr",
+    description: "Schedule LinkedIn posts to your personal profile with text, images or video. PostJr checks the 3,000-character limit and publishes with nothing open.",
+    headline: "Schedule LinkedIn posts to your profile",
+    lede: "Write once, choose a time, and PostJr publishes to your LinkedIn profile with nothing open on your side. Company Pages are not supported yet.",
+    counted: "LinkedIn counts the text after escaping its reserved characters, so PostJr counts it that way too.",
+    does: [
+      "Counts the post the way LinkedIn's API receives it, so the count is not a surprise at publish time.",
+      "Keeps hashtags that start a word as links, as LinkedIn reads them.",
+      "Takes text, images or one video in a post.",
+      "Shows the LinkedIn preview next to your text.",
+    ],
+    know: [
+      "PostJr posts to personal profiles only. LinkedIn does not let this kind of connection post to Company Pages.",
+      "LinkedIn ends a connection after 60 days and cannot renew it. PostJr asks you to connect again a week before the date.",
+      "PostJr sends the first part of a thread only. LinkedIn does not allow comments through this connection.",
+    ],
+    faq: [
+      ["Can PostJr post to a LinkedIn Company Page?", "Not yet. PostJr posts to personal profiles."],
+      ["Why does LinkedIn ask me to connect again?", "LinkedIn ends this kind of sign-in after 60 days and does not allow it to be renewed. PostJr shows a reminder a week before."],
+      ["What is the LinkedIn post limit?", "3,000 characters, counted after LinkedIn's escaping of reserved characters such as parentheses and underscores."],
+    ],
+  },
+  tiktok: {
+    title: "Schedule TikTok Videos | PostJr",
+    description: "Schedule TikTok videos from one calendar. PostJr sets the privacy and interaction choices TikTok requires and publishes with nothing open. 7 days free.",
+    headline: "Schedule TikTok videos",
+    lede: "Upload a video, choose who can see it, and pick a time. PostJr trims and compresses the file in your browser and sends it to TikTok when the time comes.",
+    counted: "The caption is TikTok's title field.",
+    does: [
+      "Asks for the choices TikTok requires on every post: who can see it, whether comments, duets and stitches are allowed, and the disclosure for promotional content.",
+      "Reads what your account allows, such as the visibility options and the longest video, before it publishes.",
+      "Trims, crops and compresses video in your browser, so the file that goes up is within TikTok's limits.",
+    ],
+    know: [
+      "PostJr posts video only to TikTok. Photo posts are not supported.",
+      "TikTok does not let apps delete a post. Delete it in TikTok, then mark it deleted in PostJr.",
+      "TikTok shows posts made through an app it has not audited to you alone. PostJr's TikTok app is waiting for that audit, so posts stay private for now.",
+      "TikTok connects the account signed in on TikTok in your browser. To connect another account, choose Switch account on the TikTok screen.",
+    ],
+    faq: [
+      ["Can I schedule TikTok photo posts with PostJr?", "No. PostJr sends video to TikTok."],
+      ["Who can see a video posted through PostJr?", "You choose the visibility on each post from the options your account offers. Until TikTok has audited PostJr's app, TikTok shows these posts only to you."],
+      ["How long can a TikTok video be?", "Up to 10 minutes, and no more than your own account allows. PostJr reads your account's limit before it publishes."],
+    ],
+  },
+  threads: {
+    title: "Schedule Threads Posts (Coming Soon) | PostJr",
+    description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",
+    headline: "Schedule Threads posts",
+    lede: "Write once, choose a time, and PostJr publishes to Threads with nothing open on your side. The connection is ready and waits for Meta's app review.",
+    soon: "Threads is coming soon. PostJr cannot connect to Threads until Meta approves the app, and Meta has not yet. Until then you can write and check posts against these limits, but not send them.",
+    counted: "Threads counts what you see as one character each.",
+    does: [
+      "Checks a post against Threads' limits as you write: 500 characters, at most 5 links.",
+      "Shows the Threads preview next to your text.",
+      "Takes JPEG and PNG images, or one video.",
+    ],
+    know: [
+      "Threads connects the account signed in on threads.com in your browser. To connect another account, sign out there first or use a private window.",
+      "PostJr sends the first part of a thread only. Reply chains on Threads are not supported yet.",
+    ],
+    faq: [
+      ["When will PostJr support Threads?", "When Meta approves PostJr's app. The Threads connection is built, and Meta's review is the step that remains. We cannot give a date."],
+      ["What is the Threads post limit?", "500 characters, with at most 5 links in a post."],
+    ],
+  },
+  instagram: {
+    title: "Schedule Instagram Posts (Coming Soon) | PostJr",
+    description: "PostJr's Instagram support is built and waiting on Meta's app review. Here is what it will check: captions, hashtags, image shape, and Reels.",
+    headline: "Schedule Instagram posts",
+    lede: "Write a caption, attach an image or video, and choose a time. PostJr publishes it to your professional Instagram account. The connection is ready and waits for Meta's app review.",
+    soon: "Instagram is coming soon. PostJr cannot connect to Instagram until Meta approves the app, and Meta has not yet. Until then you can write and check posts against these limits, but not send them.",
+    counted: "Meta does not say how it counts, so PostJr counts the longest way and never undercounts. A post can have at most 30 hashtags and 20 @mentions.",
+    does: [
+      "Checks the caption, hashtag count and mention count as you write.",
+      "Checks that the image is a JPEG within Instagram's shape range, so it is not cropped in a way you did not choose.",
+      "Sends a video as a Reel.",
+      "Shows the Instagram preview next to your text.",
+    ],
+    know: [
+      "Instagram posts need an image or a video. A text-only post cannot be sent.",
+      "You need a professional account (Business or Creator). No Facebook Page is needed.",
+      "Instagram does not let apps delete a post. Delete it in Instagram, then mark it deleted in PostJr.",
+      "PostJr sends the first part of a thread only.",
+    ],
+    faq: [
+      ["When will PostJr support Instagram?", "When Meta approves PostJr's app. The Instagram connection is built, and Meta's review is the step that remains. We cannot give a date."],
+      ["Do I need a Facebook Page to schedule Instagram posts?", "No, but the Instagram account must be a Business or Creator account."],
+      ["What is the Instagram caption limit?", "2,200 characters, with at most 30 hashtags and 20 @mentions."],
+    ],
+  },
+}
+
+/** What each network page offers in the "Other networks" list: live ones first, as in the footer. */
+const others = (id: Id) => `<ul class="chips">${NETWORK_PAGES.filter((n) => n.id !== id).map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("")}</ul>`
+
+export const networkPage = (id: Id): Page => {
+  const copy = COPY[id]
+  const entry = NETWORK_PAGES.find((n) => n.id === id)!
+  const rules = rulesFor(id)
+
+  const body = `<h1>${esc(copy.headline)}</h1>
+      <div class="wave" aria-hidden="true"></div>
+      <p class="lede">${esc(copy.lede)}</p>
+      ${copy.soon ? `<p class="note">${esc(copy.soon)}</p>` : ""}
+      <p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
+      <p class="price">$0 today. 7 days free, card required, then $29 a month for up to 6 accounts.</p>
+
+      <section aria-labelledby="limits">
+        <h2 id="limits">What PostJr checks for ${esc(rules.label)}</h2>
+        <p>These come from the same rules PostJr applies when you save a post, so a post that breaks one is flagged before it is scheduled.</p>
+        ${limitsTable(id, copy)}
+        <p>To count a draft against ${esc(rules.label)} and every other network at once, use the <a href="/tools/character-counter">character counter</a>.</p>
+      </section>
+
+      <section aria-labelledby="does">
+        <h2 id="does">What PostJr does for ${esc(rules.label)}</h2>
+        <ul>${copy.does.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
+      </section>
+
+      <section aria-labelledby="know">
+        <h2 id="know">Worth knowing</h2>
+        <ul>${copy.know.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
+      </section>
+
+      <section aria-labelledby="more">
+        <h2 id="more">Other networks</h2>
+        ${others(id)}
+      </section>`
+
+  return {
+    path: entry.path,
+    title: copy.title,
+    description: copy.description,
+    body,
+    main: "doc",
+    crumbs: [["Features", "/features"]],
+    card: [copy.headline, copy.soon ? "Coming soon, waiting on Meta's app review." : "One calendar. Published with nothing open."],
+    faq: copy.faq,
+    logos: true,
+    imageAlt: `${copy.headline} with PostJr`,
+  }
+}
