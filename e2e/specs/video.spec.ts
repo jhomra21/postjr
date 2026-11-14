@@ -130,13 +130,8 @@ test("the composer trims and crops a video in the browser before it uploads", as
   await page.getByLabel("Text", { exact: true }).fill("Edited clip")
   await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
-  const editor = page.getByTestId("media-editor")
-  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
-  await editor.getByLabel("Trim start (seconds)").fill("0.5")
-  await editor.getByLabel("Trim end (seconds)").fill("2")
-  await editor.getByRole("button", { name: "Use video" }).click()
-  await expect(page.locator("li video")).toHaveCount(1, { timeout: 60_000 })
-  await page.getByRole("button", { name: "Edit video 1" }).click()
+  await applyEdits(page, { crop: "Square (1:1)", start: "0.5", end: "2" })
+  await expect(page.locator("li video")).toHaveCount(1)
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.", { timeout: 60_000 })
   await page.screenshot({ path: test.info().outputPath("compose-video.png"), fullPage: true })
   await postNow(page)
@@ -163,11 +158,9 @@ test("a square transcode from a large source is limited to 1080 pixels", async (
   // as short as 0.1 s whenever parallel workers kept the software encoder busy.
   const bytes = LARGE_SQUARE_WEBM
   await page.locator('input[type="file"]').setInputFiles({ name: "large-square.webm", mimeType: "video/webm", buffer: bytes })
-  const editor = page.getByTestId("media-editor")
-  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
-  await editor.getByRole("button", { name: "Use video" }).click()
+  await applyEdits(page, { crop: "Square (1:1)" })
   const attached = page.locator("li video")
-  await expect(attached).toHaveCount(1, { timeout: 60_000 })
+  await expect(attached).toHaveCount(1)
   await expect.poll(() => attached.evaluate((element: HTMLVideoElement) => [element.videoWidth, element.videoHeight])).toEqual([1080, 1080])
   await test.info().attach("video-square-size.json", {
     body: JSON.stringify({ source: [2160, 2160], output: [1080, 1080] }),
@@ -217,12 +210,9 @@ test("frame-rate choices produce 30 fps or preserve 60 fps", async ({ page, requ
     await page.goto("/compose")
     await addAccounts(page, handle)
     await page.locator('input[type="file"]').setInputFiles({ name: "source-60fps.mp4", mimeType: "video/mp4", buffer: Buffer.from(source) })
-    const editor = page.getByTestId("media-editor")
-    await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
-    await editor.getByRole("combobox", { name: "Frame rate" }).selectOption({ label: choice })
-    await editor.getByRole("button", { name: "Use video" }).click()
+    await applyEdits(page, { crop: "Square (1:1)", rate: choice })
     const attached = page.locator("li video")
-    await expect(attached).toBeVisible({ timeout: 60_000 })
+    await expect(attached).toBeVisible()
     const bytes = await attached.evaluate(async (element: HTMLVideoElement) => Array.from(new Uint8Array(await (await fetch(element.src)).arrayBuffer())))
 
     return outputRate(bytes)
@@ -248,7 +238,9 @@ test("a failed transcode hidden in the background restarts after the page is vis
   await page.goto("/compose")
   await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
-  await page.evaluate(() => {
+  // Armed once the clip is attached: its own poster frame is decoded too, and must not use up the failure.
+
+  const arm = () => page.evaluate(() => {
     let state = "hidden"
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
     Object.defineProperty(window, "__setVisibility", {
@@ -270,16 +262,15 @@ test("a failed transcode hidden in the background restarts after the page is vis
       return decode.apply(this, args)
     }
   })
-  const editor = page.getByTestId("media-editor")
-  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
-  await editor.getByRole("button", { name: "Use video" }).click()
-  await expect(editor.getByRole("status")).toContainText("PostJr was in the background")
+
+  const before = await applyEdits(page, { crop: "Square (1:1)" }, { wait: false, arm })
+  await expect(page.getByTestId("media-tools").getByRole("status")).toContainText("PostJr was in the background")
 
   await page.evaluate(() => {
     const instrumented: Instrumented = window
     instrumented.__setVisibility!("visible")
   })
-  await expect(page.locator("li video")).toHaveCount(1, { timeout: 60_000 })
+  await expect(page.locator("li video")).not.toHaveAttribute("src", before, { timeout: 60_000 })
   await expect(page.getByRole("alert")).toHaveCount(0)
   await test.info().attach("video-background-restart.json", {
     body: JSON.stringify({ hiddenFailureRestarted: true, attachedVideo: true, errorShown: false }),
@@ -293,7 +284,8 @@ test("a visible-page transcode failure remains an error", async ({ page, request
   await page.goto("/compose")
   await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
-  await page.evaluate(() => {
+
+  const arm = () => page.evaluate(() => {
     // oxlint-disable-next-line typescript/unbound-method -- saved to monkeypatch, then called with apply(this, args)
     const decode = VideoDecoder.prototype.decode
     let fail = true
@@ -306,9 +298,8 @@ test("a visible-page transcode failure remains an error", async ({ page, request
       return decode.apply(this, args)
     }
   })
-  const editor = page.getByTestId("media-editor")
-  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
-  await editor.getByRole("button", { name: "Use video" }).click()
+
+  await applyEdits(page, { crop: "Square (1:1)" }, { wait: false, arm })
   await expect(page.getByRole("alert")).toContainText("injected decoder failure")
   await test.info().attach("video-visible-failure.json", {
     body: JSON.stringify({ hidden: false, errorShown: true, message: "injected decoder failure" }),
@@ -436,16 +427,52 @@ const failEncoder = (page: Page, calls: number[] | "always") =>
     }
   }, calls)
 
-/** Records every distinct status text the editor shows. */
+/**
+ * The clip is attached as it comes; its edits are made from its tools afterwards, and the file is re-made from its source.
+ * Returns the player's source before the edit, so a caller can tell the edited file from the first one.
+ */
+const applyEdits = async (page: Page, edits: { crop?: string; rate?: string; start?: string; end?: string }, options: { wait?: boolean; arm?: () => Promise<void> } = {}) => {
+  await page.getByRole("button", { name: "Edit video 1" }).click()
+  const tools = page.getByTestId("media-tools")
+  const crop = tools.getByRole("combobox", { name: "Crop" })
+  // The tools offer edits once the clip is stored.
+  await expect(crop).toBeVisible({ timeout: 60_000 })
+  const before = (await page.locator("li video").getAttribute("src")) ?? ""
+  await options.arm?.()
+
+  if (edits.crop) await crop.selectOption({ label: edits.crop })
+
+  if (edits.rate) await tools.getByRole("combobox", { name: "Frame rate" }).selectOption({ label: edits.rate })
+
+  if (edits.start) await tools.getByLabel("Trim start (seconds)").fill(edits.start)
+
+  if (edits.end) await tools.getByLabel("Trim end (seconds)").fill(edits.end)
+  await tools.getByRole("button", { name: "Apply edits" }).click()
+
+  if (options.wait ?? true) await expect(page.locator("li video")).not.toHaveAttribute("src", before, { timeout: 80_000 })
+
+  return before
+}
+
+/** Records every distinct progress and status text the attachment shows: the tile's "42%" and the tools' notes. */
 const recordStatus = (page: Page) =>
   page.evaluate(() => {
     const seen: string[] = []
     const instrumented: Instrumented = window
     instrumented.__status = seen
-    new MutationObserver(() => {
-      const text = document.querySelector('[data-testid="media-editor"] [role="status"]')?.textContent
+    const last = new Map<string, string>()
 
-      if (text && text !== seen[seen.length - 1]) seen.push(text)
+    new MutationObserver(() => {
+      for (const selector of ['[data-testid="media-work"] [role="status"]', '[data-testid="media-tools"] [role="status"]']) {
+        const text = document.querySelector(selector)?.textContent
+
+        if (!text) last.delete(selector)
+
+        if (text && text !== last.get(selector)) {
+          last.set(selector, text)
+          seen.push(text)
+        }
+      }
     }).observe(document.body, { subtree: true, childList: true, characterData: true })
   })
 
@@ -482,14 +509,9 @@ const processLong = async (
   if (options.hidden) await fakeVisibility(page, "hidden")
 
   if (options.failures) await failEncoder(page, options.failures)
-  await recordStatus(page)
-  const editor = page.getByTestId("media-editor")
-  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
-  await editor.getByRole("combobox", { name: "Frame rate" }).selectOption({ label: options.rate })
-  await editor.getByLabel("Trim start (seconds)").fill(String(TRIM.start))
-  await editor.getByLabel("Trim end (seconds)").fill(String(TRIM.end))
   const started = Date.now()
-  await editor.getByRole("button", { name: "Use video" }).click()
+  // Recorded from the edit on: the attachment's own first pass shows its progress too.
+  const before = await applyEdits(page, { crop: "Square (1:1)", rate: options.rate, start: String(TRIM.start), end: String(TRIM.end) }, { wait: false, arm: () => recordStatus(page) })
 
   for (let resume = 1; resume <= (options.resumes ?? 0); resume += 1) {
     await expect.poll(async () => (await statusLog(page)).filter((text) => text.includes("resumed at")).length, { timeout: 60_000 }).toBe(resume)
@@ -499,7 +521,7 @@ const processLong = async (
 
   if (options.hidden) await setVisibility(page, "visible")
   const attached = page.locator("li video")
-  await expect(attached).toHaveCount(1, { timeout: 80_000 })
+  await expect(attached).not.toHaveAttribute("src", before, { timeout: 80_000 })
   const elapsedMs = Date.now() - started
 
   const base64 = await attached.evaluate(
@@ -535,7 +557,7 @@ for (const { fps, rate, outFps } of [
   test(`a 22 s ${fps} fps clip cropped and trimmed in segments keeps duration, frames and sound (${rate})`, async ({ page, request }) => {
     const run = await processLong(page, request, { fps, rate })
     expectLongOutput(run.analysis, outFps)
-    const percents = run.status.filter((text) => text.startsWith("Processing video") && text.includes("%")).map(percentOf)
+    const percents = run.status.filter((text) => /^\d+%$/.test(text)).map(percentOf)
     expect(percents).toEqual([...percents].sort((a, b) => a - b))
     expect(percents.at(-1)).toBeGreaterThanOrEqual(95)
     // The output plays: it decodes frames and advances.
@@ -581,10 +603,10 @@ test("a failure in the middle of segment 2, 3 and 4 resumes at the last finished
   expect(saved).toEqual([...saved].sort((a, b) => a - b))
   expect(new Set(saved).size).toBe(3)
   // Progress samples never drop, across the failures too, and never return to 0 after the first finished segment.
-  const percents = run.status.filter((text) => text.startsWith("Processing video") && text.includes("%")).map(percentOf)
+  const percents = run.status.filter((text) => /^\d+%$/.test(text)).map(percentOf)
   expect(percents).toEqual([...percents].sort((a, b) => a - b))
   const firstResume = run.status.findIndex((text) => text.includes("resumed at"))
-  expect(Math.min(...run.status.slice(firstResume).filter((text) => text.startsWith("Processing video") && text.includes("%")).map(percentOf))).toBeGreaterThanOrEqual(saved[0]!)
+  expect(Math.min(...run.status.slice(firstResume).filter((text) => /^\d+%$/.test(text)).map(percentOf))).toBeGreaterThanOrEqual(saved[0]!)
   expectLongOutput(run.analysis, fps)
   expect(Math.abs(run.analysis.durationMs - reference.analysis.durationMs)).toBeLessThanOrEqual(1000 / fps)
   expect(Math.abs(run.analysis.frames - reference.analysis.frames)).toBeLessThanOrEqual(1)
@@ -602,10 +624,7 @@ test("three failures in a row without a finished segment show the error", async 
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
   await fakeVisibility(page, "hidden")
   await failEncoder(page, "always")
-  await recordStatus(page)
-  const editor = page.getByTestId("media-editor")
-  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
-  await editor.getByRole("button", { name: "Use video" }).click()
+  const before = await applyEdits(page, { crop: "Square (1:1)" }, { wait: false, arm: () => recordStatus(page) })
 
   for (let retry = 1; retry <= 2; retry += 1) {
     await expect.poll(async () => (await statusLog(page)).filter((text) => text.includes("started again")).length).toBe(retry)
@@ -614,7 +633,8 @@ test("three failures in a row without a finished segment show the error", async 
   }
 
   await expect(page.getByRole("alert")).toContainText("injected encoder failure")
-  await expect(page.locator("li video")).toHaveCount(0)
+  // The stored clip stays as it was.
+  await expect(page.locator("li video")).toHaveAttribute("src", before)
   await test.info().attach("video-stalled.json", {
     body: JSON.stringify({ retries: 2, errorShown: true, statusLog: await statusLog(page) }),
     contentType: "application/json",

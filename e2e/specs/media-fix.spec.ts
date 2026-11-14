@@ -37,7 +37,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const chooser = page.waitForEvent("filechooser")
     await tiktok.getByRole("button", { name: "Add video" }).click()
     await (await chooser).setFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP_MP4 })
-    await page.getByRole("button", { name: "Use video" }).click()
 
     await expect(page.getByTestId(`variant-media-${ttId}`)).toContainText("Only this account gets the media below.")
     await expect(tiktok.getByRole("button", { name: "Add video" })).toHaveCount(0)
@@ -65,6 +64,5 @@ test("the composer's problem list offers Add video too", async ({ page, request 
   const chooser = page.waitForEvent("filechooser")
   await issues.getByRole("button", { name: "Add video" }).click()
   await (await chooser).setFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP_MP4 })
-  await page.getByRole("button", { name: "Use video" }).click()
   await expect(issues.getByText("TikTok needs a video.")).toHaveCount(0)
 })

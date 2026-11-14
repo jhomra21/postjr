@@ -170,7 +170,6 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
   await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
   const described = page.waitForRequest((r) => r.method() === "POST" && /\/v1\/media\/[^/]+\/describe$/.test(r.url()), { timeout: 60_000 })
-  await page.getByRole("button", { name: "Use video" }).click()
   const assetId = new URL((await described).url()).pathname.split("/").at(-2)
   await page.getByRole("button", { name: "Edit video 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.", { timeout: 60_000 })
