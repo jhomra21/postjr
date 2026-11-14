@@ -1,5 +1,5 @@
 import { type CanvasItem, type Channel, type Media, type MediaRef, Note } from "@postjr/domain/api"
-import { type MediaFacts, rulesFor, THREADS, validateVariant } from "@postjr/domain/networks"
+import { type MediaFacts, rulesFor, THREADS, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
@@ -30,8 +30,12 @@ export interface Draft {
   thread: Array<{ body: string; media: Array<MediaRef>; delayMinutes: number }>
   /** Channel id to its own text. Absent means the account posts the shared text. */
   overrides: Record<string, string>
+  /** Channel id to its own media; an empty list posts no media. Absent means the account posts the shared media. */
+  mediaOverrides: Record<string, Array<DraftMedia>>
   /** TikTok channel id to its settings. */
   tiktok: Record<string, TikTokDraft>
+  /** X channel id to its X Community, as typed: the link or the number. Absent means no community. */
+  xCommunity: Record<string, string>
   selected: Array<string>
   /** Links in the text are sent as short links; the counters and previews read the shortened text. */
   shortenLinks: boolean
@@ -69,13 +73,18 @@ export const toContent = (draft: Draft): Content => ({
   thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })), delayMinutes: part.delayMinutes })),
   channelIds: [...draft.selected],
   shortenLinks: draft.shortenLinks,
-  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
+  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok), ...Object.keys(draft.xCommunity)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId])
+    const own = draft.mediaOverrides[channelId]
+    const community = draft.xCommunity[channelId]
 
-    // The client's JSON codec would send an explicit undefined as null, so a variant without settings has no tiktok key.
-    return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok && { tiktok }) }
+    // The client's JSON codec would send an explicit undefined as null, so a variant without settings or media of its own has no such key.
+    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: own.map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }), ...(community && { xCommunityId: community }) }
   }),
 })
+
+/** The media one account posts: its own once chosen, the shared media until then. */
+export const mediaOf = (draft: Draft, channelId: string) => draft.mediaOverrides[channelId] ?? draft.media
 
 export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
 
@@ -106,7 +115,7 @@ export const roomOf = (draft: Draft, channel: Channel) => {
 export const issuesOf = (channel: Channel, draft: Draft) => {
   const rules = rulesOf(channel)
   const follow = followUpsOf(draft, channel)
-  const first = validateVariant(rules, copyOf(draft, channel.id), draft.media)
+  const first = validateVariant(rules, copyOf(draft, channel.id), mediaOf(draft, channel.id))
   const named = (index: number, issues: ReadonlyArray<string>) => (follow.length > 0 ? issues.map((issue) => `Part ${index + 1}: ${issue}`) : issues)
 
   return [
@@ -114,5 +123,6 @@ export const issuesOf = (channel: Channel, draft: Draft) => {
     // Media on a follow-up is checked by the server, which has the files' sizes.
     ...follow.flatMap((part, i) => named(i + 1, part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, received(draft, part.body), []))),
     ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
+    ...(channel.network === "x" && draft.xCommunity[channel.id] && xCommunityIdOf(draft.xCommunity[channel.id]!) === null ? [X_COMMUNITY_PROBLEM] : []),
   ]
 }

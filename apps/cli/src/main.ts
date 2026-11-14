@@ -198,12 +198,41 @@ const groupChannels = Flag.String("channel").pipe(Flag.atLeast(0), Flag.withDesc
 const publishTarget = Flag.Boolean("publish-target").pipe(Flag.optional, Flag.withDescription("Offer the group as one choice when composing"))
 const position = Flag.Int("position").pipe(Flag.optional)
 
+const startingFlags = {
+  text: Flag.String("text").pipe(Flag.optional, Flag.withDescription("Text a new draft starts with when the group is picked")),
+  clearText: Flag.Boolean("clear-text").pipe(Flag.withDefault(false), Flag.withDescription("Remove the group's starting text")),
+  variant: Flag.String("variant").pipe(Flag.atLeast(0), Flag.withDescription("A member's own starting text as channelId=text; repeat for several")),
+  community: Flag.String("community").pipe(Flag.atLeast(0), Flag.withDescription("An X account's X Community as channelId=link-or-number; repeat for several")),
+  setVariants: Flag.Boolean("set-variants").pipe(Flag.withDefault(false), Flag.withDescription("Replace the starting texts with the --variant flags given, none included")),
+}
+
+/** The starting content a group call sends, or a usage failure when a --variant is not channelId=text. */
+const withStarting = (f: { text: Option.Option<string>; clearText: boolean; variant: ReadonlyArray<string>; community: ReadonlyArray<string>; setVariants: boolean }, send: (starting: { startingText?: string | null; startingVariants?: Array<{ channelId: string; body: string | null; xCommunityId?: string }> }) => Effect.Effect<void>) => {
+  if (f.variant.some((v) => v.indexOf("=") < 1) || f.community.some((v) => v.indexOf("=") < 1)) return failed(new BadUsage({ message: "--variant and --community take channelId=value." }))
+  const starting: Parameters<typeof send>[0] = {}
+
+  if (Option.isSome(f.text)) starting.startingText = f.text.value
+  else if (f.clearText) starting.startingText = null
+
+  if (f.setVariants || f.variant.length > 0 || f.community.length > 0) {
+    const split = (v: string) => [v.slice(0, v.indexOf("=")), v.slice(v.indexOf("=") + 1)] as const
+    const members = new Map<string, { channelId: string; body: string | null; xCommunityId?: string }>()
+
+    for (const [channelId, body] of f.variant.map(split)) members.set(channelId, { channelId, body })
+
+    for (const [channelId, xCommunityId] of f.community.map(split)) members.set(channelId, { channelId, body: null, ...members.get(channelId), xCommunityId })
+    starting.startingVariants = [...members.values()]
+  }
+
+  return send(starting)
+}
+
 const groups = Command.make("groups").pipe(
   Command.withDescription("Named sets of channels"),
   Command.withSubcommands([
     Command.make("list", {}, () => out((c) => c.groups.list())),
-    Command.make("create", { name: Argument.String("name"), channel: groupChannels, publishTarget, position }, ({ name, channel, publishTarget, position }) =>
-      out((c) => c.groups.create({ payload: { name, channelIds: channel, publishTarget: opt(publishTarget), position: opt(position) } })),
+    Command.make("create", { name: Argument.String("name"), channel: groupChannels, publishTarget, position, ...startingFlags }, ({ name, channel, publishTarget, position, ...starting }) =>
+      withStarting(starting, (s) => out((c) => c.groups.create({ payload: { name, channelIds: channel, publishTarget: opt(publishTarget), position: opt(position), ...s } }))),
     ),
     Command.make(
       "update",
@@ -215,21 +244,25 @@ const groups = Command.make("groups").pipe(
         publishTarget,
         position,
         expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional),
+        ...startingFlags,
       },
-      ({ id, name, channel, members, publishTarget, position, expectedRevision }) =>
-        out((c) =>
-          c.groups.update({
-            params: { id },
-            payload: {
-              name: opt(name),
-              channelIds: members || channel.length ? channel : undefined,
-              publishTarget: opt(publishTarget),
-              position: opt(position),
-              expectedRevision: opt(expectedRevision),
-            },
-          }),
+      ({ id, name, channel, members, publishTarget, position, expectedRevision, ...starting }) =>
+        withStarting(starting, (s) =>
+          out((c) =>
+            c.groups.update({
+              params: { id },
+              payload: {
+                name: opt(name),
+                channelIds: members || channel.length ? channel : undefined,
+                publishTarget: opt(publishTarget),
+                position: opt(position),
+                expectedRevision: opt(expectedRevision),
+                ...s,
+              },
+            }),
+          ),
         ),
-    ).pipe(Command.withDescription("Change a group's name, members (--channel, or --set-channels alone to empty it), publish-target flag or position")),
+    ).pipe(Command.withDescription("Change a group's name, members (--channel, or --set-channels alone to empty it), publish-target flag, position, or starting text (--text, --clear-text, --variant, --set-variants)")),
     Command.make("delete", { id }, ({ id }) => out((c) => c.groups.delete({ params: { id } }).pipe(Effect.as({ id, deleted: true })))),
   ]),
 )

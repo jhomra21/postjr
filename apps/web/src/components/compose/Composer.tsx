@@ -18,7 +18,7 @@ import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { tiktokDraft } from "../TikTokSettings.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
-import { copyOf, timeChosen } from "../../compose/draft.ts"
+import { copyOf, mediaOf, timeChosen } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Switch } from "../../ui/switch.tsx"
@@ -40,7 +40,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
-    openFilePicker, keyboard, addPart, editPart, delayPart, removePart,
+    openFilePicker, keyboard, addPart, editPart, delayPart, removePart, listOf, useOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
   } = props.composer
 
   /** The editor's panel; a phone scrolls back up to it from a preview. */
@@ -52,6 +52,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
     setTab(id)
   }
 
+  /** Settings of its own keep an account's tab open after its text and media go back to the shared ones. */
+  const keepsTab = (channelId: string) => selectedChannels().find((c) => c.id === channelId)?.network === "tiktok" || draft.xCommunity[channelId] !== undefined
+
   const slashPresence = createPresence(() => !!slashMenu.state())
   /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens; a tall screen has room to open it, with the first preview whole. */
   const [previewsOpen, setPreviewsOpen] = createSignal(window.innerHeight >= 800)
@@ -62,9 +65,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
   /** Delivery details are one summary line that opens what X will cost and the shortcuts. */
   const [detailsOpen, setDetailsOpen] = createSignal(false)
   const xAccounts = () => selectedChannels().filter((c) => c.network === "x")
-  const altCount = () => draft.media.filter((m) => m.alt.trim()).length
+  const altCount = (channelId: string) => mediaOf(draft, channelId).filter((m) => m.alt.trim()).length
   /** The summary line shows the dearest X account's cost; the opened details list each account's own. */
-  const xCost = () => Math.max(...xAccounts().map((c) => xCostCents(copyOf(draft, c.id), altCount())))
+  const xCost = () => Math.max(...xAccounts().map((c) => xCostCents(copyOf(draft, c.id), altCount(c.id))))
 
   /** Starts an own copy of the shared text for one account and opens its tab. */
   const customize = (channelId: string) => {
@@ -164,12 +167,23 @@ export const Composer = (props: { composer: ComposerSession }) => {
         {/* Who gets it: the card's first row, on the text's 16px inset. */}
         <div class="px-4 pt-3 pb-1.5">
           <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
+          {/* The group's text never lands on words already typed; with text in the draft it waits here as a choice. */}
+          <Show when={offered()}>
+            {(group) => (
+              <p class="t-meta mt-1.5 flex flex-wrap items-center gap-x-3 text-muted-foreground" data-testid="group-starting-offer">
+                <span class="wrap-anywhere">{group().name} has starting text.</span>
+                <button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => useStarting(group())}>Use group's starting text</button>
+                <button class="underline [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => setOffered(null)}>Dismiss</button>
+              </p>
+            )}
+          </Show>
         </div>
         <CopyHeading
           channel={selectedChannels().find((c) => c.id === copyId())}
           custom={copyId() !== undefined && draft.overrides[copyId()!] !== undefined}
           channels={selectedChannels()}
           overrides={draft.overrides}
+          mediaOverrides={draft.mediaOverrides}
           onCustomize={customize}
         >
           {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
@@ -186,7 +200,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
           </Show>
         </CopyHeading>
         <Show when={selectedChannels().length > 0}>
-          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} tiktok={draft.tiktok} />
+          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} mediaOverrides={draft.mediaOverrides} tiktok={draft.tiktok} xCommunity={draft.xCommunity} />
         </Show>
 
         {/* The editor block (text and attached media) starts at 160px (200px from md up); the text grows with what is written and the media sits 12px under it, never pushed to the block's foot. */}
@@ -238,10 +252,17 @@ export const Composer = (props: { composer: ComposerSession }) => {
                 onOverride={(text) => {
                   setOverride(channelId, text)
 
-                  // Back on the shared text, the account's tab goes; TikTok keeps its own for the settings.
-                  if (text === null && selectedChannels().find((c) => c.id === channelId)?.network !== "tiktok") editVersion("all")
+                  // Back on the shared text, the account's tab goes; TikTok and an X Community keep theirs for the settings.
+                  if (text === null && !keepsTab(channelId)) editVersion("all")
                 }}
+                onXCommunity={(text) => setDraft((d) => void (text === "" ? delete d.xCommunity[channelId] : (d.xCommunity[channelId] = text)))}
                 onTikTok={(patch) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))}
+                onOwnMedia={(own) => {
+                  useOwnMedia(channelId, own)
+
+                  // Back on the shared media with no text of its own, the account's tab goes; TikTok and an X Community keep theirs for the settings.
+                  if (!own && draft.overrides[channelId] === undefined && !keepsTab(channelId)) editVersion("all")
+                }}
                 onKeyDown={shortcut}
               />
             )}
@@ -279,7 +300,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
           onChange={(e) => void pickInput(e.currentTarget)}
         />
         <MediaRow
-          media={draft.media}
+          media={listOf(draft)}
+          label={copyId() !== undefined && draft.mediaOverrides[copyId()!] ? "Media for this account" : undefined}
           notes={draft.notes}
           attachedNotes={draft.attachedNotes}
           noteOpen={noteOpen}
@@ -290,10 +312,10 @@ export const Composer = (props: { composer: ComposerSession }) => {
           altOpen={altOpen}
           altIndex={altIndex}
           onToggleAlt={(assetId) => setAltOpen(altOpen() === assetId ? null : assetId)}
-          onAlt={(index, text) => setDraft((d) => void (d.media[index]!.alt = text))}
+          onAlt={setAlt}
           onRetryDescribe={(assetId) => void retryDescribe(assetId)}
           onMove={move}
-          onRemove={(index) => setDraft((d) => void d.media.splice(index, 1))}
+          onRemove={removeMedia}
           onDragAt={onDragAt}
           onDrop={onDrop}
           onNoteDragAt={onNoteDragAt}
@@ -367,7 +389,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
             <For each={xAccounts()}>
               {(c) => (
                 <p class="tabular-nums" data-testid="x-cost" title={X_COST_NOTE}>
-                  Estimated X cost: {xCostCents(copyOf(draft, c.id), altCount())}¢ per post
+                  Estimated X cost: {xCostCents(copyOf(draft, c.id), altCount(c.id))}¢ per post
                 </p>
               )}
             </For>

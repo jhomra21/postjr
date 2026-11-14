@@ -5,7 +5,7 @@
  * ?1: assets created before this time are candidates. ?2: most assets removed.
  *
  * `named` is built once, in one pass over the posts and publications: the ids
- * a post's media and canvas hold, and the keys a publication's snapshot holds.
+ * a post's media, canvas and per-account media hold, and the keys a publication's snapshot holds.
  * `threaded` holds the same for thread parts (D1 allows five terms in one
  * compound SELECT, so it is a second set). Each candidate is then a lookup in both. Matching by substring per candidate
  * would read every post and publication again for every asset.
@@ -13,6 +13,7 @@
 export const ORPHAN_ASSETS_SQL = `WITH named(ref) AS MATERIALIZED (
            SELECT json_extract(m.value, '$.assetId') FROM post p, json_each(p.media_json) m
            UNION SELECT json_extract(c.value, '$.assetId') FROM post p, json_each(p.canvas_json) c
+           UNION SELECT json_extract(m.value, '$.assetId') FROM post_variant v, json_each(v.media_json) m
            UNION SELECT json_extract(i.value, '$.key') FROM publication pub, json_each(pub.snapshot_json, '$.images') i
            UNION SELECT json_extract(pub.snapshot_json, '$.video.key') FROM publication pub),
          threaded(ref) AS MATERIALIZED (

@@ -133,6 +133,7 @@ const TweetFields = Schema.Struct({
   text: Schema.optional(Schema.String),
   media: Schema.optional(Schema.Struct({ media_ids: Schema.optional(Schema.Array(Schema.String)) })),
   reply: Schema.optional(Schema.Struct({ in_reply_to_tweet_id: Schema.String })),
+  community_id: Schema.optional(Schema.String),
 })
 
 export const xFake = (deps: Deps) => {
@@ -359,13 +360,13 @@ export const xFake = (deps: Deps) => {
     const mediaIds = body.media?.media_ids ?? []
 
     const record = (status: number, extra: ReceiptEntry = {}) =>
-      deps.receipt({ method: req.method, path: "/x/tweets", handle, mode: b.publish, status, body: { text, mediaIds }, ...extra })
+      deps.receipt({ method: req.method, path: "/x/tweets", handle, mode: b.publish, status, body: { text, mediaIds, communityId: body.community_id }, ...extra })
 
     const refuse = (status: number, title: string, detail: string) => (record(status, { detail }), problem(status, title, detail))
 
     if (b.delayMs) await Bun.sleep(b.delayMs)
 
-    if (Object.keys(sent).some((k) => k !== "text" && k !== "media" && k !== "reply")) return refuse(400, "Invalid Request", "Unknown fields.")
+    if (Object.keys(sent).some((k) => k !== "text" && k !== "media" && k !== "reply" && k !== "community_id")) return refuse(400, "Invalid Request", "Unknown fields.")
     const replyTo = body.reply?.in_reply_to_tweet_id ?? null
 
     if (replyTo !== null && !posts.some((p) => p.id === replyTo)) return refuse(403, "Forbidden", "Reply to a post that does not exist.")

@@ -23,7 +23,7 @@ const REVIEW_PATH = /^\/review\/([^/]+)\/?$/
 export const reviewToken = (pathname: string) => REVIEW_PATH.exec(pathname)?.[1]
 
 /** What the previews read: the page's targets as accounts, each with the exact text it would post. */
-const channelOf = (target: Page["targets"][number], index: number): Channel => ({ ...target, id: `target-${index}`, status: "active", lastCheckedAt: null, lastError: null })
+const channelOf = (target: Page["targets"][number], index: number): Channel => ({ ...target, id: `target-${index}`, status: "active", lastCheckedAt: null, lastError: null, reconnectBy: null })
 
 const draftOf = (page: Page): Draft => ({
   body: page.body,
@@ -33,7 +33,9 @@ const draftOf = (page: Page): Draft => ({
   attachedNotes: [],
   thread: [],
   overrides: Object.fromEntries(page.targets.map((t, i) => [`target-${i}`, t.text])),
+  mediaOverrides: {},
   tiktok: {},
+  xCommunity: {},
   selected: [],
   shortenLinks: false,
   when: "now",

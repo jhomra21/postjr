@@ -4,7 +4,7 @@
  * snapshot names for a week is deleted, row and R2 object; everything named stays.
  *
  * Failure modes guarded against:
- * - an asset still named by a post's media, a post's canvas or a publication snapshot is deleted
+ * - an asset still named by a post's media, a post's canvas, an account's own media on a post or a publication snapshot is deleted
  * - an asset younger than a week is deleted
  * - an orphan is kept: its row still answers, or its file is still served
  * - the sweep never runs from the daily maintenance (an old orphan survives a run a week on)
@@ -53,8 +53,12 @@ test("the weekly sweep deletes week-old media nothing names and keeps the rest",
   const inMedia = await uploadVideo(request, CLIP_MP4, FACTS)
   const onCanvas = await uploadVideo(request, CLIP_MP4, FACTS)
   const inSnapshot = await uploadVideo(request, CLIP_MP4, FACTS)
+  const inVariant = await uploadVideo(request, CLIP_MP4, FACTS)
 
   expect((await request.post("/v1/posts", { data: { body: "Attached", media: [{ assetId: inMedia.id, alt: "A clip" }] } })).ok()).toBe(true)
+  // Only an account's own media names this one: no post media, canvas or snapshot does.
+  const own = await request.post("/v1/posts", { data: { body: "Own media", variants: [{ channelId: channel.id, body: null, media: [{ assetId: inVariant.id, alt: "A clip" }] }] } })
+  expect(own.ok(), await own.text()).toBe(true)
   expect((await request.post("/v1/posts", { data: { body: "Scratch", canvas: [{ assetId: onCanvas.id, x: 0, y: 0, w: 320, h: 180, z: 0 }] } })).ok()).toBe(true)
   // Published, then taken out of the post: only the publication's snapshot still names the file.
   const published = await json(await request.post("/v1/posts", { data: { body: "Went out", media: [{ assetId: inSnapshot.id, alt: "A clip" }] } }), Post)
@@ -92,13 +96,13 @@ test("the weekly sweep deletes week-old media nothing names and keeps the rest",
   await sweep(request, second + 7 * DAY)
   expect(lastSweep()).toBe(second + 7 * DAY)
 
-  for (const kept of [inMedia, onCanvas, inSnapshot]) expect(await status(request, kept)).toEqual({ row: 200, file: 200 })
+  for (const kept of [inMedia, onCanvas, inSnapshot, inVariant]) expect(await status(request, kept)).toEqual({ row: 200, file: 200 })
   expect((await request.get(`/v1/publications/${pending.publications[0]!.id}`).then((r) => r.json())).state).toBe("scheduled")
 
   const log = readFileSync(`${import.meta.dirname}/../${stateDir()}/dev.log`, "utf8")
   const runs = log.split("\n").filter((line) => line.includes("orphan media sweep removed"))
   await test.info().attach("media-sweep.json", {
-    body: JSON.stringify({ orphan: orphan.id, kept: [inMedia.id, onCanvas.id, inSnapshot.id], statements: "1 DELETE … RETURNING, 1 R2 delete", runs }, null, 2),
+    body: JSON.stringify({ orphan: orphan.id, kept: [inMedia.id, onCanvas.id, inSnapshot.id, inVariant.id], statements: "1 DELETE … RETURNING, 1 R2 delete", runs }, null, 2),
     contentType: "application/json",
   })
 })

@@ -1,6 +1,6 @@
-import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, mastodonLength, utf8Bytes, xLength } from "./text.ts"
+import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, linkedinLength, mastodonLength, utf8Bytes, xLength } from "./text.ts"
 
-export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x"] as const
+export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin"] as const
 
 export type Network = (typeof Networks)[number]
 
@@ -11,7 +11,19 @@ export type Network = (typeof Networks)[number]
  */
 export const CANNOT_DELETE: ReadonlySet<Network> = new Set(["tiktok"])
 
-/** Networks that send a thread: each part after the first is a reply to the part before it. The others send part 1 only. */
+/**
+ * Networks whose sign-in ends on a fixed date and cannot be renewed (LinkedIn: 60 days, refresh tokens only for its
+ * approved partners). Their channels carry `reconnectBy`, the day the owner has to connect again.
+ */
+export const EXPIRING_SIGN_IN: ReadonlySet<Network> = new Set(["linkedin"])
+
+/** How long before that day the account starts asking to be reconnected. */
+export const RECONNECT_NOTICE_MS = 7 * 24 * 60 * 60 * 1000
+
+/**
+ * Networks that send a thread: each part after the first is a reply to the part before it. The others send part 1 only.
+ * LinkedIn is out: a comment needs w_member_social_feed, which "Share on LinkedIn" does not grant (comments-api, 2026-11).
+ */
 export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon"])
 
 export const cannotDeleteMessage = (network: Network) => {
@@ -33,6 +45,7 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   threads: "Threads connects the account signed in on threads.com in this browser. For another account, sign out there first or use a private window.",
   instagram: "Facebook shows the Instagram accounts your Facebook account manages. Tick only the one to connect.",
   mastodon: "Mastodon connects the account signed in on that server in this browser. For another account, sign out there first.",
+  linkedin: "LinkedIn connects the account signed in on linkedin.com in this browser. For another account, sign out there first. LinkedIn asks you to connect again every 60 days.",
 }
 
 export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
@@ -93,10 +106,23 @@ export interface TikTokCreator {
   readonly maxDurationSec: number
 }
 
-/** Per-network settings of one post. Only TikTok has any. */
+/** Per-network settings of one post: TikTok's required choices, and the X Community an X post goes to. */
 export interface PostSettings {
   readonly tiktok?: TikTokSettings | undefined
+  /** An X Community's id (the digits); see `xCommunityIdOf`. */
+  readonly xCommunityId?: string | undefined
 }
+
+const COMMUNITY_URL = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/i\/communities\/(\d{1,25})\/?(?:[?#].*)?$/i
+
+/** The id of an X Community from its link (https://x.com/i/communities/<id>) or the bare digits; null when it is neither. */
+export const xCommunityIdOf = (input: string): string | null => {
+  const text = input.trim()
+
+  return /^\d{1,25}$/.test(text) ? text : (COMMUNITY_URL.exec(text)?.[1] ?? null)
+}
+
+export const X_COMMUNITY_PROBLEM = "Use the community's link (https://x.com/i/communities/…) or its number."
 
 /** What the API refuses in a post's TikTok settings, as messages. */
 export const tiktokProblems = (settings: TikTokSettings | undefined): ReadonlyArray<string> =>
@@ -306,6 +332,22 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         gifPixels: null,
         // Accounts without Premium post videos up to 20 minutes. X's 0.5-second minimum fails cleanly at finalize.
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 20 * 60_000, maxPixels: null },
+      }
+    case "linkedin":
+      // LinkedIn Posts, Images and Videos APIs and the little text format (learn.microsoft.com, 2026-11).
+      return {
+        label: "LinkedIn",
+        maxChars: 3000,
+        length: linkedinLength,
+        // multiImage takes 2 to 20; the composer attaches up to 4.
+        maxImages: 20,
+        requiresMedia: false,
+        imageMimes: new Set(["image/jpeg", "image/png", "image/gif"]),
+        // LinkedIn documents a pixel cap and no byte cap; this is PostJr's own.
+        imageBytes: 8 * 1024 * 1024,
+        imagePixels: 36_152_320,
+        gifPixels: 36_152_320,
+        video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 30 * 60_000, minDurationMs: 3000, maxPixels: null },
       }
   }
 }

@@ -4,7 +4,7 @@ import { api, messageOf } from "../api.ts"
 import { boundsOf } from "../canvas/camera.ts"
 import { pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import type { Draft } from "./draft.ts"
-import { toDraft } from "./draft.ts"
+import { type DraftMedia, toDraft } from "./draft.ts"
 import { moveCanvasItem, placedMedia, placedNote, withoutCanvasItem } from "./canvas-items.ts"
 import { classifyFile, prepareForUpload, refusalMessage } from "./intake.ts"
 
@@ -22,16 +22,20 @@ export const createComposerMedia = (deps: {
   setPicked: (picked: Picked | null) => void
   full: () => boolean
   maxMedia: () => number
+  /** The attachments an attach, move or removal works on now: an account's own media while its tab has some, else the post's. */
+  listOf: (draft: Draft) => Array<DraftMedia>
   signal: AbortSignal
   saveCanvas: () => void
 }) => {
-  const { draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, signal, saveCanvas } = deps
+  const { draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, listOf, signal, saveCanvas } = deps
+  /** Every attachment the draft holds, the post's and each account's own. */
+  const everyMedia = (d: Draft) => [...d.media, ...Object.values(d.mediaOverrides).flat()]
 
   /** Why one more attachment cannot join the post now, or null. */
   const refusal = (video: boolean) => {
     if (full()) return picked() ? "Finish the attachment you are editing first." : `This post takes at most ${maxMedia()} attachments.`
 
-    if (video ? draft.media.length > 0 : draft.media.some((m) => m.kind === "video")) return "Every supported network takes one video on its own. Remove the attached media to add this file."
+    if (video ? listOf(draft).length > 0 : listOf(draft).some((m) => m.kind === "video")) return "Every supported network takes one video on its own. Remove the attached media to add this file."
 
     return null
   }
@@ -147,7 +151,7 @@ export const createComposerMedia = (deps: {
     }
 
     setDraft((d) => {
-      const item = d.media.find((m) => m.assetId === assetId)
+      const item = everyMedia(d).find((m) => m.assetId === assetId)
 
       if (!item) return
 
@@ -160,7 +164,7 @@ export const createComposerMedia = (deps: {
   /** Asks again for an image whose description failed. */
   const retryDescribe = async (assetId: string) => {
     setDraft((d) => {
-      const item = d.media.find((m) => m.assetId === assetId)
+      const item = everyMedia(d).find((m) => m.assetId === assetId)
 
       if (item) Object.assign(item, { describing: true, describeFailed: false })
     })
@@ -174,7 +178,9 @@ export const createComposerMedia = (deps: {
     const initialAlt = prepared.caption ?? ""
     const canDescribe = !prepared.video || prepared.frame !== null
     setDraft((d) => {
-      if (!d.media.some((m) => m.assetId === media.id)) d.media.push({ ...toDraft(media, initialAlt), describing: !initialAlt && canDescribe })
+      const list = listOf(d)
+
+      if (!list.some((m) => m.assetId === media.id)) list.push({ ...toDraft(media, initialAlt), describing: !initialAlt && canDescribe })
     })
     setFiles((f) => void (f[media.id] = media))
     setPicked(null)
@@ -208,9 +214,10 @@ export const createComposerMedia = (deps: {
 
   const move = (index: number, by: number) =>
     setDraft((d) => {
-      const [item] = d.media.splice(index, 1)
+      const list = listOf(d)
+      const [item] = list.splice(index, 1)
 
-      if (item) d.media.splice(Math.max(0, Math.min(d.media.length, index + by)), 0, item)
+      if (item) list.splice(Math.max(0, Math.min(list.length, index + by)), 0, item)
     })
 
   /** A new canvas item for `media`, centred on `at` and stepped down by `i` places when several land together. */

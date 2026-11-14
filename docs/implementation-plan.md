@@ -508,7 +508,7 @@ Without `schedule`, edits keep the existing scheduled channels and times.
 Separate `/schedule` and `/cancel` calls clear save replay eligibility.
 
 Content comparison keeps body text and media order exact, treats omitted media and variants
-as empty, ignores variants with a null body and no TikTok settings, and sorts variants by channel id. Schedule channel ids are
+as empty, ignores variants with a null body, no TikTok settings and no own media, and sorts variants by channel id. Schedule channel ids are
 deduplicated and sorted. The original optional due time is compared, not the server's
 clamped time, so retrying a publish-now request does not change its due time.
 

@@ -3,6 +3,7 @@ import type { Adapter } from "./adapter.ts"
 import { blueskyAdapter } from "./bluesky.ts"
 import { fakeAdapter } from "./fake.ts"
 import { instagramAdapter } from "./instagram.ts"
+import { linkedinAdapter } from "./linkedin.ts"
 import { mastodonAdapter, useFakeMastodon } from "./mastodon.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
@@ -26,6 +27,8 @@ export interface AdapterConfig {
   readonly tiktok?: AppCredentials | undefined
   /** The X app's OAuth 2.0 client id and client secret. */
   readonly x?: AppCredentials | undefined
+  /** The LinkedIn app's client id and primary client secret. */
+  readonly linkedin?: AppCredentials | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -80,6 +83,16 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       ...quick,
       // Segments of 100,000 bytes give the e2e clip (338,802 bytes) four.
       segmentBytes: fake ? 100_000 : undefined,
+    }))
+  }
+
+  if (config.linkedin) {
+    all.push(linkedinAdapter({
+      clientId: config.linkedin.id,
+      clientSecret: config.linkedin.secret,
+      apiHost: fake ? `${fake}/linkedin` : "https://api.linkedin.com",
+      authHost: fake ? `${fake}/linkedin` : "https://www.linkedin.com",
+      ...quick,
     }))
   }
 

@@ -30,6 +30,23 @@ export const linkCount = (text: string): number => (text.includes("http") ? new 
 export const hashtagCount = (text: string): number => (text.includes("#") ? (text.match(TAG_RE) ?? []).length : 0)
 export const instagramMentionCount = (text: string): number => (text.includes("@") ? (text.match(IG_MENTION_RE) ?? []).length : 0)
 
+const LINKEDIN_RESERVED_RE = /[\\|{}@[\]()<>#*_~]/g
+const LINKEDIN_TAG_WORD_RE = /[\p{L}\p{N}]/u
+
+/**
+ * A post's text as LinkedIn's Posts API reads it, in its "little" text format (learn.microsoft.com, little-text-format):
+ * every reserved character, the backslash first, takes a backslash, even where it is no element. The one exception
+ * is a "#" that starts a word and is followed by a letter or digit: little reads that as a hashtag element, so tags
+ * link. A tag ends at its first "_" or other reserved character, which is escaped and so stays plain text.
+ */
+export const linkedinCommentary = (text: string): string =>
+  text.replace(LINKEDIN_RESERVED_RE, (char, at: number) =>
+    char === "#" && (at === 0 || /\s/.test(text[at - 1]!)) && LINKEDIN_TAG_WORD_RE.test(text[at + 1] ?? "") ? char : `\\${char}`,
+  )
+
+/** LinkedIn limits the commentary it receives, escapes included, so the escaped text is what counts (the docs say neither way). */
+export const linkedinLength = (text: string): number => linkedinCommentary(text).length
+
 /** Mastodon counts every URL as `urlLength` characters and a remote mention as its local part. */
 export const mastodonLength = (text: string, urlLength = 23): number =>
   graphemes(text.replace(URL_RE, "x".repeat(urlLength)).replace(MASTO_MENTION_RE, "$1@$2"))

@@ -50,7 +50,7 @@ const occurrence = (row: SeriesRow, due: number, copies: ReadonlyArray<{ readonl
        WHERE id = ?6 AND EXISTS (SELECT 1 FROM series WHERE id = ?4 AND state = 'active' AND created_count = ?5) ON CONFLICT DO NOTHING`,
       postId, now, ulid(), row.id, row.created_count, row.last_post_id,
     ),
-    stmt(`INSERT INTO post_variant (post_id, channel_id, body, settings_json) SELECT ?1, channel_id, body, settings_json FROM post_variant WHERE post_id = ?2 AND ${created}`, postId, row.last_post_id),
+    stmt(`INSERT INTO post_variant (post_id, channel_id, body, media_json, settings_json) SELECT ?1, channel_id, body, media_json, settings_json FROM post_variant WHERE post_id = ?2 AND ${created}`, postId, row.last_post_id),
     ...copies.map((copy) =>
       stmt(
         `INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)

@@ -1,4 +1,4 @@
-import { MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
+import { type Group, MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
 import { type Network } from "@postjr/domain/networks"
 import { useNavigate, useSearchParams } from "@solidjs/router"
 import { Array as Arr } from "effect"
@@ -33,6 +33,8 @@ export interface ComposerHandle {
 export interface ComposerProps {
   post?: Post
   media?: ReadonlyArray<DraftMedia>
+  /** Each account's own media, by channel id, for the variants that have it. */
+  variantMedia?: Readonly<Record<string, ReadonlyArray<DraftMedia>>>
   /** The canvas items' assets, loaded with the post. */
   assets?: ReadonlyArray<Media>
   /** A new draft was saved for the first time (Save draft or an autosave), so the page now has an id. */
@@ -72,7 +74,9 @@ export const createComposer = (props: ComposerProps) => {
     attachedNotes: [...(props.post?.attachedNotes ?? [])],
     thread: (props.post?.thread ?? []).map((part) => ({ body: part.body, media: [...part.media], delayMinutes: part.delayMinutes })),
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
+    mediaOverrides: Object.fromEntries(Object.entries(props.variantMedia ?? {}).map(([channelId, media]) => [channelId, [...media]])),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
+    xCommunity: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.xCommunityId ? [[v.channelId, v.xCommunityId]] : []))),
     // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
     selected: [...new Set([...scheduled.map((p) => p.channelId), ...(props.post?.channelIds ?? [])])],
     shortenLinks: props.post?.shortenLinks ?? false,
@@ -85,7 +89,7 @@ export const createComposer = (props: ComposerProps) => {
   const repeat = () => ruleOf(draft.repeat, draft.at)
 
   /** Every asset the draft can draw or attach, by id: the post's media, the canvas assets, and whatever is attached or dropped later. */
-  const [files, setFiles] = createStore<Record<string, Media>>(Object.fromEntries([...(props.media ?? []).map(toMedia), ...(props.assets ?? [])].map((m) => [m.id, m])))
+  const [files, setFiles] = createStore<Record<string, Media>>(Object.fromEntries([...(props.media ?? []), ...Object.values(props.variantMedia ?? {}).flat()].map(toMedia).concat(props.assets ?? []).map((m) => [m.id, m])))
   const [error, setError] = createSignal<string | null>(null)
   /** The error is the plan's refusal (402), shown with a link to Billing. */
   const [refused, setRefused] = createSignal(false)
@@ -116,10 +120,12 @@ export const createComposer = (props: ComposerProps) => {
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
   /** The tab's account; a tab whose account was removed falls back to All accounts. */
   const copyId = createMemo(() => selectedChannels().find((c) => c.id === tab())?.id)
+  /** The attachments the editor shows: the tab account's own media once it has some, the shared media otherwise. */
+  const listOf = (d: Draft) => d.mediaOverrides[copyId() ?? ""] ?? d.media
   /** No more images or video fit; notes still do. */
-  const mediaFull = () => draft.media.length >= maxMedia()
+  const mediaFull = () => listOf(draft).length >= maxMedia()
   const full = () => picked() !== null || mediaFull()
-  const altIndex = () => draft.media.findIndex((m) => m.assetId === altOpen())
+  const altIndex = () => listOf(draft).findIndex((m) => m.assetId === altOpen())
   const networks = createMemo(() => [...new Set(selectedChannels().map((c) => c.network))])
 
   /** What is left of a network's limit: the tightest account's when several share the network. */
@@ -129,7 +135,13 @@ export const createComposer = (props: ComposerProps) => {
     )
 
   // Every network takes one video, so one attachment is always possible, even where images are not (TikTok).
-  const maxMedia = () => Math.max(1, Math.min(4, ...selectedChannels().map((c) => rulesOf(c).maxImages)))
+  // Accounts with media of their own do not hold the shared media to their limits, and an own list holds to its account's.
+  const maxMedia = () => {
+    const own = copyId() !== undefined && draft.mediaOverrides[copyId()!] !== undefined
+
+    return Math.max(1, Math.min(4, ...selectedChannels().filter((c) => (own ? c.id === copyId() : draft.mediaOverrides[c.id] === undefined)).map((c) => rulesOf(c).maxImages)))
+  }
+
   const blocked = () => selectedChannels().some((c) => issuesOf(c, draft).length > 0)
 
   const toggle = (id: string) =>
@@ -137,12 +149,53 @@ export const createComposer = (props: ComposerProps) => {
       d.selected = d.selected.includes(id) ? d.selected.filter((x) => x !== id) : [...d.selected, id]
     })
 
-  /** A group is one checkbox over its members: on adds them all, off removes them all. */
-  const toggleGroup = (members: ReadonlyArray<string>) =>
+  /** The group whose starting text was not used because the draft already had text; the composer offers it as an explicit action. */
+  const [offered, setOffered] = createSignal<Group | null>(null)
+
+  const hasStarting = (group: Group) => (group.startingText ?? "") !== "" || group.startingVariants.some((v) => v.body !== null)
+
+  /** An X Community is a setting, not words: choosing the group sets it for its members even over a draft with text. */
+  const applyCommunities = (group: Group, members: ReadonlyArray<string>) =>
     setDraft((d) => {
-      const all = members.every((id) => d.selected.includes(id))
+      for (const v of group.startingVariants) if (v.xCommunityId && members.includes(v.channelId)) d.xCommunity[v.channelId] = v.xCommunityId
+    })
+
+  /** Nothing the person wrote yet: no shared text, no account's own text, no thread. */
+  const untouched = () => draft.body.trim() === "" && Object.keys(draft.overrides).length === 0 && draft.thread.every((part) => part.body.trim() === "")
+
+  /** Puts the group's starting text in the draft: the shared text, and an own text for each member that has one. */
+  const applyStarting = (group: Group, members: ReadonlyArray<string>) =>
+    setDraft((d) => {
+      if (group.startingText) d.body = group.startingText
+
+      for (const v of group.startingVariants) if (v.body !== null && members.includes(v.channelId)) d.overrides[v.channelId] = v.body
+    })
+
+  /**
+   * A group is one checkbox over its members: on adds them all, off removes them all. Choosing it also brings its
+   * starting text, but only into a draft with no text yet; otherwise the text is offered, never put over what was typed.
+   */
+  const toggleGroup = (group: Group, members: ReadonlyArray<string>) => {
+    const all = members.every((id) => draft.selected.includes(id))
+    const empty = untouched()
+
+    setDraft((d) => {
       d.selected = all ? d.selected.filter((id) => !members.includes(id)) : [...new Set([...d.selected, ...members])]
     })
+
+    if (all) return void (offered()?.id === group.id && setOffered(null))
+    applyCommunities(group, members)
+
+    if (!hasStarting(group)) return
+
+    if (empty) applyStarting(group, members)
+    else setOffered(group)
+  }
+
+  const useStarting = (group: Group) => {
+    applyStarting(group, draft.selected)
+    setOffered(null)
+  }
 
   const input = () => toContent(draft)
 
@@ -168,8 +221,18 @@ export const createComposer = (props: ComposerProps) => {
     editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, addFiles, addToPost, retryDescribe, move,
     moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas,
   } = createComposerMedia({
-    draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, signal: controller.signal, saveCanvas: session.now,
+    draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, listOf, signal: controller.signal, saveCanvas: session.now,
   })
+
+  /** An account's own media starts as a copy of the shared media; leaving it returns the account to the shared media. */
+  const useOwnMedia = (channelId: string, own: boolean) =>
+    setDraft((d) => {
+      if (own) d.mediaOverrides[channelId] = d.media.map((m) => ({ ...m }))
+      else delete d.mediaOverrides[channelId]
+    })
+
+  const setAlt = (index: number, text: string) => setDraft((d) => void (listOf(d)[index]!.alt = text))
+  const removeMedia = (index: number) => setDraft((d) => void listOf(d).splice(index, 1))
 
   const save = async (schedule: boolean) => {
     if (busy()) return
@@ -360,14 +423,15 @@ export const createComposer = (props: ComposerProps) => {
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-attachment-index]")
 
     if (dropTargetAt(e) === "media-row") {
-      const from = draft.media.findIndex((media) => media.assetId === item.assetId)
+      const from = listOf(draft).findIndex((media) => media.assetId === item.assetId)
 
       setDraft((d) => {
-        const targetIndex = Number(target?.dataset.attachmentIndex ?? d.media.length)
+        const list = listOf(d)
+        const targetIndex = Number(target?.dataset.attachmentIndex ?? list.length)
         const afterMid = !!target && e.clientX > target.getBoundingClientRect().left + target.getBoundingClientRect().width / 2
-        const [moved] = d.media.splice(from, 1)
+        const [moved] = list.splice(from, 1)
 
-        if (moved) d.media.splice(Math.min(d.media.length, reorderIndex(from, targetIndex, afterMid)), 0, moved)
+        if (moved) list.splice(Math.min(list.length, reorderIndex(from, targetIndex, afterMid)), 0, moved)
       })
     } else if (stage && dropTargetAt(e) === "canvas") placeOnCanvas(files[item.assetId]!, stage.worldAt(e.clientX, e.clientY))
   }
@@ -403,6 +467,7 @@ export const createComposer = (props: ComposerProps) => {
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
+    listOf, useOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
   }
 }
