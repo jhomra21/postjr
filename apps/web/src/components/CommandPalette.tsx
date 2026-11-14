@@ -104,7 +104,6 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
     const go = (path: string) => () => navigate(path)
 
     const recent = posts()
-      .filter((p) => p.deleteRequestedAt === null)
       .toSorted((a, b) => b.updatedAt - a.updatedAt)
 
     return [

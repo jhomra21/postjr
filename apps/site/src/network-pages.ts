@@ -172,7 +172,7 @@ const COPY: Record<Id, Copy> = {
     ],
     know: [
       "PostJr posts video only to TikTok. Photo posts are not supported.",
-      "TikTok does not let apps delete a post. Deleting it in PostJr removes it from PostJr and gives you the link to delete it in TikTok.",
+      "TikTok does not let apps delete a post. Deleting it in PostJr marks it Deleted in PostJr and gives you the link to delete it in TikTok.",
       "TikTok shows posts made through an app it has not audited to you alone. PostJr's TikTok app is waiting for that audit, so posts stay private for now.",
       "TikTok connects the account signed in on TikTok in your browser. To connect another account, choose Switch account on the TikTok screen.",
     ],
@@ -219,7 +219,7 @@ const COPY: Record<Id, Copy> = {
     know: [
       "Instagram posts need an image or a video. A text-only post cannot be sent.",
       "You need a professional account (Business or Creator). No Facebook Page is needed.",
-      "Instagram does not let apps delete a post. Deleting it in PostJr removes it from PostJr and gives you the link to delete it in Instagram.",
+      "Instagram does not let apps delete a post. Deleting it in PostJr marks it Deleted in PostJr and gives you the link to delete it in Instagram.",
       "Later parts of a post go out as your first comments under it, at once, after a wait, or once it gets enough likes or comments.",
     ],
     faq: [

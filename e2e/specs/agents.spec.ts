@@ -90,12 +90,12 @@ for (const mode of ["legacy", "auto"] as const) {
     const { results } = (await call("create_posts", { posts: [{ body: `Batch draft one (${mode})` }, { body: `Batch draft two (${mode})` }] })).value
     const drafts = results.map((r: { post: { id: string } }) => r.post.id)
     const refused = (await call("delete_posts", { postIds: [post.id, ...drafts] })).value.results
-    expect(refused.map((r: { status: string }) => r.status)).toEqual(["refused", "deleted", "deleted"])
+    expect(refused.map((r: { status: string }) => r.status)).toEqual(["refused", "removed", "removed"])
     const pending = (await call("delete_from_networks", { postIds: [post.id] })).value.results
     expect(pending.map((r: { status: string }) => r.status)).toEqual(["pending", "pending", "pending"])
 
     for (const h of handles) await expect.poll(async () => (await fakePosts(request, h)).length, { timeout: 20_000 }).toBe(0)
-    expect((await call("delete_posts", { postIds: [post.id] })).value.results[0].status).toBe("deleted")
+    expect((await call("delete_posts", { postIds: [post.id] })).value.results[0].status).toBe("removed")
     expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(404)
     await client.close()
   })

@@ -102,12 +102,14 @@ test("deleting posts everywhere waits for the networks, refuses what is still pu
   expect(response.ok(), await response.text()).toBe(true)
   const { results } = await json(response, DeletePostsResult)
   expect(results).toEqual([
-    { postId: live.postId, status: "deleting", deletedFrom: ["fake"] },
-    { postId: draft.id, status: "deleted" },
+    { postId: live.postId, status: "kept", deletedFrom: ["fake"] },
+    { postId: draft.id, status: "removed" },
     { postId: publishing.id, status: "refused", message: expect.stringContaining("publishing") },
   ])
   expect((await request.get(`/v1/posts/${draft.id}`)).status()).toBe(404)
-  await expect.poll(async () => (await request.get(`/v1/posts/${live.postId}`)).status(), { timeout: 30_000 }).toBe(404)
+
+  for (const id of live.publicationIds) await expect.poll(async () => (await publication(request, id)).deletion, { timeout: 30_000 }).toBe("deleted")
+  expect((await request.get(`/v1/posts/${live.postId}`)).status()).toBe(200)
   expect(await fakePosts(request, a)).toHaveLength(0)
   expect(await fakePosts(request, b)).toHaveLength(0)
   expect((await request.get(`/v1/posts/${publishing.id}`)).ok()).toBe(true)
@@ -122,7 +124,7 @@ test("deleting a post everywhere cancels its scheduled copies, so a lagging netw
   await fakeFor(request, live, { publish: "error" })
 
   const response = await request.post("/v1/posts/delete", { data: { postIds: [post.postId], fromNetworks: true } })
-  expect((await json(response, DeletePostsResult)).results).toEqual([{ postId: post.postId, status: "deleting", deletedFrom: ["fake"] }])
+  expect((await json(response, DeletePostsResult)).results).toEqual([{ postId: post.postId, status: "kept", deletedFrom: ["fake"] }])
   expect((await publication(request, scheduled)).state).toBe("cancelled")
   await tick(request, due + MINUTE)
   expect((await publication(request, scheduled)).state).toBe("cancelled")
@@ -148,7 +150,9 @@ test("deleting posts with more network copies than one queue batch deletes them 
 
   for (const h of handles) await expect.poll(async () => (await fakePosts(request, h)).length, { timeout: 120_000 }).toBe(0)
 
-  for (const { id } of items) await expect.poll(async () => (await request.get(`/v1/posts/${id}`)).status(), { timeout: 30_000 }).toBe(404)
+  for (const id of copies) await expect.poll(async () => (await publication(request, id)).deletion, { timeout: 30_000 }).toBe("deleted")
+
+  for (const { id } of items) expect((await request.get(`/v1/posts/${id}`)).status()).toBe(200)
 })
 
 test("the web app selects several drafts or publications and acts on them together", async ({ page, request }) => {
@@ -202,13 +206,14 @@ test("the web app selects several drafts or publications and acts on them togeth
 
   for (const l of live) expect((await request.get(`/v1/posts/${l.postId}`)).ok()).toBe(true)
 
-  // "Delete everywhere" from the editor: off the network, then out of PostJr.
+  // "Delete" from the editor: off the network; the post stays, marked Deleted.
   const everywhere = await publishedTo(request, `Delete from the editor ${marker}`, [channel.id])
   await page.goto(`/posts/${everywhere.postId}`)
   await page.getByRole("button", { name: "Post actions" }).click()
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
-  await expect.poll(async () => (await request.get(`/v1/posts/${everywhere.postId}`)).status(), { timeout: 20_000 }).toBe(404)
+  await expect.poll(async () => (await publication(request, everywhere.publicationIds[0]!)).deletion, { timeout: 20_000 }).toBe("deleted")
+  expect((await request.get(`/v1/posts/${everywhere.postId}`)).status()).toBe(200)
   expect(await fakePosts(request, handle)).toHaveLength(0)
 })

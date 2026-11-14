@@ -56,12 +56,10 @@ const isForeignKeyFailure = (e: Error) => e.message.includes("FOREIGN KEY constr
  * cancelled and network-deleted publications, in one batch. If the publisher
  * claims a publication meanwhile, that row still references its post, so the
  * post's delete fails its foreign key and the whole batch rolls back.
- * `onlyRequested` skips posts whose "delete everywhere" was withdrawn by
- * scheduling or editing them again, checked inside the same batch.
  */
-const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>, onlyRequested = false) =>
+const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const posts = `SELECT id FROM post WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))${onlyRequested ? " AND delete_requested_at IS NOT NULL" : ""}`
+    const posts = "SELECT id FROM post WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))"
     const list = JSON.stringify(postIds)
     yield* Effect.promise(() =>
       env.DB.batch([
@@ -103,15 +101,29 @@ interface ManualCopy {
 }
 
 type DeletePostResult =
-  | { readonly postId: string; readonly status: "deleted" | "deleting"; readonly deletedFrom?: ReadonlyArray<Network>; readonly manual?: ReadonlyArray<ManualCopy> }
+  | { readonly postId: string; readonly status: "removed" | "kept"; readonly deletedFrom?: ReadonlyArray<Network>; readonly manual?: ReadonlyArray<ManualCopy> }
   | { readonly postId: string; readonly status: "refused"; readonly message: string }
 
 /**
- * Deletes many posts. A post with nothing on a network goes at once. With
- * `fromNetworks`, a post still live somewhere has its scheduled copies
- * cancelled and its live ones deleted from the networks, and the publisher
- * deletes the post when the last one is gone (status "deleting"); without it,
- * such a post is refused. A copy on a network that cannot delete stays live
+ * The posts, of these, that were ever on a network: a published copy with its network id, or a thread with parts sent, whether or not it
+ * has been deleted since. Their history is kept. A copy marked published by its link alone has no network id, so it does not count.
+ */
+const everPublished = (postIds: ReadonlyArray<string>) =>
+  Effect.map(
+    all<{ post_id: string }>(
+      `SELECT DISTINCT post_id FROM publication WHERE post_id IN (SELECT value FROM json_each(?1)) AND ${LIVE_ON_NETWORK}`,
+      JSON.stringify(postIds),
+    ),
+    (rows) => new Set(rows.map((r) => r.post_id)),
+  )
+
+/**
+ * Deletes many posts. A post that was never published goes from PostJr at once
+ * (status "removed"). With `fromNetworks`, a post that was published is kept
+ * (status "kept"): its scheduled copies are cancelled and its live ones are
+ * deleted from the networks, and the copies read "Deleted"; remove it from
+ * PostJr afterwards with `deletePost`. Without `fromNetworks`, a post still
+ * live somewhere is refused. A copy on a network that cannot delete stays live
  * there: it is marked deleted in PostJr and returned in `manual` with its link,
  * so the owner can delete it by hand, and it never holds the post. A post
  * still publishing is always refused, so nothing is deleted from under the
@@ -125,9 +137,10 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
     const list = JSON.stringify(ids)
     const found = new Set((yield* all<{ id: string }>("SELECT id FROM post WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, list)).map((r) => r.id))
     const keeping = Map.groupBy(yield* keepers(ids), (p) => p.post_id)
+    const published = yield* everPublished(ids)
     const refused = new Map<string, string>()
     const toNetworks: Array<string> = []
-    const waiting: Array<string> = []
+    const kept: Array<string> = []
     const removable: Array<string> = []
     const undeletable: Array<string> = []
 
@@ -145,11 +158,10 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
         manual.set(id, byHand.map((p) => ({ publicationId: p.id, network: p.network, handle: p.handle, url: p.external_url })))
         deletedFrom.set(id, [...new Set(pubs.map((p) => p.network))])
         undeletable.push(...byHand.map((p) => p.id))
+        toNetworks.push(...pubs.filter((p) => p.deletion !== "pending").map((p) => p.id))
 
-        if (pubs.length > 0) {
-          toNetworks.push(...pubs.filter((p) => p.deletion !== "pending").map((p) => p.id))
-          waiting.push(id)
-        } else removable.push(id)
+        if (fromNetworks && published.has(id)) kept.push(id)
+        else removable.push(id)
       }
     }
 
@@ -161,28 +173,20 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
       yield* announce(undeletable)
     }
 
-    if (waiting.length > 0) {
+    if (kept.length > 0) {
       const now = Date.now()
-      const waitingList = JSON.stringify(waiting)
+      const keptList = JSON.stringify(kept)
 
+      // The new mutation token makes an edit or schedule that was already under way fail instead of scheduling the post again.
       const [, cancelled] = yield* Effect.promise(() =>
         env.DB.batch<{ id: string }>([
-          stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?3, delete_requested_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))", waitingList, now, ulid()),
-          stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id IN (SELECT value FROM json_each(?1)) AND state = 'scheduled' RETURNING id", waitingList, now),
+          stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?2 WHERE id IN (SELECT value FROM json_each(?1))", keptList, ulid()),
+          stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id IN (SELECT value FROM json_each(?1)) AND state = 'scheduled' RETURNING id", keptList, now),
         ]),
       )
 
       yield* announce((cancelled?.results ?? []).map((r) => r.id))
       yield* requestDeletions(workspaceId, toNetworks)
-
-      // A deletion already pending may have finished before delete_requested_at
-      // was set, when the publisher saw nothing to finish; such posts go now.
-      const held = new Set((yield* all<{ post_id: string }>(
-        `SELECT DISTINCT post_id FROM publication WHERE post_id IN (SELECT value FROM json_each(?1)) AND ${KEEPS_POST}`,
-        waitingList,
-      )).map((r) => r.post_id))
-
-      removable.push(...waiting.filter((id) => !held.has(id)))
     }
 
     const deleted = new Set<string>()
@@ -204,22 +208,8 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
 
       const [networks, byHand] = [deletedFrom.get(postId) ?? [], manual.get(postId) ?? []]
 
-      return { postId, status: deleted.has(postId) ? "deleted" : "deleting", ...(networks.length > 0 && { deletedFrom: networks }), ...(byHand.length > 0 && { manual: byHand }) }
+      return { postId, status: deleted.has(postId) ? "removed" : "kept", ...(networks.length > 0 && { deletedFrom: networks }), ...(byHand.length > 0 && { manual: byHand }) }
     })
 
     return { results }
-  })
-
-/**
- * Called by the publisher after a network deletion: deletes a post that was
- * asked to be deleted everywhere once none of its copies is left.
- */
-export const finishRequestedDelete = (postId: string) =>
-  Effect.gen(function* () {
-    const post = yield* first<{ workspace_id: string; delete_requested_at: number | null }>("SELECT workspace_id, delete_requested_at FROM post WHERE id = ?1", postId)
-
-    if (!post?.delete_requested_at) return
-
-    if (yield* first(`SELECT 1 FROM publication WHERE post_id = ?1 AND ${KEEPS_POST} LIMIT 1`, postId)) return
-    yield* Effect.ignore(removePosts(post.workspace_id, [postId], true))
   })

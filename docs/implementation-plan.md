@@ -475,7 +475,7 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `POST /v1/posts/:id/cancel` | Cancel live publications |
 | `DELETE /v1/posts/:id` | Delete a post or draft with its scheduled publications; 409 while a copy is live on a network (a TikTok copy until it is marked deleted) or still publishing |
 | `POST /v1/posts/bulk` | Create and optionally schedule up to 20 posts; each item succeeds or fails on its own (`{index, post}` or `{index, error}`), and client ids make retries safe |
-| `POST /v1/posts/delete` | Delete up to 100 posts. `fromNetworks: true` cancels their scheduled copies, deletes their live copies from the networks first and the post once the last is gone (`deleting`); a post still publishing, or with a TikTok copy not marked deleted, is refused |
+| `POST /v1/posts/delete` | Delete up to 100 posts. `fromNetworks: true` cancels their scheduled copies, deletes their live copies from the networks, and keeps a post that was published with its copies marked Deleted (`kept`; `DELETE /v1/posts/:id` removes it afterwards); a post never published is removed (`removed`); a post still publishing, or with a TikTok copy not marked deleted, is refused |
 | `POST /v1/publications/delete` | Delete from the networks, keeping the posts: publication ids, and every live copy of the post ids named (up to 100) |
 | `GET /v1/publications` | Filter by state, channel and date range; offset pagination |
 | `GET /v1/publications/:id` | One publication with its attempts |
@@ -531,7 +531,7 @@ clamped time, so retrying a publish-now request does not change its due time.
 | `cancel_post` | Cancel live publications |
 | `delete_publication` | Delete a published post from its network; follow `deletion` with `get_publication` |
 | `create_posts` | Up to 20 posts in one call, each like `create_post`, with per-item results |
-| `delete_posts` | Up to 100 posts; with `fromNetworks`, also from every network first. Without it, never touches the networks |
+| `delete_posts` | Up to 100 posts; with `fromNetworks`, a published post is kept and deleted from every network. Without it, removes posts with nothing live and never touches the networks |
 | `delete_from_networks` | Delete copies from the networks, keeping the posts in PostJr |
 | `get_tiktok_options` | A TikTok channel's posting options, to show before scheduling a TikTok post |
 | `mark_publication_deleted` | Record that a TikTok copy was deleted in TikTok |

@@ -81,9 +81,13 @@ for (const viewport of WIDTHS) {
     await shot(page, "report", viewport.width)
     await report.getByRole("button", { name: "Done" }).click()
 
-    await expect.poll(async () => (await request.get(`/v1/posts/${post.id}`)).status(), { timeout: 30_000 }).toBe(404)
+    await expect.poll(async () => (await publication(request, copy("x").id)).deletion, { timeout: 30_000 }).toBe("deleted")
     expect(await fakePostsOf(request, handles.x, XPosts)).toHaveLength(0)
-    await expect(page.getByTestId("post-block").filter({ hasText: body })).toHaveCount(0)
+    // The post stays, every copy marked Deleted.
+    expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(200)
+    expect((await publication(request, copy("instagram").id)).deletion).toBe("deleted")
+    expect((await publication(request, copy("tiktok").id)).deletion).toBe("deleted")
+    await expect(page.getByTestId("post-block").filter({ hasText: body }).getByTestId("post-summary")).toHaveText("Deleted")
     await shot(page, "after", viewport.width)
   })
 }
@@ -97,13 +101,14 @@ test("the delete endpoint says which copies went through their API and which are
   const response = await request.post("/v1/posts/delete", { data: { postIds: [post.id], fromNetworks: true } })
   const [result] = (await json(response, DeletePostsResult)).results
   expect(result).toMatchObject({ postId: post.id, deletedFrom: ["x"] })
-  expect(result!.status).toMatch(/^(deleting|deleted)$/)
+  expect(result!.status).toBe("kept")
 
   expect([...result!.manual!].toSorted((a, b) => a.network.localeCompare(b.network))).toEqual([
     { publicationId: copy("instagram").id, network: "instagram", handle: copy("instagram").handle, url: copy("instagram").externalUrl },
     { publicationId: copy("tiktok").id, network: "tiktok", handle: copy("tiktok").handle, url: copy("tiktok").externalUrl },
   ])
-  await expect.poll(async () => (await request.get(`/v1/posts/${post.id}`)).status(), { timeout: 30_000 }).toBe(404)
+  await expect.poll(async () => (await publication(request, copy("x").id)).deletion, { timeout: 30_000 }).toBe("deleted")
+  expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(200)
   expect(await fakePostsOf(request, handles.x, XPosts)).toHaveLength(0)
 })
 
@@ -149,7 +154,7 @@ test("a network that refuses its deletion shows Failed with Retry, and the other
   await page.getByRole("alertdialog", { name: "Delete this post?" }).getByRole("button", { name: "Delete", exact: true }).click()
 
   await expect.poll(async () => (await publication(request, idA)).deletion, { timeout: 30_000 }).toBe("failed")
-  await expect.poll(async () => (await publication(request, idB).catch(() => null))?.deletion ?? "gone", { timeout: 30_000 }).toMatch(/^(deleted|gone)$/)
+  await expect.poll(async () => (await publication(request, idB)).deletion, { timeout: 30_000 }).toBe("deleted")
   expect(await fakePostsOf(request, b, XPosts)).toHaveLength(0)
   expect(await fakePostsOf(request, a, XPosts)).toHaveLength(1)
   expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(200)
@@ -163,6 +168,7 @@ test("a network that refuses its deletion shows Failed with Retry, and the other
   await fakeFor(request, a, { publish: "ok" })
   await line.getByRole("button", { name: /^Actions for/ }).click()
   await page.getByRole("menuitem", { name: "Retry delete from Test network" }).click()
-  await expect.poll(async () => (await request.get(`/v1/posts/${post.id}`)).status(), { timeout: 30_000 }).toBe(404)
+  await expect.poll(async () => (await publication(request, idA)).deletion, { timeout: 30_000 }).toBe("deleted")
+  expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(200)
   expect(await fakePostsOf(request, a, XPosts)).toHaveLength(0)
 })

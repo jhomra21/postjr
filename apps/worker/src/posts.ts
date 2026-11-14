@@ -37,7 +37,6 @@ interface PostRow {
   readonly mutation_key: string | null
   /** Changes with every save, schedule and cancel; a change that read an older one loses its commit. */
   readonly mutation_token: string | null
-  readonly delete_requested_at: number | null
   readonly needs_approval: number
   readonly review_state: Post["review"]["state"]
   readonly series_id: string | null
@@ -109,7 +108,6 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         review: { state: r.review_state, needsApproval: r.needs_approval === 1, openComments: openComments.get(r.id) ?? 0 },
         createdAt: r.created_at,
         updatedAt: r.updated_at,
-        deleteRequestedAt: r.delete_requested_at,
       }),
     )
   })
@@ -757,7 +755,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const [won] = yield* batch([
       // Scheduling again means the owner no longer wants a pending "delete everywhere". Alt text found on the way is kept with the post.
       stmt(
-        "UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6",
+        "UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6",
         postId, workspaceId, post.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)),
       ),
       ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, at: due, now, token }) : []),
@@ -825,7 +823,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
-      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16, shorten_links = ?17,
+      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16, shorten_links = ?17,
               review_state = CASE WHEN review_state IN ('approved', 'changes_requested') THEN 'waiting' ELSE review_state END
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN (${IN_FLIGHT_SQL}))`,

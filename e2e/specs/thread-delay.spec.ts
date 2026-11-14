@@ -147,12 +147,14 @@ test("deleting from the network removes the sent part and cancels the part still
   expect(gone).toMatchObject({ state: "cancelled", betweenParts: false })
   expect(await sentBy(request, account.handle)).toHaveLength(0)
 
-  // Delete everywhere on a second thread waiting for a part removes the whole post.
+  // Delete on a second thread waiting for a part deletes the sent part and keeps the post, marked Deleted.
   const other = await createThread(request, `Other ${tag}`, [{ body: `Other two ${tag}`, delayMinutes: 5 }])
-  await untilBetweenParts(request, await publishNow(request, other.id, account.channelId))
+  const otherId = await publishNow(request, other.id, account.channelId)
+  await untilBetweenParts(request, otherId)
   const removed = await request.post("/v1/posts/delete", { data: { postIds: [other.id], fromNetworks: true } })
   expect(removed.ok(), await removed.text()).toBe(true)
-  await expect.poll(async () => (await request.get(`/v1/posts/${other.id}`)).status(), { timeout: 30_000 }).toBe(404)
+  await expect.poll(async () => (await publication(request, otherId)).deletion, { timeout: 30_000 }).toBe("deleted")
+  expect((await request.get(`/v1/posts/${other.id}`)).status()).toBe(200)
   expect(await sentBy(request, account.handle)).toHaveLength(0)
 })
 
