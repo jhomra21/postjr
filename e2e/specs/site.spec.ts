@@ -16,73 +16,19 @@
  * - the header's start button wraps off the screen at 390
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
  */
-import { createServer, type Server } from "node:http"
-import { readFile, mkdir } from "node:fs/promises"
-import { extname, join, normalize } from "node:path"
+import { mkdir } from "node:fs/promises"
+import { join } from "node:path"
+import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
+import { serveDist } from "../../apps/site/src/serve.ts"
 
-const ROOT = fileURLToPath(new URL("../../apps/site/public/", import.meta.url))
+const DIST = fileURLToPath(new URL("../../apps/site/dist/", import.meta.url))
 const OUT = fileURLToPath(new URL("../results/site/", import.meta.url))
 const APP = "https://app.postjr.com"
 
-const TYPES = new Map([[".html", "text/html; charset=utf-8"], [".css", "text/css"], [".js", "text/javascript"], [".svg", "image/svg+xml"], [".png", "image/png"], [".woff2", "font/woff2"], [".mp4", "video/mp4"]])
-
-/** The headers under the `/*` rule of the _headers file. */
-const siteHeaders = async () => {
-  const text = await readFile(join(ROOT, "_headers"), "utf8")
-  const block = text.split(/^(?=\S)/m).find((part) => part.startsWith("/*")) ?? ""
-
-  return block.split("\n").slice(1).flatMap((line) => {
-    const at = line.indexOf(":")
-
-    return at > 0 ? [[line.slice(0, at).trim(), line.slice(at + 1).trim()] as const] : []
-  })
-}
-
-/** The `<from> <to> <status>` lines of the _redirects file, by path. */
-const siteRedirects = async () => {
-  const text = await readFile(join(ROOT, "_redirects"), "utf8")
-
-  return new Map(text.split("\n").flatMap((line) => {
-    const [from, to, status] = line.trim().split(/\s+/)
-
-    return from && to ? [[from, { to, status: Number(status) }] as const] : []
-  }))
-}
-
-const serve = async () => {
-  const headers = await siteHeaders()
-  const redirects = await siteRedirects()
-
-  const server = createServer(async (request, response) => {
-    const path = new URL(request.url ?? "/", "http://site.test").pathname
-    const redirect = redirects.get(path)
-
-    if (redirect) {
-      for (const [name, value] of headers) response.setHeader(name, value)
-      response.writeHead(redirect.status, { location: redirect.to })
-      response.end()
-
-      return
-    }
-
-    // Workers static assets serve /agents from agents.html.
-    const file = normalize(join(ROOT, path === "/" ? "index.html" : extname(path) ? path : `${path}.html`))
-    const body = file.startsWith(ROOT) ? await readFile(file).catch(() => null) : null
-
-    for (const [name, value] of headers) response.setHeader(name, value)
-    response.statusCode = body ? 200 : 404
-    response.setHeader("content-type", TYPES.get(extname(file)) ?? "application/octet-stream")
-    response.end(body ?? "Not found")
-  })
-
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
-
-  return server
-}
-
+const serve = () => serveDist(DIST)
 const close = (server: Server) => new Promise<void>((done) => server.close(() => done()))
 
 test("the public page shows PostJr, links to the app and fits a phone", async ({ browser }) => {
@@ -125,11 +71,17 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       expect(start && brand && Math.abs(start.y + start.height / 2 - (brand.y + brand.height / 2)) < 8, "header start button is not level with the brand").toBe(true)
       expect(start && start.x + start.width <= width, "header start button leaves the screen").toBe(true)
       expect((await header.boundingBox())?.height ?? 999, "header wraps onto a second line").toBeLessThan(90)
-      await expect(header.getByRole("link", { name: "AI agents" })).toHaveAttribute("href", "/agents")
+
+      // On a phone the header keeps Pricing, Sign in and the start button; Features and AI agents are in the footer and the page.
+      if (!phone) {
+        await expect(header.getByRole("link", { name: "AI agents" })).toHaveAttribute("href", "/agents")
+      }
+
+      await expect(header.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "/pricing")
       await expect(page.getByRole("link", { name: /Using Claude, ChatGPT or Codex/ })).toHaveAttribute("href", "/agents")
       await expect(page.locator("main")).toContainText("$0 today")
       await expect(page.locator("main")).toContainText("$29 a month for up to 6 accounts")
-      await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["Bluesky", "Mastodon", "X", "TikTok"])
+      await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "TikTok"])
       await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["Threads", "Instagram", "Facebook", "Coming soon"])
       await expect(page.locator("body")).not.toContainText("web app")
       await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", `${APP}/privacy`)
@@ -201,7 +153,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(doc).toContainText("codex mcp login postjr")
       await expect(doc).toContainText("Add custom MCP server")
       await expect(doc).toContainText("Bearer")
-      await expect(page.getByRole("link", { name: "AI agents" }).first()).toHaveAttribute("aria-current", "page")
+      await expect(page.getByRole("link", { name: "AI agents" }).first()).toHaveAttribute("href", "/agents")
       // Long commands scroll inside their box, not the page.
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "agents page scrolls sideways").toBeLessThanOrEqual(0)
       await page.evaluate(() => document.fonts.ready)
@@ -224,7 +176,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     const page = await browser.newPage()
     await page.goto(origin)
     await expect(page).toHaveTitle(/PostJr/)
-    await expect(page.locator("meta[name=description]")).toHaveAttribute("content", /PostJr/)
+    await expect(page.locator("meta[name=description]")).toHaveAttribute("content", /\$29 a month/)
     await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", "https://postjr.com/og.png")
     await expect(page.locator("meta[property='og:title']")).toHaveAttribute("content", /handled/)
 

@@ -37,6 +37,8 @@
   "include": [
     "apps/worker/src",
     "apps/cli/src",
+    "apps/site/*.ts",
+    "apps/site/src",
     "packages/*/src",
     "infra/alchemy/*.ts",
     "e2e"

@@ -1,0 +1,17 @@
+{
+  "name": "@postjr/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "serve": "bun serve.ts",
+    "lighthouse": "bun lighthouse.ts"
+  },
+  "dependencies": {
+    "@postjr/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "catalog:",
+    "lighthouse": "13.6.0"
+  }
+}
