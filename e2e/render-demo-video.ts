@@ -29,7 +29,6 @@ interface SceneConfig {
   readonly scenes: ReadonlyArray<Scene>
   readonly intro?: readonly [string, string]
   readonly tag: readonly [string, string]
-  readonly note: string
   readonly frames: number
 }
 
@@ -56,12 +55,11 @@ interface Video {
   readonly scenes: (marks: Marks) => Array<Scene>
   readonly intro?: readonly [string, string]
   readonly tag: readonly [string, string]
-  readonly note: string
   /** The poster is the frame this scene ends with. */
   readonly poster: string
 }
 
-const SENT: Pick<Scene, "key" | "duration" | "title"> = { key: "sent", duration: 6.2, title: ["It goes out on time, with nothing open", "Published to Bluesky"] }
+const SENT: Pick<Scene, "key" | "duration" | "title"> = { key: "sent", duration: 6.2, title: ["It goes out on time", "Published to Bluesky"] }
 const END: Pick<Scene, "key" | "duration"> = { key: "end", duration: 3.4 }
 
 const VIDEOS = {
@@ -77,7 +75,6 @@ const VIDEOS = {
       END,
     ],
     tag: ["Your social posts, handled.", "By you or your AI agent."],
-    note: "Your laptop can be shut. Your agent can be done.",
     poster: "cal",
   },
   classic: {
@@ -93,7 +90,6 @@ const VIDEOS = {
     ],
     intro: ["Write it once. Schedule it everywhere.", "PostJr, in your browser"],
     tag: ["Your social posts, handled.", "Written once, sent everywhere."],
-    note: "Your laptop can be shut. It goes out on time.",
     poster: "compose",
   },
 } satisfies Record<string, Video>
@@ -163,7 +159,7 @@ await page.goto(server.url.href)
 
 await page.evaluate(() => document.fonts.ready)
 
-const config: SceneConfig = { scenes: video.scenes(take.marks), intro: video.intro, tag: video.tag, note: video.note, frames: frameCount }
+const config: SceneConfig = { scenes: video.scenes(take.marks), intro: video.intro, tag: video.tag, frames: frameCount }
 const timeline = await page.evaluate((c) => window.setup(c), config)
 const total = Math.round(timeline.length * FPS)
 

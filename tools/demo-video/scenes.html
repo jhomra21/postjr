@@ -2,7 +2,7 @@
 <!--
   The scenes of both homepage videos (Agentic and Classic), drawn at 1920x1080 and stepped one frame at a time by e2e/render-demo-video.ts: `window.setup(config)` once,
   then `await window.seek(seconds)` before each screenshot. Nothing here runs on its own clock, so a render is the same every time.
-  The config lists the scenes in order (`{ key, duration, mark? }`), their titles, the intro card (Classic), the end card's tagline and the last scene's note. A scene with a `mark`
+  The config lists the scenes in order (`{ key, duration, mark? }`), their titles, the intro card (Classic), and the end card's tagline. A scene with a `mark`
   is footage of the real app (clip frames from that second of the take); `chat` and `term` are the ChatGPT and terminal windows (Agentic), drawn for the video, as is the Bluesky post.
   The PostJr rows in the `sent` scene are screenshots of the real agenda and history.
   Style: Ferry (DESIGN.md): Fraunces and Work Sans, sand ground, sea blue as the one hue; the fonts and the network marks come from apps/site/public.
@@ -96,7 +96,6 @@
       .bsky .acts { display: flex; gap: 48px; color: var(--muted-foreground); font: 500 18px/24px var(--sans); }
       .bsky .acts span { display: inline-flex; align-items: center; gap: 8px; }
       .clock { position: absolute; padding: 10px 22px; border-radius: 999px; background: var(--foreground); color: #fff; font: 600 30px/36px var(--sans); font-variant-numeric: tabular-nums; opacity: 0; }
-      .scene-note { position: absolute; left: 0; right: 0; top: 930px; text-align: center; color: var(--muted-foreground); font: 500 28px/36px var(--sans); opacity: 0; }
       .link { display: none; position: absolute; height: 4px; border-radius: 2px; background: var(--primary); opacity: 0; transform-origin: left center; }
 
       #intro { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; opacity: 0; }
@@ -187,7 +186,6 @@
           </div>
         </div>
       </div>
-      <div class="scene-note" id="note"></div>
 
       <div id="end">
         <div class="name">
@@ -257,7 +255,6 @@
         $("intro").querySelector("h1").textContent = cfg.intro?.[0] ?? ""
         $("intro").querySelector("p").textContent = cfg.intro?.[1] ?? ""
         $("tag").innerHTML = `${cfg.tag[0]}<br /><span>${cfg.tag[1]}</span>`
-        $("note").textContent = cfg.note
 
         $("titles").innerHTML = ORDER.filter((k) => TITLES[k]).map((k) => `<div class="title" id="title-${k}"><h1>${TITLES[k][0]}</h1><p>${TITLES[k][1]}</p></div>`).join("")
 
@@ -435,7 +432,6 @@
         const linkP = inOut(prog(sT, 1.9, 2.6))
         link.style.transform = `scaleX(${linkP})`
         link.style.opacity = String((linkP > 0 ? 1 : 0) * (1 - prog(sT, 3.0, 3.5)))
-        $("note").style.opacity = String(out(prog(sT, 3.7, 4.2)) * (t >= S.end - 0.1 ? 1 - prog(t, S.end - 0.1, S.end + 0.2) : 1))
 
         // End card
         const eT = t - S.end
