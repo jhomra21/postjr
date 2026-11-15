@@ -18,6 +18,7 @@ import {
   type StoredCredentials,
   Unauthorized,
   unhealthy,
+  unhealthyBy,
   unknown,
   type Video,
   wait,
@@ -585,7 +586,7 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
         Effect.map((account) => healthy(profileOf(c.openId, account))),
         // A daily posting cap says nothing about the connection.
         Effect.catchTag("RateLimited", () => Effect.succeed(healthy(profileOf(c.openId, c)))),
-        Effect.catch((e) => Effect.succeed(unhealthy(e.message))),
+        Effect.catch((e) => Effect.succeed(unhealthyBy(e))),
       )
     },
 

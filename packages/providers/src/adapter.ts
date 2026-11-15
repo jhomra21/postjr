@@ -203,13 +203,18 @@ export type Reconciled = Data.TaggedEnum<{
 
 export const Reconciled = Data.taggedEnum<Reconciled>()
 
-export type HealthResult = { readonly ok: true; readonly profile: Profile } | { readonly ok: false; readonly reason: string }
+/** `auth`: the provider refused the credentials, so the owner must connect again. `unreachable`: it could not answer (down, slow, rate-limiting), which says nothing about them. */
+export type HealthResult = { readonly ok: true; readonly profile: Profile } | { readonly ok: false; readonly kind: "auth" | "unreachable"; readonly reason: string }
 
 export const found = (published: Published): Reconciled => Reconciled.Found({ published })
 export const ABSENT: Reconciled = Reconciled.Absent()
 export const unknown = (reason: string): Reconciled => Reconciled.Unknown({ reason })
 export const healthy = (profile: Profile): HealthResult => ({ ok: true, profile })
-export const unhealthy = (reason: string): HealthResult => ({ ok: false, reason })
+export const unhealthy = (reason: string): HealthResult => ({ ok: false, kind: "auth", reason })
+export const unreachable = (reason: string): HealthResult => ({ ok: false, kind: "unreachable", reason })
+
+/** The health answer for an error from the provider's account call: a refusal of the credentials is `auth`; a server error, a timeout or anything unclassified is `unreachable`. */
+export const unhealthyBy = (e: { readonly message: string }): HealthResult => (e instanceof Unauthorized || e instanceof Rejected ? unhealthy(e.message) : unreachable(e.message))
 
 /**
  * A network whose accounts connect by redirecting to the network's consent

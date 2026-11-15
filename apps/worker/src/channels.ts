@@ -1,5 +1,6 @@
 import { type Channel, ConnectFailed, LIMITS, NotFound, PlanRequired } from "@postjr/domain/api"
 import { ACCOUNT_LIMIT_MESSAGE } from "@postjr/domain/billing"
+import { channelStep } from "@postjr/domain/channel"
 import { EXPIRING_SIGN_IN, MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@postjr/domain/networks"
 import { adapters } from "@postjr/providers"
 import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@postjr/providers/adapter"
@@ -142,19 +143,22 @@ const saveCredentials = (row: ChannelRow, stored: StoredCredentials, lease: stri
   })
 
 /**
- * Records a status. A disconnected channel stays disconnected (it would
- * reappear in the list with no credentials). `readVersion` is the
- * `credential_version` of the row whose credentials the verdict is about, and
- * nothing is written if the channel changed since: a reconnect made the
- * verdict about credentials that are gone. It is required, so no caller can
- * judge credentials blindly.
+ * Records a failed verdict on a channel's credentials; the next status is `channelStep`'s. A disconnected channel
+ * stays disconnected (it would reappear in the list with no credentials). `readVersion` is the `credential_version`
+ * of the row whose credentials the verdict is about, and nothing is written if the channel changed since: a reconnect
+ * made the verdict about credentials that are gone. It is required, so no caller can judge credentials blindly.
+ *
+ * `unreachable` (the provider could not answer) keeps the status and the version and only records the error on an
+ * active channel, leaving `last_checked_at` as it was so the next daily check tries again.
  */
-export const markChannel = (id: string, status: Channel["status"], error: string | null, readVersion: number) =>
-  run(
-    `UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3, credential_version = credential_version + 1
-     WHERE id = ?4 AND status != 'disconnected' AND credential_version = ?5`,
-    status, error, Date.now(), id, readVersion,
-  )
+export const applyChannelEvent = (channel: Pick<ChannelRow, "id" | "status">, event: "auth_failed" | "unreachable", reason: string, readVersion: number) =>
+  event === "unreachable"
+    ? run("UPDATE channel SET last_error = ?1 WHERE id = ?2 AND status = 'active' AND credential_version = ?3", reason, channel.id, readVersion)
+    : run(
+        `UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3, credential_version = credential_version + 1
+         WHERE id = ?4 AND status != 'disconnected' AND credential_version = ?5`,
+        channelStep(channel.status, event), reason, Date.now(), channel.id, readVersion,
+      )
 
 const clampChars = (text: string, max: number) => (text.length <= max ? text : Array.from(text).slice(0, max).join(""))
 
@@ -217,13 +221,13 @@ const checkChannel = (row: ChannelRow) =>
       const profile = storable(result.profile)
 
       yield* run(
-        `UPDATE channel SET status = 'active', last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4,
+        `UPDATE channel SET status = ?7, last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4,
            credential_version = credential_version + 1
          WHERE id = ?5 AND status != 'disconnected' AND credential_version = ?6`,
-        profile.handle, profile.displayName, profile.avatarUrl, Date.now(), row.id, row.credential_version,
+        profile.handle, profile.displayName, profile.avatarUrl, Date.now(), row.id, row.credential_version, channelStep(row.status, "healthy"),
       )
     } else {
-      yield* markChannel(row.id, "needs_reconnect", result.reason, row.credential_version)
+      yield* applyChannelEvent(row, result.kind === "auth" ? "auth_failed" : "unreachable", result.reason, row.credential_version)
     }
 
     return (yield* channelById(row.id))!
@@ -258,7 +262,7 @@ export const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: s
       return Result.isSuccess(saved) ? Result.succeed(saved.success) : Result.fail(saved.failure)
     }
 
-    if (refreshed.failure instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message, channel.credential_version)
+    if (refreshed.failure instanceof Unauthorized) yield* applyChannelEvent(channel, "auth_failed", refreshed.failure.message, channel.credential_version)
 
     return Result.fail(refreshed.failure)
   })

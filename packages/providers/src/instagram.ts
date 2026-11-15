@@ -13,7 +13,7 @@ import {
   RateLimited,
   Rejected,
   type Step,
-  unhealthy,
+  unhealthyBy,
   unknown,
   wait,
 } from "./adapter.ts"
@@ -372,7 +372,7 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
 
       return user(c.token, c.igUserId).pipe(
         Effect.map((u) => healthy(profileOf(u))),
-        Effect.catch((e) => Effect.succeed(unhealthy(e.message))),
+        Effect.catch((e) => Effect.succeed(unhealthyBy(e))),
       )
     },
   }

@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { ABSENT, type Adapter, type Credentials, done, found, healthy, Rejected, unhealthy, unknown, wait } from "./adapter.ts"
+import { ABSENT, type Adapter, type Credentials, done, found, healthy, Rejected, unhealthy, unhealthyBy, unknown, unreachable, wait } from "./adapter.ts"
 import { failure, json, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 /**
@@ -131,10 +131,10 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
       Effect.gen(function* () {
         const response = yield* send(`${baseUrl}/me`, { headers: headers(credentials) }, timeoutMs)
 
-        if (!response.ok) return unhealthy(`Health check failed with ${response.status}`)
+        if (!response.ok) return (response.status === 401 ? unhealthy : unreachable)(`Health check failed with ${response.status}`)
 
         return healthy(yield* json(response, FakeProfile))
-      }).pipe(Effect.catch((e) => Effect.succeed(unhealthy(e.message)))),
+      }).pipe(Effect.catch((e) => Effect.succeed(unhealthyBy(e)))),
   }
 }
 

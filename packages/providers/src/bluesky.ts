@@ -14,6 +14,8 @@ import {
   type ReplyTo,
   type StoredCredentials,
   unhealthy,
+  unhealthyBy,
+  unreachable,
   Unauthorized,
   unknown,
   type Video,
@@ -486,9 +488,10 @@ export const blueskyAdapter: Adapter = {
       const c = creds(credentials)
       const response = yield* xrpc(c.pds, "com.atproto.server.getSession", { headers: { authorization: `Bearer ${c.accessJwt}` } })
 
-      if (!response.ok) return unhealthy(`getSession returned ${response.status}`)
+      // ExpiredToken is a 400, a revoked session a 401: those need a new sign-in. A 5xx or 429 is the server, not the session.
+      if (!response.ok) return (response.status === 400 || response.status === 401 ? unhealthy : unreachable)(`getSession returned ${response.status}`)
       const session = yield* json(response, Schema.Struct({ did: Schema.String, handle: Schema.String }))
 
       return healthy(yield* profile(session.did, session.handle))
-    }).pipe(Effect.catch((e) => Effect.succeed(unhealthy(e.message)))),
+    }).pipe(Effect.catch((e) => Effect.succeed(unhealthyBy(e)))),
 }

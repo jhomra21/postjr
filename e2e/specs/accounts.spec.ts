@@ -111,7 +111,9 @@ test("Reconnect is the card's button only for an account that needs it; a health
 
   const broken = row(page, aging)
   await expect(broken.getByRole("button", { name: "Reconnect" })).toBeVisible()
-  await expect(broken).toContainText("Disconnected")
+  // A channel that needs reconnecting is not "Disconnected": that is the other state, which the list never shows.
+  await expect(broken).toContainText("Needs reconnecting")
+  await expect(broken).not.toContainText("Disconnected")
   await expect(broken).toContainText("2 scheduled copies will not go out.")
   await expect(row(page, healthy).getByRole("button", { name: "Reconnect" })).toHaveCount(0)
 
