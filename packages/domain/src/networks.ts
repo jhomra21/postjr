@@ -1,14 +1,15 @@
 import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, linkedinLength, mastodonLength, utf8Bytes, xLength } from "./text.ts"
 
-export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin"] as const
+export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube"] as const
 
 export type Network = (typeof Networks)[number]
 
 /**
  * The most posts PostJr sends to one account in any 24 hours (a thread part counts as a post). Buffer's published caps for
- * the networks it shares; the test network's is for local runs.
+ * the networks it shares; the test network's is for local runs. YouTube's is PostJr's own: every upload spends one of the
+ * project's 100 a day (docs/networks/youtube.md).
  */
-export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50 }
+export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6 }
 
 /**
  * Networks whose APIs cannot delete a post. The owner deletes such a copy in
@@ -116,6 +117,7 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   instagram: "Instagram needs a professional (Business or Creator) account; no Facebook Page is needed. Sign in with Instagram or Facebook, choose your business portfolio, and share one Instagram account.",
   mastodon: "Mastodon connects the account signed in on that server in this browser. For another account, sign out there first.",
   linkedin: "LinkedIn connects the account signed in on linkedin.com in this browser. For another account, sign out there first. LinkedIn asks you to connect again every 60 days.",
+  youtube: "YouTube connects a channel of the Google account you choose. If the account has several channels, Google asks which one.",
 }
 
 export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
@@ -202,9 +204,66 @@ export interface TikTokCreator {
 export const TIKTOK_INBOX_UNAVAILABLE =
   "Sending to the TikTok inbox needs a permission this account has not given PostJr (video.upload). Reconnect TikTok and allow it. If TikTok still does not offer it, the TikTok app's settings need the upload permission first."
 
-/** Per-network settings of one post: TikTok's required choices, and the X Community an X post goes to. */
+/** Who can see a YouTube Short: videos.insert's status.privacyStatus. */
+export const YouTubePrivacyLevels = ["public", "unlisted", "private"] as const
+
+export type YouTubePrivacy = (typeof YouTubePrivacyLevels)[number]
+
+export const YOUTUBE_PRIVACY_LABELS: Record<YouTubePrivacy, string> = { public: "Public", unlisted: "Unlisted", private: "Private" }
+
+/**
+ * The choices YouTube asks of each upload. Neither has a default: a default would publish at a visibility, or with a
+ * children's-content answer (COPPA), that the person never chose.
+ */
+export interface YouTubeSettings {
+  readonly privacy?: YouTubePrivacy | undefined
+  /** status.selfDeclaredMadeForKids: true when the Short is made for children. */
+  readonly madeForKids?: boolean | undefined
+}
+
+export const YOUTUBE_TITLE_MAX = 100
+export const YOUTUBE_DESCRIPTION_BYTES = 5000
+export const YOUTUBE_SHORT_MAX_MS = 3 * 60_000
+
+const lineSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+
+/** A Short's title: the post's first line, cut after at most YOUTUBE_TITLE_MAX characters without splitting a character. */
+export const youtubeTitle = (text: string): string => {
+  const first = text.trim().split(/\r?\n/, 1)[0]!.trim()
+  const chars = Array.from(lineSegmenter.segment(first), (s) => s.segment)
+
+  return chars.slice(0, YOUTUBE_TITLE_MAX).join("").trimEnd()
+}
+
+const pacificClock = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric" })
+
+const secondsSincePacificMidnight = (at: number) => {
+  const parts = new Map(pacificClock.formatToParts(at).map((p) => [p.type, Number(p.value)]))
+
+  return ((parts.get("hour") ?? 0) * 60 + (parts.get("minute") ?? 0)) * 60 + (parts.get("second") ?? 0)
+}
+
+/**
+ * The next midnight Pacific time after `now`, when YouTube's daily quota resets. A day
+ * with a clock change is 23 or 25 hours long, so the first guess is moved onto the midnight itself.
+ */
+export const youtubeQuotaResetAfter = (now: number): number => {
+  const guess = Math.floor(now / 1000) * 1000 + (86_400 - secondsSincePacificMidnight(now)) * 1000
+  const late = secondsSincePacificMidnight(guess)
+
+  return late === 0 ? guess : guess + (late < 43_200 ? -late : 86_400 - late) * 1000
+}
+
+/** What the API refuses in a post's YouTube choices, as messages. */
+export const youtubeProblems = (settings: YouTubeSettings | undefined): ReadonlyArray<string> => [
+  ...(settings?.privacy ? [] : ["Choose who can see this YouTube Short."]),
+  ...(settings?.madeForKids === undefined ? ["Say whether this YouTube Short is made for kids."] : []),
+]
+
+/** Per-network settings of one post: TikTok's and YouTube's required choices, and the X Community an X post goes to. */
 export interface PostSettings {
   readonly tiktok?: TikTokSettings | undefined
+  readonly youtube?: YouTubeSettings | undefined
   /** An X Community's id (the digits); see `xCommunityIdOf`. */
   readonly xCommunityId?: string | undefined
   /** When this account's later parts go: replaces the timing of each part, so one network can differ from the rest. */
@@ -270,6 +329,8 @@ export interface VideoRules {
   readonly minSide?: number
   /** Width times height, when the network caps it. */
   readonly maxPixels: number | null
+  /** The network takes only a vertical or square frame (YouTube Shorts). */
+  readonly squareOrTaller?: boolean
 }
 
 export interface NetworkRules {
@@ -473,6 +534,26 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         gifPixels: 36_152_320,
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 30 * 60_000, minDurationMs: 3000, maxPixels: null },
       }
+    case "youtube":
+      // YouTube Data API: videos.insert and the resumable upload protocol (developers.google.com/youtube/v3, 2026-11).
+      // A Short is a vertical or square video of up to 3 minutes; there is no separate Shorts endpoint.
+      return {
+        label: "YouTube Shorts",
+        // The description takes 5,000 bytes (checked in `extra`); the counter counts UTF-16 units, which never undercount.
+        maxChars: YOUTUBE_DESCRIPTION_BYTES,
+        length: (text) => text.length,
+        extra: (text) =>
+          /[<>]/.test(text) ? "YouTube does not allow < or > in a title or description."
+          : utf8Bytes(text) > YOUTUBE_DESCRIPTION_BYTES ? `YouTube allows descriptions up to ${YOUTUBE_DESCRIPTION_BYTES} bytes; this has ${utf8Bytes(text)}.`
+          : youtubeTitle(text) === "" ? "A YouTube Short needs a title: start the text with it."
+          : undefined,
+        maxImages: 0,
+        requiresMedia: true,
+        imageBytes: 0,
+        imagePixels: null,
+        gifPixels: null,
+        video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: YOUTUBE_SHORT_MAX_MS, maxPixels: null, squareOrTaller: true },
+      }
   }
 }
 
@@ -535,6 +616,8 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
 
       for (const video of videos) {
         if (video.bytes > v.maxBytes) problems.push(`${rules.label} allows videos up to ${size(v.maxBytes)}; this one is ${size(video.bytes)}.`)
+
+        if (v.squareOrTaller && video.width > video.height) problems.push(`${rules.label} needs a vertical or square video${v.maxDurationMs === null ? "" : `, up to ${minutes(v.maxDurationMs)}`}; this one is ${video.width}×${video.height}.`)
 
         if (v.maxDurationMs !== null && (video.durationMs ?? 0) > v.maxDurationMs) problems.push(`${rules.label} allows videos up to ${minutes(v.maxDurationMs)}.`)
 

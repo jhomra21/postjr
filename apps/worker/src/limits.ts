@@ -25,6 +25,8 @@ export const limits = {
   mailsPerHour: pick("mailsPerHour", ABUSE.mailsPerHour),
   xPerDay: pick("xPerDay", ABUSE.xPerDay),
   xPerDayTrial: pick("xPerDayTrial", ABUSE.xPerDayTrial),
+  youtubePerDay: pick("youtubePerDay", ABUSE.youtubePerDay),
+  youtubePerDayTrial: pick("youtubePerDayTrial", ABUSE.youtubePerDayTrial),
 } satisfies Record<keyof typeof ABUSE, number>
 
 export const DAY_MS = 86_400_000

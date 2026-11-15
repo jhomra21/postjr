@@ -11,6 +11,7 @@ import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../../ui/pop
 import { Avatar } from "../Account.tsx"
 import { Icon } from "../Icons.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../TikTokSettings.tsx"
+import { youtubeDraft, type YouTubeDraft, youtubeIssues, YouTubePanel } from "../YouTubeSettings.tsx"
 
 /** The chip's width (44px) plus its 6px inset and a 6px gap, in px. */
 const CHIP_ROOM = 56
@@ -85,7 +86,7 @@ const TAB_KEYS = new Map<string, (at: number, count: number) => number>([
 
 /**
  * Shared, then one tab per account that has text of its own (or settings of its own, like TikTok's), and the account
- * being edited. A dot marks an own copy and TikTok choices still missing. No tabs while nothing is customized.
+ * being edited. A dot marks an own copy and TikTok or YouTube choices still missing. No tabs while nothing is customized.
  */
 export const CopyTabs = (props: {
   channels: ReadonlyArray<Channel>
@@ -95,11 +96,12 @@ export const CopyTabs = (props: {
   overrides: Draft["overrides"]
   mediaOverrides: Draft["mediaOverrides"]
   tiktok: Draft["tiktok"]
+  youtube: Draft["youtube"]
   xCommunity: Draft["xCommunity"]
   later: Draft["later"]
 }) => {
   const current = () => props.copyId() ?? "all"
-  const tabs = createMemo(() => props.channels.filter((c) => props.overrides[c.id] !== undefined || props.mediaOverrides[c.id] !== undefined || props.xCommunity[c.id] !== undefined || props.later[c.id] !== undefined || c.network === "tiktok" || c.id === props.copyId()))
+  const tabs = createMemo(() => props.channels.filter((c) => props.overrides[c.id] !== undefined || props.mediaOverrides[c.id] !== undefined || props.xCommunity[c.id] !== undefined || props.later[c.id] !== undefined || c.network === "tiktok" || c.network === "youtube" || c.id === props.copyId()))
 
   /** Networks with more than one tabbed account: only those tabs need the handle to tell them apart. */
   const shared = createMemo(() => {
@@ -188,6 +190,10 @@ export const CopyTabs = (props: {
             <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
             <span class="sr-only">needs choices</span>
           </Show>
+          <Show when={c.network === "youtube" && youtubeIssues(props.youtube[c.id]).length > 0}>
+            <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
+            <span class="sr-only">needs choices</span>
+          </Show>
         </button>
       )}
     </For>
@@ -211,6 +217,7 @@ export const ChannelCopy = (props: {
   draft: Draft
   onOverride: (text: string | null) => void
   onTikTok: (patch: Partial<TikTokDraft>) => void
+  onYouTube: (patch: Partial<YouTubeDraft>) => void
   /** An X account's X Community as typed; empty removes it. */
   onXCommunity: (text: string) => void
   /** When this account's later parts go, in place of each part's own; null goes back to the parts' own. */
@@ -318,6 +325,11 @@ export const ChannelCopy = (props: {
             photo={isPhotoPost(props.draft, props.channel.id)}
             onChange={props.onTikTok}
           />
+        </div>
+      </Show>
+      <Show when={props.channel.network === "youtube"}>
+        <div class="px-4 pb-3">
+          <YouTubePanel draft={props.draft.youtube[props.channel.id] ?? youtubeDraft()} onChange={props.onYouTube} />
         </div>
       </Show>
     </div>
