@@ -76,6 +76,8 @@ const child = spawn("bun", [
     FAKE_PROVIDER_TIMEOUT_MS: process.env.FAKE_PROVIDER_TIMEOUT_MS ?? "6000",
     // Only the restart test sets it.
     FAKE_CHANNEL_LEASE_MS: process.env.FAKE_CHANNEL_LEASE_MS ?? "",
+    // The first look at a copy whose answer was lost waits RECONCILE_SETTLE_MS (5 minutes) in production.
+    FAKE_RECONCILE_MS: process.env.FAKE_RECONCILE_MS ?? "1000",
     // Only the cost harness (e2e/cost) sets it.
     FAKE_METER: process.env.FAKE_METER ?? "",
     // The suite shares workspaces and addresses across parallel tests, so every limit is out of reach unless abuse-limits.spec.ts starts an instance with its own E2E_LIMITS.

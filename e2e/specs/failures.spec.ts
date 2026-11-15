@@ -170,8 +170,10 @@ test("an outcome nobody can confirm waits for the owner", async ({ request, page
   const { handle, channel, post } = await setup(request, "review")
   await fake(request, "timeout-after", { readback: "down" })
   const { publications } = await schedule(request, post.id, [channel.id])
-  const p = await untilState(request, publications[0]!.id, ["unconfirmed"])
-  expect(p.errorMessage).toContain("Needs review")
+  await untilState(request, publications[0]!.id, ["unconfirmed"])
+  // The first look waits for the network to settle; the owner is told what it found.
+  await tick(request, Date.now() + 10 * 60_000)
+  await expect.poll(async () => (await publication(request, publications[0]!.id)).errorMessage ?? "").toContain("Needs review")
   await page.goto("/")
   const item = page.getByTestId("publication").filter({ hasText: handle })
   await expect(item).toHaveAttribute("data-state", "unconfirmed")

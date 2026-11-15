@@ -9,6 +9,7 @@
  *   ok              publish succeeds
  *   timeout-before  hang without recording a post (the request "never arrived")
  *   timeout-after   record the post, then hang (the response "got lost")
+ *   timeout-after   with `lateMs` set, records the post that long after the request (the write commits after the client gave up)
  *   rate-limit      429 with x-ratelimit-reset `retryInMs` from now (X: x-rate-limit-reset; LinkedIn: Retry-After)
  *   reject          400
  *   unauthorized    401 on publish and health
@@ -63,6 +64,8 @@ type Publish = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "rejec
 
 interface Behavior {
   readonly publish: Publish
+  /** timeout-after: how long after the request the post is recorded (0: at once). */
+  readonly lateMs: number
   readonly readback: "ok" | "down"
   readonly retryInMs: number
   readonly delayMs: number
@@ -158,7 +161,7 @@ const receiptsFile = process.env.RECEIPTS_FILE ?? "e2e/results/receipts.jsonl"
 mkdirSync(dirname(receiptsFile), { recursive: true })
 
 const DEFAULT: Behavior = {
-  publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, refreshDelayMs: 0,
+  publish: "ok", lateMs: 0, readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, refreshDelayMs: 0,
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, commentsRefused: false,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60, urlOwnership: "verified",
@@ -517,6 +520,16 @@ const server = Bun.serve({
         record(202)
 
         return Response.json({ containerId: id }, { status: 202 })
+      }
+
+      if (b.publish === "timeout-after" && b.lateMs > 0) {
+        // A late commit has to happen after this request is abandoned, so it needs a timer; it fires once and holds nothing.
+        setTimeout(() => {
+          createPost(key, handle, body)
+          record(200)
+        }, b.lateMs)
+
+        return hang(req)
       }
 
       const post = createPost(key, handle, body)

@@ -6,7 +6,7 @@ import { announce, arm } from "../events.ts"
 import { sweepOrphanMedia } from "../media.ts"
 import { reseal } from "../rotation.ts"
 import { advanceSeries } from "../series.ts"
-import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, HELD_SQL, send } from "./due.ts"
+import { catchUp, claimStatement, publicationDeadlines, send } from "./due.ts"
 import type { Message } from "./messages.ts"
 
 const HOUR = 60 * 60 * 1000
@@ -44,13 +44,10 @@ const rearm = (now: number) =>
     const [posts, webhooks] = yield* Effect.all([
       all<{ workspace_id: string; at: number }>(
         `SELECT workspace_id, MIN(t) AS at FROM (
-           SELECT workspace_id, due_at AS t FROM publication WHERE state = 'scheduled' AND NOT ${HELD_SQL}
-           UNION ALL SELECT workspace_id, lease_until FROM publication WHERE state IN ('claimed', 'publishing')
-           UNION ALL SELECT workspace_id, next_check_at + ?1 FROM publication WHERE state = 'processing'
-           UNION ALL SELECT workspace_id, deletion_requested_at + ?2 FROM publication WHERE deletion = 'pending'
-           UNION ALL SELECT workspace_id, next_check_at FROM feed WHERE status = 'active' AND next_check_at <= ?3)
+           ${publicationDeadlines(false)}
+           UNION ALL SELECT workspace_id, MIN(next_check_at) FROM feed WHERE status = 'active' AND next_check_at <= ?1 GROUP BY workspace_id)
          GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
-        CHECK_GRACE_MS, DELETION_GRACE_MS, now,
+        now,
       ),
       all<{ workspace_id: string; at: number }>(
         `SELECT workspace_id, MIN(next_attempt_at) AS at FROM webhook_delivery WHERE state = 'pending' AND attempt_count < ${WEBHOOK_MAX_ATTEMPTS}
@@ -108,15 +105,9 @@ const maintenance = (now: number) =>
       now - 23 * HOUR,
     )
 
-    const open = yield* all<{ id: string; channel_id: string }>(
-      `SELECT p.id, p.channel_id FROM publication p JOIN channel c ON c.id = p.channel_id AND c.status = 'active'
-       WHERE p.state = 'unconfirmed' ORDER BY p.updated_at LIMIT 100`,
-    )
-
     yield* send([
       ...expiring.map((r): Message => ({ kind: "refresh", channelId: r.id })),
       ...stale.map((r): Message => ({ kind: "health", channelId: r.id })),
-      ...open.map((r): Message => ({ kind: "reconcile", channelId: r.channel_id, publicationId: r.id })),
     ])
 
     yield* sweepIfDue(now).pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Orphan media sweep failed", cause))))

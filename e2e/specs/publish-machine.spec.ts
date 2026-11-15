@@ -1,0 +1,270 @@
+/**
+ * The publication state machine's waits, fences and exits (docs/state-machines/publishing.md, batch B), end to end: the
+ * API, the scheduler, D1 and the fake network together. Each test writes e2e/results/publish-machine/<name>.json: the
+ * publication's states and attempts, what the network received and the calls it took.
+ *
+ * Failure modes guarded against:
+ * - a write that commits after the client gave up is retried on an early "absent" answer, and posts twice
+ * - an outcome nobody can confirm blocks the post for good, or ends in a re-post, or ends with no word to the owner
+ * - disconnecting an account leaves its unconfirmed copy for an owner who has no account to look at
+ * - a delete request cancels a thread between parts on a network that cannot delete, though it deletes nothing
+ * - a retry moves the sent parts of a copy whose deletion is under way, so the new copy answers a deleted post
+ * - a thread's second "needs review" is never told to the owner's webhook, because its key repeats the first
+ * - a copy waiting for a second look waits for the daily cron instead of its own deadline
+ */
+import { Schema } from "effect"
+import { mkdirSync, writeFileSync } from "node:fs"
+import type { ChildProcess } from "node:child_process"
+import { Channel, Post } from "../../packages/domain/src/api.ts"
+import { fixture, uploadImage } from "../fixtures.ts"
+import { instance } from "../instance.ts"
+import { connectVia, maintain } from "../oauth.ts"
+import {
+  connectFake, createPost, expect, FAKE, fakeFor, fakePosts, fakePostsOf, freshUser, json, later, MINUTE, OWNER, parallelIndex, passwordAccount, pause, publication,
+  receiptsFor, schedule, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
+} from "../support.ts"
+
+const HOUR = 60 * MINUTE
+
+const RESULTS = new URL("../results/publish-machine/", import.meta.url)
+
+/** A cron run as production makes it: the sweep and claim, and the daily maintenance. */
+const advance = async (request: APIRequestContext, time: number) => {
+  await tick(request, time)
+  await maintain(request, time)
+}
+
+/** What the run saw, as the receipt of one test: each publication, its attempts, and what the network took. */
+const receipt = async (name: string, request: APIRequestContext, ids: ReadonlyArray<string>, handle: string, extra: { readonly events?: ReadonlyArray<string> } = {}) => {
+  const publications = await Promise.all(ids.map((id) => publication(request, id)))
+  mkdirSync(RESULTS, { recursive: true })
+
+  const body = {
+    test: name,
+    publications: publications.map((p) => ({
+      id: p.id, state: p.state, errorCode: p.errorCode, errorMessage: p.errorMessage, deletion: p.deletion, attemptCount: p.attemptCount, parts: p.parts.map((part) => part.externalId),
+      attempts: p.attempts.map((a) => ({ outcome: a.outcome, finished: a.finishedAt !== null, providerCode: a.providerCode })),
+    })),
+    network: (await fakePostsOf(request, handle, Schema.Struct({ id: Schema.String, handle: Schema.String }))).map((p) => p.id),
+    calls: receiptsFor([handle]).map((r) => ({ path: r.path, status: r.status })),
+    ...extra,
+  }
+
+  writeFileSync(new URL(`${name}.json`, RESULTS), `${JSON.stringify(body, null, 2)}\n`)
+}
+
+/** Runs `body` against a worker of its own on the fake network, with `env` on top, so a test can set the waits it is about. */
+const withWorker = async (playwright: Playwright, env: Record<string, string>, body: (api: APIRequestContext) => Promise<void>) => {
+  const inst = instance("machine", 0)
+  let worker: ChildProcess | undefined
+  const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
+
+  try {
+    worker = await inst.start({ stage: `e2e-machine-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), ...env } })
+    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
+    await body(api)
+  } finally {
+    if (worker) await inst.stop(worker)
+    await api.dispose()
+  }
+}
+
+const setup = async (request: APIRequestContext, label: string) => {
+  const handle = unique(label)
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `${label} test post`)
+
+  return { handle, channel, post }
+}
+
+test("a write that commits after the timeout is found by the later look and never posted twice", async ({ playwright, request }) => {
+  test.setTimeout(180_000)
+
+  // The settle wait (15 s) outlasts the late commit (9 s, 3 s after the client gives up at 6 s), as 5 minutes outlast a real one.
+  await withWorker(playwright, { FAKE_RECONCILE_MS: "15000" }, async (api) => {
+    const { handle, channel, post } = await setup(api, "late")
+    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 9000 })
+    const { publications } = await schedule(api, post.id, [channel.id])
+    const id = publications[0]!.id
+    await untilState(api, id, ["scheduled", "unconfirmed"], 30_000)
+    // Right after the lost answer the network has nothing yet. That is not proof of anything: the copy waits.
+    expect((await publication(api, id)).state).toBe("unconfirmed")
+
+    // The write commits; from here the network is fine.
+    await fakeFor(request, handle, { publish: "ok" })
+    await expect.poll(async () => (await fakePosts(request, handle)).length, { timeout: 30_000 }).toBe(1)
+
+    const done = await untilState(api, id, ["published", "failed"], 60_000)
+    await receipt("late-commit", api, [id], handle)
+    expect(done.state).toBe("published")
+    expect(await fakePosts(request, handle)).toHaveLength(1)
+    expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
+  })
+})
+
+test("an outcome nobody can confirm is looked at again, then ends as failed with the reason, and the post is free", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "stuck")
+  await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
+  const { publications } = await schedule(request, post.id, [channel.id])
+  const id = publications[0]!.id
+  await untilState(request, id, ["unconfirmed"], 30_000)
+
+  // A look that learns nothing leaves it for the owner, with the reason.
+  await advance(request, Date.now() + 10 * MINUTE)
+  await expect.poll(async () => (await publication(request, id)).errorMessage ?? "", { timeout: 20_000 }).toContain("Needs review")
+  expect((await publication(request, id)).state).toBe("unconfirmed")
+
+  // Two days on, it stops waiting: failed, never published again, and it says the post may be live.
+  await advance(request, Date.now() + 49 * HOUR)
+  const ended = await untilState(request, id, ["failed"], 20_000)
+  await receipt("unconfirmed-expired", request, [id], handle)
+  expect(ended.errorCode).toBe("unconfirmed_expired")
+  expect(ended.errorMessage).toContain("may")
+  expect(ended.attempts).toHaveLength(1)
+  expect(await fakePosts(request, handle)).toHaveLength(1)
+
+  // The post can be scheduled again.
+  await fakeFor(request, handle, { publish: "ok" })
+  const again = await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id], dueAt: later(300) } })
+  expect(again.ok(), await again.text()).toBe(true)
+})
+
+test("disconnecting an account ends its unconfirmed copy as failed, with the reason", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "disc-unconfirmed")
+  await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
+  const { publications } = await schedule(request, post.id, [channel.id])
+  const id = publications[0]!.id
+  await untilState(request, id, ["unconfirmed"], 30_000)
+
+  expect((await request.delete(`/v1/channels/${channel.id}`)).ok()).toBe(true)
+  const ended = await untilState(request, id, ["failed"], 20_000)
+  await receipt("disconnect-unconfirmed", request, [id], handle)
+  expect(ended.errorCode).toBe("channel_disconnected")
+  expect(ended.errorMessage).toContain("may")
+  expect(ended.attempts.every((a) => a.finishedAt !== null)).toBe(true)
+  expect(await fakePosts(request, handle)).toHaveLength(1)
+})
+
+test("a delete request on an Instagram thread between parts deletes nothing and leaves the thread going", async ({ request }) => {
+  const handle = unique("del-ig")
+  const channelId = await connectVia(request, "instagram", handle)
+  const image = await uploadImage(request, fixture("square.jpg"), "image/jpeg")
+  const tag = unique("t")
+  const created = await request.post("/v1/posts", { data: { body: `Main ${tag}`, thread: [{ body: `Later ${tag}`, delayMinutes: 5 }], media: [{ assetId: image.id, alt: "A square" }] } })
+  expect(created.ok(), await created.text()).toBe(true)
+  const post = await json(created, Post)
+  const scheduled = await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channelId] } })
+  expect(scheduled.ok(), await scheduled.text()).toBe(true)
+  const id = (await json(scheduled, Post)).publications.filter((p) => p.channelId === channelId).at(-1)!.id
+  await expect.poll(async () => (await publication(request, id)).betweenParts, { timeout: 30_000 }).toBe(true)
+
+  const asked = await request.post("/v1/publications/delete", { data: { publicationIds: [id] } })
+  expect(asked.ok(), await asked.text()).toBe(true)
+  expect((await asked.json()).results[0].status).toBe("skipped")
+  expect(await publication(request, id)).toMatchObject({ state: "scheduled", betweenParts: true, deletion: null })
+
+  // The comment still goes at its time.
+  await tick(request, Date.now() + 6 * MINUTE)
+  const done = await untilState(request, id, ["published"], 30_000)
+  await receipt("delete-between-parts", request, [id], handle)
+  expect(done.parts).toHaveLength(2)
+})
+
+test("a retry does not take the sent parts of a copy that is being deleted", async ({ request }) => {
+  const handle = unique("retry-del")
+  const response = await request.post("/v1/channels/bluesky", { data: { identifier: handle, appPassword: "app-password", service: FAKE() } })
+  expect(response.ok(), await response.text()).toBe(true)
+  const channelId = (await json(response, Channel)).id
+  const tag = unique("t")
+  const created = await request.post("/v1/posts", { data: { body: `One ${tag}`, thread: [{ body: `Two ${tag}` }] } })
+  const post = await json(created, Post)
+
+  const publishNow = async () => {
+    const r = await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channelId] } })
+    expect(r.ok(), await r.text()).toBe(true)
+
+    return (await json(r, Post)).publications.filter((p) => p.channelId === channelId).at(-1)!.id
+  }
+
+  await fakeFor(request, handle, { rejectNth: 2 })
+  const failedId = await publishNow()
+  const failed = await untilState(request, failedId, ["failed"], 30_000)
+  expect(failed.parts).toHaveLength(1)
+
+  // Every call now takes 4 s, so the deletion is still under way when the owner schedules the post again.
+  await fakeFor(request, handle, { rejectNth: 0, delayMs: 4000 })
+  expect((await request.post(`/v1/publications/${failedId}/delete`)).ok()).toBe(true)
+  await pause(1500)
+  const retriedId = await publishNow()
+  const retried = await untilState(request, retriedId, ["published", "failed"], 60_000)
+  await expect.poll(async () => (await publication(request, failedId)).deletion, { timeout: 60_000 }).toBe("deleted")
+  await receipt("retry-during-deletion", request, [failedId, retriedId], handle)
+  expect(retried.state, retried.errorMessage ?? "").toBe("published")
+
+  // Every part the new copy says it sent is still on the network.
+  const onNetwork = new Set((await fakePostsOf(request, handle, Schema.Struct({ id: Schema.String, handle: Schema.String }))).map((p) => p.id))
+  const claimed = (await publication(request, retriedId)).parts.map((p) => p.externalId)
+  expect(claimed).toHaveLength(2)
+  expect(claimed.every((externalId) => onNetwork.has(externalId))).toBe(true)
+})
+
+test("each time a thread copy needs review, the owner's webhook hears it", async ({ browser, baseURL }) => {
+  test.setTimeout(240_000)
+  const { context, request } = await freshUser(browser, baseURL!)
+  const handle = unique("hook-x")
+  const channelId = await connectVia(request, "x", handle)
+  const name = unique("unconfirmed")
+  const registered = await request.post("/v1/webhooks", { data: { url: `${FAKE()}/__webhook/${name}` } })
+  expect(registered.ok(), await registered.text()).toBe(true)
+  const Hits = Schema.Struct({ hits: Schema.Array(Schema.Struct({ body: Schema.String })) })
+  const Event = Schema.Struct({ type: Schema.String })
+  const types = async () => (await json(await request.get(`${FAKE()}/__webhook-hits/${name}`), Hits)).hits.map((h) => Schema.decodeUnknownSync(Event)(JSON.parse(h.body)).type)
+  const tag = unique("t")
+  const created = await request.post("/v1/posts", { data: { body: `One ${tag}`, thread: [{ body: `Two ${tag}` }] } })
+  const post = await json(created, Post)
+
+  // Part 1 goes out, its answer is lost, and nobody can read it back.
+  await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
+  const scheduled = await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channelId] } })
+  expect(scheduled.ok(), await scheduled.text()).toBe(true)
+  const id = (await json(scheduled, Post)).publications.filter((p) => p.channelId === channelId).at(-1)!.id
+  await untilState(request, id, ["unconfirmed"], 60_000)
+  await expect.poll(async () => (await types()).filter((t) => t === "publication.unconfirmed").length, { timeout: 30_000 }).toBe(1)
+
+  // The network can be read again: part 1 is found, part 2 goes, and its answer is lost with the readback down once more.
+  await fakeFor(request, handle, { publish: "timeout-after", readback: "ok" })
+
+  for (let step = 1; step <= 12; step++) {
+    await advance(request, Date.now() + step * 10 * MINUTE)
+    await pause(1500)
+
+    if ((await publication(request, id)).parts.length === 1) break
+  }
+
+  expect((await publication(request, id)).parts).toHaveLength(1)
+  await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
+  await expect.poll(async () => (await types()).filter((t) => t === "publication.unconfirmed").length, { timeout: 90_000 }).toBe(2)
+  await receipt("webhook-second-unconfirmed", request, [id], handle, { events: await types() })
+  await context.close()
+})
+
+test("a copy that could not be read back is looked at again on its own deadline, with no cron", async ({ playwright, request }) => {
+  test.setTimeout(240_000)
+
+  // A short wait, so the real clock is enough: the first look and the ones after it come from the copy's own deadline.
+  await withWorker(playwright, { FAKE_RECONCILE_MS: "3000" }, async (api) => {
+    const { handle, channel, post } = await setup(api, "deadline")
+    await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
+    const { publications } = await schedule(api, post.id, [channel.id])
+    const id = publications[0]!.id
+    await untilState(api, id, ["unconfirmed"], 30_000)
+    await expect.poll(async () => (await publication(api, id)).errorMessage ?? "", { timeout: 30_000 }).toContain("Needs review")
+
+    // The network can be read now. Nothing calls the cron: only the copy's own deadline can wake the look.
+    await fakeFor(request, handle, { publish: "ok", readback: "ok" })
+    const done = await untilState(api, id, ["published"], 30_000)
+    await receipt("alarm-reconcile", api, [id], handle)
+    expect(await fakePosts(request, handle)).toHaveLength(1)
+    expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
+  })
+})

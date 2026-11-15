@@ -13,6 +13,43 @@ export const LiveStates: ReadonlySet<PublicationState> = new Set(["scheduled", "
 /** Live and not merely waiting: a post with one of these cannot be edited or deleted. */
 export const InFlightStates: ReadonlySet<PublicationState> = new Set(["claimed", "publishing", "processing", "unconfirmed"])
 
+/**
+ * Every move a publication makes, and the states it may be made from. The publisher builds each write from this table
+ * (apps/worker/src/publisher/transitions.ts), so a state change that is not listed here cannot be written, and a write
+ * never lands on a row that has moved on. docs/state-machines/publishing.md draws it.
+ *
+ * Moves whose fence is a person (the owner resolving an unconfirmed copy, cancelling or editing a scheduled one) are not here:
+ * they name their own states where they are made.
+ */
+export const PublicationEvents = {
+  /** Due, and taken by a claimer under a claim token. */
+  claim: { from: ["scheduled"], to: "claimed" },
+  /** The claim went unused: its lease ran out, the channel stayed busy, or a part is waiting for a count. */
+  release: { from: ["claimed"], to: "scheduled" },
+  /** The message that holds the claim begins an attempt. */
+  start: { from: ["claimed"], to: "publishing" },
+  /** The network accepted the work and will finish later. */
+  park: { from: ["publishing"], to: "processing" },
+  /** A check of parked work takes the row back to ask the network to finish it. */
+  resume: { from: ["processing"], to: "publishing" },
+  /** The last part is on the network. */
+  land: { from: ["publishing", "unconfirmed"], to: "published" },
+  /** A thread ends early and the copy stays published with the parts already out. */
+  endThread: { from: ["claimed", "publishing"], to: "published" },
+  /** A part is on the network and the next goes at once, under a new claim. */
+  advance: { from: ["publishing", "unconfirmed"], to: "claimed" },
+  /** A try that did not land, or a next part that waits for its time: back to scheduled. */
+  reschedule: { from: ["publishing", "unconfirmed"], to: "scheduled" },
+  /** The post will not go out on its own. */
+  fail: { from: ["claimed", "publishing", "processing", "unconfirmed"], to: "failed" },
+  /** The network may have the post and nobody has confirmed it. Never retried without proof. */
+  unconfirm: { from: ["publishing", "processing"], to: "unconfirmed" },
+  /** An unconfirmed copy nobody could confirm in UNCONFIRMED_PATIENCE_MS. */
+  expire: { from: ["unconfirmed"], to: "failed" },
+} as const satisfies Record<string, { readonly from: ReadonlyArray<PublicationState>; readonly to: PublicationState }>
+
+export type PublicationEvent = keyof typeof PublicationEvents
+
 /** A thread part's delay in milliseconds, from its minutes (none means right after). */
 export const partDelayMs = (minutes: number | undefined) => (minutes ?? 0) * 60_000
 
@@ -33,7 +70,27 @@ export const MESSAGE_BUDGET_MS = 90_000
 
 /** How long a channel lease lasts. Longer than MESSAGE_BUDGET_MS. */
 export const CHANNEL_LEASE_MS = 120_000
+
+// A message ends before its channel lease, and that before the row's lease, or two messages could work on one row.
+if (!(MESSAGE_BUDGET_MS < CHANNEL_LEASE_MS && CHANNEL_LEASE_MS < LEASE_MS)) throw new Error("MESSAGE_BUDGET_MS < CHANNEL_LEASE_MS < LEASE_MS must hold")
+
 export const MAX_ATTEMPTS = 5
+
+/**
+ * After a provider call whose answer was lost, the network may still be committing it: a write can land minutes after the
+ * client gave up. The first look waits this long, so "nothing there yet" is not taken for "never posted". Only a look made
+ * after it may start a new attempt.
+ */
+export const RECONCILE_SETTLE_MS = 5 * 60_000
+
+/** An unconfirmed copy that nobody could read back is looked at again this often. */
+export const RECONCILE_EVERY_MS = 6 * 60 * 60_000
+
+/**
+ * How long an unconfirmed copy is looked at before it ends as failed (code `unconfirmed_expired`), saying the post may be
+ * live. It is never posted again on its own. Like RATE_LIMIT_PATIENCE_MS it is compared with the sweep's clock, so the test clock can step through it.
+ */
+export const UNCONFIRMED_PATIENCE_MS = 48 * 60 * 60_000
 
 /**
  * Rate-limit waits do not count as attempts (a daily quota resets within 24 hours), but all of a part's waits together may
@@ -50,7 +107,7 @@ export const backoffMs = (attempt: number, random: number): number => {
 
 /**
  * The one Cron Trigger: daily maintenance (token refresh, channel health,
- * reconciling posts that need review, expired OAuth states, and, when a week
+ * expired OAuth states, and, when a week
  * has passed since the last, the removal of media nothing has named for a
  * week), plus re-arming the
  * alarm of every workspace with a due post or feed as a last resort.

@@ -1,5 +1,5 @@
 import { gateGapMs, gateGivenUp, gateReason, hasGate, ownRepliesOnFirst } from "@postjr/domain/networks"
-import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs, RATE_LIMIT_PATIENCE_MS } from "@postjr/domain/publication"
+import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs, RATE_LIMIT_PATIENCE_MS, UNCONFIRMED_PATIENCE_MS } from "@postjr/domain/publication"
 import { type Adapter, Ambiguous, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
 import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
@@ -13,7 +13,9 @@ import { PUBLICATION_SELECT, partsOf, type PublicationRow, snapshotOf } from "..
 import { sentText } from "../short-links.ts"
 import { attempt as attemptWebhook } from "../webhook-delivery.ts"
 import { withChannelLease } from "./lease.ts"
-import { delaySeconds, type Message } from "./messages.ts"
+import { delaySeconds, MAX_DELAY_SECONDS, type Message } from "./messages.ts"
+import { type Fence, move, transition } from "./transitions.ts"
+import { lookEveryMs, settleMs } from "./due.ts"
 
 /** One provider interaction (publish or resume) may take this long before it counts as ambiguous. */
 const PROVIDER_BUDGET_MS = 60_000
@@ -40,7 +42,7 @@ interface AttemptRow {
 const publication = (id: string) => first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.id = ?1`, id)
 
 const latestAttempt = (publicationId: string) =>
-  first<AttemptRow>("SELECT id, idempotency_key, provider_ref, started_at FROM publish_attempt WHERE publication_id = ?1 ORDER BY started_at DESC LIMIT 1", publicationId)
+  first<AttemptRow>("SELECT id, idempotency_key, provider_ref, started_at FROM publish_attempt WHERE publication_id = ?1 ORDER BY started_at DESC, id DESC LIMIT 1", publicationId)
 
 const truncate = (s: string) => s.slice(0, 1000)
 
@@ -102,31 +104,27 @@ const withTokenRetry = <A>(adapter: Adapter, channelId: string, lease: string, f
  * Back to scheduled for another try, or failed when the budget is spent. A rate limit is the network asking for time, so it
  * does not spend the attempts (MAX_ATTEMPTS); its waits together stop at RATE_LIMIT_PATIENCE_MS instead.
  */
-const retryOrFail = (row: PublicationRow, fromState: string, retryAt: number | null, message: string, rateLimited = false) => {
+const retryOrFail = (row: PublicationRow, attemptId: string, retryAt: number | null, message: string, rateLimited = false) => {
   const now = Date.now()
   const at = retryAt ?? now + backoffMs(row.attempt_count, Math.random())
   const waited = row.rate_limit_wait_ms + (rateLimited ? Math.max(0, at - now) : 0)
   const spent = row.attempt_count - row.rate_limit_attempts
 
   if (rateLimited ? waited > RATE_LIMIT_PATIENCE_MS : spent >= MAX_ATTEMPTS) {
-    return stmt(
-      `UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = ?2, content_rejected = 0,
-         error_message = ?3, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
-      row.id,
+    return move(
+      "fail", row.id, { attempt: attemptId }, "error_code = ?4, content_rejected = 0, error_message = ?5",
       rateLimited ? "rate_limit_exhausted" : "attempts_exhausted",
       truncate(
         rateLimited
           ? `Gave up: the network's rate limit would keep this waiting more than ${RATE_LIMIT_PATIENCE_MS / 3_600_000} hours. Last error: ${message}`
           : `Gave up after ${spent} attempts. Last error: ${message}`,
       ),
-      now, fromState,
     )
   }
 
-  return stmt(
-    `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?2, error_message = ?3, updated_at = ?4,
-       rate_limit_attempts = ?6, rate_limit_wait_ms = ?7 WHERE id = ?1 AND state = ?5`,
-    row.id, at, truncate(message), now, fromState, row.rate_limit_attempts + (rateLimited ? 1 : 0), waited,
+  return move(
+    "reschedule", row.id, { attempt: attemptId }, "due_at = ?4, error_message = ?5, rate_limit_attempts = ?6, rate_limit_wait_ms = ?7",
+    at, truncate(message), row.rate_limit_attempts + (rateLimited ? 1 : 0), waited,
   )
 }
 
@@ -146,17 +144,25 @@ const SPAM_CODE = "2207051"
 /** Would editing the post change this refusal? Retrying it unchanged cannot succeed. */
 const rejectsContent = (e: Rejected) => e.code !== SPAM_CODE && (e.status === undefined ? CONTENT_CODES.has(e.code) : CONTENT_STATUSES.has(e.status))
 
-const failPublication = (id: string, fromState: string, code: string, message: string, contentRejected = false) =>
-  stmt(
-    "UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = ?2, error_message = ?3, content_rejected = ?4, updated_at = ?5 WHERE id = ?1 AND state = ?6",
-    id, code, truncate(message), contentRejected ? 1 : 0, Date.now(), fromState,
-  )
+const failPublication = (id: string, attemptId: string, code: string, message: string, contentRejected = false) =>
+  move("fail", id, { attempt: attemptId }, "error_code = ?4, error_message = ?5, content_rejected = ?6", code, truncate(message), contentRejected ? 1 : 0)
 
-const toUnconfirmed = (id: string, fromState: string, message: string) =>
-  stmt(
-    "UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, error_message = ?2, updated_at = ?3 WHERE id = ?1 AND state = ?4",
-    id, truncate(message), Date.now(), fromState,
-  )
+/**
+ * The network may have the post and nobody has confirmed it. Nothing looks for it until the settle wait has passed, because a
+ * write whose answer was lost can still be committing: "nothing there yet" is not "never posted". The look comes from the row's
+ * own deadline (next_check_at); `lookLater` also queues it, so it runs on time.
+ */
+const toUnconfirmed = (id: string, attemptId: string, message: string) => {
+  const now = Date.now()
+
+  return move("unconfirm", id, { attempt: attemptId }, "error_message = ?4, next_check_at = ?5, unconfirmed_since = ?3", truncate(message), now + settleMs())
+}
+
+/** Queues the look at an unconfirmed copy for when it is due; the sweep sends it again if this message is lost, and for waits longer than a queue delay. */
+const lookLater = (row: PublicationRow, ms: number) =>
+  ms > MAX_DELAY_SECONDS * 1000
+    ? Effect.void
+    : Effect.promise(() => env.PUBLISH_QUEUE.send({ kind: "reconcile", channelId: row.channel_id, publicationId: row.id }, { delaySeconds: delaySeconds(ms) }))
 
 /**
  * The provider will finish later. Park the row in `processing`, free the
@@ -169,12 +175,11 @@ const park = (row: PublicationRow, channelId: string, attemptId: string, w: Wait
     const checkCount = row.check_count + 1
 
     const [moved] = yield* batch([
-      stmt(
+      move(
         // give_up_at is set by the attempt's first Wait and kept after that, so repeated checks cannot extend it.
-        `UPDATE publication SET state = 'processing', claim_token = NULL, lease_until = NULL, next_check_at = ?2, check_count = ?3,
-           give_up_at = CASE WHEN check_count = 0 THEN ?4 ELSE give_up_at END, processing_phase = ?5, error_message = NULL, updated_at = ?6
-         WHERE id = ?1 AND state = 'publishing'`,
-        row.id, now + w.checkAfterMs, checkCount, w.giveUpAt, w.phase, now,
+        "park", row.id, { attempt: attemptId },
+        "next_check_at = ?4, check_count = ?5, give_up_at = CASE WHEN check_count = 0 THEN ?6 ELSE give_up_at END, processing_phase = ?7, error_message = NULL",
+        now + w.checkAfterMs, checkCount, w.giveUpAt, w.phase,
       ),
       stmt("UPDATE publish_attempt SET provider_ref = ?2 WHERE id = ?1", attemptId, w.ref),
     ])
@@ -191,7 +196,7 @@ const park = (row: PublicationRow, channelId: string, attemptId: string, w: Wait
  * recorded and the next one is claimed under a fresh token and queued, so each part is its own message with its own
  * attempts. A lost message is recovered by the lease sweep, which resumes at the first part not recorded.
  */
-const landed = (row: PublicationRow, channelId: string, attemptId: string, outcome: "published" | "reconciled", published: Published, from: "publishing" | "unconfirmed") =>
+const landed = (row: PublicationRow, channelId: string, attemptId: string, outcome: "published" | "reconciled", published: Published) =>
   Effect.gen(function* () {
     const { number, total } = partOf(row)
     const now = Date.now()
@@ -201,36 +206,29 @@ const landed = (row: PublicationRow, channelId: string, attemptId: string, outco
       ? []
       : [stmt(
           `INSERT INTO publication_part (publication_id, idx, external_id, external_url, created_at)
-           SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM publication WHERE id = ?1 AND state = ?6) ON CONFLICT DO NOTHING`,
-          row.id, row.part, published.externalId, published.url, now, from,
+           SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM publication WHERE id = ?1 AND attempt_id = ?6 AND ${transition("land").from}) ON CONFLICT DO NOTHING`,
+          row.id, row.part, published.externalId, published.url, now, attemptId,
         )]
 
     const upcoming = partsOf(snapshotOf(row))[number]
     const delayMs = partDelayMs(upcoming?.delayMinutes)
     const gated = hasGate(upcoming)
+    const fresh = "attempt_count = 0, rate_limit_attempts = 0, rate_limit_wait_ms = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL, processing_phase = NULL, error_code = NULL, error_message = NULL"
 
     const next = number < total
       ? delayMs > 0 || gated
         // Back to scheduled at the part's time, so the due sweep and the workspace alarm send it with no message in flight.
         // A part that waits for a count is first looked at one gap after its wait begins (the delay, if it has one).
-        ? stmt(
-            `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?2, attempt_count = 0, rate_limit_attempts = 0, rate_limit_wait_ms = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
-               gate_checks = 0, gate_since = ?5, processing_phase = NULL, error_code = NULL, error_message = NULL, updated_at = ?3 WHERE id = ?1 AND state = ?4`,
-            row.id, now + delayMs + (gated ? gateGapMs(0) : 0), now, from, gated ? now + delayMs : null,
-          )
-        : stmt(
-            // The next part starts with a clean count: attempts are per part.
-            `UPDATE publication SET state = 'claimed', claim_token = ?2, lease_until = ?3, attempt_count = 0, rate_limit_attempts = 0, rate_limit_wait_ms = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
-               processing_phase = NULL, error_code = NULL, error_message = NULL, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
-            row.id, token, now + LEASE_MS, now, from,
-          )
-      : stmt(
-          // A thread's address is its first part's.
-          `UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, next_check_at = NULL,
-             external_id = COALESCE((SELECT external_id FROM publication_part WHERE publication_id = ?1 AND idx = 0), ?2),
-             external_url = COALESCE((SELECT external_url FROM publication_part WHERE publication_id = ?1 AND idx = 0), ?3),
-             inbox = ?6, error_code = NULL, error_message = NULL, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
-          row.id, published.externalId, published.url, now, from, published.inbox ? 1 : 0,
+        ? move("reschedule", row.id, { attempt: attemptId }, `due_at = ?4, gate_checks = 0, gate_since = ?5, ${fresh}`, now + delayMs + (gated ? gateGapMs(0) : 0), gated ? now + delayMs : null)
+        // The next part starts with a clean count: attempts are per part.
+        : move("advance", row.id, { attempt: attemptId }, `claim_token = ?4, lease_until = ?5, ${fresh}`, token, now + LEASE_MS)
+      // A thread's address is its first part's.
+      : move(
+          "land", row.id, { attempt: attemptId },
+          `next_check_at = NULL, external_id = COALESCE((SELECT external_id FROM publication_part WHERE publication_id = ?1 AND idx = 0), ?4),
+           external_url = COALESCE((SELECT external_url FROM publication_part WHERE publication_id = ?1 AND idx = 0), ?5),
+           inbox = ?6, error_code = NULL, error_message = NULL`,
+          published.externalId, published.url, published.inbox ? 1 : 0,
         )
 
     const changed = yield* batch([finishAttempt(attemptId, outcome), ...sent, next])
@@ -247,7 +245,7 @@ const record = (row: PublicationRow, channel: ChannelRow, version: number, attem
 
       if (Step.$is("Wait")(step)) return yield* park(row, channel.id, attemptId, step)
 
-      return yield* landed(row, channel.id, attemptId, "published", step.published, "publishing")
+      return yield* landed(row, channel.id, attemptId, "published", step.published)
     }
 
     const say = (message: string) => labeled(row, message)
@@ -259,39 +257,48 @@ const record = (row: PublicationRow, channel: ChannelRow, version: number, attem
             finishAttempt(attemptId, "rejected", { status: e.status, code: e.code, detail: e.message }),
             // A comment that Instagram refuses ends the thread; the post it answers is out, so the copy stays published.
             row.part > 0 && snapshotOf(row).comments
-              ? endThread(row, "publishing", say(e.message))
-              : failPublication(row.id, "publishing", e.code, say(e.message), rejectsContent(e)),
+              ? endThread(row, { attempt: attemptId }, say(e.message))
+              : failPublication(row.id, attemptId, e.code, say(e.message), rejectsContent(e)),
           ]),
         Unauthorized: (e) =>
           Effect.andThen(
-            batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", say(e.message))]),
+            batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, attemptId, "unauthorized", say(e.message))]),
             markChannel(channel.id, "needs_reconnect", e.message, version),
           ),
-        RateLimited: (e) => batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(row, "publishing", e.retryAt, say(e.message), true)]),
-        Ambiguous: (e) => batch([finishAttempt(attemptId, "ambiguous", { status: e.status, detail: e.message }), toUnconfirmed(row.id, "publishing", say(e.message))]),
+        RateLimited: (e) => batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(row, attemptId, e.retryAt, say(e.message), true)]),
+        Ambiguous: (e) => unconfirm(row, attemptId, { status: e.status, detail: e.message }, say(e.message)),
       }),
     )
+  })
+
+/** Ends the attempt as ambiguous and parks the copy as unconfirmed; the look comes after the settle wait. */
+const unconfirm = (row: PublicationRow, attemptId: string, fields: { status?: number | undefined; code?: string; detail?: string }, message: string) =>
+  Effect.gen(function* () {
+    const [, moved] = yield* batch([finishAttempt(attemptId, "ambiguous", fields), toUnconfirmed(row.id, attemptId, message)])
+
+    if (moved === 1) yield* lookLater(row, settleMs())
   })
 
 /** Nothing reached the provider, so a failed refresh is never ambiguous. */
 const refreshFailed = (row: PublicationRow, attemptId: string, e: Unauthorized | { readonly message: string }) =>
   batch(
     e instanceof Unauthorized
-      ? [finishAttempt(attemptId, "rejected", { code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", labeled(row, e.message))]
-      : [finishAttempt(attemptId, "retryable", { code: "refresh_failed", detail: e.message }), retryOrFail(row, "publishing", null, labeled(row, e.message))],
+      ? [finishAttempt(attemptId, "rejected", { code: "unauthorized", detail: e.message }), failPublication(row.id, attemptId, "unauthorized", labeled(row, e.message))]
+      : [finishAttempt(attemptId, "retryable", { code: "refresh_failed", detail: e.message }), retryOrFail(row, attemptId, null, labeled(row, e.message))],
   )
 
 /**
  * The thread ends here with its sent parts on the network: the copy is published, and `note` says why the rest was not sent.
  * A part that cannot go is not the post's failure, since the post itself is out.
  */
-const endThread = (row: PublicationRow, fromState: string, note: string, claimToken?: string) =>
-  stmt(
-    `UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, next_check_at = NULL, gate_since = NULL, parts_note = ?2,
+const endThread = (row: PublicationRow, fence: Fence, note: string) =>
+  move(
+    "endThread", row.id, fence,
+    `next_check_at = NULL, gate_since = NULL, parts_note = ?4,
        external_id = (SELECT external_id FROM publication_part WHERE publication_id = ?1 AND idx = 0),
        external_url = (SELECT external_url FROM publication_part WHERE publication_id = ?1 AND idx = 0),
-       error_code = NULL, error_message = NULL, updated_at = ?3 WHERE id = ?1 AND state = ?4 AND (?5 IS NULL OR claim_token = ?5)`,
-    row.id, truncate(note), Date.now(), fromState, claimToken ?? null,
+       error_code = NULL, error_message = NULL`,
+    truncate(note),
   )
 
 /**
@@ -363,17 +370,12 @@ const gate = (row: PublicationRow, claimToken: string, lease: string) =>
     const stop = "stop" in read ? read.stop : expired ? gateReason(part) : null
 
     if (stop !== null) {
-      yield* batch([endThread(row, "claimed", `Part ${part.number} of ${part.total} was not sent. ${stop}`, claimToken)])
+      yield* batch([endThread(row, { claim: claimToken }, `Part ${part.number} of ${part.total} was not sent. ${stop}`)])
 
       return false
     }
 
-    yield* batch([
-      stmt(
-        "UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?3, gate_checks = ?4, updated_at = ?5 WHERE id = ?1 AND claim_token = ?2 AND state = 'claimed'",
-        row.id, claimToken, now + gateGapMs(checks), checks, now,
-      ),
-    ])
+    yield* batch([move("release", row.id, { claim: claimToken }, "due_at = ?4, gate_checks = ?5", now + gateGapMs(checks), checks)])
 
     return false
   })
@@ -391,16 +393,14 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     const attemptId = ulid()
     const key = ulid()
 
-    // The update runs first; the insert only happens if it moved the row, so its change count says whether this message owns the attempt.
+    // The start drops the claim token and names the attempt, so only the message whose update moved the row can find its own attempt
+    // id on it: the insert's change count says whether this message owns the attempt, and a duplicate delivery inserts nothing.
     const [, inserted] = yield* batch([
-      stmt(
-        "UPDATE publication SET state = 'publishing', attempt_count = attempt_count + 1, check_count = 0, lease_until = ?3, updated_at = ?4 WHERE id = ?1 AND claim_token = ?2 AND state = 'claimed'",
-        row.id, claimToken, now + LEASE_MS, now,
-      ),
+      move("start", row.id, { claim: claimToken }, "attempt_id = ?4, attempt_count = attempt_count + 1, check_count = 0, lease_until = ?5", attemptId, now + LEASE_MS),
       stmt(
         `INSERT INTO publish_attempt (id, publication_id, idempotency_key, started_at)
-         SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM publication WHERE id = ?2 AND state = 'publishing' AND claim_token = ?5)`,
-        attemptId, row.id, key, now, claimToken,
+         SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM publication WHERE id = ?2 AND state = 'publishing' AND attempt_id = ?1)`,
+        attemptId, row.id, key, now,
       ),
     ])
 
@@ -413,7 +413,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     if (channel.status !== "active") {
       yield* batch([
         finishAttempt(attemptId, "rejected", { code: "channel_needs_reconnect" }),
-        failPublication(row.id, "publishing", "channel_needs_reconnect", labeled(row, `${channel.handle} needs reconnecting.`)),
+        failPublication(row.id, attemptId, "channel_needs_reconnect", labeled(row, `${channel.handle} needs reconnecting.`)),
       ])
 
       return
@@ -428,7 +428,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
 
     if (images === null || mixed === null || (part.video && !(yield* hasObject(part.video.key)))) {
       const message = "An attached file is missing from storage. Attach it again and schedule a new post."
-      yield* batch([finishAttempt(attemptId, "rejected", { code: "media_missing" }), failPublication(row.id, "publishing", "media_missing", labeled(row, message), true)])
+      yield* batch([finishAttempt(attemptId, "rejected", { code: "media_missing" }), failPublication(row.id, attemptId, "media_missing", labeled(row, message), true)])
 
       return
     }
@@ -455,8 +455,6 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     if (Result.isFailure(credentials)) return yield* refreshFailed(current, attemptId, credentials.failure)
     const { result, version } = yield* withTokenRetry(adapter, row.channel_id, lease, credentials.success, attemptPublish)
     yield* record(current, channel, version, attemptId, result)
-
-    if (Result.isFailure(result) && result.failure instanceof Ambiguous) yield* reconcile(row.id, lease)
   })
 
 /**
@@ -475,21 +473,16 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
     const now = Date.now()
 
     const stop = (code: string, message: string) =>
-      batch(
-        // In the media phase nothing is public yet, so stopping is a clean failure.
-        row.processing_phase === "post"
-          ? [finishAttempt(attempt.id, "ambiguous", { code, detail: message }), toUnconfirmed(row.id, "processing", labeled(row, message))]
-          : [finishAttempt(attempt.id, "rejected", { code, detail: message }), failPublication(row.id, "processing", code, labeled(row, message))],
-      )
+      // In the media phase nothing is public yet, so stopping is a clean failure.
+      row.processing_phase === "post"
+        ? unconfirm(row, attempt.id, { code, detail: message }, labeled(row, message))
+        : batch([finishAttempt(attempt.id, "rejected", { code, detail: message }), failPublication(row.id, attempt.id, code, labeled(row, message))])
 
     if (channel.status !== "active") return yield* stop("channel_needs_reconnect", `${channel.handle} was disconnected or needs reconnecting.`)
 
     if (row.give_up_at !== null && now > row.give_up_at) return yield* stop("processing_timeout", "The network did not finish processing in time.")
 
-    const taken = yield* run(
-      "UPDATE publication SET state = 'publishing', lease_until = ?3, updated_at = ?4 WHERE id = ?1 AND state = 'processing' AND check_count = ?2",
-      row.id, checkCount, now + LEASE_MS, now,
-    )
+    const [taken] = yield* batch([move("resume", row.id, { attempt: attempt.id, check: checkCount }, "lease_until = ?4", now + LEASE_MS)])
 
     if (taken === 0) return
     const current: PublicationRow = { ...row, state: "publishing" }
@@ -498,12 +491,11 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
 
     if (Result.isFailure(credentials)) {
       if (row.processing_phase !== "post") return yield* refreshFailed(current, attempt.id, credentials.failure)
-      // The network has committed the post; a retry could post it twice and a
-      // failure could hide a live post. Reconcile asks, or waits for the owner.
-      const message = credentials.failure.message
-      yield* batch([finishAttempt(attempt.id, "ambiguous", { code: "refresh_failed", detail: message }), toUnconfirmed(row.id, "publishing", labeled(row, message))])
 
-      return yield* reconcile(row.id, lease)
+      // The network has committed the post; a retry could post it twice and a failure could hide a live post. It waits for a look.
+      const message = credentials.failure.message
+
+      return yield* unconfirm(current, attempt.id, { code: "refresh_failed", detail: message }, labeled(row, message))
     }
 
     if (!adapter.resume || !attempt.provider_ref) return yield* Effect.die(new Error(`${channel.network} parked a publication it cannot resume`))
@@ -526,14 +518,14 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
     )
 
     yield* record(current, channel, credentials.success.version, attempt.id, result)
-
-    if (Result.isFailure(result) && result.failure instanceof Ambiguous) yield* reconcile(row.id, lease)
   })
 
 /**
  * Settles an unconfirmed publication by asking the provider. Found means
- * published; proven absent means a new attempt; anything else waits for the
- * owner. Never retries without proof that the post does not exist.
+ * published; absent, once the settle wait has passed, means a new attempt; anything
+ * else waits for the next look, which the row's own deadline (next_check_at) brings
+ * until UNCONFIRMED_PATIENCE_MS has passed. Never retries without proof that the post does not exist,
+ * and an absent answer before the settle wait is no proof: the write may still be committing.
  */
 const reconcile = (publicationId: string, lease: string) =>
   Effect.gen(function* () {
@@ -541,20 +533,32 @@ const reconcile = (publicationId: string, lease: string) =>
 
     if (!row || row.state !== "unconfirmed") return
     const attempt = yield* latestAttempt(row.id)
+
+    if (!attempt) return
     const channel = (yield* channelById(row.channel_id))!
 
-    // Without working credentials the provider cannot be asked. Note it and
-    // touch updated_at, so this row does not hold a maintenance slot forever.
+    /** The next look is at `at`, and `message`, when there is one, tells the owner why until then. */
+    const lookAt = (at: number, message: string | null) =>
+      Effect.gen(function* () {
+        const [moved] = yield* batch([
+          stmt(
+            "UPDATE publication SET next_check_at = ?3, error_message = COALESCE(?4, error_message), updated_at = ?5 WHERE id = ?1 AND state = 'unconfirmed' AND attempt_id = ?2",
+            row.id, attempt.id, at, message, Date.now(),
+          ),
+        ])
+
+        if (moved === 1) yield* lookLater(row, at - Date.now())
+      })
+
+    // Without working credentials, or with an answer that settles nothing, the owner is told and the look comes again. The last look is at the expiry.
     const waitForOwner = (reason: string) =>
-      run("UPDATE publication SET error_message = ?2, updated_at = ?3 WHERE id = ?1 AND state = 'unconfirmed'", row.id, truncate(labeled(row, `Needs review: ${reason}`)), Date.now())
+      lookAt(Math.min(Date.now() + lookEveryMs(), row.unconfirmed_since! + UNCONFIRMED_PATIENCE_MS), truncate(labeled(row, `Needs review: ${reason}`)))
 
     if (channel.status !== "active") return yield* waitForOwner(`reconnect ${channel.handle} so PostJr can check whether this was published.`)
     const adapter = adapterFor(channel.network)
     const credentials = yield* freshCredentials(adapter, channel, lease)
 
     if (Result.isFailure(credentials)) return yield* waitForOwner(credentials.failure.message)
-
-    if (!attempt) return
     const part = partOf(row)
 
     const outcome = yield* adapter.reconcile({
@@ -569,13 +573,14 @@ const reconcile = (publicationId: string, lease: string) =>
     })
 
     yield* Reconciled.$match(outcome, {
-      Found: ({ published }) => landed(row, channel.id, attempt.id, "reconciled", published, "unconfirmed"),
+      Found: ({ published }) => landed(row, channel.id, attempt.id, "reconciled", published),
       Absent: () =>
         Effect.gen(function* () {
+          // A look only runs at the row's own deadline, and the first one is the settle wait, so this absence is proof.
           // Nothing waits on an unconfirmed row, so arm the retry before committing it.
           const retryAt = Date.now() + backoffMs(row.attempt_count, Math.random())
           yield* armBefore(row.workspace_id, retryAt)
-          yield* batch([retryOrFail(row, "unconfirmed", retryAt, "The provider has no record of the post; trying again.")])
+          yield* batch([retryOrFail(row, attempt.id, retryAt, "The provider has no record of the post; trying again.")])
         }),
       Unknown: ({ reason }) => waitForOwner(reason),
     })
@@ -667,10 +672,7 @@ const consume = (message: Message) =>
 /** A publish whose channel stayed busy goes back to scheduled; no attempt has started for it. */
 const unclaim = (message: Message) =>
   message.kind === "publish"
-    ? run(
-        "UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, updated_at = ?3 WHERE id = ?1 AND claim_token = ?2 AND state = 'claimed'",
-        message.publicationId, message.claimToken, Date.now(),
-      )
+    ? batch([move("release", message.publicationId, { claim: message.claimToken }, "")])
     : Effect.void
 
 /**

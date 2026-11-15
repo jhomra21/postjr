@@ -169,7 +169,7 @@ if (command === "footprint" && a && b) {
       d1.query("UPDATE publish_attempt SET publication_id = ?2 WHERE publication_id = ?1").run(id, next)
       d1.query("UPDATE publication SET id = ?2 WHERE id = ?1").run(id, next)
     })
-    d1.query("UPDATE publication SET state = 'publishing', claim_token = 'hill-climb', lease_until = ?1 WHERE post_id IN (SELECT value FROM json_each(?2))").run(now + 3650 * day, JSON.stringify(publishing))
+    d1.query("UPDATE publication SET state = 'publishing', attempt_id = 'hill-climb', lease_until = ?1 WHERE post_id IN (SELECT value FROM json_each(?2))").run(now + 3650 * day, JSON.stringify(publishing))
     d1.query("UPDATE publish_attempt SET started_at = (SELECT updated_at FROM publication WHERE publication.id = publication_id), finished_at = CASE WHEN finished_at IS NULL THEN NULL ELSE (SELECT updated_at FROM publication WHERE publication.id = publication_id) END").run()
     d1.query("UPDATE series SET created_at = ?1, updated_at = ?1").run(now - 3 * day)
     d1.query("UPDATE review_link SET created_at = ?1, expires_at = ?2").run(now - 30 * minute, now + 14 * day)
