@@ -159,7 +159,7 @@ test("a network that refuses its deletion shows Failed with Retry, and the other
   expect(await fakePostsOf(request, a, XPosts)).toHaveLength(1)
   expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(200)
 
-  const line = page.getByTestId("publication").filter({ hasText: a })
+  const line = page.locator(`[data-testid="publication"][data-handle="${a}"]`)
   await expect(block.getByTestId("post-summary")).toHaveText("Failed")
   await expect(block.getByText("1 failed · 1 deleted")).toBeVisible()
   await expect(line).toContainText("Provider error 503")

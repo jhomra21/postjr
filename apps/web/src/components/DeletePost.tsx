@@ -4,7 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, messageOf } from "../api.ts"
 import { NETWORK_LABELS, postName } from "../format.ts"
 import { Button } from "../ui/button.tsx"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { toast } from "../ui/toast.tsx"
 import type { MenuAction } from "./ActionMenu.tsx"
 
@@ -229,29 +229,31 @@ export const DeletePostDialog = (props: { postId: string; /** The post's words: 
       }}
     >
       <DialogContent role="alertdialog" class="w-[min(400px,calc(100vw-2rem))]">
-        <DialogHeader>
-          <DialogTitle>{removing() ? "Remove this post from PostJr?" : "Delete this post?"}</DialogTitle>
-          <Show when={!removing() && onNetworks()} fallback={<DialogDescription><span class="block font-medium text-foreground wrap-anywhere" data-testid="delete-post-name">{postName(props.text)}</span>{sentence()}</DialogDescription>}>
-            <DialogDescription class="wrap-anywhere" data-testid="delete-post-name">{postName(props.text)}</DialogDescription>
+        <DialogBody>
+          <DialogHeader>
+            <DialogTitle>{removing() ? "Remove this post from PostJr?" : "Delete this post?"}</DialogTitle>
+            <Show when={!removing() && onNetworks()} fallback={<DialogDescription><span class="block font-medium text-foreground wrap-anywhere" data-testid="delete-post-name">{postName(props.text)}</span>{sentence()}</DialogDescription>}>
+              <DialogDescription class="wrap-anywhere" data-testid="delete-post-name">{postName(props.text)}</DialogDescription>
+            </Show>
+          </DialogHeader>
+          <Show when={!removing() && onNetworks()}>
+            <div class="t-body grid gap-2">
+              <p><span class="font-medium">Delete from social media.</span> {sentence()}</p>
+              <p><span class="font-medium">Delete everywhere.</span> {everywhere()}</p>
+            </div>
           </Show>
-        </DialogHeader>
-        <Show when={!removing() && onNetworks()}>
-          <div class="t-body grid gap-2">
-            <p><span class="font-medium">Delete from social media.</span> {sentence()}</p>
-            <p><span class="font-medium">Delete everywhere.</span> {everywhere()}</p>
-          </div>
-        </Show>
-        <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
-        <DialogFooter>
-          <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
-          <Show
-            when={!removing() && onNetworks()}
-            fallback={<Button variant="destructive" type="button" pending={busy()} onClick={() => remove()}>{removing() ? "Remove" : "Delete"}</Button>}
-          >
-            <Button variant="secondary" type="button" disabled={busy()} onClick={() => remove()}>Delete from social media</Button>
-            <Button variant="destructive" type="button" pending={busy()} onClick={() => remove(true)}>Delete everywhere</Button>
-          </Show>
-        </DialogFooter>
+          <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
+          <DialogFooter>
+            <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
+            <Show
+              when={!removing() && onNetworks()}
+              fallback={<Button variant="destructive" type="button" pending={busy()} onClick={() => remove()}>{removing() ? "Remove" : "Delete"}</Button>}
+            >
+              <Button variant="secondary" type="button" disabled={busy()} onClick={() => remove()}>Delete from social media</Button>
+              <Button variant="destructive" type="button" pending={busy()} onClick={() => remove(true)}>Delete everywhere</Button>
+            </Show>
+          </DialogFooter>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   )
