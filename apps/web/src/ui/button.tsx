@@ -41,6 +41,8 @@ export type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> &
   Omit<ButtonStyle, "class"> & {
     /** The action waits on the network in front of the person: a spinner covers the label (which keeps its room, so the button does not resize), the button reads busy, and a second press does nothing. */
     readonly pending?: boolean
+    /** A 16px mark left of the label. While `pending` the spinner takes its place in the same 16px slot, and the label stays visible. */
+    readonly icon?: JSX.Element
   }
 
 export const Button = (props: ButtonProps) => (
@@ -48,12 +50,24 @@ export const Button = (props: ButtonProps) => (
     data-slot="button"
     data-variant={props.variant ?? "default"}
     data-size={props.size ?? "default"}
-    {...omit(props, "variant", "size", "class", "pending", "children", "disabled")}
+    {...omit(props, "variant", "size", "class", "pending", "icon", "children", "disabled")}
     disabled={props.disabled || props.pending}
     aria-busy={props.pending ? "true" : undefined}
     class={buttonVariants(props)}
   >
-    <Show when={props.pending}><Spinner class="absolute" /></Show>
-    <span class={props.pending ? "inline-flex items-center gap-1.5 opacity-0" : "contents"}>{props.children}</span>
+    <Show
+      when={props.icon}
+      fallback={
+        <>
+          <Show when={props.pending}><Spinner class="absolute" /></Show>
+          <span class={props.pending ? "inline-flex items-center gap-1.5 opacity-0" : "contents"}>{props.children}</span>
+        </>
+      }
+    >
+      <span data-slot="button-icon" class="inline-flex size-4 shrink-0 items-center justify-center">
+        <Show when={props.pending} fallback={props.icon}><Spinner /></Show>
+      </span>
+      {props.children}
+    </Show>
   </button>
 )

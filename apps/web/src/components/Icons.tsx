@@ -22,6 +22,9 @@ const PATHS = {
   panel: () => <><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6 3v10" /></>,
   search: () => <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></>,
   help: () => <><circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.3a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.2M8 11.3v.2" /></>,
+  signIn: () => <><path d="M10 3h2.5v10H10" /><path d="M2.5 8h7M7 5.5 9.5 8 7 10.5" /></>,
+  key: () => <><circle cx="5.5" cy="10.5" r="2.5" /><path d="M7.3 8.7 13 3M11 5l1.5 1.5M9.5 6.5 11 8" /></>,
+  mail: () => <><rect x="2" y="3.5" width="12" height="9" rx="1.5" /><path d="m2.5 5 5.5 4 5.5-4" /></>,
   select: () => <><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" /><path d="M5.5 8.2l1.9 1.9 3.2-3.8" /></>,
 } satisfies Record<string, () => JSX.Element>
 
