@@ -1,6 +1,7 @@
 import { WEBHOOK_MAX_ATTEMPTS } from "@postjr/domain/webhook"
 import { Effect } from "effect"
 import { ulid } from "ulid"
+import { reconcileBilling } from "../billing-reconcile.ts"
 import { all, run } from "../db.ts"
 import { announce, arm } from "../events.ts"
 import { sweepOrphanMedia } from "../media.ts"
@@ -120,6 +121,8 @@ const maintenance = (now: number) =>
     ])
 
     yield* sweepIfDue(now).pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Orphan media sweep failed", cause))))
+
+    yield* reconcileBilling(now).pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Billing reconcile failed", cause))))
 
     // Last, so a failed re-seal never costs the day's refreshes and checks.
     yield* reseal.pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Master key rotation failed", cause))))

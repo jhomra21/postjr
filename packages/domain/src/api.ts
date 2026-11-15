@@ -1500,6 +1500,8 @@ export const BillingStatus = Schema.Struct({
   cancelAtPeriodEnd: Schema.Boolean,
   /** While a payment has failed: when scheduling and connecting stop (UTC ms). */
   graceEndsAt: Nullable(Millis),
+  /** A payment failed and its grace has ended: scheduling and connecting are closed until the card is fixed. */
+  lapsed: Schema.Boolean,
   /** The first checkout starts a free trial; a workspace that had one is charged at once. */
   trialAvailable: Schema.Boolean,
   /** The last checkout was cancelled at once because its card had already had a free trial (for another workspace): starting the plan now charges at once. */

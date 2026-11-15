@@ -19,15 +19,15 @@ const PRICE = `$${PLAN.priceCents / 100}`
 /** The link a refused connect or schedule shows beside its plain message. */
 export const BillingLink = () => <a class="t-meta text-primary underline underline-offset-3 hover:text-primary-hover" href={BILLING_HREF}>Open Billing</a>
 
-/** What the plan's state says in plain words, with its date. */
-export const statusLine = (b: Billing): string => {
+/** What the plan's state says in plain words, with its date. `returned`: the person is back from a Checkout they paid, and its confirmation has not arrived. */
+export const statusLine = (b: Billing, returned = false): string => {
   if (!b.enabled) return "Billing is off on this server"
 
   if (b.exempt) return "Included with this workspace"
 
   switch (b.status) {
     case "none":
-      return "No plan yet"
+      return returned ? "Finishing setup" : "No plan yet"
     case "incomplete":
       return "Finishing setup"
     case "trialing":
@@ -35,7 +35,7 @@ export const statusLine = (b: Billing): string => {
     case "active":
       return b.cancelAtPeriodEnd ? `Active · ends ${formatDayShort(b.currentPeriodEnd ?? Date.now())}` : `Active · renews ${formatDayShort(b.currentPeriodEnd ?? Date.now())}`
     case "past_due":
-      return `Payment failed · update your card by ${formatDayShort(b.graceEndsAt ?? Date.now())}`
+      return b.lapsed ? "Payment failed · scheduling and connecting are paused until you update your card" : `Payment failed · update your card by ${formatDayShort(b.graceEndsAt ?? Date.now())}`
     case "canceled":
       return b.trialRefused ? "No free trial for this card" : "Cancelled"
   }
@@ -119,7 +119,8 @@ const Gate = (props: { children?: JSX.Element }) => {
         {(day) => (
           <div class="border-b border-rust-ink/30 bg-rust-soft page-x py-3 text-rust-ink" role="status">
             <p class="t-body">
-              Your last payment failed. You can schedule posts until {formatDayShort(day())}; update your card in <a class="underline underline-offset-3" href={BILLING_HREF}>Billing</a>.
+              {billing().lapsed ? "Your last payment failed, so scheduling and connecting are paused. Update your card in " : `Your last payment failed. You can schedule posts until ${formatDayShort(day())}; update your card in `}
+              <a class="underline underline-offset-3" href={BILLING_HREF}>Billing</a>.
             </p>
           </div>
         )}
@@ -134,6 +135,9 @@ export const BillingCard = () => {
   const billing = createMemo(() => getBilling())
   const portal = useLeave(api.openPortal)
   const managed = () => billing().status === "trialing" || billing().status === "active" || billing().status === "past_due"
+  const location = useLocation()
+  // Back from Stripe with a payment whose confirmation (a webhook) has not arrived: the plan is on its way, so Checkout is not offered again. The server refuses it too.
+  const finishing = () => billing().status === "incomplete" || (billing().status === "none" && new URLSearchParams(location.search).get("checkout") === "success")
 
   return (
     <SettingsCard id="billing" heading="billing-heading" title="Billing" help="One plan for the whole workspace.">
@@ -141,14 +145,14 @@ export const BillingCard = () => {
         <Plan />
       </SettingRow>
       <SettingRow compact label="Status">
-        <p class="t-body" data-testid="billing-status">{statusLine(billing())}</p>
+        <p class="t-body" data-testid="billing-status">{statusLine(billing(), finishing())}</p>
       </SettingRow>
       <SettingRow compact label="Accounts">
         <p class="t-body" data-testid="billing-accounts">
           {billing().accountsUsed} of {billing().accountLimit ?? PLAN.accounts} used
         </p>
       </SettingRow>
-      <Show when={billing().enabled && !billing().exempt}>
+      <Show when={billing().enabled && !billing().exempt && !finishing()}>
         <SettingRow compact label={managed() ? "Manage" : "Start"} help={managed() ? "Change your card, see invoices or cancel." : chargeLine(billing())}>
           <Show when={managed()} fallback={<StartButton billing={billing()} />}>
             <div class="space-y-2">

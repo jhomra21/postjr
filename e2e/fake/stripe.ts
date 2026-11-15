@@ -10,10 +10,15 @@
  * - POST /stripe/v1/billing_portal/sessions answers a portal page for a known customer only.
  * - DELETE /stripe/v1/subscriptions/:id cancels the subscription at once (404 for an unknown id, 500 while `refuseCancel` is on). Each call is a receipt whose `handle` is the subscription id.
  * - GET /stripe/v1/subscriptions/:id answers `trial_end` and the default payment method's card fingerprint (404 for an unknown id). Each call is a receipt (path `/v1/subscriptions/read`) whose `handle` is the subscription id.
+ * - GET /stripe/v1/checkout/sessions/:id answers `status` ("open", or "complete" once paid) and the pay `url` (404 for an unknown id). Each call is a receipt (path `/v1/checkout/sessions/read`) whose `handle` is the session id.
+ * - GET /stripe/v1/subscriptions/:id answers the whole subscription (status, dates, metadata) as well as the card, so PostJr can reconcile a row against it.
+ * - POST /__stripe/config { hold? } holds a paid Checkout's webhooks back (Stripe delivers late) until POST /__stripe/release { reverse? } sends them, the Checkout's event first when `reverse` (Stripe keeps no order). Held events carry the time they were made.
  * - POST /__stripe/config { webhookUrl, secret, clockBehindMs?, refuseCancel?, card? } registers an endpoint: where its webhooks go, how they are signed, and how far behind real time Stripe's clock runs for it (events' `created` and trial dates). Without a webhookUrl it changes the last endpoint named.
  *   `refuseCancel` and `card` are shared by every endpoint. `card` is the fingerprint of the card the next checkouts are paid with; without it every subscription has a card of its own.
  * - An endpoint is the origin of a Checkout's success_url plus `/v1/billing/webhook` (PostJr's APP_URL). The Checkout's webhooks, and every event about its subscription, go there, so instances sharing this fake each get their own.
- * - POST /__stripe/subscription { workspaceId, status?, cancelAtPeriodEnd?, createdAgoMs?, events } changes the
+ * - A workspace may hold several subscriptions (a second Checkout pays a second one); the calls below that name a workspace mean its newest, or the subscription `id` when one is given.
+ * - POST /__stripe/subscribe { workspaceId, status? } makes a second subscription for the workspace (active unless told) and sends its created event; answers its `id`.
+ * - POST /__stripe/subscription { workspaceId, id?, status?, cancelAtPeriodEnd?, createdAgoMs?, events } changes the
  *   subscription and sends those events: "subscription.updated", "subscription.deleted", "invoice.payment_failed".
  *   `createdAgoMs` backdates the events' `created`, which is how a failure 8 days ago is made without waiting.
  * - POST /__stripe/send { type, object, id?, sign, webhookUrl? } sends one event as given; sign is "valid", "bad", "stale" or "none". It goes to `webhookUrl`, else to the endpoint of the workspace its object's metadata names, else to the last endpoint named.
@@ -66,6 +71,8 @@ const Control = Schema.Struct({
   secret: Schema.optional(Schema.String),
   clockBehindMs: Schema.optional(Schema.Finite),
   refuseCancel: Schema.optional(Schema.Boolean),
+  hold: Schema.optional(Schema.Boolean),
+  reverse: Schema.optional(Schema.Boolean),
   card: Schema.optional(Schema.String),
   workspaceId: Schema.optional(Schema.String),
   status: Schema.optional(Schema.Literals(["trialing", "active", "past_due", "canceled", "incomplete"])),
@@ -100,7 +107,10 @@ export const stripeFake = (deps: Deps) => {
   const base = `http://127.0.0.1:${deps.port}`
   const sessions = new Map<string, Session>()
   const customers = new Set<string>()
+  /** By subscription id: a workspace may hold several (a second Checkout pays a second subscription). */
   const subs = new Map<string, Sub>()
+  /** The workspace's newest subscription. */
+  const latest = (workspaceId: string) => [...subs.values()].findLast((s) => s.workspaceId === workspaceId)
   const sent: Array<Sent> = []
   let counter = 0
   /** Each endpoint's signing secret and clock, by the URL its webhooks go to. */
@@ -109,12 +119,15 @@ export const stripeFake = (deps: Deps) => {
   let fallback: string | undefined
   let refuseCancel = false
   let card: string | undefined
+  /** While on, a paid Checkout's webhooks wait here (Stripe delivers late) until POST /__stripe/release. */
+  let hold = false
+  const held: Array<() => Promise<{ readonly status: number }>> = []
 
   /** Stripe's clock for one endpoint: how a subscription that is days old is made without waiting. Events' `created` and trial dates read it; signatures and the Worker's own clock do not. */
   const clockOf = (url: string) => Date.now() - (endpoints.get(url)?.clockBehindMs ?? 0)
 
   /** The endpoint an event about this workspace goes to, when the event does not name one. */
-  const endpointOf = (workspaceId: string | null) => subs.get(workspaceId ?? "")?.webhookUrl ?? fallback ?? ""
+  const endpointOf = (workspaceId: string | null) => latest(workspaceId ?? "")?.webhookUrl ?? fallback ?? ""
 
   const next = (prefix: string) => `${prefix}_${++counter}`
 
@@ -193,7 +206,7 @@ export const stripeFake = (deps: Deps) => {
 
   /** Cancels at once, as Stripe's DELETE does; the receipt's handle is the subscription id. Unknown ids are 404, and `refuseCancel` makes every call a 500. */
   const cancelSubscription = (req: Request, id: string) => {
-    const sub = [...subs.values()].find((s) => s.id === id)
+    const sub = subs.get(id)
     const status = !req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`) ? 401 : refuseCancel ? 500 : sub ? 200 : 404
 
     deps.receipt({ method: "DELETE", path: "/v1/subscriptions", handle: id, status })
@@ -206,14 +219,26 @@ export const stripeFake = (deps: Deps) => {
 
   /** What PostJr reads to compare cards: whether the subscription began with a trial, and its default payment method's fingerprint. */
   const readSubscription = (req: Request, id: string) => {
-    const sub = [...subs.values()].find((s) => s.id === id)
+    const sub = subs.get(id)
     const status = !req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`) ? 401 : sub ? 200 : 404
 
     deps.receipt({ method: "GET", path: "/v1/subscriptions/read", handle: id, status })
 
     if (status !== 200) return failure(status, status === 404 ? `No such subscription: '${id}'` : "Invalid API Key provided.")
 
-    return Response.json({ id, object: "subscription", trial_end: sub!.trialEnd, default_payment_method: { object: "payment_method", card: { fingerprint: sub!.fingerprint } } })
+    return Response.json({ ...subscriptionObject(sub!, "top"), default_payment_method: { object: "payment_method", card: { fingerprint: sub!.fingerprint } } })
+  }
+
+  /** What PostJr reads to tell whether a Checkout it started is still open (the person may pay it) or paid; the receipt's handle is the session id. */
+  const readSession = (req: Request, id: string) => {
+    const session = sessions.get(id)
+    const status = !req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`) ? 401 : session ? 200 : 404
+
+    deps.receipt({ method: "GET", path: "/v1/checkout/sessions/read", handle: id, status })
+
+    if (status !== 200) return failure(status, status === 404 ? `No such checkout.session: '${id}'` : "Invalid API Key provided.")
+
+    return Response.json({ id, object: "checkout.session", status: session!.completed ? "complete" : "open", url: `${base}/stripe/pay/${id}` })
   }
 
   const createPortal = async (req: Request) => {
@@ -233,9 +258,23 @@ export const stripeFake = (deps: Deps) => {
       const now = Math.floor(clockOf(session.webhookUrl) / 1000)
       const trialEnd = session.trialDays ? now + session.trialDays * DAY_S : null
       const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, webhookUrl: session.webhookUrl, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false, fingerprint: card || next("fp") }
-      subs.set(sub.workspaceId, sub)
-      await send(sub.webhookUrl, "customer.subscription.created", subscriptionObject(sub, "items"))
-      await send(sub.webhookUrl, "checkout.session.completed", { id: session.id, object: "checkout.session", mode: "subscription", client_reference_id: session.workspaceId, customer: session.customer, subscription: sub.id, payment_status: trialEnd ? "no_payment_required" : "paid" })
+      subs.set(sub.id, sub)
+
+      // Held events keep the time they were made, and the subscription exists 2s before its Checkout completes, so a late delivery in either order carries true times.
+      const holding = hold
+      const made = Date.now()
+      const age = () => (holding ? Date.now() - made : 0)
+
+      // An event is a snapshot: a late one still says what the subscription was when it was made.
+      const created = subscriptionObject(sub, "items")
+
+      const events = [
+        () => send(sub.webhookUrl, "customer.subscription.created", created, age() + (holding ? 2000 : 0)),
+        () => send(sub.webhookUrl, "checkout.session.completed", { id: session.id, object: "checkout.session", mode: "subscription", client_reference_id: session.workspaceId, customer: session.customer, subscription: sub.id, payment_status: trialEnd ? "no_payment_required" : "paid" }, age()),
+      ]
+
+      if (holding) held.push(...events)
+      else for (const event of events) await event()
     }
 
     return new Response(null, { status: 303, headers: { location: session.successUrl } })
@@ -251,8 +290,19 @@ export const stripeFake = (deps: Deps) => {
       fallback = url
       refuseCancel = body.refuseCancel ?? refuseCancel
       card = body.card ?? card
+      hold = body.hold ?? hold
 
       return Response.json({ ok: true })
+    }
+
+    if (path === "/__stripe/release") {
+      const events = held.splice(0)
+
+      if (body.reverse) events.reverse()
+
+      for (const event of events) await event()
+
+      return Response.json({ released: events.length })
     }
 
     // SAFETY: the suite sends a JSON object here, and every JSON value is a receipt value.
@@ -269,9 +319,19 @@ export const stripeFake = (deps: Deps) => {
       return Response.json({ id: again.id, type: again.type, ...answer })
     }
 
-    const sub = subs.get(body.workspaceId ?? "")
+    const sub = body.id ? subs.get(body.id) : latest(body.workspaceId ?? "")
 
     if (!sub) return failure(404, "No subscription for that workspace")
+
+    // A second subscription for a workspace that has one, as two Checkouts paid in two tabs make.
+    if (path === "/__stripe/subscribe") {
+      const second: Sub = { ...sub, id: next("sub"), status: body.status ?? "active", fingerprint: next("fp") }
+      subs.set(second.id, second)
+
+      const answer = await send(second.webhookUrl, "customer.subscription.created", subscriptionObject(second, "items"))
+
+      return Response.json({ id: second.id, status: answer.status })
+    }
 
     if (body.status) sub.status = body.status
 
@@ -297,6 +357,8 @@ export const stripeFake = (deps: Deps) => {
       customers.clear()
       subs.clear()
       sent.length = 0
+      held.length = 0
+      hold = false
     },
 
     async handle(req: Request, url: URL): Promise<Response> {
@@ -305,6 +367,10 @@ export const stripeFake = (deps: Deps) => {
       if (route === "POST /stripe/v1/checkout/sessions") return createCheckout(req)
 
       if (route === "POST /stripe/v1/billing_portal/sessions") return createPortal(req)
+
+      const readCheckout = req.method === "GET" ? /^\/stripe\/v1\/checkout\/sessions\/([^/]+)$/.exec(url.pathname) : null
+
+      if (readCheckout) return readSession(req, readCheckout[1]!)
 
       const read = req.method === "GET" ? /^\/stripe\/v1\/subscriptions\/([^/]+)$/.exec(url.pathname) : null
 

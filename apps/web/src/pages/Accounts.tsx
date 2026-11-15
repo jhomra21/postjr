@@ -148,7 +148,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
 
       {/* From md up one line: the account's words, then its state on the right. A healthy account says nothing but what is scheduled; a broken one says so in ochre. */}
       <Show when={broken()}>
-        <Badge variant="ochre">Disconnected</Badge>
+        <Badge variant="ochre">Needs reconnecting</Badge>
       </Show>
       {/* On a phone the menu sits in the corner beside the handle, so the lines under it keep the row's full width. */}
       <div class={["flex shrink-0 items-center gap-2", narrow() && "absolute top-3 right-2"]}>

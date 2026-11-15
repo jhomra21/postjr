@@ -8,6 +8,8 @@
  *   bun local-state.ts feed-due <epochMs> <feedId...>     sets the feeds' next check, with no alarm armed for it, as if the alarm were lost
  *   bun local-state.ts sweep-record <show|none|epochMs> shows, forgets, or sets when the weekly media sweep last ran
  *   bun local-state.ts fail-variant-deletes <on|off>      makes deleting a post's variants fail with a storage error, as a D1 outage would
+ *   bun local-state.ts fail-workspace-create <on|off>   makes creating a workspace membership fail, as a D1 error during sign-up would
+ *   bun local-state.ts workspace-rows <email>             how many workspace memberships the account has
  *   bun local-state.ts review-audit <token>               whether a review link's token is stored only as its SHA-256, and appears in no review column
  *   bun local-state.ts review-expire <token>              moves the link's expiry into the past
  *   bun local-state.ts review-fill <postId> <kind> <n>    inserts n comments (kind "comment") or decisions (kind "approved" or "changes_requested") on the post
@@ -126,6 +128,15 @@ if (command === "footprint" && a && b) {
 
   if (a === "on") d1.run("CREATE TRIGGER e2e_fail_variant_delete BEFORE DELETE ON post_variant BEGIN SELECT RAISE(ABORT, 'e2e: storage failure'); END")
   console.log(JSON.stringify({ failing: a === "on" }))
+} else if (command === "fail-workspace-create" && (a === "on" || a === "off")) {
+  const d1 = open("d1", "workspace_member", false)
+  d1.run("DROP TRIGGER IF EXISTS e2e_fail_workspace_member")
+
+  if (a === "on") d1.run("CREATE TRIGGER e2e_fail_workspace_member BEFORE INSERT ON workspace_member BEGIN SELECT RAISE(ABORT, 'e2e: storage failure'); END")
+  console.log(JSON.stringify({ failing: a === "on" }))
+} else if (command === "workspace-rows" && a) {
+  // How many workspace memberships the account with this email has.
+  console.log(JSON.stringify({ members: open("d1", "workspace_member").query<{ n: number }, [string]>(`SELECT count(*) n FROM workspace_member WHERE user_id = (SELECT id FROM "user" WHERE email = ?1)`).get(a)!.n }))
 } else if (command === "review-audit" && a) {
   const d1 = open("d1", "review_link")
   const hash = createHash("sha256").update(a).digest("hex")
@@ -190,5 +201,5 @@ if (command === "footprint" && a && b) {
   d1.query(`INSERT INTO account (id, accountId, providerId, userId, createdAt, updatedAt) SELECT ?1, ?2, ?3, id, ?4, ?4 FROM "user" WHERE email = ?5`).run(crypto.randomUUID(), crypto.randomUUID(), b, now, a)
   console.log(JSON.stringify({ linked: b }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | hill-climb-freeze <epochMs> <json> | support-rows <workspaceId> | channel-network <handle> <network> | link-provider <email> <providerId>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | fail-workspace-create <on|off> | workspace-rows <email> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | hill-climb-freeze <epochMs> <json> | support-rows <workspaceId> | channel-network <handle> <network> | link-provider <email> <providerId>")
 }

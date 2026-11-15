@@ -1,6 +1,6 @@
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits } from "@postjr/domain/networks"
 import { Effect, Schema } from "effect"
-import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, RateLimited, Rejected, type ReplyTo, unhealthy, unknown, type Video, wait } from "./adapter.ts"
+import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, RateLimited, Rejected, type ReplyTo, unhealthyBy, unknown, type Video, wait } from "./adapter.ts"
 import { failure, json, maybe, multipartFile, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 const MASTODON_SCOPES = "read:accounts read:statuses write:statuses write:media"
@@ -350,7 +350,7 @@ export const mastodonAdapter: Adapter = {
 
     return verify(c.domain, c.token).pipe(
       Effect.map((a) => healthy(toProfile(c.domain, a))),
-      Effect.catch((e) => Effect.succeed(unhealthy(e.message))),
+      Effect.catch((e) => Effect.succeed(unhealthyBy(e))),
     )
   },
 }

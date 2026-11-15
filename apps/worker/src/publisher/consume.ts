@@ -3,7 +3,7 @@ import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs, RATE
 import { type Adapter, Ambiguous, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
 import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
-import { adapterFor, channelById, type ChannelRow, checkWithFreshCredentials, type Fresh, freshCredentials, markChannel } from "../channels.ts"
+import { adapterFor, applyChannelEvent, channelById, type ChannelRow, checkWithFreshCredentials, type Fresh, freshCredentials } from "../channels.ts"
 import { all, batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce, armBefore } from "../events.ts"
@@ -265,7 +265,7 @@ const record = (row: PublicationRow, channel: ChannelRow, version: number, attem
         Unauthorized: (e) =>
           Effect.andThen(
             batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", say(e.message))]),
-            markChannel(channel.id, "needs_reconnect", e.message, version),
+            applyChannelEvent(channel, "auth_failed", e.message, version),
           ),
         RateLimited: (e) => batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(row, "publishing", e.retryAt, say(e.message), true)]),
         Ambiguous: (e) => batch([finishAttempt(attemptId, "ambiguous", { status: e.status, detail: e.message }), toUnconfirmed(row.id, "publishing", say(e.message))]),
@@ -617,7 +617,7 @@ const deleteFromNetwork = (publicationId: string, lease: string) =>
       const e = result.failure
 
       // As with publishing: a token the network refuses even after a refresh needs the owner to reconnect.
-      if (e instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", e.message, version)
+      if (e instanceof Unauthorized) yield* applyChannelEvent(channel, "auth_failed", e.message, version)
 
       // Deleting is idempotent, so the retry starts again from the last part and the ones already gone count as deleted.
       return yield* finish(e instanceof Rejected ? e.code : FAILURE_CODES[e._tag], externalIds.length > 1 ? `Not every part was deleted: ${e.message}` : e.message)

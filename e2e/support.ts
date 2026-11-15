@@ -164,6 +164,8 @@ export interface FakeBehavior {
   readonly delayMs?: number
   /** Hold each health check (GET /me) this long; the verdict is decided when it arrives. */
   readonly healthDelayMs?: number
+  /** "unavailable": health checks (GET /me) answer 503 while the token stays good. */
+  readonly health?: "ok" | "unavailable"
   /** Park each describe call under this id until `releaseDescribe`; "" clears the hold. */
   readonly describeHold?: string
   /** X: hold each refresh-token answer this long. */

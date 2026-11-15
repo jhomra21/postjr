@@ -14,7 +14,7 @@ import {
   Rejected,
   type Step,
   type StoredCredentials,
-  unhealthy,
+  unhealthyBy,
   unknown,
   wait,
 } from "./adapter.ts"
@@ -263,7 +263,7 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
     health: (credentials) =>
       me(credentialsOf(credentials).token).pipe(
         Effect.map((user) => healthy(profileOf(user))),
-        Effect.catch((e) => Effect.succeed(unhealthy(e.message))),
+        Effect.catch((e) => Effect.succeed(unhealthyBy(e))),
       ),
   }
 }

@@ -74,6 +74,8 @@ interface Behavior {
   readonly describeHold: string
   /** Hold each GET /me (a health check) this long; its verdict is decided on arrival. */
   readonly healthDelayMs: number
+  /** "unavailable" answers GET /me (a health check) with 503, as a server that is down does; the token is still good. */
+  readonly health: "ok" | "unavailable"
   /** X: hold each refresh-token answer this long. */
   readonly refreshDelayMs: number
   /** Threads and Instagram: how long a new token lasts, and the 24-hour post quota. */
@@ -158,7 +160,7 @@ const receiptsFile = process.env.RECEIPTS_FILE ?? "e2e/results/receipts.jsonl"
 mkdirSync(dirname(receiptsFile), { recursive: true })
 
 const DEFAULT: Behavior = {
-  publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, refreshDelayMs: 0,
+  publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, health: "ok", refreshDelayMs: 0,
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, commentsRefused: false,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60, urlOwnership: "verified",
@@ -392,6 +394,8 @@ const server = Bun.serve({
       if (b.healthDelayMs) await Bun.sleep(b.healthDelayMs)
 
       if (unauthorized) return new Response("unauthorized", { status: 401 })
+
+      if (b.health === "unavailable") return new Response("unavailable", { status: 503 })
 
       const persona = personas.get(handle)
 

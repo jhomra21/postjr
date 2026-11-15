@@ -1,4 +1,5 @@
 import { Effect, Match } from "effect"
+import { ensureWorkspace } from "./accounts.ts"
 import { betterAuthFor } from "./auth.ts"
 import { sha256Hex } from "./crypto.ts"
 import { first, run } from "./db.ts"
@@ -69,7 +70,9 @@ const bySession = (headers: Headers) =>
     const session = yield* Effect.promise(() => auth.api.getSession({ headers }))
 
     if (!session) return null
-    const member = yield* first<{ workspace_id: string }>("SELECT workspace_id FROM workspace_member WHERE user_id = ?1", session.user.id)
+    const lookup = first<{ workspace_id: string }>("SELECT workspace_id FROM workspace_member WHERE user_id = ?1", session.user.id)
+    // A sign-up whose workspace write failed leaves a user with none: make it now instead of answering 401 for good.
+    const member = (yield* lookup) ?? (yield* Effect.andThen(ensureWorkspace(session.user.id), lookup))
 
     return member ? { workspaceId: member.workspace_id, userId: session.user.id, credential: { kind: "session" as const, id: session.session.id } } : null
   })

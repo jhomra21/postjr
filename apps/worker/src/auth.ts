@@ -6,8 +6,7 @@ import { ABUSE } from "@postjr/domain/api"
 import { isPasswordKey } from "@postjr/domain/password"
 import { waitUntil } from "cloudflare:workers"
 import { Effect, Predicate, Result, Schema } from "effect"
-import { ulid } from "ulid"
-import { adoptAccount, deleteAccount, revokeOAuthCredentials } from "./accounts.ts"
+import { adoptAccount, deleteAccount, ensureWorkspace, revokeOAuthCredentials } from "./accounts.ts"
 import type { Env } from "./env.ts"
 import { limits } from "./limits.ts"
 import { mailEnabled, resetMail, sendMail, verifyMail } from "./mail.ts"
@@ -282,11 +281,7 @@ export const betterAuthFor = (env: Env) => {
       user: {
         create: {
           after: async (user) => {
-            const workspaceId = ulid()
-            await env.DB.batch([
-              env.DB.prepare("INSERT INTO workspace (id, name, created_at) VALUES (?1, ?2, ?3)").bind(workspaceId, "Personal", Date.now()),
-              env.DB.prepare("INSERT INTO workspace_member (workspace_id, user_id, role) VALUES (?1, ?2, 'owner')").bind(workspaceId, user.id),
-            ])
+            await Effect.runPromise(ensureWorkspace(user.id))
           },
         },
       },

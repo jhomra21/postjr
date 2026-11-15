@@ -18,7 +18,7 @@ import {
   type Step,
   type StoredCredentials,
   Unauthorized,
-  unhealthy,
+  unhealthyBy,
   unknown,
   type Video,
   wait,
@@ -529,7 +529,7 @@ export const xAdapter = (config: XConfig): Adapter => {
       return me(c.accessToken).pipe(
         Effect.map((user) => healthy(profileOf(user))),
         Effect.catchTag("RateLimited", () => Effect.succeed(healthy(profileOf(c.user)))),
-        Effect.catch((e) => Effect.succeed(unhealthy(e.message))),
+        Effect.catch((e) => Effect.succeed(unhealthyBy(e))),
       )
     },
   }

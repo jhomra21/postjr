@@ -1,6 +1,7 @@
 import { Conflict } from "@postjr/domain/api"
 import { Effect } from "effect"
-import { all, batch, first, stmt } from "./db.ts"
+import { ulid } from "ulid"
+import { all, batch, first, run, stmt } from "./db.ts"
 import { billingOn } from "./billing.ts"
 import { env } from "./env.ts"
 import { cancelSubscription } from "./stripe.ts"
@@ -36,14 +37,20 @@ export const deleteAccount = (userId: string) =>
       return yield* new Conflict({ message: "Posts are still being deleted from the networks. Delete the account once they are gone." })
     }
 
+    // A deletion that fails leaves the account as it was, so its mark goes too.
+    const unmark = run(`UPDATE workspace SET deleting_since = NULL WHERE id ${inWorkspaces}`, ids).pipe(Effect.ignore)
+
     // The account must never be gone while Stripe keeps charging: a refusal or an outage stops the deletion here.
     if (billingOn()) {
+      // Marked first: a Checkout that completes from here on is cancelled by the webhook, not recorded, so no subscription appears after the live ones below were read.
+      yield* run(`UPDATE workspace SET deleting_since = ?2 WHERE id ${inWorkspaces}`, ids, Date.now())
+
       const live = yield* all<{ stripe_subscription_id: string }>(
         `SELECT stripe_subscription_id FROM subscription WHERE workspace_id ${inWorkspaces} AND stripe_subscription_id IS NOT NULL AND status != 'canceled'`,
         ids,
       )
 
-      yield* Effect.forEach(live, (row) => cancelSubscription(row.stripe_subscription_id), { discard: true })
+      yield* Effect.forEach(live, (row) => cancelSubscription(row.stripe_subscription_id), { discard: true }).pipe(Effect.onError(() => unmark))
     }
 
     const assets = yield* all<{ id: string; r2_key: string }>(`SELECT id, r2_key FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids)
@@ -66,11 +73,25 @@ export const deleteAccount = (userId: string) =>
       stmt(`DELETE FROM workspace_member WHERE user_id = ?2 OR workspace_id ${inWorkspaces}`, ids, userId),
       stmt(`DELETE FROM workspace WHERE id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM "user" WHERE id = ?1`, userId),
-    ])
+    ]).pipe(Effect.onError(() => unmark))
     yield* removeFiles(workspaces, assets).pipe(
       Effect.catchCause((cause) => Effect.sync(() => console.error("deleting an account's media files failed", cause))),
     )
   })
+
+/**
+ * Gives a user the private workspace every account has, unless they have one. Sign-up runs it right after Better Auth
+ * writes the user, and a session without a membership runs it again, so a failed first attempt never leaves a signed-in
+ * user with no workspace. One D1 batch, so it neither half-finishes nor makes a second workspace.
+ */
+export const ensureWorkspace = (userId: string) => {
+  const workspaceId = ulid()
+
+  return batch([
+    stmt("INSERT INTO workspace (id, name, created_at) SELECT ?1, 'Personal', ?3 WHERE NOT EXISTS (SELECT 1 FROM workspace_member WHERE user_id = ?2)", workspaceId, userId, Date.now()),
+    stmt("INSERT INTO workspace_member (workspace_id, user_id, role) SELECT ?1, ?2, 'owner' WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1)", workspaceId, userId),
+  ])
+}
 
 /** Password changes end every OAuth grant, including offline refresh tokens. */
 export const revokeOAuthCredentials = (userId: string) =>
