@@ -1,4 +1,4 @@
-import { DEFAULT_FEED_TEMPLATE, type Feed, type FeedItem, MAX_FEEDS } from "@postjr/domain/api"
+import { DEFAULT_FEED_TEMPLATE, type Feed, FEED_PAUSE_AFTER, type FeedItem, MAX_FEEDS } from "@postjr/domain/api"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getFeeds, getGroups } from "../api.ts"
 import { formatDateTime } from "../format.ts"
@@ -163,6 +163,7 @@ const FeedRow = (props: { readonly feed: Feed; readonly groupName: (id: string) 
   const [editing, setEditing] = createSignal(false)
   const f = () => props.feed
   const paused = () => f().status === "paused"
+  const pausedByFailures = () => paused() && f().failures >= FEED_PAUSE_AFTER
 
   return (
     <li class="space-y-2 py-3" data-testid="feed" data-status={f().status} data-failures={f().failures}>
@@ -180,6 +181,7 @@ const FeedRow = (props: { readonly feed: Feed; readonly groupName: (id: string) 
         {(message) => (
           <p class="rounded-field bg-ochre-soft p-2 t-meta text-ochre-ink wrap-anywhere" role="status" data-testid="feed-last-error">
             {message()} {f().failures > 1 ? `Failed ${f().failures} times in a row.` : ""}
+            {pausedByFailures() ? " PostJr paused this feed. Resume it once the address works." : ""}
           </p>
         )}
       </Show>

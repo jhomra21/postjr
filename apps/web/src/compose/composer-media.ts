@@ -332,7 +332,7 @@ export const createComposerMedia = (deps: {
     if (frame) frames.set(assetId, frame)
   }
 
-  /** Asks for alt text and fills it in unless the owner wrote some first. */
+  /** Asks for alt text and fills it in unless the owner edited the field first (which ends `describing`). */
   const describe = async (assetId: string) => {
     let alt: string | null = null
 
@@ -345,7 +345,7 @@ export const createComposerMedia = (deps: {
     setDraft((d) => {
       const item = everyMedia(d).find((m) => m.assetId === assetId)
 
-      if (!item) return
+      if (!item?.describing) return
 
       if (alt !== null && !item.alt.trim()) item.alt = alt
       item.describing = false

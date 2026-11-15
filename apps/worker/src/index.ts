@@ -76,6 +76,22 @@ const testMail = async (request: Request) => {
   return Response.json({ sent: true })
 }
 
+const TestReconcile = Schema.Struct({ publicationId: Schema.String })
+
+/** Queues a look at a publication's latest attempt now, whatever its deadline: the delivery of an early or duplicate message. */
+const testReconcile = async (request: Request) => {
+  const { publicationId } = Schema.decodeUnknownSync(TestReconcile)(await request.json())
+
+  const row = await env.DB.prepare(
+    "SELECT p.channel_id AS channelId, a.id AS attemptId FROM publication p JOIN publish_attempt a ON a.publication_id = p.id WHERE p.id = ?1 ORDER BY a.started_at DESC LIMIT 1",
+  ).bind(publicationId).first<{ channelId: string; attemptId: string }>()
+
+  if (!row) return new Response("No such publication", { status: 404 })
+  await env.PUBLISH_QUEUE.send({ kind: "reconcile", channelId: row.channelId, publicationId, attemptId: row.attemptId })
+
+  return Response.json({ sent: true })
+}
+
 const handlers = {
   /** API, auth discovery, and MCP reach the Worker; static assets serve the SPA. */
   fetch(request: Request): Promise<Response> | Response {
@@ -116,6 +132,8 @@ const handlers = {
 
     // Local end-to-end runs only: alchemy refuses FAKE_PROVIDER_URL on a deploy (prod-guard.spec.ts).
     if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/mail" && request.method === "POST") return testMail(request)
+
+    if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/reconcile" && request.method === "POST") return testReconcile(request)
 
     if (pathname.startsWith("/v1/")) return withBuild(withRetryAfter(apiHandler.handler(request)))
 

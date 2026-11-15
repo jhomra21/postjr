@@ -102,12 +102,13 @@ test("the trash shows only during a drag, says what a drop does, and tints nothi
   const dock = (await trash(page).boundingBox())!
   let other: Locator | undefined
 
-  // A day from today on that the trash does not cover: the trash sits over the bottom centre of the month.
+  // A day after today that the trash does not cover: the trash sits over the bottom centre of the month. Today is
+  // skipped because a Month drop keeps the post's time, which is already past later in the day, so no landing shows.
   for (const d of days) {
     const [date, box] = [await d.getAttribute("data-date"), (await d.boundingBox())!]
     const covered = box.x < dock.x + dock.width && box.x + box.width > dock.x && box.y + box.height > dock.y
 
-    if (!covered && date! >= dateKey(Date.now()) && date! !== dateKey(due)) {
+    if (!covered && date! > dateKey(Date.now()) && date! !== dateKey(due)) {
       other = d
 
       break

@@ -9,8 +9,9 @@ A refusal is never only logged. It is a `429 TooManyRequests` (`message` in plai
 | Requests per workspace | 600 a minute | 429, 60 seconds | `spendRequest` in `apps/worker/src/http.ts`; Cloudflare `RateLimit` binding `REQUESTS` (`infra/alchemy/alchemy.run.ts`) |
 | Writes (not GET or HEAD) per workspace | 240 a minute | 429, 60 seconds | same, binding `WRITES` |
 | Posts created per workspace | 300 in 24 hours; 25 with no plan | 429 | `requirePostRoom` in `apps/worker/src/post-limits.ts`, from `createPost` and each post of a bulk |
-| Posts per account in any 24 hours | `POSTS_PER_DAY`: 100 Bluesky and Mastodon, 250 Threads, 50 Instagram, X and LinkedIn, 25 TikTok; a thread part counts | 422 on the account | `scheduleLimits` in `post-limits.ts`, from schedule, create-with-schedule, update and the dry-run check |
+| Posts per account in any 24 hours | `POSTS_PER_DAY`: 100 Bluesky and Mastodon, 250 Threads, 50 Instagram, X and LinkedIn, 25 TikTok, 6 YouTube Shorts; a thread part counts | 422 on the account | `scheduleLimits` in `post-limits.ts`, from schedule, create-with-schedule, update and the dry-run check |
 | X posts per workspace in 24 hours | 100; 20 during the free trial | 422 on each X account | same |
+| YouTube Shorts per workspace in 24 hours | 10; 3 during the free trial | 422 on each YouTube account | same |
 | Posts waiting to go out per workspace | 3,000 | 422 | same |
 | Uploads per workspace | 500 files and 5 GB in 24 hours; 250 MB with no plan | 429, before the body is read | `requireUploadRoom` in `apps/worker/src/media-upload.ts` |
 | API keys per workspace | 25 | 422 | `createKey` in `http.ts`, in the same insert |
@@ -22,6 +23,12 @@ A refusal is never only logged. It is a `429 TooManyRequests` (`message` in plai
 The 24 hours are counted on both sides of a post's time, so a steady poster reaches an account's number at about half of it a day. A post's own copies are left out when it is rescheduled, a retry of a post id that exists is never counted twice, and the same bytes uploaded again are stored once.
 
 Counting is a read before a write, so calls made at the same instant can pass a daily number by that many calls; API keys are exact because the count is inside the insert.
+
+## YouTube's upload allowance is shared
+
+Every PostJr workspace uploads through one Google Cloud project, and YouTube gives a project 100 `videos.insert` calls a day (a bucket of its own, apart from the 10,000 general units), counted to midnight Pacific time. One busy workspace could use all of it, so a workspace may schedule 10 Shorts in 24 hours (3 on the free trial): ten workspaces at the cap fill the project's day. The cap is `ABUSE.youtubePerDay` and `youtubePerDayTrial`; raise them only after Google's compliance audit has raised the project's allowance (`docs/networks/youtube.md`).
+
+When YouTube answers `quotaExceeded` anyway (other workspaces, or an unaudited project's lower allowance), the copy is not failed. It goes back to scheduled with the message "YouTube's daily upload limit for PostJr is used up; it goes out after midnight Pacific time on <date>", due just after that midnight, and the wait does not spend its attempts (`consume.ts`, rate-limit patience of 48 hours).
 
 ## Switching the sign-up check on
 

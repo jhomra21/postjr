@@ -19,6 +19,7 @@ import {
   Unauthorized,
   healthy,
   unhealthy,
+  unhealthyBy,
   unknown,
   type Video,
   wait,
@@ -428,7 +429,7 @@ export const linkedinAdapter = (config: LinkedInConfig): Adapter => {
       return userInfo(c.accessToken).pipe(
         Effect.map((user) => healthy(profileOf({ sub: user.sub, name: user.name ?? c.name, picture: user.picture ?? null }))),
         Effect.catchTag("RateLimited", () => Effect.succeed(healthy(known))),
-        Effect.catch((e) => Effect.succeed(unhealthy(e.message))),
+        Effect.catch((e) => Effect.succeed(unhealthyBy(e))),
       )
     },
   }

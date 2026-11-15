@@ -12,6 +12,8 @@ interface Copy {
   readonly lede: string
   /** Set while the network waits on its owner's app review. */
   readonly soon?: string
+  /** Who reviews the app while `soon` is set; Meta unless this says otherwise. */
+  readonly waitingOn?: string
   readonly counted: string
   readonly does: ReadonlyArray<string>
   readonly know: ReadonlyArray<string>
@@ -183,6 +185,32 @@ const COPY: Record<Id, Copy> = {
       ["How long can a TikTok video be?", "Up to 10 minutes, and no more than your own account allows. PostJr reads your account's limit before it publishes."],
     ],
   },
+  youtube: {
+    title: "Schedule YouTube Shorts (Coming Soon) | PostJr",
+    description: "Schedule YouTube Shorts with PostJr: one vertical or square video of up to 3 minutes, who can see it, and whether it is made for kids.",
+    headline: "Schedule YouTube Shorts",
+    lede: "Upload a vertical or square video, choose who can see it, and pick a time. PostJr sends it to your channel when the time comes. The connection is ready and waits for Google's app verification.",
+    soon: "YouTube Shorts is coming soon. PostJr cannot connect to YouTube until Google verifies the app, and Google has not yet. Until then you can write and check posts against these limits, but not send them.",
+    waitingOn: "Google",
+    counted: "The first line is the title, cut to 100 characters; the whole text is the description, up to 5,000 bytes.",
+    does: [
+      "Asks for the choices YouTube requires on every upload: who can see it, and whether it is made for kids.",
+      "Refuses a video that is wider than tall or longer than 3 minutes, and says how to fix it.",
+      "Shows a Shorts preview with the title and your channel handle.",
+      "Deletes a published Short from YouTube, from the calendar or through the API.",
+    ],
+    know: [
+      "A post is one video and nothing else. YouTube has no Shorts API, so PostJr uploads a normal video and YouTube treats a vertical or square one of up to 3 minutes as a Short. PostJr does not add #Shorts.",
+      "YouTube gives each app a daily upload allowance. When it is used up, PostJr keeps the post and sends it after the allowance resets at midnight Pacific time.",
+      "Google can limit the visibility of videos uploaded by an app it has not audited, and gives each app a small daily upload allowance until it has. PostJr's YouTube app is waiting for Google's verification and audit.",
+      "PostJr asks for YouTube's full account permission, because Google lets only that permission delete a video.",
+    ],
+    faq: [
+      ["How long can a YouTube Short be?", "Up to 3 minutes, in a vertical or square video."],
+      ["Can I schedule a long video or a playlist?", "No. PostJr sends Shorts only."],
+      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+    ],
+  },
   threads: {
     title: "Schedule Threads Posts (Coming Soon) | PostJr",
     description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",
@@ -275,7 +303,7 @@ export const networkPage = (id: Id): Page => {
     body,
     main: "doc",
     crumbs: [["Features", "/features"]],
-    card: [copy.headline, copy.soon ? "Coming soon, waiting on Meta's app review." : "One calendar. Published on time."],
+    card: [copy.headline, copy.soon ? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published on time."],
     faq: copy.faq,
     logos: true,
     imageAlt: `${copy.headline} with PostJr`,

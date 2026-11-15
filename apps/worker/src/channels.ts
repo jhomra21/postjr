@@ -1,5 +1,6 @@
 import { type Channel, ConnectFailed, LIMITS, NotFound, PlanRequired } from "@postjr/domain/api"
 import { ACCOUNT_LIMIT_MESSAGE } from "@postjr/domain/billing"
+import { type ChannelState, channelStep } from "@postjr/domain/channel"
 import { EXPIRING_SIGN_IN, MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@postjr/domain/networks"
 import { adapters } from "@postjr/providers"
 import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@postjr/providers/adapter"
@@ -10,6 +11,7 @@ import { decrypt, encrypt } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { withChannelLease } from "./publisher/lease.ts"
+import { transition } from "./publisher/transitions.ts"
 
 /** The one switch for Meta's networks: the owner sets META_APPS_LIVE=true after app review. e2e/start-worker.ts sets it for local runs. */
 export const metaLive = env.META_APPS_LIVE === "true"
@@ -24,6 +26,7 @@ export const registry = adapters({
   tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET, webhooks: env.TIKTOK_WEBHOOKS === "true", inbox: env.TIKTOK_INBOX === "true" } : undefined,
   x: env.X_CLIENT_ID && env.X_CLIENT_SECRET ? { id: env.X_CLIENT_ID, secret: env.X_CLIENT_SECRET } : undefined,
   linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? { id: env.LINKEDIN_CLIENT_ID, secret: env.LINKEDIN_CLIENT_SECRET } : undefined,
+  youtube: env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET ? { id: env.YOUTUBE_CLIENT_ID, secret: env.YOUTUBE_CLIENT_SECRET } : undefined,
 })
 
 export const adapterFor = (network: Network) => {
@@ -122,9 +125,9 @@ const saveCredentials = (row: ChannelRow, stored: StoredCredentials, lease: stri
     const ct = yield* encrypt(JSON.stringify(stored.data), credentialsScope(row))
 
     const changed = yield* run(
-      `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3, credential_version = credential_version + 1
+      `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = ?7, last_error = NULL, updated_at = ?3, credential_version = credential_version + 1
        WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected' AND credential_version = ?6`,
-      ct, stored.accessExpiresAt, Date.now(), row.id, lease, row.credential_version,
+      ct, stored.accessExpiresAt, Date.now(), row.id, lease, row.credential_version, channelStep(row.status, "refreshed"),
     )
 
     if (changed === 1) return { credentials: stored.data, version: row.credential_version + 1 } satisfies Fresh
@@ -142,19 +145,29 @@ const saveCredentials = (row: ChannelRow, stored: StoredCredentials, lease: stri
   })
 
 /**
- * Records a status. A disconnected channel stays disconnected (it would
- * reappear in the list with no credentials). `readVersion` is the
- * `credential_version` of the row whose credentials the verdict is about, and
- * nothing is written if the channel changed since: a reconnect made the
- * verdict about credentials that are gone. It is required, so no caller can
- * judge credentials blindly.
+ * Records a failed verdict on a channel's credentials; the next status is `channelStep`'s. A disconnected channel
+ * stays disconnected (it would reappear in the list with no credentials). `readVersion` is the `credential_version`
+ * of the row whose credentials the verdict is about, and nothing is written if the channel changed since: a reconnect
+ * made the verdict about credentials that are gone. It is required, so no caller can judge credentials blindly.
+ *
+ * `unreachable` (the provider could not answer) keeps the status and the version and only records the error on an
+ * active channel, leaving `last_checked_at` as it was so the next daily check tries again.
  */
-export const markChannel = (id: string, status: Channel["status"], error: string | null, readVersion: number) =>
-  run(
+export const applyChannelEvent = (channel: Pick<ChannelRow, "id" | "status">, event: "auth_failed" | "unreachable", reason: string, readVersion: number) => {
+  const next = channelStep(channel.status, event)
+
+  if (event === "unreachable") {
+    return next === "active"
+      ? run("UPDATE channel SET last_error = ?1 WHERE id = ?2 AND status = ?3 AND credential_version = ?4", reason, channel.id, next, readVersion)
+      : Effect.succeed(0)
+  }
+
+  return run(
     `UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3, credential_version = credential_version + 1
      WHERE id = ?4 AND status != 'disconnected' AND credential_version = ?5`,
-    status, error, Date.now(), id, readVersion,
+    next, reason, Date.now(), channel.id, readVersion,
   )
+}
 
 const clampChars = (text: string, max: number) => (text.length <= max ? text : Array.from(text).slice(0, max).join(""))
 
@@ -181,7 +194,7 @@ export const upsertChannel = (o: {
     const now = Date.now()
     const profile = storable(o.profile)
 
-    const existing = yield* first<{ id: string; status: string }>(
+    const existing = yield* first<{ id: string; status: ChannelState }>(
       "SELECT id, status FROM channel WHERE workspace_id = ?1 AND network = ?2 AND external_id = ?3",
       o.workspaceId, o.network, o.profile.externalId,
     )
@@ -195,12 +208,12 @@ export const upsertChannel = (o: {
     const written = yield* run(
       `INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_url, instance_domain,
          credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at, meta_user_id)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?11, ?11, ?13 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?14, ?11, ?11, ?11, ?13 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
        ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
-         access_expires_at = ?10, status = 'active', last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
+         access_expires_at = ?10, status = ?14, last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
          meta_user_id = coalesce(?13, meta_user_id)`,
       id, o.workspaceId, o.network, profile.externalId, profile.handle, profile.displayName, profile.avatarUrl,
-      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, profile.metaUserId ?? null,
+      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, profile.metaUserId ?? null, channelStep(existing?.status ?? null, "connected"),
     )
 
     if (written === 0) return yield* new PlanRequired({ message: ACCOUNT_LIMIT_MESSAGE, reason: "account_limit" })
@@ -217,13 +230,13 @@ const checkChannel = (row: ChannelRow) =>
       const profile = storable(result.profile)
 
       yield* run(
-        `UPDATE channel SET status = 'active', last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4,
+        `UPDATE channel SET status = ?7, last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4,
            credential_version = credential_version + 1
          WHERE id = ?5 AND status != 'disconnected' AND credential_version = ?6`,
-        profile.handle, profile.displayName, profile.avatarUrl, Date.now(), row.id, row.credential_version,
+        profile.handle, profile.displayName, profile.avatarUrl, Date.now(), row.id, row.credential_version, channelStep(row.status, "healthy"),
       )
     } else {
-      yield* markChannel(row.id, "needs_reconnect", result.reason, row.credential_version)
+      yield* applyChannelEvent(row, result.kind === "auth" ? "auth_failed" : "unreachable", result.reason, row.credential_version)
     }
 
     return (yield* channelById(row.id))!
@@ -258,7 +271,7 @@ export const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: s
       return Result.isSuccess(saved) ? Result.succeed(saved.success) : Result.fail(saved.failure)
     }
 
-    if (refreshed.failure instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message, channel.credential_version)
+    if (refreshed.failure instanceof Unauthorized) yield* applyChannelEvent(channel, "auth_failed", refreshed.failure.message, channel.credential_version)
 
     return Result.fail(refreshed.failure)
   })
@@ -309,15 +322,35 @@ export const disconnectStatements = (channelId: string, now: number, forget = fa
   // Mastodon reuses one token per app and account, so revoking it could
   // cut off another connection. Disconnect forgets the token instead.
   [
-    stmt(`UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1${forget ? FORGET_PROFILE : ""} WHERE id = ?1`, channelId, now),
+    stmt(`UPDATE channel SET status = ?3, credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1${forget ? FORGET_PROFILE : ""} WHERE id = ?1`, channelId, now, channelStep(null, "disconnected")),
     stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", channelId, now),
     stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
     // Parked work with nothing public yet stops too; a later reconnect must not publish it.
+    stmt(`UPDATE publish_attempt SET finished_at = ?2, outcome = 'rejected', provider_code = 'channel_disconnected' WHERE finished_at IS NULL AND id IN (${MEDIA_PHASE_ATTEMPTS})`, channelId, now),
     stmt(
-      `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.', content_rejected = 0,
-             next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
+      `${transition("fail").set}, error_code = 'channel_disconnected', error_message = 'The channel was disconnected.', content_rejected = 0,
+         next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
       channelId, now,
+    ),
+    // A copy the network may already hold has no account left to look at, so it ends here, saying so; it is never posted again on its own.
+    stmt(`UPDATE publish_attempt SET finished_at = ?2, outcome = 'ambiguous', provider_code = 'channel_disconnected' WHERE finished_at IS NULL AND id IN (${MAYBE_LIVE_ATTEMPTS})`, channelId, now),
+    stmt(
+      `${transition("fail").set}, error_code = 'channel_disconnected', error_message = ?3, content_rejected = 0, next_check_at = NULL, updated_at = ?2
+       WHERE channel_id = ?1 AND ${MAYBE_LIVE}`,
+      channelId, now, "The channel was disconnected before PostJr could confirm this post. It may be live on the network: check there before posting it again.",
     ),
   ]
 
-export const disconnectChannel = (channelId: string) => batch(disconnectStatements(channelId, Date.now()))
+/** A copy whose post the network may hold without PostJr knowing: unconfirmed, or parked after the network committed the post. */
+const MAYBE_LIVE = "(state = 'unconfirmed' OR (state = 'processing' AND processing_phase = 'post'))"
+const MAYBE_LIVE_ATTEMPTS = `SELECT attempt_id FROM publication WHERE channel_id = ?1 AND ${MAYBE_LIVE}`
+const MEDIA_PHASE_ATTEMPTS = "SELECT attempt_id FROM publication WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'"
+
+/** Disconnects the channel and returns the publications that ended with it, for the caller to announce. */
+export const disconnectChannel = (channelId: string) =>
+  Effect.gen(function* () {
+    const now = Date.now()
+    yield* batch(disconnectStatements(channelId, now))
+
+    return (yield* all<{ id: string }>("SELECT id FROM publication WHERE channel_id = ?1 AND state IN ('failed', 'cancelled') AND updated_at = ?2", channelId, now)).map((r) => r.id)
+  })

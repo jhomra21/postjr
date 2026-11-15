@@ -9,6 +9,7 @@
  *   ok              publish succeeds
  *   timeout-before  hang without recording a post (the request "never arrived")
  *   timeout-after   record the post, then hang (the response "got lost")
+ *   timeout-after   with `lateMs` set, records the post that long after the request (the write commits after the client gave up)
  *   rate-limit      429 with x-ratelimit-reset `retryInMs` from now (X: x-rate-limit-reset; LinkedIn: Retry-After)
  *   reject          400
  *   unauthorized    401 on publish and health
@@ -27,6 +28,8 @@
  * An SMTP server listens on the provider's port plus 200 (e2e/fake/smtp.ts).
  * GET /__emails?to= lists what one address received; GET /__smtp lists the
  * sign-in attempts and POST /__smtp { refuseAuth } makes them fail.
+ *
+ * POST /__youtube/revoke?handle= ends the handle's YouTube grant: its access and refresh tokens are refused from then on.
  *
  * GET /__tiktok/refresh-token?handle= and /__x/refresh-token?handle= answer
  * the handle's newest TikTok or X refresh token, so a test can use it up as
@@ -58,11 +61,14 @@ import { smtpFake } from "./fake/smtp.ts"
 import { threadsFake } from "./fake/threads.ts"
 import { tiktokFake } from "./fake/tiktok.ts"
 import { xFake } from "./fake/x.ts"
+import { youtubeFake } from "./fake/youtube.ts"
 
 type Publish = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
 interface Behavior {
   readonly publish: Publish
+  /** timeout-after: how long after the request the post is recorded (0: at once). */
+  readonly lateMs: number
   readonly readback: "ok" | "down"
   readonly retryInMs: number
   readonly delayMs: number
@@ -74,6 +80,8 @@ interface Behavior {
   readonly describeHold: string
   /** Hold each GET /me (a health check) this long; its verdict is decided on arrival. */
   readonly healthDelayMs: number
+  /** "unavailable" answers GET /me (a health check) with 503, as a server that is down does; the token is still good. */
+  readonly health: "ok" | "unavailable"
   /** X: hold each refresh-token answer this long. */
   readonly refreshDelayMs: number
   /** Threads and Instagram: how long a new token lasts, and the 24-hour post quota. */
@@ -158,7 +166,7 @@ const receiptsFile = process.env.RECEIPTS_FILE ?? "e2e/results/receipts.jsonl"
 mkdirSync(dirname(receiptsFile), { recursive: true })
 
 const DEFAULT: Behavior = {
-  publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, refreshDelayMs: 0,
+  publish: "ok", lateMs: 0, readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, health: "ok", refreshDelayMs: 0,
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, commentsRefused: false,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60, urlOwnership: "verified",
@@ -214,6 +222,7 @@ const instagram = instagramFake({ behaviorOf, receipt, hang, port, countsOf })
 const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 const x = xFake({ behaviorOf, receipt, hang, port, countsOf })
 const linkedin = linkedinFake({ behaviorOf, receipt, hang, port })
+const youtube = youtubeFake({ behaviorOf, receipt, hang, port })
 const mastodon = mastodonFake({ behaviorOf, receipt, port, countsOf })
 const bluesky = blueskyFake({ behaviorOf, receipt, countsOf })
 const feeds = feedsFake()
@@ -283,6 +292,7 @@ const server = Bun.serve({
       tiktok.reset()
       x.reset()
       linkedin.reset()
+      youtube.reset()
       mastodon.reset()
       bluesky.reset()
       feeds.reset()
@@ -305,7 +315,7 @@ const server = Bun.serve({
       return Response.json({ id, ...countsOf(id) })
     }
 
-    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...mastodon.posts(), ...bluesky.posts()] })
+    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...youtube.posts(), ...mastodon.posts(), ...bluesky.posts()] })
 
     if (route === "POST /__mastodon/down") {
       mastodon.down(url.searchParams.get("domain") ?? "")
@@ -317,6 +327,12 @@ const server = Bun.serve({
 
     if (route === "GET /__x/refresh-token") return Response.json({ refreshToken: x.refreshTokenOf(url.searchParams.get("handle") ?? "") })
 
+    if (route === "POST /__youtube/revoke") {
+      youtube.revoke(url.searchParams.get("handle") ?? "")
+
+      return Response.json({ ok: true })
+    }
+
     if (url.pathname.startsWith("/threads/")) return threads.handle(req, url)
 
     if (url.pathname.startsWith("/instagram/")) return instagram.handle(req, url)
@@ -326,6 +342,8 @@ const server = Bun.serve({
     if (url.pathname.startsWith("/x/")) return x.handle(req, url)
 
     if (url.pathname.startsWith("/linkedin/")) return linkedin.handle(req, url)
+
+    if (url.pathname.startsWith("/youtube/")) return youtube.handle(req, url)
 
     if (url.pathname.startsWith("/mastodon/")) return mastodon.handle(req, url)
 
@@ -392,6 +410,8 @@ const server = Bun.serve({
       if (b.healthDelayMs) await Bun.sleep(b.healthDelayMs)
 
       if (unauthorized) return new Response("unauthorized", { status: 401 })
+
+      if (b.health === "unavailable") return new Response("unavailable", { status: 503 })
 
       const persona = personas.get(handle)
 
@@ -517,6 +537,16 @@ const server = Bun.serve({
         record(202)
 
         return Response.json({ containerId: id }, { status: 202 })
+      }
+
+      if (b.publish === "timeout-after" && b.lateMs > 0) {
+        // A late commit has to happen after this request is abandoned, so it needs a timer; it fires once and holds nothing.
+        setTimeout(() => {
+          createPost(key, handle, body)
+          record(200)
+        }, b.lateMs)
+
+        return hang(req)
       }
 
       const post = createPost(key, handle, body)

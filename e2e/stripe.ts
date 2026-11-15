@@ -14,6 +14,10 @@ export interface StripeSetup {
   readonly secret?: string
   readonly clockBehindMs?: number
   readonly refuseCancel?: boolean
+  /** Holds a paid Checkout's webhooks back until `releaseWebhooks`. */
+  readonly hold?: boolean
+  /** Makes the fake's subscription reads wait (a webhook handler stops mid-way) until set false. */
+  readonly gateReads?: boolean
   /** The card fingerprint the next Checkouts pay with; "" returns to a new card each time. */
   readonly card?: string
 }
@@ -33,6 +37,18 @@ export const change = async (request: APIRequestContext, workspaceId: string, da
   expect(response.ok(), await response.text()).toBe(true)
   const { delivered } = await json(response, Delivered)
   expect(delivered.map((d) => d.status)).toEqual(events.map(() => 200))
+}
+
+/** Sends the webhooks a held Checkout kept back (see `StripeSetup.hold`), the Checkout's own event first when `reverse`. */
+export const releaseWebhooks = async (request: APIRequestContext, reverse = false) => expect((await request.post(`${FAKE()}/__stripe/release`, { data: { reverse } })).ok()).toBe(true)
+
+/** A second subscription for a workspace that already has one; returns its id. Its created event goes to the Worker and must be answered 200. */
+export const subscribesAgain = async (request: APIRequestContext, workspaceId: string) => {
+  const response = await request.post(`${FAKE()}/__stripe/subscribe`, { data: { workspaceId } })
+  const { id, status } = await json(response, Schema.Struct({ id: Schema.String, status: Schema.Finite }))
+  expect(status).toBe(200)
+
+  return id
 }
 
 /** Creates a Checkout and pays it, as the person does on Stripe's page: the fake sends its webhooks before it sends the browser back. */

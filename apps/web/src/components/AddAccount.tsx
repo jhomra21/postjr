@@ -2,7 +2,7 @@ import type { OAuthNetwork } from "@postjr/domain/api"
 import { accountHint, type Network } from "@postjr/domain/networks"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { api, getHealth } from "../api.ts"
-import { comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.ts"
+import { comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks } from "../format.ts"
 import { field, useAction, useLeaving } from "../form.ts"
 import { Button, type ButtonVariant, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
@@ -22,7 +22,7 @@ const NOTES: Partial<Record<Network, string>> = {
 
 const note = (network: Network) => [NOTES[network], accountHint(network)].filter(Boolean).join(" ")
 
-const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n === "threads" || n === "instagram" || n === "tiktok" || n === "x" || n === "linkedin" ? n : undefined)
+const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n === "threads" || n === "instagram" || n === "tiktok" || n === "x" || n === "linkedin" || n === "youtube" ? n : undefined)
 
 const BlueskyForm = (props: { done: () => void }) => {
   const { busy, error, refused, run } = useAction()
@@ -95,7 +95,7 @@ const OAuthButton = (props: { network: typeof OAuthNetwork.Type; variant?: Butto
   return (
     <span class="inline-grid justify-items-end gap-1">
       <Button type="button" variant={props.variant} pending={leaving() !== null} onClick={() => start(props.network)}>
-        Connect {NETWORK_LABELS[props.network]}
+        Connect {networkShortLabel(props.network)}
       </Button>
       <ActionError error={error()} refused={refused()} />
     </span>
@@ -132,7 +132,7 @@ const ConnectForm = (props: { network: Network; done: () => void }) => (
 
 /**
  * The button that connects an account. A network that signs in on its own page
- * (Threads, Instagram, TikTok, X, LinkedIn) goes there straight from its button or its
+ * (Threads, Instagram, TikTok, X, LinkedIn, YouTube) goes there straight from its button or its
  * item in the list; Bluesky, Mastodon and the test network ask for a handle or
  * server first, in a Sheet.
  */
@@ -157,7 +157,7 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network }) 
   return (
     <Sheet open={open()} onOpenChange={change}>
       <SheetTrigger class={buttonVariants({ variant: props.variant })}>
-        <Show when={props.network} fallback={<><Icon name="plus" />Add account</>}>{(n) => <>Connect {NETWORK_LABELS[n()]}</>}</Show>
+        <Show when={props.network} fallback={<><Icon name="plus" />Add account</>}>{(n) => <>Connect {networkShortLabel(n())}</>}</Show>
       </SheetTrigger>
       <SheetContent class="w-[26rem]!">
         <div class="grid gap-4 p-5">

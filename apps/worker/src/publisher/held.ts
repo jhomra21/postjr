@@ -1,0 +1,11 @@
+/**
+ * A scheduled copy whose post needs approval and has none is held: it is never
+ * claimed and has no deadline, so neither the alarm nor the cron wakes for it.
+ * Approving (or turning the gate off) announces the post's copies, which arms
+ * their deadlines again. Written for queries that read `publication` unaliased.
+ *
+ * A post with the gate on and no review shared yet (state `none`) is held too: the owner asked for approval, and publishing
+ * what they wanted approved is worse than waiting. The review panel says "Not shared" and "Awaiting approval", and sharing a
+ * link or turning the gate off moves it.
+ */
+export const HELD_SQL = "EXISTS (SELECT 1 FROM post WHERE post.id = publication.post_id AND post.needs_approval = 1 AND post.review_state != 'approved')"

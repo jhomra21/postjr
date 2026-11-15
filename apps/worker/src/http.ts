@@ -103,7 +103,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       mail: mailEnabled(),
-      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin") },
+      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube") },
       metaLive,
       siteUrl,
       testNetwork: registry.has("fake"),
@@ -278,7 +278,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
-        yield* disconnectChannel(params.id)
+        yield* announce(yield* disconnectChannel(params.id))
       }),
     ),
 )

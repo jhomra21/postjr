@@ -125,15 +125,17 @@ export const updateFeed = (workspaceId: string, id: string, input: typeof Update
     const now = Date.now()
     const resumed = input.status === "active" && row.status === "paused"
 
-    // Resuming is the one edit that moves the next check, to now.
+    // Resuming is the one edit that moves the next check, to now, and starts the failures again. Any other edit leaves both to
+    // the checks: a schedule written from this read would undo a check that claimed or backed off the feed since.
     if (resumed) yield* armBefore(workspaceId, now)
 
     const changed = yield* run(
-      `UPDATE feed SET name = ?3, template = ?4, channel_ids_json = ?5, group_id = ?6, status = ?7, next_check_at = ?8, revision = revision + 1, updated_at = ?9
+      `UPDATE feed SET name = ?3, template = ?4, channel_ids_json = ?5, group_id = ?6, status = ?7, revision = revision + 1, updated_at = ?9,
+         next_check_at = CASE WHEN ?8 = 1 THEN ?9 ELSE next_check_at END, failures = CASE WHEN ?8 = 1 THEN 0 ELSE failures END
        WHERE id = ?1 AND workspace_id = ?2 AND revision = ?10`,
       id, workspaceId, input.name ?? row.name, input.template ?? row.template,
       requested === undefined ? row.channel_ids_json : JSON.stringify(channelIds), groupId, input.status ?? row.status,
-      resumed ? now : row.next_check_at, now, row.revision,
+      resumed ? 1 : 0, now, row.revision,
     )
 
     if (changed === 0) return yield* stale

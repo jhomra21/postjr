@@ -1,5 +1,5 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
-import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, type PostSettings, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
+import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, type PostSettings, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf, youtubeProblems } from "@postjr/domain/networks"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { InFlightStates, partDelayMs } from "@postjr/domain/publication"
@@ -250,11 +250,12 @@ const checkNotes = (content: PostContent) => {
 }
 
 /** Variants that change anything: their own text, or settings. */
-const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok || v.media || v.xCommunityId || v.later)
+const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok || v.youtube || v.media || v.xCommunityId || v.later)
 
 /** The settings a variant stores. A community link is saved as its number; text that is neither stays as typed, so validation can name it. */
 const settingsOf = (v: NonNullable<PostContent["variants"]>[number]): PostSettings => ({
   ...(v.tiktok && { tiktok: v.tiktok }),
+  ...(v.youtube && { youtube: v.youtube }),
   ...(v.xCommunityId && { xCommunityId: xCommunityIdOf(v.xCommunityId) ?? v.xCommunityId.trim() }),
   ...(v.later && { later: v.later }),
 })
@@ -316,7 +317,7 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     attachedNotes: content.attachedNotes ?? [],
     // A moved item is an edit, so positions are part of the key; the order is not, so the same set replays however it was sent.
     canvas: canvasOf(content).sort((a, b) => (("assetId" in a ? a.assetId : a.noteId) ?? "").localeCompare(("assetId" in b ? b.assetId : b.noteId) ?? "") || a.z - b.z || a.x - b.x || a.y - b.y),
-    variants: kept(content.variants).map(({ channelId, body, tiktok, media, xCommunityId, later }) => ({ channelId, body, tiktok, media: media?.map(({ assetId, alt }) => ({ assetId, alt })), ...(xCommunityId && { xCommunityId }), ...(later && { later }) }))
+    variants: kept(content.variants).map(({ channelId, body, tiktok, youtube, media, xCommunityId, later }) => ({ channelId, body, tiktok, ...(youtube && { youtube }), media: media?.map(({ assetId, alt }) => ({ assetId, alt })), ...(xCommunityId && { xCommunityId }), ...(later && { later }) }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     channelIds: channelIdsOf(content).sort(),
     // Only a planned time joins the key, so a save made before this field existed still replays.
@@ -530,6 +531,7 @@ const validateTarget = (
   const problems = [
     ...parts.flatMap(named),
     ...(target.network === "tiktok" ? tiktokProblems(variant?.tiktok, mainFacts.some((m) => m.kind === "image")) : []),
+    ...(target.network === "youtube" ? youtubeProblems(variant?.youtube) : []),
     ...(variant?.xCommunityId
       ? target.network !== "x" ? ["X Communities are only for X accounts."] : xCommunityIdOf(variant.xCommunityId) === null ? [X_COMMUNITY_PROBLEM] : []
       : []),
@@ -579,7 +581,9 @@ const snapshotter = (content: PostContent, media: CheckedMedia) => {
       ...files,
       settings: target.network === "tiktok"
         ? { tiktok: variant?.tiktok }
-        : target.network === "x" && variant?.xCommunityId ? { xCommunityId: xCommunityIdOf(variant.xCommunityId) ?? undefined } : undefined,
+        : target.network === "youtube"
+          ? { youtube: variant?.youtube }
+          : target.network === "x" && variant?.xCommunityId ? { xCommunityId: xCommunityIdOf(variant.xCommunityId) ?? undefined } : undefined,
       ...(sendsParts(target.network) && thread.length > 0 && { thread }),
       ...(COMMENTS.has(target.network) && thread.length > 0 && { comments: true as const }),
       ...(content.shortenLinks && { shorten: true as const }),
@@ -657,18 +661,22 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
 const sameContent = (a: SnapshotPart | undefined, b: SnapshotPart | undefined) =>
   a !== undefined && b !== undefined && JSON.stringify([a.text, a.images, a.video, a.items]) === JSON.stringify([b.text, b.images, b.video, b.items])
 
+/** What a copy must still hold, at the moment its parts are taken, for a retry to resume from it (publication unaliased). */
+const RESUMABLE = "deletion IS NULL"
+
 /**
  * Where a retry of a thread that stopped part way picks up: the latest failed, cancelled or waiting (scheduled) copy of
  * this post on this channel that has parts on the network, and how many of them (from the first) the new copy sends unchanged. An edited
  * part and everything after it is sent again, so the parts before it are never. `readyAt` is the earliest the next part
- * may go: the last kept part's sent time plus that part's delay.
+ * may go: the last kept part's sent time plus that part's delay. A copy anyone has asked to delete is never resumed, whether the
+ * deletion is under way, done, or failed part way: some of its parts may already be gone from the network.
  */
 const sentBefore = (postId: string, channelId: string, snapshot: Snapshot) =>
   Effect.gen(function* () {
     if (!snapshot.thread) return null
 
     const failed = yield* first<{ id: string; snapshot_json: string }>(
-      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('failed', 'cancelled', 'scheduled') AND (deletion IS NULL OR deletion <> 'deleted')
+      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('failed', 'cancelled', 'scheduled') AND ${RESUMABLE}
          AND ${HAS_SENT_PARTS} ORDER BY created_at DESC, id DESC LIMIT 1`,
       postId, channelId,
     )
@@ -732,16 +740,24 @@ const planPublications = (o: {
           o.postId, target.id, now, o.token ?? null),
         stmt(
           `INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
-           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'scheduled', ?8, ?8
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6,
+                  CASE WHEN ?10 IS NOT NULL AND EXISTS (SELECT 1 FROM publication WHERE id = ?10 AND ${RESUMABLE}) THEN ?7 ELSE ?11 END,
+                  'scheduled', ?8, ?8
            WHERE ?9 IS NULL OR EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?9)`,
-          // A retry waits out the delay of the part it resumes at, counted from when the part before it went out.
-          id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), Math.max(o.dueAt, resume?.readyAt ?? 0), now, o.token ?? null,
+          // A retry waits out the delay of the part it resumes at, counted from when the part before it went out; one whose source was
+          // asked to be deleted since the read resumes nothing (below) and so starts at the time the owner chose.
+          id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), Math.max(o.dueAt, resume?.readyAt ?? 0), now, o.token ?? null, resume?.from ?? null, o.dueAt,
         ),
       )
 
-      // The earlier copy's parts move to this one, but only once it exists, so a lost race moves nothing.
+      // The earlier copy's parts move to this one, but only once it exists and only while nobody has asked to delete the earlier copy,
+      // so a lost race moves nothing and the new copy starts again from its first part.
       if (resume) {
-        statements.push(stmt("UPDATE publication_part SET publication_id = ?1 WHERE publication_id = ?2 AND idx < ?3 AND EXISTS (SELECT 1 FROM publication WHERE id = ?1)", id, resume.from, resume.count))
+        statements.push(stmt(
+          `UPDATE publication_part SET publication_id = ?1 WHERE publication_id = ?2 AND idx < ?3 AND EXISTS (SELECT 1 FROM publication WHERE id = ?1)
+             AND EXISTS (SELECT 1 FROM publication WHERE id = ?2 AND ${RESUMABLE})`,
+          id, resume.from, resume.count,
+        ))
       }
     }
 

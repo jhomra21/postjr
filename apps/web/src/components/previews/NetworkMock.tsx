@@ -1,5 +1,5 @@
 import type { Channel } from "@postjr/domain/api"
-import type { Network } from "@postjr/domain/networks"
+import { type Network, youtubeTitle } from "@postjr/domain/networks"
 import type { JSX } from "@solidjs/web"
 import { createSignal, For, Match, Show, Switch } from "solid-js"
 import type { DraftMedia } from "../../compose/draft.ts"
@@ -32,7 +32,7 @@ export interface MockProps {
 const partMedia = (m: MockProps, part: number) => (part === 0 ? m.media : (m.followUps[part - 1]?.media ?? []))
 
 /** Networks with a mock; any other (the test network) keeps the plain card. */
-export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok"])
+export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube"])
 
 // Line icons on a 24 grid, drawn after Lucide's (ISC) shapes, which match the networks' own.
 const GLYPHS = {
@@ -389,6 +389,51 @@ const TikTokMock = (props: { readonly m: MockProps }) => {
   )
 }
 
+/** The Shorts mark, filled, on a 24 grid (Material Symbols' youtube_shorts, Apache 2.0). */
+const SHORTS_MARK =
+  "M10 14.65v-5.3L15 12l-5 2.65zm7.77-4.33-1.2-.5L18 9.06c1.84-.96 2.53-3.23 1.56-5.06s-3.24-2.53-5.07-1.56L6 7.94c-.9.47-1.58 1.29-1.88 2.26s-.18 2.03.28 2.94c.48.9 1.28 1.57 2.25 1.88l1.2.5L6 14.94c-1.84.96-2.53 3.23-1.56 5.06s3.24 2.53 5.07 1.56L18 16.06c.9-.47 1.58-1.29 1.88-2.26s.18-2.03-.28-2.94c-.48-.9-1.28-1.57-2.25-1.88z"
+
+/** The Shorts player: the video behind, the Shorts mark and a menu on top, the channel and the title at the left bottom, the rail of buttons at the right. It shares TikTok's 9:16 frame. */
+const YouTubeMock = (props: { readonly m: MockProps }) => {
+  const small = () => props.m.place === "canvas"
+  const icon = () => (small() ? "size-6" : "size-[30px]")
+  const rail = "drop-shadow-[0_1px_2px_rgba(0,0,0,.45)]"
+  /** Shorts shows the title, the text's first line cut to 100 characters, never the description. */
+  const title = (): MockProps => ({ ...props.m, text: youtubeTitle(props.m.text), split: null })
+
+  return (
+    <div class="mock-font px-3 py-3">
+      <TikTokFrame media={props.m.media} place={props.m.place}>
+        <div class="pointer-events-none absolute inset-0 flex flex-col justify-between text-white [text-shadow:0_1px_2px_rgba(0,0,0,.45)]">
+          <div class="flex items-center justify-between bg-linear-to-b from-black/40 to-transparent px-3 pt-3 pb-6">
+            <p class="t-mock-17-24 flex items-center gap-1 font-semibold" data-testid="shorts-mark">
+              <svg viewBox="0 0 24 24" aria-hidden="true" class={`size-6 fill-current ${rail}`}><path d={SHORTS_MARK} /></svg>
+              Shorts
+            </p>
+            <Glyph name="search" class={`size-6 ${rail}`} />
+          </div>
+          <div class="flex items-end gap-3 bg-linear-to-t from-black/70 via-black/30 to-transparent px-3 pt-16 pb-3">
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <p class="flex items-center gap-2" aria-hidden="true">
+                <Face m={props.m} px={small() ? 24 : 32} />
+                <span class="t-mock-14-18 min-w-0 truncate font-semibold" dir="auto" data-testid="shorts-handle">{props.m.handle}</span>
+                <span class="t-mock-14-18 shrink-0 rounded-full bg-white px-2.5 py-1 font-semibold text-black [text-shadow:none]">Subscribe</span>
+              </p>
+              <div class="line-clamp-2" data-testid="shorts-title"><PostText m={title()} part={0} size="t-mock-15-20" link="font-bold" /></div>
+            </div>
+            <div class="flex flex-col items-center gap-4" aria-hidden="true">
+              <Glyph name="like" class={`${icon()} ${rail}`} weight={SOLID} />
+              <Glyph name="comment" class={`${icon()} ${rail}`} weight={SOLID} />
+              <Glyph name="forward" class={`${icon()} ${rail}`} weight={SOLID} />
+              <Glyph name="more" class={`${icon()} ${rail}`} weight={SOLID} />
+            </div>
+          </div>
+        </div>
+      </TikTokFrame>
+    </div>
+  )
+}
+
 /** The post as the account's network draws it. Only a network in `MOCKED` has one. */
 export const NetworkMock = (props: MockProps) => (
   <Switch>
@@ -399,5 +444,6 @@ export const NetworkMock = (props: MockProps) => (
     <Match when={props.channel.network === "linkedin"}><LinkedInMock m={props} /></Match>
     <Match when={props.channel.network === "instagram"}><InstagramMock m={props} /></Match>
     <Match when={props.channel.network === "tiktok"}><TikTokMock m={props} /></Match>
+    <Match when={props.channel.network === "youtube"}><YouTubeMock m={props} /></Match>
   </Switch>
 )

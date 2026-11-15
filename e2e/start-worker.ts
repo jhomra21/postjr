@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { SMTP_ACCOUNT } from "./fake/smtp.ts"
+import { fakeSettings } from "./fake-settings.ts"
 import { stopProcessTree } from "./process-tree.ts"
 
 const here = import.meta.dirname
@@ -32,8 +33,8 @@ const OUT_OF_REACH = 1_000_000
 
 const unreachableLimits = {
   ...Object.fromEntries(
-    ["requestsPerMinute", "writesPerMinute", "postsPerDay", "postsPerDayNoPlan", "postsWaiting", "uploadsPerDay", "apiKeys", "signUpsPerHour", "mailsPerHour", "xPerDay", "xPerDayTrial",
-      "fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin"].map((name) => [name, OUT_OF_REACH]),
+    ["requestsPerMinute", "writesPerMinute", "postsPerDay", "postsPerDayNoPlan", "postsWaiting", "uploadsPerDay", "apiKeys", "signUpsPerHour", "mailsPerHour", "xPerDay", "xPerDayTrial", "youtubePerDay", "youtubePerDayTrial",
+      "fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube"].map((name) => [name, OUT_OF_REACH]),
   ),
   uploadBytesPerDay: 1e13,
   uploadBytesPerDayNoPlan: 1e13,
@@ -72,12 +73,7 @@ const child = spawn("bun", [
     BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-use",
     J_POST_MASTER_KEY: readFileSync(masterKey, "utf8").trim(),
     J_POST_MASTER_KEY_PREVIOUS: existsSync(previousKey) ? readFileSync(previousKey, "utf8").trim() : "",
-    FAKE_PROVIDER_URL: process.env.FAKE_PROVIDER_URL ?? "http://127.0.0.1:4311",
-    FAKE_PROVIDER_TIMEOUT_MS: process.env.FAKE_PROVIDER_TIMEOUT_MS ?? "6000",
-    // Only the restart test sets it.
-    FAKE_CHANNEL_LEASE_MS: process.env.FAKE_CHANNEL_LEASE_MS ?? "",
-    // Only the cost harness (e2e/cost) sets it.
-    FAKE_METER: process.env.FAKE_METER ?? "",
+    ...fakeSettings(process.env),
     // The suite shares workspaces and addresses across parallel tests, so every limit is out of reach unless abuse-limits.spec.ts starts an instance with its own E2E_LIMITS.
     // Not with the fake network cleared: a stack without it must start as production does, and alchemy refuses FAKE_LIMITS there.
     FAKE_LIMITS: process.env.FAKE_PROVIDER_URL === "" ? "" : (process.env.E2E_LIMITS ?? JSON.stringify(unreachableLimits)),
@@ -106,6 +102,8 @@ const child = spawn("bun", [
     X_CLIENT_SECRET: "fake-x-secret",
     LINKEDIN_CLIENT_ID: "fake-linkedin-client",
     LINKEDIN_CLIENT_SECRET: "fake-linkedin-secret",
+    YOUTUBE_CLIENT_ID: "fake-youtube-client",
+    YOUTUBE_CLIENT_SECRET: "fake-youtube-secret",
     // Mail goes to the fake network's SMTP server, 200 ports above its HTTP port.
     MAIL_FROM: "PostJr <auth@postjr.test>",
     SMTP_HOST: "127.0.0.1",

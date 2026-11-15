@@ -355,7 +355,9 @@ test("TikTok failing to pull a photo is tried again, and a lost init answer is n
   // The init answer is lost: TikTok may already be posting the photos and no publish id says so, so a person decides.
   await fakeFor(request, handle, { publish: "timeout-after" })
   const lost = await untilState(request, await publishNow(request, channelId, "Init answer lost", [photo], PRIVATE), ["unconfirmed"], 60_000)
-  expect(lost.errorMessage).toContain("may have posted it")
+  // The first look waits for the network to settle; it learns nothing and says so.
+  await tick(request, Date.now() + 10 * 60_000)
+  await expect.poll(async () => (await publication(request, lost.id)).errorMessage ?? "").toContain("may have posted it")
   expect(inits(handle)).toHaveLength(3)
 })
 

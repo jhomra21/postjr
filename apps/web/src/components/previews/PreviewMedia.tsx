@@ -233,7 +233,7 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
 /** Tallest a TikTok video is drawn, in rem, by place. */
 const TIKTOK_REM = { canvas: 20, column: 32, inspect: 32 } as const
 
-/** TikTok: the one video, or the cover of a photo carousel with its count, as a 9:16 phone screen; the caption, sound line and buttons go over it as `children`. */
+/** TikTok: the one video, or the cover of a photo carousel with its count, as a 9:16 phone screen; the caption, sound line and buttons go over it as `children`. YouTube Shorts draws its one video in the same frame. */
 export const TikTokFrame = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly place: MediaPlace; readonly children: JSX.Element }) => {
   const video = () => props.media.find((m) => m.kind === "video")
   const photos = () => props.media.filter((m) => m.kind === "image")

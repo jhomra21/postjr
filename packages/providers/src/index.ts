@@ -7,6 +7,7 @@ import { linkedinAdapter } from "./linkedin.ts"
 import { mastodonAdapter, useFakeMastodon } from "./mastodon.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
+import { youtubeAdapter } from "./youtube.ts"
 import { xAdapter } from "./x.ts"
 
 /** A developer app's id and secret, registered by the instance's owner. */
@@ -29,6 +30,8 @@ export interface AdapterConfig {
   readonly x?: AppCredentials | undefined
   /** The LinkedIn app's client id and primary client secret. */
   readonly linkedin?: AppCredentials | undefined
+  /** The Google OAuth client for YouTube Shorts (not the sign-in client). */
+  readonly youtube?: AppCredentials | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -87,6 +90,19 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       ...quick,
       // Segments of 100,000 bytes give the e2e clip (338,802 bytes) four.
       segmentBytes: fake ? 100_000 : undefined,
+    }))
+  }
+
+  if (config.youtube) {
+    all.push(youtubeAdapter({
+      clientId: config.youtube.id,
+      clientSecret: config.youtube.secret,
+      apiHost: fake ? `${fake}/youtube` : "https://www.googleapis.com",
+      authHost: fake ? `${fake}/youtube` : "https://accounts.google.com",
+      tokenHost: fake ? `${fake}/youtube` : "https://oauth2.googleapis.com",
+      // The smallest chunk YouTube takes, so the fake's short clip goes up in two requests.
+      ...(fake && { chunkBytes: 256 * 1024 }),
+      ...quick,
     }))
   }
 

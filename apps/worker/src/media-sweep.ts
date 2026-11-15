@@ -2,7 +2,7 @@
  * The weekly sweep's statement, apart from media.ts so the e2e migration check
  * can run it against a database with no Worker around it.
  *
- * ?1: assets created before this time are candidates. ?2: most assets removed.
+ * ?1: assets last used (uploaded, or uploaded again) before this time are candidates. ?2: most assets removed.
  *
  * `named` is built once, in one pass over the posts and publications: the ids
  * a post's media, canvas and per-account media hold, and the keys a publication's snapshot holds.
@@ -23,7 +23,7 @@ export const ORPHAN_ASSETS_SQL = `WITH named(ref) AS MATERIALIZED (
            UNION SELECT json_extract(i.value, '$.key') FROM publication pub, json_each(pub.snapshot_json, '$.items') i
            UNION SELECT json_extract(i.value, '$.key') FROM publication pub, json_each(pub.snapshot_json, '$.thread') t, json_each(t.value, '$.items') i)
          DELETE FROM media_asset WHERE id IN (
-           SELECT a.id FROM media_asset a WHERE a.created_at < ?1
+           SELECT a.id FROM media_asset a WHERE COALESCE(a.last_used_at, a.created_at) < ?1
            AND a.id NOT IN (SELECT ref FROM named WHERE ref IS NOT NULL)
            AND a.id NOT IN (SELECT ref FROM threaded WHERE ref IS NOT NULL)
            AND a.r2_key NOT IN (SELECT ref FROM named WHERE ref IS NOT NULL)

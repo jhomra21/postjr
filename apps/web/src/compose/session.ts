@@ -10,6 +10,7 @@ import { dropTargetAt } from "../canvas/gestures.ts"
 import { type StageHandle } from "../components/canvas/Stage.tsx"
 import { isDraft, isMarkable } from "../components/DeletePost.tsx"
 import { tiktokDraft, type TikTokDraft } from "../components/TikTokSettings.tsx"
+import { youtubeDraft, type YouTubeDraft } from "../components/YouTubeSettings.tsx"
 import { NOTE_SIZE } from "./canvas-items.ts"
 import { createComposerMedia } from "./composer-media.ts"
 import { openSession } from "./autosave.ts"
@@ -80,6 +81,7 @@ export const createComposer = (props: ComposerProps) => {
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     mediaOverrides: Object.fromEntries(Object.entries(props.variantMedia ?? {}).map(([channelId, media]) => [channelId, [...media]])),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
+    youtube: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.youtube ? [[v.channelId, youtubeDraft(v.youtube)]] : []))),
     xCommunity: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.xCommunityId ? [[v.channelId, v.xCommunityId]] : []))),
     // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
     selected: [...new Set([...scheduled.map((p) => p.channelId), ...(props.post?.channelIds ?? [])])],
@@ -274,8 +276,10 @@ export const createComposer = (props: ComposerProps) => {
     })
 
   const setTikTok = (channelId: string, patch: Partial<TikTokDraft>) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))
+  const setYouTube = (channelId: string, patch: Partial<YouTubeDraft>) => setDraft((d) => void (d.youtube[channelId] = { ...(d.youtube[channelId] ?? youtubeDraft()), ...patch }))
 
-  const setAlt = (index: number, text: string, part = 0) => setDraft((d) => void (listOf(d, part)[index]!.alt = text))
+  // Any edit, clearing included, is the owner's: a description still being written no longer lands over it.
+  const setAlt = (index: number, text: string, part = 0) => setDraft((d) => void Object.assign(listOf(d, part)[index]!, { alt: text, describing: false, describeFailed: false }))
 
   const removeMedia = (index: number, part = 0) => {
     const item = listOf(draft, part)[index]
@@ -590,7 +594,7 @@ export const createComposer = (props: ComposerProps) => {
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput: (input: HTMLInputElement) => pickFor(input, pickPart()), edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, onOpenTime, issues, holdup, everywhere, copies, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
-    listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
+    listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setYouTube, setAlt, removeMedia, offered, setOffered, useStarting,
     bodyInput: () => bodyInput, mediaFull, openFilePicker,
   }
 }

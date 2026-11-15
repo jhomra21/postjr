@@ -55,6 +55,12 @@ export interface Env {
    */
   readonly LINKEDIN_CLIENT_ID?: string
   readonly LINKEDIN_CLIENT_SECRET?: string
+  /**
+   * The OAuth client of the Google Cloud project that has the YouTube Data API v3 enabled (not the Google sign-in client in GOOGLE_CLIENT_ID).
+   * YouTube Shorts is offered only when both are set. See docs/networks/youtube.md.
+   */
+  readonly YOUTUBE_CLIENT_ID?: string
+  readonly YOUTUBE_CLIENT_SECRET?: string
   /** Sender of password reset and verification mail, ASCII only, e.g. "PostJr <auth@postjr.com>". Gmail keeps it only when it is a verified send-as alias of SMTP_USER. Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Where "Help and feedback" requests are emailed; support@postjr.com when empty. Needs mail (above); without it requests are only stored. */
@@ -82,6 +88,12 @@ export interface Env {
   readonly FAKE_PROVIDER_TIMEOUT_MS?: string
   /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: a shorter channel lease, in milliseconds. */
   readonly FAKE_CHANNEL_LEASE_MS?: string
+  /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: how long an unconfirmed copy waits before its first look and between looks, in milliseconds (RECONCILE_SETTLE_MS, RECONCILE_EVERY_MS). */
+  readonly FAKE_RECONCILE_MS?: string
+  /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: how long an unconfirmed copy is looked at before it ends as failed, in milliseconds (UNCONFIRMED_PATIENCE_MS). */
+  readonly FAKE_UNCONFIRMED_PATIENCE_MS?: string
+  /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: how long a failed workspace alarm waits before its first retry, in milliseconds (ALARM_RETRY_MS); each next retry waits twice as long. */
+  readonly FAKE_ALARM_RETRY_MS?: string
   /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: a JSON object that lowers the numbers in ABUSE, and a network's daily cap by its name (apps/worker/src/limits.ts). */
   readonly FAKE_LIMITS?: string
   /** Rate limits per workspace, per minute: every request, and the ones that are not GET or HEAD. Their limits are set where the stack declares them. */

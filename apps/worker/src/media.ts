@@ -1,4 +1,4 @@
-import { Invalid, type MediaRef, TooLarge } from "@postjr/domain/api"
+import { Invalid, type MediaRef, TooLarge, TooManyRequests } from "@postjr/domain/api"
 import { fitSizeFor, IMAGE_MIME_TYPES, type MediaFacts } from "@postjr/domain/networks"
 import type { Image, MixedItem, Video } from "@postjr/providers/adapter"
 import { readImageCaption, stripImageLocation } from "@postjr/image/metadata"
@@ -7,6 +7,7 @@ import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
 import { all, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
+import { DAY_MS } from "./limits.ts"
 import { ORPHAN_ASSETS_SQL } from "./media-sweep.ts"
 import { publicMediaUrl } from "./public-media.ts"
 
@@ -62,12 +63,30 @@ export const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
 
 export const problem = (kind: "TooLarge" | "Invalid", message: string) => Effect.fail(kind === "TooLarge" ? new TooLarge({ message }) : new Invalid({ message }))
 
-export const insert = (row: AssetRow, sha256: string | null) =>
-  run(
+/** What a workspace may hold of uploads in the last day: files, and bytes. */
+export interface UploadCaps {
+  readonly files: number
+  readonly bytes: number
+}
+
+/**
+ * Writes the asset row, the one write that makes an upload exist (its file is in R2 first), and answers whether it did. The count
+ * of the day's uploads and their bytes ride on the insert, so concurrent uploads cannot each pass a check made before any of them
+ * landed; a second upload of the same bytes finds the row of the first (the unique SHA) and writes nothing.
+ */
+export const insert = (row: AssetRow, sha256: string | null, caps: UploadCaps) => {
+  const now = Date.now()
+
+  return run(
     `INSERT INTO media_asset (id, workspace_id, kind, r2_key, mime, bytes, width, height, duration_ms, sha256, description, created_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
-    row.id, row.workspace_id, row.kind, row.r2_key, row.mime, row.bytes, row.width, row.height, row.duration_ms, sha256, row.description, Date.now(),
-  )
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
+     WHERE (SELECT COUNT(*) FROM media_asset WHERE workspace_id = ?2 AND created_at > ?13) < ?14
+       AND (SELECT COALESCE(SUM(bytes), 0) FROM media_asset WHERE workspace_id = ?2 AND created_at > ?13) + ?6 <= ?15
+     ON CONFLICT (workspace_id, sha256) DO NOTHING`,
+    row.id, row.workspace_id, row.kind, row.r2_key, row.mime, row.bytes, row.width, row.height, row.duration_ms, sha256, row.description, now,
+    now - DAY_MS, caps.files, caps.bytes,
+  ).pipe(Effect.map((changes) => changes === 1))
+}
 
 const OVER_LIMIT = new Error("The upload is over the size limit.")
 
@@ -93,7 +112,7 @@ export const readImageBody = (request: Pick<Request, "body">) =>
   }).pipe(Effect.catchDefect((defect) => (defect === OVER_LIMIT ? problem("TooLarge", "Images must be 20 MB or smaller.") : Effect.die(defect))))
 
 /** Stores an uploaded image once per workspace (deduplicated by SHA-256). Only reads its header; never resizes. */
-export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) =>
+export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>, caps: UploadCaps) =>
   Effect.gen(function* () {
     if (bytes.length === 0) return yield* problem("Invalid", "The upload is empty.")
 
@@ -113,7 +132,8 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) 
     const existing = yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND sha256 = ?2", workspaceId, sha)
 
     if (existing && (yield* hasObject(existing.r2_key))) {
-      if (description && !existing.description) yield* run("UPDATE media_asset SET description = ?1 WHERE id = ?2", description, existing.id)
+      // Found again, so it is in use now: the orphan sweep ages it from here, and not from its first upload. created_at stays, which is what the day's quota counts.
+      yield* run("UPDATE media_asset SET last_used_at = ?3, description = COALESCE(description, ?1) WHERE id = ?2", description, existing.id, Date.now())
 
       return { ...existing, description: existing.description ?? description }
     }
@@ -128,10 +148,21 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) 
 
     yield* Effect.promise(() => env.MEDIA.put(row.r2_key, clean, { httpMetadata: { contentType: row.mime } }))
 
-    if (!existing) yield* insert(row, sha)
-    else if (description && !existing.description) yield* run("UPDATE media_asset SET description = ?1 WHERE id = ?2", description, existing.id)
+    if (existing) {
+      yield* run("UPDATE media_asset SET last_used_at = ?3, description = COALESCE(description, ?1) WHERE id = ?2", description, existing.id, Date.now())
 
-    return row
+      return row
+    }
+
+    if (yield* insert(row, sha, caps)) return row
+
+    // Nothing was written: another upload of these bytes landed first, or the day's quota was spent meanwhile. Either way this upload's file is not wanted.
+    yield* Effect.promise(() => env.MEDIA.delete(row.r2_key))
+    const winner = yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND sha256 = ?2", workspaceId, sha)
+
+    if (winner) return winner
+
+    return yield* new TooManyRequests({ message: "This workspace has used its uploads for the last 24 hours. Try again later.", retryAfter: DAY_MS / 1000 })
   })
 
 export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>

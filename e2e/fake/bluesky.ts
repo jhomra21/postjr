@@ -12,13 +12,14 @@
  * - getRecord answers the record, or 400 RecordNotFound; deleteRecord removes
  *   it and succeeds when it is gone.
  * - `rejectNth` refuses one numbered post of a handle with 400.
+ * - `delayMs` holds each deleteRecord that long before it removes the record.
  */
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import type { Counts, ReceiptEntry } from "./meta.ts"
 
 interface Deps {
-  readonly behaviorOf: (handle: string) => { readonly rejectNth: number }
+  readonly behaviorOf: (handle: string) => { readonly rejectNth: number; readonly delayMs: number }
   readonly receipt: (entry: ReceiptEntry) => void
   readonly countsOf: (id: string) => Counts
 }
@@ -151,6 +152,9 @@ export const blueskyFake = (deps: Deps) => {
     if (route === "POST com.atproto.repo.deleteRecord") {
       const { repo, collection, rkey } = Schema.decodeUnknownSync(Delete)(await req.json())
       const uri = `at://${repo}/${collection}/${rkey}`
+      const held = deps.behaviorOf(who.handle).delayMs
+
+      if (held) await Bun.sleep(held)
       const index = posts.findIndex((p) => uriOf(p) === uri && p.handle === who.handle)
       deps.receipt({ method: req.method, path: "/xrpc/deleteRecord", handle: who.handle, postId: uri, status: 200 })
 

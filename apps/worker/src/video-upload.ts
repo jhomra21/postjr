@@ -1,10 +1,11 @@
 import { VIDEO_MIME_TYPES, VIDEO_TARGET } from "@postjr/domain/networks"
-import { Invalid } from "@postjr/domain/api"
+import { Invalid, TooManyRequests } from "@postjr/domain/api"
 import { MAX_VIDEO_METADATA_BYTES, VIDEO_METADATA_BOXES, hasLocation, readVideoFacts, stripVideoLocation } from "@postjr/image/metadata"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { env } from "./env.ts"
-import { type AssetRow, insert, MAX_SIDE, problem } from "./media.ts"
+import { DAY_MS } from "./limits.ts"
+import { type AssetRow, insert, MAX_SIDE, problem, type UploadCaps } from "./media.ts"
 import type { UploadBody } from "./media-upload.ts"
 
 const MAX_DURATION_MS = 3 * 60 * 60_000
@@ -86,7 +87,7 @@ const stripStoredVideo = async (from: string, workspaceId: string, size: number,
  * client states the display size and duration in headers (the composer reads
  * them with Mediabunny); the networks check them again.
  */
-export const storeVideo = (workspaceId: string, request: UploadBody, signal?: AbortSignal) =>
+export const storeVideo = (workspaceId: string, request: UploadBody, caps: UploadCaps, signal?: AbortSignal) =>
   Effect.gen(function* () {
     const mime = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase()
 
@@ -165,7 +166,14 @@ export const storeVideo = (workspaceId: string, request: UploadBody, signal?: Ab
         : uploaded
 
       const row: AssetRow = { id: ulid(), workspace_id: workspaceId, kind: "video", r2_key: key, mime, bytes, width, height, duration_ms: durationMs, description: null }
-      yield* insert(row, null).pipe(Effect.onError(() => Effect.promise(() => env.MEDIA.delete(key))))
+      const stored = yield* insert(row, null, caps).pipe(Effect.onError(() => Effect.promise(() => env.MEDIA.delete(key))))
+
+      if (!stored) {
+        // The day's quota was spent by uploads that landed while this one streamed in.
+        yield* Effect.promise(() => env.MEDIA.delete(key))
+
+        return yield* new TooManyRequests({ message: "This workspace has used its uploads for the last 24 hours. Try again later.", retryAfter: DAY_MS / 1000 })
+      }
 
       return row
     }).pipe(Effect.onError(() => Effect.promise(() => env.MEDIA.delete(uploaded))))

@@ -98,18 +98,18 @@ export const createReviewLink = (workspaceId: string, postId: string, input: typ
 
     if (lifting) yield* armBefore(workspaceId, now)
 
-    // The cap and the state change ride on the insert, so two requests cannot both pass a count read first.
+    // The cap and the state change ride on the insert, so two requests cannot both pass a count read first. Only live links count: a revoked or expired one opens nothing.
     const [inserted] = yield* batch([
       stmt(
         `INSERT INTO review_link (id, workspace_id, post_id, token_hash, created_at, expires_at)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM review_link WHERE post_id = ?3) < ?7`,
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM review_link WHERE post_id = ?3 AND revoked_at IS NULL AND expires_at > ?5) < ?7`,
         id, workspaceId, postId, yield* Effect.promise(() => sha256Hex(token)), now, expiresAt, REVIEW.linksPerPost,
       ),
       stmt("UPDATE post SET review_state = 'waiting' WHERE id = ?1 AND review_state = 'none' AND EXISTS (SELECT 1 FROM review_link WHERE id = ?2)", postId, id),
       stmt("UPDATE post SET needs_approval = ?3 WHERE id = ?1 AND ?3 IS NOT NULL AND EXISTS (SELECT 1 FROM review_link WHERE id = ?2)", postId, id, input.needsApproval === undefined ? null : Number(input.needsApproval)),
     ])
 
-    if (inserted === 0) return yield* new Invalid({ message: `A post has at most ${REVIEW.linksPerPost} review links. Delete the post's unused ones first.` })
+    if (inserted === 0) return yield* new Invalid({ message: `A post has at most ${REVIEW.linksPerPost} live review links. Revoke one first.` })
 
     if (lifting) yield* release(postId)
     const review = yield* reviewStatus(workspaceId, postId)
@@ -343,7 +343,7 @@ export const decide = (token: string, ip: string, input: { readonly decision: De
         `INSERT INTO review_comment (id, workspace_id, post_id, link_id, kind, author, body, revision, created_at)
          SELECT ?1, ?2, ?3, ?4, ?5, ?6, '', ?7, ?8
          WHERE EXISTS (SELECT 1 FROM post WHERE id = ?3 AND revision = ?7 AND review_state != ?5)
-           AND (SELECT COUNT(*) FROM review_comment WHERE post_id = ?3 AND kind != 'comment') < ?9`,
+           AND (SELECT COUNT(*) FROM review_comment WHERE post_id = ?3 AND kind != 'comment' AND revision = ?7) < ?9`,
         decisionId, link.workspace_id, link.post_id, link.id, input.decision, author, input.revision, Date.now(), REVIEW.decisionsPerPost,
       ),
       stmt("UPDATE post SET review_state = ?2 WHERE id = ?1 AND EXISTS (SELECT 1 FROM review_comment WHERE id = ?3)", link.post_id, input.decision, decisionId),
@@ -354,7 +354,8 @@ export const decide = (token: string, ip: string, input: { readonly decision: De
 
       if (flags.revision !== input.revision) return yield* new Conflict({ message: "The post changed while you were reading it. Reload to see the new version." })
 
-      if (flags.review_state !== input.decision) return yield* new Invalid({ message: `This post has reached its limit of ${REVIEW.decisionsPerPost} decisions.` })
+      // The cap is per version of the post: a flood of flips is bounded, and the sender's next edit gives reviewers a fresh count.
+      if (flags.review_state !== input.decision) return yield* new Invalid({ message: `This version of the post has reached its limit of ${REVIEW.decisionsPerPost} decisions. Ask the sender to change the post, then decide again.` })
     } else {
       yield* announceReview(link.workspace_id, { postId: link.post_id, kind: input.decision, author })
 

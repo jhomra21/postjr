@@ -37,6 +37,9 @@ export default Alchemy.Stack(
       FAKE_PROVIDER_URL: optional("FAKE_PROVIDER_URL"),
       FAKE_PROVIDER_TIMEOUT_MS: optional("FAKE_PROVIDER_TIMEOUT_MS"),
       FAKE_CHANNEL_LEASE_MS: optional("FAKE_CHANNEL_LEASE_MS"),
+      FAKE_RECONCILE_MS: optional("FAKE_RECONCILE_MS"),
+      FAKE_UNCONFIRMED_PATIENCE_MS: optional("FAKE_UNCONFIRMED_PATIENCE_MS"),
+      FAKE_ALARM_RETRY_MS: optional("FAKE_ALARM_RETRY_MS"),
       FAKE_METER: optional("FAKE_METER"),
       FAKE_LIMITS: optional("FAKE_LIMITS"),
     })
@@ -119,6 +122,8 @@ export default Alchemy.Stack(
         X_CLIENT_SECRET: optional("X_CLIENT_SECRET"),
         LINKEDIN_CLIENT_ID: optional("LINKEDIN_CLIENT_ID"),
         LINKEDIN_CLIENT_SECRET: optional("LINKEDIN_CLIENT_SECRET"),
+        YOUTUBE_CLIENT_ID: optional("YOUTUBE_CLIENT_ID"),
+        YOUTUBE_CLIENT_SECRET: optional("YOUTUBE_CLIENT_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
         SUPPORT_EMAIL: optional("SUPPORT_EMAIL"),
         // Billing is off while STRIPE_SECRET_KEY is empty (apps/worker/src/billing.ts).

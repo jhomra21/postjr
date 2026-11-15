@@ -138,7 +138,7 @@ const repeatOf = (f: RepeatFlags): Effect.Effect<RepeatRule | undefined, BadUsag
 /** The JSON in a file, as the contract's own input. The API checks it when the call encodes it. */
 const jsonFile = (file: string) => local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8")))
 
-const postFile = Flag.String("file").pipe(Flag.optional, Flag.withDescription("A JSON file with the whole post input (variants, TikTok settings, canvas, notes, plannedAt, ...), as POST /v1/posts takes it, in place of the text and flags"))
+const postFile = Flag.String("file").pipe(Flag.optional, Flag.withDescription("A JSON file with the whole post input (variants, TikTok and YouTube settings, canvas, notes, plannedAt, ...), as POST /v1/posts takes it, in place of the text and flags"))
 
 /** A schedule from --channel and --at; --at alone is a mistake, not a draft. */
 const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>, repeat?: RepeatRule): Effect.Effect<typeof ScheduleInput.Type | undefined, BadUsage> =>

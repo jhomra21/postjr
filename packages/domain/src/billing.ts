@@ -30,11 +30,21 @@ export interface SubscriptionFacts {
   readonly pastDueSince: number | null
 }
 
+/** A status Stripe may be charging for: a second subscription beside one of these is an extra, and starting Checkout again is refused. */
+export const isLive = (status: SubscriptionStatus) => status === "trialing" || status === "active" || status === "past_due"
+
 export type Entitlement = { readonly allowed: true } | { readonly allowed: false; readonly reason: Refusal }
 
 /** When scheduling and connecting stop for a failed payment (UTC ms); null while no payment has failed. */
 export const graceEndsAt = (subscription: SubscriptionFacts | null, now: number) =>
   subscription?.status === "past_due" ? (subscription.pastDueSince ?? now) + PLAN.graceDays * DAY_MS : null
+
+/** A failed payment whose grace has ended: the state `past_due` becomes after graceDays. The server's gate and the Billing screen both read it from here. */
+export const lapsed = (subscription: SubscriptionFacts | null, now: number) => {
+  const end = graceEndsAt(subscription, now)
+
+  return end !== null && now >= end
+}
 
 /**
  * Whether a workspace may connect accounts and schedule or publish. Trialing and active always may; past_due may
@@ -49,7 +59,7 @@ export const entitlement = (subscription: SubscriptionFacts | null, now: number)
     case "active":
       return { allowed: true }
     case "past_due":
-      return now < graceEndsAt(subscription, now)! ? { allowed: true } : { allowed: false, reason: "past_due" }
+      return lapsed(subscription, now) ? { allowed: false, reason: "past_due" } : { allowed: true }
     case "canceled":
       return { allowed: false, reason: "canceled" }
     case "incomplete":

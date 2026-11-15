@@ -118,28 +118,33 @@ Invoice events other than `payment_failed` are ignored (`billing-webhook.ts:164`
 ### 5. Problems
 
 **P-M1-1 (high) A live Stripe subscription can exist that no row points at, and nothing cancels it.**
+- **Fixed: Make the subscription machine explicit: cancel orphan and extra subscriptions, reconcile daily, show lapsed.** `workspace.deleting_since` is set before the cancels; a checkout or subscription event for a missing or deleting workspace cancels the subscription instead of being dropped. E2E: `billing-machine.spec.ts` P-M1-1 (no DELETE reached Stripe before the fix).
 - Evidence: both checkout writes are `INSERT ... SELECT ... WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1)` (`billing-webhook.ts:96,109`). If the workspace is gone, the statement does nothing, but the event is still recorded as handled (`:187-190`) and the answer is 200. `deleteAccount` cancels only subscriptions found in the `subscription` table (`accounts.ts:41-44`). The new-subscription event path also returns null when the workspace cannot be found (`:120-122`).
 - Scenario: user opens Checkout (a Stripe session exists, no row yet), deletes the account in another tab (no row, so nothing to cancel), then pays. Stripe creates a subscription and starts charging. The webhooks are accepted and ignored. Nobody can cancel it from PostJr.
 - Same hole for "paid, webhook delayed by seconds, deleted before it lands" and for a second subscription (P-M1-2).
 - E2E: with the fake Stripe at `/stripe` (`stripe.ts:12`), create a checkout session, delete the account, post a signed `checkout.session.completed` and `customer.subscription.created`. Assert the fake saw `DELETE /v1/subscriptions/<id>`. Today it does not.
 
 **P-M1-2 (high) A second live subscription for the same workspace is accepted by Stripe, ignored by PostJr, and never cancelled.**
+- **Fixed: Make the subscription machine explicit: cancel orphan and extra subscriptions, reconcile daily, show lapsed.** The workspace keeps its Checkout session (`checkout_session_id`): an open one is returned again, a paid one with no row refuses a second (409), and an `incomplete` row with a subscription refuses too. A live subscription that cannot take the row is cancelled at Stripe. The web shows "Finishing setup" on return. E2E: `billing-machine.spec.ts` P-M1-2 (two tests).
 - Evidence: `startCheckout` refuses only when the row says trialing, active or past_due (`billing.ts:130-132`). The row is `none` before the first webhook, and `incomplete` between `checkout.session.completed` and `subscription.created`. The web shows the start button in both states: the gate shows the full-page trial step when `status === "none"` (`apps/web/src/components/Billing.tsx:114`) and `managed()` is false for `incomplete` (`:136`), so `StartButton` shows (`:153`). The web never reads the `checkout=success` parameter that `stripe.ts:114` puts on the return URL (no match in `apps/web/src`). The upsert guard then drops the second subscription's events (`billing-webhook.ts:136-137`: row is trialing on subscription A, so B is ignored) while recording them as handled.
 - Scenario: pay at Stripe, land back on `/settings?section=billing&checkout=success` before the webhook arrives. The page says "Start your 7-day free trial". The user clicks it. Two subscriptions bill.
 - E2E: complete Checkout in the fake, load the return URL before delivering the webhook, assert the page does not offer Checkout; then call `POST /v1/billing/checkout` twice concurrently and assert one session.
 
 **P-M1-3 (medium) "Past due, grace over" is a state the code has but the data and the UI do not show.**
+- **Fixed: Make the subscription machine explicit: cancel orphan and extra subscriptions, reconcile daily, show lapsed.** `lapsed()` in `packages/domain/src/billing.ts` is used by `entitlement` and by the new `BillingStatus.lapsed`; Billing.tsx words follow it. E2E: `billing-machine.spec.ts` P-M1-3.
 - Evidence: `entitlement` returns `past_due` refusal after the grace (`domain/billing.ts:52`). `billingStatus` keeps `status: "past_due"` (`billing.ts:62`). The web status line prints "Payment failed · update your card by <date>" using `graceEndsAt` even when that date is in the past (`Billing.tsx:38`). The gate banner prints "You can schedule posts until <date>" (`:118-122`) after scheduling has already stopped. `canSchedule` is correct (`billing.ts:71`), but the text beside it says the opposite.
 - Scenario: card fails, 8 days pass. The banner says the user can schedule until yesterday. Scheduling is refused with the "past_due" message.
 - E2E: use the time-travel `scheduledTime` run (`index.ts:127`) or set `past_due_since` eight days back; assert banner copy and `canSchedule`.
 
 **P-M1-4 (medium) No reconciliation with Stripe, and entitlement ignores dates.**
+- **Fixed: Make the subscription machine explicit: cancel orphan and extra subscriptions, reconcile daily, show lapsed.** `billing-reconcile.ts` runs in the daily maintenance: rows with a live status whose last event or comparison is over 23 hours old are read from Stripe and written through the webhook's upsert (404 means canceled). Entitlement still ignores dates; the reconcile is the decision. E2E: `billing-machine.spec.ts` P-M1-4.
 - Evidence: `entitlement` never reads `trial_end` or `current_period_end` (`domain/billing.ts:48-50`). `publisher/cron.ts:89-126` has no billing step. A webhook outage (wrong secret returns 400 at `billing-webhook.ts:178`, then Stripe disables the endpoint) leaves every row frozen.
 - Scenario: the webhook secret is rotated wrongly. A cancelled customer stays `active` forever, or a paying one is never moved out of `incomplete`.
 - E2E: stop delivering webhooks, advance the clock past `current_period_end`, assert what the API says. Expect a decision, not silence.
 - Status: the missing code is verified; the production effect is **suspected**.
 
 **P-M1-5 (medium) The repeated-card branch is a blind overwrite and can be undone by a late event.**
+- **Fixed: Make the subscription machine explicit: cancel orphan and extra subscriptions, reconcile daily, show lapsed.** The branch writes `event_created` and is guarded like every other write. E2E: `billing-machine.spec.ts` P-M1-5 (failed on the old code once the held events kept their true times).
 - Evidence: `billing-webhook.ts:97` has no `event_created` guard and does not set it. For a new row `event_created = 0` (`:96`), so a later older `subscription.created` for the cancelled subscription passes `>= event_created` (`:136`) and flips the row back to `trialing` until the `deleted` event arrives.
 - Scenario: Stripe delivers `checkout.session.completed` first, then the older `customer.subscription.created`. The workspace is entitled during the gap.
 - E2E: deliver those two events in that order after seeding a row with the same `card_hash` on another workspace.
@@ -283,12 +288,13 @@ Blind writes:
 ### 5. Problems
 
 **P-M4-1 (high) Any failed health check becomes `needs_reconnect`, and nothing brings it back.**
+- **Fixed: Report provider outages apart from refused tokens; label needs_reconnect "Needs reconnecting".** Health answers are `healthy | auth | unreachable`; `channelStep` (`packages/domain/src/channel.ts`) is the one table, `applyChannelEvent` the one writer. E2E: `channel-health.spec.ts` (failed with `needs_reconnect` before the fix).
 - Evidence: Bluesky `getSession` with any non-OK status returns `unhealthy` (`packages/providers/src/bluesky.ts:489`), including 5xx and 429. Mastodon (`mastodon.ts:352-353`), Threads (`threads.ts:265-266`) and Instagram (`instagram.ts:374-375`) turn every error, including network failures, into `unhealthy`. Only X, TikTok and LinkedIn pass `RateLimited` as healthy (`x.ts:531`, `tiktok.ts:587`, `linkedin.ts:430`). `checkChannel` writes `needs_reconnect` for every unhealthy result (`channels.ts:225-227`). The publisher then refuses non-active channels (`publisher/consume.ts:485`) and the daily run skips them (`publisher/cron.ts:97,106`).
 - Scenario: a Mastodon server is down for ten minutes at the moment the daily health message runs. The channel flips to `needs_reconnect`. Every post scheduled to it fails with `channel_needs_reconnect` until the owner notices.
 - E2E: make the fake provider answer 503 on the health route for one run; assert the channel stays `active` and a later run succeeds. Today it goes `needs_reconnect` and stays there.
 - Fix shape: the adapter returns `healthy | unhealthy(auth) | unknown(transient)`; only `unhealthy(auth)` writes `needs_reconnect`.
 
-**P-M4-2 (medium) `needs_reconnect` has no automatic exit and no scheduled re-check.** Same cause as P-M4-1; separate fix. A channel flagged because the owner's token expired and later renewed by the provider stays flagged. Only the manual check (`http.ts:263-275`) or a reconnect clears it.
+**P-M4-2 (medium) `needs_reconnect` has no automatic exit and no scheduled re-check.** Same cause as P-M4-1; separate fix. **Partly fixed:** a transient failure now never enters `needs_reconnect`, so the daily run keeps checking it. A channel already in `needs_reconnect` still has no automatic exit (open). A channel flagged because the owner's token expired and later renewed by the provider stays flagged. Only the manual check (`http.ts:263-275`) or a reconnect clears it.
 
 **P-M4-3 (medium) Disconnect leaves work in flight and a state with no exit.**
 - Evidence: `disconnectStatements` cancels only `state = 'scheduled'` publications and media-processing ones (`channels.ts:313-319`). `claimed`, `publishing` and `unconfirmed` rows are untouched. The reconcile query joins `c.status = 'active'` (`publisher/cron.ts:111-113`), so an `unconfirmed` publication on a disconnected or `needs_reconnect` channel is never reconciled. The only exit is the manual resolve (`http.ts:433-461`).
@@ -296,7 +302,7 @@ Blind writes:
 - E2E: put a publication in `unconfirmed`, disconnect, run maintenance, assert it leaves `unconfirmed` or is shown as needing manual review.
 - Cross-reference: publication state machine (other area).
 
-**P-M4-4 (medium) The web calls `needs_reconnect` "Disconnected", but `disconnected` is a different state.** `apps/web/src/pages/Accounts.tsx:150-152` renders `<Badge>Disconnected</Badge>` when `broken()` (`status === "needs_reconnect"`, `:66`). Real disconnected channels are never sent to the web (`channels.ts:92` filters them). Two states share one word, so the words cannot be told apart in tests or in support.
+**P-M4-4 (medium) The web calls `needs_reconnect` "Disconnected", but `disconnected` is a different state.** **Fixed: Report provider outages apart from refused tokens; label needs_reconnect "Needs reconnecting".** `accounts.spec.ts` now expects the new label. `apps/web/src/pages/Accounts.tsx:150-152` renders `<Badge>Disconnected</Badge>` when `broken()` (`status === "needs_reconnect"`, `:66`). Real disconnected channels are never sent to the web (`channels.ts:92` filters them). Two states share one word, so the words cannot be told apart in tests or in support.
 
 **P-M4-5 (medium) The MCP tool list includes `disconnect_channel` (`mcp.ts:158`), but the consent text does not say agents can disconnect accounts** (`apps/web/src/pages/AgentConsent.tsx:46`: read, draft, schedule, publish, delete posts). Disconnect erases credentials and needs a browser to undo. API keys and OAuth callers can also start Checkout and open the portal (`http.ts:477-483` are not `sessionOnly`, compare `:116`). Whether that is intended is **suspected**.
 
@@ -430,6 +436,7 @@ An identity is the product of: `emailVerified` x {has password, GitHub, Google} 
 ### 5. Problems
 
 **P-M8-1 (high) A user can exist without a workspace, permanently.**
+- **Fixed: Create a workspace on first use so a failed sign-up write cannot lock a user out.** `ensureWorkspace` is one idempotent batch, run by the sign-up hook and by `bySession` when a signed-in user has no membership. E2E: `workspace-bootstrap.spec.ts` (failed with 401 before the fix).
 - Evidence: `databaseHooks.user.create.after` inserts the workspace and the owner row in a separate batch after Better Auth has inserted the user (`auth.ts:282-291`). If that batch fails (D1 error, isolate evicted), the user row stays. Every API call then resolves to no caller: `bySession` returns null without a member (`caller.ts:72-75`), so the answer is 401 "Sign in or send an API key." (`http.ts:88`). Sign-in itself succeeds, so the user is signed in and locked out. Nothing creates the workspace later.
 - Scenario: first sign-up request, D1 times out on the second statement.
 - E2E: make the workspace insert fail once (a fake-network hook or a failing trigger), sign up, then assert `GET /v1/account/me` works after the next sign-in. Today it does not.
@@ -648,3 +655,23 @@ Reads `status` from the channel list. `needs_reconnect` is drawn as "Disconnecte
 2. Item 3 with a three-valued health result, then the single `applyChannelEvent`.
 3. Items 5 and 6 together: one `Plan` type with a `lapsed` field and a reconcile step.
 4. The rest in the order of the table.
+
+## Decisions taken (batch A)
+
+- An unreachable provider keeps the channel's status and records last_error; it does not stamp last_checked_at, so the daily run looks again. Only a refused token (401, or a Rejected answer) needs a reconnect.
+- A subscription no row can hold (workspace gone or deleting, or the workspace already holds a live one) is cancelled at Stripe. Never double-charging wins over keeping the later subscription.
+- An open Checkout is returned again rather than replaced; a paid one with no plan row yet refuses a second Checkout until its webhooks land. A cancelled row may start a new Checkout.
+- Account deletion marks the workspace (deleting_since) before it cancels; a failed deletion clears the mark.
+- The daily reconcile reads at most 50 stale rows a run (oldest first, 23-hour threshold); a Stripe 404 counts as canceled. A failed read skips that row and the run goes on.
+- The subscription table is rebuilt (migration 0042) with CHECKs: (status = 'past_due') = (past_due_since IS NOT NULL) and 	rial_refused = 0 OR status = 'canceled'. Existing rows that broke them are repaired in the copy.
+- Dropped: none.
+
+## Review fixes (batch A follow-up)
+
+Fixed: Settle a subscription's outcome from its write; make Checkout, deletion and reconcile race-safe
+
+- Admission is decided by the write, not by reads before it. The subscription write reports whether it landed (D1 changes); a live subscription whose write did not land because the workspace is gone or deleting, or the row holds another live subscription, is cancelled at Stripe. The event is recorded as handled only after that settles; if the cancel fails the handler answers 5xx and Stripe retries. The preflight usable/liveElsewhere reads are gone. E2E: `billing-machine.spec.ts` "two subscriptions for one workspace arriving together" and "a workspace deleted while the webhook was mid-way" (the fake Stripe's `gateReads` stops the handler at its subscription read).
+- Checkout creation sends a Stripe `Idempotency-Key` of workspace plus the Checkout it replaces, then stores the session with a compare-and-set on `checkout_session_id`; a click that loses the set returns the stored session. E2E: "two Checkout clicks at once open one session".
+- `deleteAccount`: everything after the `deleting_since` mark is one failure boundary that clears it. A D1 read failure between the mark and the batch cannot be injected in the e2e suite, so this has no e2e test; the previous per-operation handlers are replaced by the single `Effect.onError`.
+- Reconcile writes `event_created` cut to the whole second, Stripe's resolution for a webhook's `created`, so a cancellation made in the second of a reconcile still applies (`>=`). Limit: an older event from that same second also applies. E2E: "a cancellation made in the second of a reconcile still applies".
+- Channel statuses: connect, refresh, deauthorize, disconnect and `unreachable` now take their status from `channelStep` (bound as a parameter, each write keeping its own guard on `credential_version` or `status`). No observable behaviour changed, so no failing e2e exists for this one; the existing channel-health, reconnect, accounts and meta-callbacks specs cover it.

@@ -41,6 +41,9 @@ const seed = new Map([
   ["0032_linkedin.sql", `
     INSERT INTO channel (id, workspace_id, network, external_id, handle, credentials_ct, status, created_at, updated_at)
       VALUES ('c3', 'w1', 'linkedin', 'sub-1', 'Carol', x'01', 'active', 0, 0);`],
+  ["0046_youtube.sql", `
+    INSERT INTO channel (id, workspace_id, network, external_id, handle, credentials_ct, status, created_at, updated_at)
+      VALUES ('c4', 'w1', 'youtube', 'UC-1', '@dave', x'01', 'active', 0, 0);`],
 ])
 
 for (const file of files) {
@@ -60,7 +63,7 @@ const images = db.query<{ n: number }, []>("SELECT count(*) AS n FROM media_asse
 const channels = db.query<{ networks: string }, []>("SELECT group_concat(network, ',') AS networks FROM (SELECT network FROM channel ORDER BY id)").get()
 const members = db.query<{ n: number }, []>("SELECT count(*) AS n FROM channel_group_member").get()
 
-if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || images?.n !== 1 || members?.n !== 2 || channels?.networks !== "fake,tiktok,linkedin") {
+if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || images?.n !== 1 || members?.n !== 2 || channels?.networks !== "fake,tiktok,linkedin,youtube") {
   console.error("migration check failed", { violations, attempts, publications, images, members, channels })
   process.exit(1)
 }
@@ -132,7 +135,7 @@ db.exec("UPDATE publication SET state = 'cancelled' WHERE id = 'pub4'")
 
 const afterCancel = tokenOf()
 
-db.exec("UPDATE publication SET state = 'scheduled' WHERE id = 'pub4'; UPDATE publication SET state = 'claimed' WHERE id = 'pub4'")
+db.exec("UPDATE publication SET state = 'scheduled' WHERE id = 'pub4'; UPDATE publication SET state = 'claimed', claim_token = 'c', lease_until = 1 WHERE id = 'pub4'")
 
 const afterClaim = tokenOf()
 
@@ -143,10 +146,35 @@ if (afterCancel !== "before" || afterClaim === "before") {
 
 console.log("a claim fences its post")
 
+// A row must hold what its state needs: a claimed one its token, a publishing one its attempt, an unconfirmed one its next look.
+const refused = (sql: string) => {
+  try {
+    db.exec(sql)
+
+    return false
+  } catch {
+    return true
+  }
+}
+
+const rows = [
+  "UPDATE publication SET state = 'claimed', claim_token = NULL, lease_until = 1 WHERE id = 'pub4'",
+  "UPDATE publication SET state = 'publishing', claim_token = NULL, lease_until = 1, attempt_id = NULL WHERE id = 'pub4'",
+  "UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, next_check_at = NULL WHERE id = 'pub4'",
+  "UPDATE publication SET deletion = 'pending', deletion_requested_at = NULL WHERE id = 'pub4'",
+]
+
+if (!rows.every(refused)) {
+  console.error("the publication table accepted a row that does not hold what its state needs")
+  process.exit(1)
+}
+
+console.log("a publication row holds what its state needs")
+
 // Channels that existed before the credential version start at 0, and a new one cannot omit it.
 const versions = db.query<{ v: number }, []>("SELECT credential_version AS v FROM channel ORDER BY id").all().map((r) => r.v)
 
-if (versions.join() !== "0,0,0") {
+if (versions.join() !== "0,0,0,0") {
   console.error("channels that predate the credential version must start at 0", versions)
   process.exit(1)
 }

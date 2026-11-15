@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import { ulid } from "ulid"
+import { type ChannelState, channelStep } from "@postjr/domain/channel"
 import { credentialsScope, disconnectStatements } from "./channels.ts"
 import { encrypt } from "./crypto.ts"
 import { all, batch, first, stmt } from "./db.ts"
@@ -78,17 +79,17 @@ const reply = (status: number, body: Readonly<Record<string, string | number | b
 
 /** The channels of this person on this app, whatever their status: a disconnected one may still hold what must go. */
 const channelsOf = (network: MetaNetwork, userId: string) =>
-  all<{ id: string; workspace_id: string }>(`SELECT id, workspace_id FROM channel WHERE network = ?1 AND ${MATCH_COLUMN[network]} = ?2`, network, userId)
+  all<{ id: string; workspace_id: string; status: ChannelState }>(`SELECT id, workspace_id, status FROM channel WHERE network = ?1 AND ${MATCH_COLUMN[network]} = ?2`, network, userId)
 
 /** Reconnect is asked for and the tokens are dropped: the credentials are replaced by an empty set, which every later check refuses. */
-const deauthorize = (rows: ReadonlyArray<{ id: string; workspace_id: string }>, now: number) =>
+const deauthorize = (rows: ReadonlyArray<{ id: string; workspace_id: string; status: ChannelState }>, now: number) =>
   Effect.gen(function* () {
     const live = yield* Effect.forEach(rows, (row) =>
       Effect.map(encrypt("{}", credentialsScope(row)), (ct) =>
         stmt(
-          `UPDATE channel SET status = 'needs_reconnect', credentials_ct = ?2, access_expires_at = NULL, last_error = 'Meta says PostJr was removed from this account. Connect it again to post.',
+          `UPDATE channel SET status = ?4, credentials_ct = ?2, access_expires_at = NULL, last_error = 'Meta says PostJr was removed from this account. Connect it again to post.',
              updated_at = ?3, credential_version = credential_version + 1 WHERE id = ?1 AND status != 'disconnected'`,
-          row.id, ct, now,
+          row.id, ct, now, channelStep(row.status, "deauthorized"),
         )),
     )
 

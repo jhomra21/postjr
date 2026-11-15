@@ -32,12 +32,12 @@
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
-import { execFile } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
-import { Conflict, CreateFeedInput, Feed, FeedBrief, FeedPreview, FEED_INTERVAL_MS, Group, Invalid } from "../../packages/domain/src/api.ts"
+import { Conflict, CreateFeedInput, Feed, FeedBrief, FeedPreview, FEED_INTERVAL_MS, FEED_PAUSE_AFTER, Group, Invalid } from "../../packages/domain/src/api.ts"
 import { backdate, entries, feedDrafts, feedHits, feedUrl, maintenance, rss, runDue, setFeed } from "../feed-fixtures.ts"
 import type { APIRequestContext, Playwright } from "../support.ts"
-import { connectFake, createPost, CreatedKey, expect, fakePosts, json, MINUTE, OWNER, passwordAccount, pause, receiptsFor, schedule, SIGNED_OUT, test, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, CreatedKey, expect, fakePosts, json, MINUTE, OWNER, passwordAccount, pause, receiptsFor, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState } from "../support.ts"
 
 const Feeds = Schema.Array(Feed)
 
@@ -402,11 +402,44 @@ test("a failing feed shows its error, backs off to a day, recovers, a paused fee
   // within about a minute, the error cleared, the item drafted.
   await setFeed(request, name, { body: rss("Flaky", [...entries("f", 3, 1, Date.now() + 3_600_000), ...entries("f", 2, 2)]) })
   const resumed = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { status: "active", name: "Flaky renamed", template: "{title}!" } }), Feed)
-  expect(resumed).toMatchObject({ status: "active", name: "Flaky renamed", template: "{title}!", revision: 3 })
-  await expect.poll(async () => (await feedOf(api, feed.id)).failures, { timeout: 120_000, intervals: [1000] }).toBe(0)
+  // Resuming starts the count again; the read that follows clears the old error.
+  expect(resumed).toMatchObject({ status: "active", name: "Flaky renamed", template: "{title}!", revision: 3, failures: 0 })
+  await expect.poll(async () => (await feedOf(api, feed.id)).lastError, { timeout: 120_000, intervals: [1000] }).toBeNull()
   expect(await feedOf(api, feed.id)).toMatchObject({ failures: 0, lastError: null, drafts: 2 })
   expect(await titles(api)).toEqual(["f 2 https://example.com/f/2", "f 3!"])
   await test.info().attach("backoff.json", { body: JSON.stringify({ waitsInMinutes: waits }, null, 2), contentType: "application/json" })
+  await clear(api)
+  await api.dispose()
+})
+
+test("a feed that fails ten checks in a row is paused, says so, is left alone, and resuming it starts clean; a rename keeps the next check", async ({ request, playwright, baseURL }) => {
+  const api = await tenant(playwright, baseURL!)
+  const name = unique("dead")
+  await setFeed(request, name, { body: rss("Dead", entries("d", 2, 2)) })
+  const feed = await follow(api, { url: feedUrl(name) })
+  await setFeed(request, name, { status: 503, body: "down" })
+
+  // A rename is not a check: the next check stays where the last one put it.
+  const before = await feedOf(api, feed.id)
+  const renamed = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { name: "Dead renamed", expectedRevision: before.revision } }), Feed)
+  expect(renamed.nextCheckAt).toBe(before.nextCheckAt)
+
+  // Nine failures are on record; the tenth ends it.
+  execFileSync("bun", ["--no-env-file", "local-state.ts", "sql", `UPDATE feed SET failures = ${FEED_PAUSE_AFTER - 1} WHERE id = '${feed.id}'`], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+  await runDue(api, [feed.id])
+  await expect.poll(async () => (await feedOf(api, feed.id)).status, { timeout: 30_000 }).toBe("paused")
+  expect(await feedOf(api, feed.id)).toMatchObject({ failures: FEED_PAUSE_AFTER, lastError: "The feed answered 503." })
+
+  const hits = (await feedHits(request, name)).length
+  await runDue(api, [feed.id])
+  await pause(2500)
+  expect(await feedHits(request, name)).toHaveLength(hits)
+
+  // Resumed once the address works: the count starts again and the next check is now.
+  await setFeed(request, name, { body: rss("Dead", entries("d", 3, 3)) })
+  const resumed = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { status: "active" } }), Feed)
+  expect(resumed).toMatchObject({ status: "active", failures: 0 })
+  await expect.poll(async () => (await feedOf(api, feed.id)).lastError, { timeout: 120_000, intervals: [1000] }).toBeNull()
   await clear(api)
   await api.dispose()
 })

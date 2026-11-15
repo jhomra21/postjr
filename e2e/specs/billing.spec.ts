@@ -128,7 +128,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
 
     // Checkout is made as the owner's rules say, and the trial starts only when its webhooks arrive.
     await startsTrial(api, request)
-    const form = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).filter((l) => l.includes("/v1/checkout/sessions")).map(jsonLine(CheckoutReceipt)).filter((r) => r.handle === workspaceId)
+    const form = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).filter((l) => l.includes('"path":"/v1/checkout/sessions"')).map(jsonLine(CheckoutReceipt)).filter((r) => r.handle === workspaceId)
     expect(form).toHaveLength(1)
     expect(form[0]).toMatchObject({ status: 200, problems: [], form: { mode: "subscription", payment_method_collection: "always", "subscription_data[trial_period_days]": "7", client_reference_id: workspaceId } })
     const trial = await plan(api, "trial", "trial")
@@ -406,7 +406,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   test("a card gets one free trial: a second workspace paying with it is charged from the start", async ({ playwright, request }) => {
     const first = await signUp(playwright, "card-a")
     const second = await signUp(playwright, "card-b")
-    const checkouts = (workspaceId: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).filter((l) => l.includes("/v1/checkout/sessions")).map(jsonLine(CheckoutReceipt)).filter((r) => r.handle === workspaceId)
+    const checkouts = (workspaceId: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).filter((l) => l.includes('"path":"/v1/checkout/sessions"')).map(jsonLine(CheckoutReceipt)).filter((r) => r.handle === workspaceId)
     await setStripe(request, { card: "fp_one_card" })
 
     try {

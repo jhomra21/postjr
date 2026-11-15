@@ -1,9 +1,9 @@
 import { type BillingStatus, Conflict, PlanRequired } from "@postjr/domain/api"
-import { ACCOUNT_LIMIT_MESSAGE, entitlement, type Entitlement, graceEndsAt, PLAN, refusalMessage, type SubscriptionFacts, type SubscriptionStatus } from "@postjr/domain/billing"
+import { ACCOUNT_LIMIT_MESSAGE, entitlement, type Entitlement, graceEndsAt, isLive, lapsed, PLAN, refusalMessage, type SubscriptionFacts, type SubscriptionStatus } from "@postjr/domain/billing"
 import { Effect } from "effect"
-import { all, first } from "./db.ts"
+import { all, first, run } from "./db.ts"
 import { env } from "./env.ts"
-import { createCheckoutSession, createPortalSession } from "./stripe.ts"
+import { createCheckoutSession, createPortalSession, readCheckout } from "./stripe.ts"
 
 /**
  * Plans and limits (docs/billing.md). Billing is on only where STRIPE_SECRET_KEY is set; without it, and for the
@@ -64,6 +64,7 @@ export const billingStatus = (workspaceId: string) =>
       currentPeriodEnd: row?.current_period_end ?? null,
       cancelAtPeriodEnd: row?.cancel_at_period_end === 1,
       graceEndsAt: graceEndsAt(factsOf(row), now),
+      lapsed: enforced(workspaceId) && lapsed(factsOf(row), now),
       trialAvailable: !row || row.trial_used === 0,
       trialRefused: row?.status === "canceled" && row.trial_refused === 1,
       accountsUsed: used,
@@ -119,7 +120,13 @@ export const requireRoom = (workspaceId: string) =>
     if ((yield* accountsUsed(workspaceId)) >= limit) return yield* new PlanRequired({ message: ACCOUNT_LIMIT_MESSAGE, reason: "account_limit" })
   })
 
-/** The Checkout page for the plan. Only a workspace with no live plan may start one, and a trial only the first time. */
+const CHECKOUT_PAID = "Your payment went through and your plan is being set up. It appears in Billing within a minute."
+
+/**
+ * The Checkout page for the plan. Only a workspace with no live plan may start one, and a trial only the first time.
+ * The Checkout a workspace opened is kept: asking again returns it while it can still be paid, and is refused once it
+ * was paid and its plan is on the way, so one click never opens a second subscription.
+ */
 export const startCheckout = (workspaceId: string, userId: string) =>
   Effect.gen(function* () {
     if (!billingOn()) return yield* new Conflict({ message: "This PostJr has no billing, so there is no plan to start." })
@@ -127,18 +134,42 @@ export const startCheckout = (workspaceId: string, userId: string) =>
     if (isExempt(workspaceId)) return yield* new Conflict({ message: "This workspace does not need a plan." })
     const row = yield* subscriptionOf(workspaceId)
 
-    if (row && (row.status === "trialing" || row.status === "active" || row.status === "past_due")) {
-      return yield* new Conflict({ message: "This workspace already has a plan. Manage it from billing." })
-    }
+    if (row && isLive(row.status)) return yield* new Conflict({ message: "This workspace already has a plan. Manage it from billing." })
 
+    // Stripe has the subscription and its confirmation is on the way.
+    if (row?.status === "incomplete" && row.stripe_subscription_id) return yield* new Conflict({ message: CHECKOUT_PAID })
+    const workspace = yield* first<{ deleting_since: number | null; checkout_session_id: string | null }>("SELECT deleting_since, checkout_session_id FROM workspace WHERE id = ?1", workspaceId)
+
+    if (workspace?.deleting_since) return yield* new Conflict({ message: "This account is being deleted, so there is no plan to start." })
+    const opened = workspace?.checkout_session_id ? yield* readCheckout(workspace.checkout_session_id) : null
+
+    if (opened?.state === "open") return { url: opened.url }
+
+    // A paid Checkout with no plan row yet is a payment in flight. With a cancelled row it is an old one, and a new Checkout restarts the plan.
+    if (opened?.state === "complete" && !row) return yield* new Conflict({ message: CHECKOUT_PAID })
     const user = (yield* first<{ email: string }>("SELECT email FROM user WHERE id = ?1", userId))!
 
-    return yield* createCheckoutSession({
+    const previous = workspace?.checkout_session_id ?? null
+
+    // The attempt is the Checkout it replaces: clicks made at once share a key, so Stripe answers them with one session.
+    const session = yield* createCheckoutSession({
       workspaceId,
       email: user.email,
       customerId: row?.stripe_customer_id ?? null,
       trialDays: !row || row.trial_used === 0 ? PLAN.trialDays : null,
+      idempotencyKey: `checkout-${workspaceId}-${previous ?? "first"}`,
     })
+
+    // Kept only if no other attempt kept its own first; that one is the Checkout to return.
+    const kept = yield* run("UPDATE workspace SET checkout_session_id = ?2 WHERE id = ?1 AND checkout_session_id IS ?3 AND deleting_since IS NULL", workspaceId, session.id, previous)
+
+    if (kept === 1) return { url: session.url }
+    const current = yield* first<{ checkout_session_id: string | null }>("SELECT checkout_session_id FROM workspace WHERE id = ?1", workspaceId)
+    const winner = current?.checkout_session_id ? yield* readCheckout(current.checkout_session_id) : null
+
+    if (winner?.state === "open") return { url: winner.url }
+
+    return yield* new Conflict({ message: "Checkout is already being set up. Try again in a moment." })
   })
 
 /** Stripe's customer portal, once a customer exists. */

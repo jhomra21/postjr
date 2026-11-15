@@ -8,9 +8,12 @@
  *   bun local-state.ts feed-due <epochMs> <feedId...>     sets the feeds' next check, with no alarm armed for it, as if the alarm were lost
  *   bun local-state.ts sweep-record <show|none|epochMs> shows, forgets, or sets when the weekly media sweep last ran
  *   bun local-state.ts fail-variant-deletes <on|off>      makes deleting a post's variants fail with a storage error, as a D1 outage would
+ *   bun local-state.ts fail-workspace-create <on|off>   makes creating a workspace membership fail, as a D1 error during sign-up would
+ *   bun local-state.ts workspace-rows <email>             how many workspace memberships the account has
  *   bun local-state.ts review-audit <token>               whether a review link's token is stored only as its SHA-256, and appears in no review column
  *   bun local-state.ts review-expire <token>              moves the link's expiry into the past
  *   bun local-state.ts review-fill <postId> <kind> <n>    inserts n comments (kind "comment") or decisions (kind "approved" or "changes_requested") on the post
+ *   bun local-state.ts sql <statement>                    runs one statement on the local D1 and prints the rows it answers
  *   bun local-state.ts hill-climb-freeze <epochMs> <json> fixes the server's stamped times and the channels' networks for e2e/specs/hill-climb.spec.ts
  *   bun local-state.ts support-rows <workspaceId>         prints the workspace's stored support requests
  *   bun local-state.ts channel-network <handle> <network> sets the network a channel draws as, for e2e/specs/demo-video.spec.ts
@@ -126,6 +129,15 @@ if (command === "footprint" && a && b) {
 
   if (a === "on") d1.run("CREATE TRIGGER e2e_fail_variant_delete BEFORE DELETE ON post_variant BEGIN SELECT RAISE(ABORT, 'e2e: storage failure'); END")
   console.log(JSON.stringify({ failing: a === "on" }))
+} else if (command === "fail-workspace-create" && (a === "on" || a === "off")) {
+  const d1 = open("d1", "workspace_member", false)
+  d1.run("DROP TRIGGER IF EXISTS e2e_fail_workspace_member")
+
+  if (a === "on") d1.run("CREATE TRIGGER e2e_fail_workspace_member BEFORE INSERT ON workspace_member BEGIN SELECT RAISE(ABORT, 'e2e: storage failure'); END")
+  console.log(JSON.stringify({ failing: a === "on" }))
+} else if (command === "workspace-rows" && a) {
+  // How many workspace memberships the account with this email has.
+  console.log(JSON.stringify({ members: open("d1", "workspace_member").query<{ n: number }, [string]>(`SELECT count(*) n FROM workspace_member WHERE user_id = (SELECT id FROM "user" WHERE email = ?1)`).get(a)!.n }))
 } else if (command === "review-audit" && a) {
   const d1 = open("d1", "review_link")
   const hash = createHash("sha256").update(a).digest("hex")
@@ -145,6 +157,9 @@ if (command === "footprint" && a && b) {
     for (let i = 0; i < Number(Bun.argv[5]); i++) insert.run(crypto.randomUUID().replaceAll("-", "").slice(0, 26).toUpperCase(), link.workspace_id, a, link.id, b, Date.now())
   })()
   console.log(JSON.stringify({ filled: Number(Bun.argv[5]) }))
+} else if (command === "sql" && a) {
+  // Runs one statement against the local D1 and prints the rows it answers: for setting up or reading a state no endpoint can reach.
+  console.log(JSON.stringify(open("d1", "workspace", false).query(a).all()))
 } else if (command === "hill-climb-freeze" && a && b) {
   // Makes what a screenshot shows repeatable: every time the server stamped with the real clock moves to a fixed offset from `now`
   // (rows in id order, so ids chosen by the caller give a fixed order), and each channel takes the network its handle maps to.
@@ -169,7 +184,7 @@ if (command === "footprint" && a && b) {
       d1.query("UPDATE publish_attempt SET publication_id = ?2 WHERE publication_id = ?1").run(id, next)
       d1.query("UPDATE publication SET id = ?2 WHERE id = ?1").run(id, next)
     })
-    d1.query("UPDATE publication SET state = 'publishing', claim_token = 'hill-climb', lease_until = ?1 WHERE post_id IN (SELECT value FROM json_each(?2))").run(now + 3650 * day, JSON.stringify(publishing))
+    d1.query("UPDATE publication SET state = 'publishing', attempt_id = 'hill-climb', lease_until = ?1 WHERE post_id IN (SELECT value FROM json_each(?2))").run(now + 3650 * day, JSON.stringify(publishing))
     d1.query("UPDATE publish_attempt SET started_at = (SELECT updated_at FROM publication WHERE publication.id = publication_id), finished_at = CASE WHEN finished_at IS NULL THEN NULL ELSE (SELECT updated_at FROM publication WHERE publication.id = publication_id) END").run()
     d1.query("UPDATE series SET created_at = ?1, updated_at = ?1").run(now - 3 * day)
     d1.query("UPDATE review_link SET created_at = ?1, expires_at = ?2").run(now - 30 * minute, now + 14 * day)
@@ -190,5 +205,5 @@ if (command === "footprint" && a && b) {
   d1.query(`INSERT INTO account (id, accountId, providerId, userId, createdAt, updatedAt) SELECT ?1, ?2, ?3, id, ?4, ?4 FROM "user" WHERE email = ?5`).run(crypto.randomUUID(), crypto.randomUUID(), b, now, a)
   console.log(JSON.stringify({ linked: b }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | hill-climb-freeze <epochMs> <json> | support-rows <workspaceId> | channel-network <handle> <network> | link-provider <email> <providerId>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | fail-workspace-create <on|off> | workspace-rows <email> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | sql <statement> | hill-climb-freeze <epochMs> <json> | support-rows <workspaceId> | channel-network <handle> <network> | link-provider <email> <providerId>")
 }
