@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "postjr": {
+      "type": "http",
+      "url": "https://app.postjr.com/mcp"
+    }
+  }
+}
