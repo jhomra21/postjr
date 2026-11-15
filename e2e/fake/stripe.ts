@@ -10,14 +10,15 @@
  * - POST /stripe/v1/billing_portal/sessions answers a portal page for a known customer only.
  * - DELETE /stripe/v1/subscriptions/:id cancels the subscription at once (404 for an unknown id, 500 while `refuseCancel` is on). Each call is a receipt whose `handle` is the subscription id.
  * - GET /stripe/v1/subscriptions/:id answers `trial_end` and the default payment method's card fingerprint (404 for an unknown id). Each call is a receipt (path `/v1/subscriptions/read`) whose `handle` is the subscription id.
- * - POST /__stripe/config { webhookUrl, secret, clockBehindMs?, refuseCancel?, card? } says where webhooks go and how they are signed, and how far behind real time Stripe's clock runs (events' `created`).
- *   `card` is the fingerprint of the card the next checkouts are paid with; without it every subscription has a card of its own.
+ * - POST /__stripe/config { webhookUrl, secret, clockBehindMs?, refuseCancel?, card? } registers an endpoint: where its webhooks go, how they are signed, and how far behind real time Stripe's clock runs for it (events' `created` and trial dates). Without a webhookUrl it changes the last endpoint named.
+ *   `refuseCancel` and `card` are shared by every endpoint. `card` is the fingerprint of the card the next checkouts are paid with; without it every subscription has a card of its own.
+ * - An endpoint is the origin of a Checkout's success_url plus `/v1/billing/webhook` (PostJr's APP_URL). The Checkout's webhooks, and every event about its subscription, go there, so instances sharing this fake each get their own.
  * - POST /__stripe/subscription { workspaceId, status?, cancelAtPeriodEnd?, createdAgoMs?, events } changes the
  *   subscription and sends those events: "subscription.updated", "subscription.deleted", "invoice.payment_failed".
  *   `createdAgoMs` backdates the events' `created`, which is how a failure 8 days ago is made without waiting.
- * - POST /__stripe/send { type, object, id?, sign } sends one event as given; sign is "valid", "bad", "stale" or "none".
- * - POST /__stripe/replay { eventId } sends an event it already sent again (a duplicate delivery), freshly signed.
- * - GET /__stripe/state answers the sessions, customers and subscriptions, and the events sent.
+ * - POST /__stripe/send { type, object, id?, sign, webhookUrl? } sends one event as given; sign is "valid", "bad", "stale" or "none". It goes to `webhookUrl`, else to the endpoint of the workspace its object's metadata names, else to the last endpoint named.
+ * - POST /__stripe/replay { eventId } sends an event it already sent again (a duplicate delivery), freshly signed, to the endpoint it went to.
+ * - GET /__stripe/state answers the sessions, customers and subscriptions, and the events sent, each with the workspace it is about (`workspaceId`, null when its object names none).
  */
 import { createHmac } from "node:crypto"
 import { Schema } from "effect"
@@ -29,6 +30,8 @@ interface Sub {
   readonly id: string
   readonly customer: string
   readonly workspaceId: string
+  /** The endpoint its events go to: the one whose Checkout made it. */
+  readonly webhookUrl: string
   status: Status
   trialEnd: number | null
   periodEnd: number
@@ -43,6 +46,7 @@ interface Session {
   readonly workspaceId: string
   readonly trialDays: number | null
   readonly successUrl: string
+  readonly webhookUrl: string
   completed: boolean
 }
 
@@ -50,6 +54,8 @@ interface Sent {
   readonly id: string
   readonly type: string
   readonly body: string
+  readonly url: string
+  readonly workspaceId: string | null
 }
 
 type Sign = "valid" | "bad" | "stale" | "none"
@@ -86,6 +92,10 @@ const failure = (status: number, message: string) => Response.json({ error: { me
 
 const html = (body: string) => new Response(`<!doctype html><meta charset="utf-8"><title>Fake Stripe</title><body style="font:16px sans-serif;max-width:32rem;margin:3rem auto">${body}`, { headers: { "content-type": "text/html" } })
 
+/** The workspace an event is about: its object's metadata names it, as PostJr's subscription objects do. */
+const Owned = Schema.Struct({ metadata: Schema.Struct({ workspace_id: Schema.String }) })
+const workspaceOf = (object: ReceiptEntry) => (Schema.is(Owned)(object) ? object.metadata.workspace_id : null)
+
 export const stripeFake = (deps: Deps) => {
   const base = `http://127.0.0.1:${deps.port}`
   const sessions = new Map<string, Session>()
@@ -93,27 +103,35 @@ export const stripeFake = (deps: Deps) => {
   const subs = new Map<string, Sub>()
   const sent: Array<Sent> = []
   let counter = 0
-  let config: { webhookUrl: string; secret: string; clockBehindMs: number } | undefined
+  /** Each endpoint's signing secret and clock, by the URL its webhooks go to. */
+  const endpoints = new Map<string, { secret: string; clockBehindMs: number }>()
+  /** The endpoint the last config call named: where an event that names no endpoint and has no subscription goes. */
+  let fallback: string | undefined
   let refuseCancel = false
   let card: string | undefined
 
-  /** Stripe's clock: how a subscription that is days old is made without waiting. Events' `created` and trial dates read it; signatures and the Worker's own clock do not. */
-  const clock = () => Date.now() - (config?.clockBehindMs ?? 0)
+  /** Stripe's clock for one endpoint: how a subscription that is days old is made without waiting. Events' `created` and trial dates read it; signatures and the Worker's own clock do not. */
+  const clockOf = (url: string) => Date.now() - (endpoints.get(url)?.clockBehindMs ?? 0)
+
+  /** The endpoint an event about this workspace goes to, when the event does not name one. */
+  const endpointOf = (workspaceId: string | null) => subs.get(workspaceId ?? "")?.webhookUrl ?? fallback ?? ""
 
   const next = (prefix: string) => `${prefix}_${++counter}`
 
-  const signature = (body: string, sign: Sign) => {
+  const signature = (body: string, sign: Sign, secret: string) => {
     if (sign === "none") return undefined
     const t = Math.floor(Date.now() / 1000) - (sign === "stale" ? 3600 : 0)
-    const v1 = createHmac("sha256", sign === "bad" ? "whsec_not_the_secret" : config!.secret).update(`${t}.${body}`).digest("hex")
+    const v1 = createHmac("sha256", sign === "bad" ? "whsec_not_the_secret" : secret).update(`${t}.${body}`).digest("hex")
 
     return `t=${t},v1=${v1}`
   }
 
-  const deliver = async (body: string, sign: Sign = "valid") => {
-    if (!config) throw new Error("POST /__stripe/config first")
-    const header = signature(body, sign)
-    const response = await fetch(config.webhookUrl, { method: "POST", headers: { "content-type": "application/json", ...(header && { "stripe-signature": header }) }, body })
+  const deliver = async (url: string, body: string, sign: Sign = "valid") => {
+    const endpoint = endpoints.get(url)
+
+    if (!endpoint) throw new Error(`POST /__stripe/config first: no secret for ${url}`)
+    const header = signature(body, sign, endpoint.secret)
+    const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...(header && { "stripe-signature": header }) }, body })
 
     return { status: response.status, text: await response.text() }
   }
@@ -130,10 +148,10 @@ export const stripeFake = (deps: Deps) => {
     ...(periodOn === "top" ? { current_period_end: sub.periodEnd } : { items: { data: [{ current_period_end: sub.periodEnd }] } }),
   })
 
-  const send = async (type: string, object: ReceiptEntry, createdAgoMs = 0, sign: Sign = "valid", id = next("evt")) => {
-    const body = JSON.stringify({ id, object: "event", type, created: Math.floor((clock() - createdAgoMs) / 1000), data: { object } })
-    sent.push({ id, type, body })
-    const answer = await deliver(body, sign)
+  const send = async (url: string, type: string, object: ReceiptEntry, createdAgoMs = 0, sign: Sign = "valid", id = next("evt")) => {
+    const body = JSON.stringify({ id, object: "event", type, created: Math.floor((clockOf(url) - createdAgoMs) / 1000), data: { object } })
+    sent.push({ id, type, body, url, workspaceId: workspaceOf(object) })
+    const answer = await deliver(url, body, sign)
     deps.receipt({ method: "POST", path: "webhook", handle: null, eventId: id, type, sign, status: answer.status, answer: answer.text })
 
     return { id, type, ...answer }
@@ -163,9 +181,11 @@ export const stripeFake = (deps: Deps) => {
     deps.receipt({ method: "POST", path: "/v1/checkout/sessions", handle: workspaceId, form: body, problems, status: problems.length ? 400 : 200 })
 
     if (problems.length) return failure(400, problems.join("; "))
+    // The endpoint is the origin the Worker builds its success_url from (APP_URL), so each instance's webhooks come back to it.
+    const webhookUrl = `${new URL(body.success_url!).origin}/v1/billing/webhook`
     const customer = body.customer ?? next("cus")
     customers.add(customer)
-    const session: Session = { id: next("cs_test"), customer, workspaceId, trialDays: body["subscription_data[trial_period_days]"] ? 7 : null, successUrl: body.success_url!, completed: false }
+    const session: Session = { id: next("cs_test"), customer, workspaceId, trialDays: body["subscription_data[trial_period_days]"] ? 7 : null, successUrl: body.success_url!, webhookUrl, completed: false }
     sessions.set(session.id, session)
 
     return Response.json({ id: session.id, object: "checkout.session", url: `${base}/stripe/pay/${session.id}` })
@@ -210,12 +230,12 @@ export const stripeFake = (deps: Deps) => {
   const complete = async (session: Session) => {
     if (!session.completed) {
       session.completed = true
-      const now = Math.floor(clock() / 1000)
+      const now = Math.floor(clockOf(session.webhookUrl) / 1000)
       const trialEnd = session.trialDays ? now + session.trialDays * DAY_S : null
-      const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false, fingerprint: card || next("fp") }
+      const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, webhookUrl: session.webhookUrl, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false, fingerprint: card || next("fp") }
       subs.set(sub.workspaceId, sub)
-      await send("customer.subscription.created", subscriptionObject(sub, "items"))
-      await send("checkout.session.completed", { id: session.id, object: "checkout.session", mode: "subscription", client_reference_id: session.workspaceId, customer: session.customer, subscription: sub.id, payment_status: trialEnd ? "no_payment_required" : "paid" })
+      await send(sub.webhookUrl, "customer.subscription.created", subscriptionObject(sub, "items"))
+      await send(sub.webhookUrl, "checkout.session.completed", { id: session.id, object: "checkout.session", mode: "subscription", client_reference_id: session.workspaceId, customer: session.customer, subscription: sub.id, payment_status: trialEnd ? "no_payment_required" : "paid" })
     }
 
     return new Response(null, { status: 303, headers: { location: session.successUrl } })
@@ -225,7 +245,10 @@ export const stripeFake = (deps: Deps) => {
     const body = Schema.decodeUnknownSync(Control)(await req.json())
 
     if (path === "/__stripe/config") {
-      config = { webhookUrl: body.webhookUrl ?? config?.webhookUrl ?? "", secret: body.secret ?? config?.secret ?? "", clockBehindMs: body.clockBehindMs ?? config?.clockBehindMs ?? 0 }
+      const url = body.webhookUrl ?? fallback ?? ""
+      const known = endpoints.get(url)
+      endpoints.set(url, { secret: body.secret ?? known?.secret ?? "", clockBehindMs: body.clockBehindMs ?? known?.clockBehindMs ?? 0 })
+      fallback = url
       refuseCancel = body.refuseCancel ?? refuseCancel
       card = body.card ?? card
 
@@ -235,13 +258,13 @@ export const stripeFake = (deps: Deps) => {
     // SAFETY: the suite sends a JSON object here, and every JSON value is a receipt value.
     const object = (body.object ?? {}) as ReceiptEntry
 
-    if (path === "/__stripe/send") return Response.json(await send(body.type ?? "", object, body.createdAgoMs, body.sign, body.id))
+    if (path === "/__stripe/send") return Response.json(await send(body.webhookUrl ?? endpointOf(workspaceOf(object)), body.type ?? "", object, body.createdAgoMs, body.sign, body.id))
 
     if (path === "/__stripe/replay") {
       const again = sent.find((e) => e.id === body.eventId)
 
       if (!again) return failure(404, "No such event")
-      const answer = await deliver(again.body, body.sign)
+      const answer = await deliver(again.url, again.body, body.sign)
 
       return Response.json({ id: again.id, type: again.type, ...answer })
     }
@@ -254,14 +277,14 @@ export const stripeFake = (deps: Deps) => {
 
     if (body.cancelAtPeriodEnd !== undefined) sub.cancelAtPeriodEnd = body.cancelAtPeriodEnd
 
-    if (body.status === "active" && sub.trialEnd) sub.periodEnd = Math.floor(clock() / 1000) + 30 * DAY_S
+    if (body.status === "active" && sub.trialEnd) sub.periodEnd = Math.floor(clockOf(sub.webhookUrl) / 1000) + 30 * DAY_S
     const delivered = []
 
     for (const event of body.events ?? []) {
       delivered.push(
         event === "invoice.payment_failed"
-          ? await send(event, { id: next("in"), object: "invoice", parent: { subscription_details: { subscription: sub.id } } }, body.createdAgoMs)
-          : await send(`customer.${event}`, subscriptionObject(sub, "top"), body.createdAgoMs),
+          ? await send(sub.webhookUrl, event, { id: next("in"), object: "invoice", parent: { subscription_details: { subscription: sub.id } } }, body.createdAgoMs)
+          : await send(sub.webhookUrl, `customer.${event}`, subscriptionObject(sub, "top"), body.createdAgoMs),
       )
     }
 
@@ -293,7 +316,7 @@ export const stripeFake = (deps: Deps) => {
 
       if (req.method === "POST" && url.pathname.startsWith("/__stripe/")) return drive(req, url.pathname)
 
-      if (route === "GET /__stripe/state") return Response.json({ sessions: [...sessions.values()], customers: [...customers], subscriptions: [...subs.values()], events: sent.map(({ id, type }) => ({ id, type })) })
+      if (route === "GET /__stripe/state") return Response.json({ sessions: [...sessions.values()], customers: [...customers], subscriptions: [...subs.values()], events: sent.map(({ id, type, workspaceId }) => ({ id, type, workspaceId })) })
 
       const pay = /^\/stripe\/pay\/([^/]+)(\/complete)?$/.exec(url.pathname)
       const session = pay && sessions.get(pay[1]!)

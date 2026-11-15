@@ -29,7 +29,7 @@ import { Schema } from "effect"
 import { BillingStatus, BillingUrl, Me, Post, Publication, Series } from "../../packages/domain/src/api.ts"
 import { DAY_MS } from "../../packages/domain/src/billing.ts"
 import { type Instance, instance } from "../instance.ts"
-import { change, setupStripe, startsTrial } from "../stripe.ts"
+import { change, setupStripe, startsTrial, type StripeSetup } from "../stripe.ts"
 import { type APIRequestContext, connectFake, createPost, expect, FAKE, freshUser, json, jsonLine, later, OWNER, parallelIndex, passwordAccount, type Playwright, receiptsFile, Receipt, schedule, SIGNED_OUT, test, tick, unique, untilState } from "../support.ts"
 
 const SECRET = "whsec_e2e_billing"
@@ -78,7 +78,14 @@ test.describe.serial("billing on an instance with Stripe", () => {
       keep,
     })
 
-  const webhook = (request: APIRequestContext, send: Sent) => request.post(`${FAKE()}/__stripe/send`, { data: send })
+  /** This instance's endpoint in the fake Stripe: its webhooks come back here, signed with SECRET. */
+  const endpoint = () => `${inst.base}/v1/billing/webhook`
+
+  /** Stripe settings for this instance's endpoint; `refuseCancel` and `card` are shared by every endpoint. */
+  const setStripe = (request: APIRequestContext, setup: Omit<StripeSetup, "webhookUrl" | "secret">) => setupStripe(request, { webhookUrl: endpoint(), secret: SECRET, ...setup })
+
+  /** An event sent to this instance, which names its endpoint: an exempt workspace has no Checkout to have given it one. */
+  const webhook = (request: APIRequestContext, send: Sent) => request.post(`${FAKE()}/__stripe/send`, { data: { ...send, webhookUrl: endpoint() } })
 
   /** A new user, with a workspace of their own on the billing instance. */
   const signUp = async (playwright: Playwright, label: string) => {
@@ -94,7 +101,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
     inst = instance("billing", 3)
     worker = await start()
     const request = await playwright.request.newContext()
-    await setupStripe(request, { webhookUrl: `${inst.base}/v1/billing/webhook`, secret: SECRET, clockBehindMs: 0 })
+    await setStripe(request, { clockBehindMs: 0 })
     await request.dispose()
   })
 
@@ -164,8 +171,8 @@ test.describe.serial("billing on an instance with Stripe", () => {
     expect((await plan(api, "hooks", "after rejected webhooks")).status).toBe("trialing")
 
     // The same event again is acknowledged and not applied: the trial goes on to active once, and a replay of its old state does not undo it.
-    const state = await json(await request.get(`${FAKE()}/__stripe/state`), Schema.Struct({ events: Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String })) }))
-    const created = state.events.find((e) => e.type === "customer.subscription.created")!
+    const state = await json(await request.get(`${FAKE()}/__stripe/state`), Schema.Struct({ events: Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String, workspaceId: Schema.NullOr(Schema.String) })) }))
+    const created = state.events.find((e) => e.type === "customer.subscription.created" && e.workspaceId === workspaceId)!
     await change(request, workspaceId, { status: "active" }, "subscription.updated")
     expect((await plan(api, "hooks", "active")).status).toBe("active")
     const replay = await json(await request.post(`${FAKE()}/__stripe/replay`, { data: { eventId: created.id } }), Handled)
@@ -212,7 +219,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   test("after the grace new scheduling and connecting are refused, and what was scheduled or published is untouched", async ({ playwright, request }) => {
     const { api, workspaceId } = await signUp(playwright, "lapsed")
     // The whole life of this subscription is 8 days old on Stripe's clock, so its failure is older than the 7-day grace.
-    await setupStripe(request, { clockBehindMs: 8 * DAY_MS })
+    await setStripe(request, { clockBehindMs: 8 * DAY_MS })
 
     try {
       await startsTrial(api, request)
@@ -254,7 +261,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
       expect((await refusal(await api.post(`/v1/posts/${draft.id}/schedule`, { data: { channelIds: [channel.id], dueAt: later(240) } }))).reason).toBe("canceled")
       expect((await api.post("/v1/billing/checkout")).ok(), "a cancelled plan can be restarted").toBe(true)
     } finally {
-      await setupStripe(request, { clockBehindMs: 0 })
+      await setStripe(request, { clockBehindMs: 0 })
     }
   })
 
@@ -311,7 +318,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
     const remove = async () => api.post("/api/auth/delete-user", { data: { password: (await passwordAccount(account, inst.base)).password }, headers: { origin: inst.base } })
 
     // Stripe is down: the account stays, with its plan, and the person is told to try again.
-    await setupStripe(request, { refuseCancel: true })
+    await setStripe(request, { refuseCancel: true })
 
     try {
       const refused = await remove()
@@ -320,7 +327,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
       expect(cancels().map((r) => r.status)).toEqual([500])
       expect(await plan(api, "delete", "stripe refused")).toMatchObject({ status: "active" })
     } finally {
-      await setupStripe(request, { refuseCancel: false })
+      await setStripe(request, { refuseCancel: false })
     }
 
     // Stripe answers: the cancel arrives before the rows go, and the person cannot sign in again.
@@ -400,7 +407,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
     const first = await signUp(playwright, "card-a")
     const second = await signUp(playwright, "card-b")
     const checkouts = (workspaceId: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).filter((l) => l.includes("/v1/checkout/sessions")).map(jsonLine(CheckoutReceipt)).filter((r) => r.handle === workspaceId)
-    await setupStripe(request, { card: "fp_one_card" })
+    await setStripe(request, { card: "fp_one_card" })
 
     try {
       await startsTrial(first.api, request)
@@ -426,7 +433,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
       expect(forms.map((r) => r.form["subscription_data[trial_period_days]"])).toEqual(["7", undefined])
       expect(await plan(second.api, "card-b", "paid without a trial")).toMatchObject({ status: "active", trialRefused: false, canSchedule: true, trialEnd: null })
     } finally {
-      await setupStripe(request, { card: "" })
+      await setStripe(request, { card: "" })
     }
   })
 

@@ -8,7 +8,7 @@ import { type APIRequestContext, expect, FAKE, json } from "./support.ts"
 
 const Delivered = Schema.Struct({ delivered: Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String, status: Schema.Finite, text: Schema.String })) })
 
-/** What the fake Stripe is told about itself: where its webhooks go, how they are signed, and how far behind real time its clock runs. */
+/** What the fake Stripe is told: an endpoint (where its webhooks go, with its signing secret and clock; without a webhookUrl the call changes the last endpoint), and `refuseCancel` and `card`, which every endpoint shares. */
 export interface StripeSetup {
   readonly webhookUrl?: string
   readonly secret?: string
