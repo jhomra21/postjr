@@ -3,8 +3,6 @@
  * - the browser submits a raw password, loses its busy state, or cannot sign in
  * - raw API passwords are stored or accepted, or missing accounts get a different error
  * - a wrong derived password authenticates, or D1 holds raw passwords or derived keys
- * - the privacy, terms and data-deletion pages the networks' developer apps link to need a sign-in
- * - the data-deletion page names a screen the app does not have ("Channels" for Accounts)
  * - a browser without WebAuthn is offered a passkey sign-in that cannot run
  * - a sign-in error from an earlier attempt stays on screen while the user types, or the browser blocks a short password before the server sees it
  */
@@ -120,23 +118,5 @@ test("a sign-in error clears as the user types, and a short password reaches the
   await page.getByLabel("Password").press("Enter")
   expect((await answered).status()).toBe(401)
   await expect(page.getByRole("alert")).toHaveText("Invalid email or password")
-  await context.close()
-})
-
-test("the privacy, terms and data-deletion pages open without signing in", async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
-  const page = await context.newPage()
-
-  for (const [path, heading] of [["/privacy", "Privacy"], ["/terms", "Terms"], ["/data-deletion", "Deleting your data"]] as const) {
-    await page.goto(path)
-    await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(0)
-  }
-
-  await expect(page.getByRole("listitem").filter({ hasText: "One connected account" })).toContainText("on Accounts, disconnect it")
-  await page.screenshot({ path: test.info().outputPath("data-deletion.png"), fullPage: true })
-  await page.goto("/")
-  await page.getByRole("link", { name: "Privacy" }).click()
-  await expect(page).toHaveURL(`${baseURL}/privacy`)
   await context.close()
 })

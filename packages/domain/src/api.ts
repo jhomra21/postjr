@@ -948,6 +948,8 @@ export const Health = Schema.Struct({
   networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean }),
   /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Coming soon". */
   metaLive: Schema.Boolean,
+  /** Origin of the public site that holds the privacy, terms and data-deletion pages. */
+  siteUrl: Schema.String,
   /** True only in local end-to-end runs. */
   testNetwork: Schema.Boolean,
 })

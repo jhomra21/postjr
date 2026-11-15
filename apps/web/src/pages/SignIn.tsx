@@ -194,7 +194,7 @@ export const SignIn = () => {
         {SWITCH_LABELS[mode()]}
       </button>
       <p class="mt-8 t-meta text-muted-foreground">
-        <a class="underline" href="/privacy">Privacy</a> · <a class="underline" href="/terms">Terms</a> · <a class="underline" href="/data-deletion">Deleting your data</a>
+        <a class="underline" href={`${health().siteUrl}/privacy`}>Privacy</a> · <a class="underline" href={`${health().siteUrl}/terms`}>Terms</a> · <a class="underline" href={`${health().siteUrl}/data-deletion`}>Deleting your data</a>
       </p>
     </main>
   )

@@ -56,6 +56,8 @@ const child = spawn("bun", [
     ALCHEMY_STATE: "",
     DEV_PORT: port,
     APP_URL: `http://localhost:${port}`,
+    // The legal pages' address; the app's /privacy and /terms answer 301 to it (legal-links.spec.ts).
+    SITE_URL: "https://site.postjr.test",
     BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-use",
     J_POST_MASTER_KEY: readFileSync(masterKey, "utf8").trim(),
     J_POST_MASTER_KEY_PREVIOUS: existsSync(previousKey) ? readFileSync(previousKey, "utf8").trim() : "",

@@ -38,7 +38,7 @@ const footer = () => `<footer class="foot">
         ${column("PostJr", [["Features", "/features"], ["Pricing", "/pricing"], ["AI agents", "/agents"], ["Character counter", "/tools/character-counter"]])}
         ${column("Schedule posts", NETWORK_PAGES.map((n) => [n.name, n.path] as const))}
         ${column("Compare", [["Alternatives", "/alternatives"], ["PostJr vs Buffer", "/vs/buffer"], ["PostJr vs Postiz", "/vs/postiz"], ["PostJr vs Post Bridge", "/vs/post-bridge"]])}
-        ${column("Legal and help", [["Privacy", `${APP}/privacy`], ["Terms", `${APP}/terms`], ["Deleting your data", `${APP}/data-deletion`], [SUPPORT, `mailto:${SUPPORT}`]])}
+        ${column("Legal and help", [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"], [SUPPORT, `mailto:${SUPPORT}`]])}
       </div>
       <p class="foot-line">PostJr schedules and publishes your own posts to your social accounts.</p>
     </footer>`

@@ -108,11 +108,11 @@ const SignedIn = (props: { children?: JSX.Element }) => {
 
 /**
  * Public pages need no session, so they never wait for one. They follow the router's location, not the address at load: a link between
- * them (Privacy, Terms, Deleting your data) navigates in the page, and the page shown has to change with it.
+ * them navigates in the page, and the page shown has to change with it.
  */
 export const App = (props: { children?: JSX.Element }) => {
   const route = useLocation()
-  const legal = createMemo(() => legalPage(route.pathname))
+  const legal = createMemo(() => legalPage(route.pathname, route.search))
   const token = createMemo(() => reviewToken(route.pathname))
 
   return (

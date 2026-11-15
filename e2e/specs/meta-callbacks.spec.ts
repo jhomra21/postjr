@@ -93,6 +93,7 @@ test("a Threads data deletion erases the channel, answers a code, and the status
   await page.goto(body.url)
   await expect(page.getByRole("heading", { name: "Deletion request" })).toBeVisible()
   await expect(page.getByRole("status")).toContainText(`Your deletion request ${body.confirmation_code} is complete`)
+  await expect(page.getByRole("link", { name: "Deleting your data" })).toHaveAttribute("href", "https://site.postjr.test/data-deletion")
   await page.screenshot({ path: test.info().outputPath("deletion-complete.png"), fullPage: true })
 
   expect(await (await request.get(`/v1/meta/deletions/${body.confirmation_code}`)).json()).toMatchObject({ network: "threads", channels: 1 })
