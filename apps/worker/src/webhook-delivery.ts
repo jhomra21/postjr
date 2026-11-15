@@ -109,20 +109,27 @@ export const attempt = (deliveryId: string, expected: number) =>
     if (!claimed) return
     const endpoint = yield* first<EndpointRow>("SELECT * FROM webhook_endpoint WHERE id = ?1", claimed.endpoint_id)
 
+    // Every write of the result names the attempt that owns it (state pending, this attempt count): a late attempt, whose
+    // delivery the sweep gave to another, finds it moved on and writes nothing, here or on the endpoint.
+    const own = `id = ?1 AND state = 'pending' AND attempt_count = ${claimed.attempt_count}`
+    const ownedAs = (state: "pending" | "delivered" | "failed") => `EXISTS (SELECT 1 FROM webhook_delivery WHERE id = ?1 AND state = '${state}' AND attempt_count = ${claimed.attempt_count})`
+
     if (!endpoint || endpoint.status !== "active") {
-      yield* batch([stmt("UPDATE webhook_delivery SET state = 'failed', last_error = 'The endpoint is disabled.' WHERE id = ?1", deliveryId)])
+      yield* batch([stmt(`UPDATE webhook_delivery SET state = 'failed', fail_reason = 'endpoint_disabled', last_error = 'The endpoint is disabled.' WHERE ${own}`, deliveryId)])
 
       return
     }
 
     const outcome = yield* post(endpoint, claimed.body)
     const at = Date.now()
-    const detail = [deliveryId, outcome.status, outcome.error] as const
 
     if (outcome.ok) {
       yield* batch([
-        stmt("UPDATE webhook_delivery SET state = 'delivered', last_status = ?2, last_error = NULL WHERE id = ?1", deliveryId, outcome.status),
-        stmt("UPDATE webhook_endpoint SET failures = 0, last_attempt_at = ?2, last_status = ?3, last_error = NULL, last_success_at = ?2 WHERE id = ?1", endpoint.id, at, outcome.status),
+        stmt(`UPDATE webhook_delivery SET state = 'delivered', last_status = ?2, last_error = NULL WHERE ${own}`, deliveryId, outcome.status),
+        stmt(
+          `UPDATE webhook_endpoint SET failures = 0, last_attempt_at = ?3, last_status = ?4, last_error = NULL, last_success_at = ?3 WHERE id = ?2 AND ${ownedAs("delivered")}`,
+          deliveryId, endpoint.id, at, outcome.status,
+        ),
       ])
 
       return
@@ -131,12 +138,16 @@ export const attempt = (deliveryId: string, expected: number) =>
     if (outcome.retry && claimed.attempt_count < WEBHOOK_MAX_ATTEMPTS) {
       const next = at + WEBHOOK_BACKOFF_MS[claimed.attempt_count - 1]!
 
-      yield* batch([
-        stmt("UPDATE webhook_delivery SET next_attempt_at = ?4, last_status = ?2, last_error = ?3 WHERE id = ?1", ...detail, next),
-        stmt("UPDATE webhook_endpoint SET last_attempt_at = ?2, last_status = ?3, last_error = ?4 WHERE id = ?1", endpoint.id, at, outcome.status, outcome.error),
+      const [changed] = yield* batch([
+        stmt(`UPDATE webhook_delivery SET next_attempt_at = ?4, last_status = ?2, last_error = ?3 WHERE ${own}`, deliveryId, outcome.status, outcome.error, next),
+        stmt(
+          `UPDATE webhook_endpoint SET last_attempt_at = ?3, last_status = ?4, last_error = ?5 WHERE id = ?2 AND ${ownedAs("pending")}`,
+          deliveryId, endpoint.id, at, outcome.status, outcome.error,
+        ),
       ])
+
       // The alarm wakes the sweep at the retry; the cron is the backstop.
-      yield* arm(endpoint.workspace_id, next)
+      if (changed === 1) yield* arm(endpoint.workspace_id, next)
 
       return
     }
@@ -144,16 +155,19 @@ export const attempt = (deliveryId: string, expected: number) =>
     const reason = `Disabled after ${WEBHOOK_DISABLE_AFTER} deliveries failed in a row. The last: ${outcome.error ?? "no answer"}`
 
     yield* batch([
-      stmt("UPDATE webhook_delivery SET state = 'failed', last_status = ?2, last_error = ?3 WHERE id = ?1", ...detail),
       stmt(
-        `UPDATE webhook_endpoint SET last_attempt_at = ?2, last_status = ?3, last_error = ?4, failures = failures + 1,
-           status = CASE WHEN failures + 1 >= ${WEBHOOK_DISABLE_AFTER} THEN 'disabled' ELSE status END,
-           disabled_reason = CASE WHEN failures + 1 >= ${WEBHOOK_DISABLE_AFTER} THEN ?5 ELSE disabled_reason END
-         WHERE id = ?1`,
-        endpoint.id, at, outcome.status, outcome.error, reason.slice(0, 500),
+        `UPDATE webhook_delivery SET state = 'failed', fail_reason = ?4, last_status = ?2, last_error = ?3 WHERE ${own}`,
+        deliveryId, outcome.status, outcome.error, outcome.retry ? "exhausted" : "rejected",
       ),
       stmt(
-        `UPDATE webhook_delivery SET state = 'failed', last_error = 'The endpoint is disabled.'
+        `UPDATE webhook_endpoint SET last_attempt_at = ?3, last_status = ?4, last_error = ?5, failures = failures + 1,
+           status = CASE WHEN failures + 1 >= ${WEBHOOK_DISABLE_AFTER} THEN 'disabled' ELSE status END,
+           disabled_reason = CASE WHEN failures + 1 >= ${WEBHOOK_DISABLE_AFTER} THEN ?6 ELSE disabled_reason END
+         WHERE id = ?2 AND ${ownedAs("failed")}`,
+        deliveryId, endpoint.id, at, outcome.status, outcome.error, reason.slice(0, 500),
+      ),
+      stmt(
+        `UPDATE webhook_delivery SET state = 'failed', fail_reason = 'endpoint_disabled', last_error = 'The endpoint is disabled.'
          WHERE endpoint_id = ?1 AND state = 'pending' AND EXISTS (SELECT 1 FROM webhook_endpoint WHERE id = ?1 AND status = 'disabled')`,
         endpoint.id,
       ),

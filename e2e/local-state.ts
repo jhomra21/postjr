@@ -13,6 +13,7 @@
  *   bun local-state.ts review-audit <token>               whether a review link's token is stored only as its SHA-256, and appears in no review column
  *   bun local-state.ts review-expire <token>              moves the link's expiry into the past
  *   bun local-state.ts review-fill <postId> <kind> <n>    inserts n comments (kind "comment") or decisions (kind "approved" or "changes_requested") on the post
+ *   bun local-state.ts sql <statement>                    runs one statement on the local D1 and prints the rows it answers
  *   bun local-state.ts hill-climb-freeze <epochMs> <json> fixes the server's stamped times and the channels' networks for e2e/specs/hill-climb.spec.ts
  *   bun local-state.ts support-rows <workspaceId>         prints the workspace's stored support requests
  *   bun local-state.ts channel-network <handle> <network> sets the network a channel draws as, for e2e/specs/demo-video.spec.ts
@@ -156,6 +157,9 @@ if (command === "footprint" && a && b) {
     for (let i = 0; i < Number(Bun.argv[5]); i++) insert.run(crypto.randomUUID().replaceAll("-", "").slice(0, 26).toUpperCase(), link.workspace_id, a, link.id, b, Date.now())
   })()
   console.log(JSON.stringify({ filled: Number(Bun.argv[5]) }))
+} else if (command === "sql" && a) {
+  // Runs one statement against the local D1 and prints the rows it answers: for setting up or reading a state no endpoint can reach.
+  console.log(JSON.stringify(open("d1", "workspace", false).query(a).all()))
 } else if (command === "hill-climb-freeze" && a && b) {
   // Makes what a screenshot shows repeatable: every time the server stamped with the real clock moves to a fixed offset from `now`
   // (rows in id order, so ids chosen by the caller give a fixed order), and each channel takes the network its handle maps to.
@@ -201,5 +205,5 @@ if (command === "footprint" && a && b) {
   d1.query(`INSERT INTO account (id, accountId, providerId, userId, createdAt, updatedAt) SELECT ?1, ?2, ?3, id, ?4, ?4 FROM "user" WHERE email = ?5`).run(crypto.randomUUID(), crypto.randomUUID(), b, now, a)
   console.log(JSON.stringify({ linked: b }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | fail-workspace-create <on|off> | workspace-rows <email> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | hill-climb-freeze <epochMs> <json> | support-rows <workspaceId> | channel-network <handle> <network> | link-provider <email> <providerId>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | fail-workspace-create <on|off> | workspace-rows <email> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | sql <statement> | hill-climb-freeze <epochMs> <json> | support-rows <workspaceId> | channel-network <handle> <network> | link-provider <email> <providerId>")
 }

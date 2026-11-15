@@ -389,10 +389,11 @@ export const MAX_CANVAS_ITEMS = 24
 export const REVIEW = {
   commentChars: 2_000,
   nameChars: 80,
-  /** Comments, and separately decisions, per post. */
+  /** Comments per post. */
   commentsPerPost: 200,
+  /** Decisions per version of a post: an edit starts the count again. */
   decisionsPerPost: 100,
-  /** Links per post, revoked ones included. */
+  /** Live links per post: a revoked or expired one does not count. */
   linksPerPost: 20,
   defaultDays: 14,
   maxDays: 90,
@@ -804,6 +805,9 @@ export const MAX_FEEDS = 20
 /** The least time between two checks of one feed, and what a failing feed waits: doubling from this to a day. */
 export const FEED_INTERVAL_MS = 30 * 60 * 1000
 export const FEED_MAX_BACKOFF_MS = 24 * 60 * 60 * 1000
+
+/** Checks that fail in a row before PostJr pauses a feed (about six days with the backoff above). Only its owner resumes it. */
+export const FEED_PAUSE_AFTER = 10
 
 /** Longest feed URL and template. */
 export const FEED_URL_CHARS = 2048
@@ -1387,6 +1391,8 @@ export const WebhookEndpoint = Schema.Struct({
   lastStatus: Nullable(Schema.Finite),
   lastError: Nullable(Schema.String),
   lastSuccessAt: Nullable(Millis),
+  /** Events of the last 7 days that were not sent because the endpoint was disabled. Turning it back on does not send them. */
+  notSent: Schema.Finite,
   createdAt: Millis,
 })
 
@@ -1435,7 +1441,7 @@ export class Reviews extends HttpApiGroup.make("reviews")
   .add(
     HttpApiEndpoint.post("createLink", "/posts/:id/review-links", { params: Id, payload: CreateReviewLinkInput, success: ReviewLinkCreated, error: [NotFound, Invalid] }).annotateMerge(doc(
       "Share a post for review",
-      `Makes a link anyone can open without an account: a read-only page of the post's previews and media where they leave comments under a name and Approve or Request changes. \`url\` holds the secret token and is answered only now. It expires after \`expiresInDays\` (default ${REVIEW.defaultDays}, at most ${REVIEW.maxDays}) and can be revoked. A post has at most ${REVIEW.linksPerPost} links. The first link sets the review state to waiting. \`needsApproval\` turns the approval gate on or off in the same call. ${HELD}`,
+      `Makes a link anyone can open without an account: a read-only page of the post's previews and media where they leave comments under a name and Approve or Request changes. \`url\` holds the secret token and is answered only now. It expires after \`expiresInDays\` (default ${REVIEW.defaultDays}, at most ${REVIEW.maxDays}) and can be revoked. A post has at most ${REVIEW.linksPerPost} live links (revoked and expired ones do not count). The first link sets the review state to waiting. \`needsApproval\` turns the approval gate on or off in the same call. ${HELD}`,
     )),
   )
   .add(

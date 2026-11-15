@@ -1,4 +1,3 @@
-import { WEBHOOK_MAX_ATTEMPTS } from "@postjr/domain/webhook"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { reconcileBilling } from "../billing-reconcile.ts"
@@ -7,7 +6,7 @@ import { announce, arm } from "../events.ts"
 import { sweepOrphanMedia } from "../media.ts"
 import { reseal } from "../rotation.ts"
 import { advanceSeries } from "../series.ts"
-import { catchUp, claimStatement, publicationDeadlines, send } from "./due.ts"
+import { catchUp, claimStatement, feedDeadlines, publicationDeadlines, send, webhookDeadlines } from "./due.ts"
 import type { Message } from "./messages.ts"
 
 const HOUR = 60 * 60 * 1000
@@ -39,29 +38,22 @@ export const claim = (now: number, ids?: ReadonlyArray<string>) =>
  * resort, and it arms posts scheduled before the alarms existed after the
  * first deploy that has them.
  */
-const rearm = (now: number) =>
+const rearm = () =>
   Effect.gen(function* () {
-    // D1 allows five SELECTs in one compound query, so webhook retries are read on their own.
-    const [posts, webhooks] = yield* Effect.all([
+    // D1 allows five SELECTs in one compound query, so the publications' four are read apart from the rest.
+    const [posts, others] = yield* Effect.all([
+      all<{ workspace_id: string; at: number }>(`SELECT workspace_id, MIN(t) AS at FROM (${publicationDeadlines(false)}) GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`),
       all<{ workspace_id: string; at: number }>(
-        `SELECT workspace_id, MIN(t) AS at FROM (
-           ${publicationDeadlines(false)}
-           UNION ALL SELECT workspace_id, MIN(next_check_at) FROM feed WHERE status = 'active' AND next_check_at <= ?1 GROUP BY workspace_id)
-         GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
-        now,
-      ),
-      all<{ workspace_id: string; at: number }>(
-        `SELECT workspace_id, MIN(next_attempt_at) AS at FROM webhook_delivery WHERE state = 'pending' AND attempt_count < ${WEBHOOK_MAX_ATTEMPTS}
-         GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
+        `SELECT workspace_id, MIN(t) AS at FROM (${feedDeadlines(false)} UNION ALL ${webhookDeadlines(false)}) GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
       ),
     ])
 
-    const earliest = new Map<string, number>()
+    const soonest = new Map<string, number>()
 
-    for (const r of [...posts, ...webhooks]) earliest.set(r.workspace_id, Math.min(r.at, earliest.get(r.workspace_id) ?? r.at))
+    for (const r of [...posts, ...others]) soonest.set(r.workspace_id, Math.min(r.at, soonest.get(r.workspace_id) ?? r.at))
 
-    if (posts.length === REARM_LIMIT || webhooks.length === REARM_LIMIT) console.warn(`re-armed only the ${REARM_LIMIT} workspaces with the earliest deadlines`)
-    yield* Effect.forEach(earliest, ([workspaceId, at]) => arm(workspaceId, at), { concurrency: 10, discard: true })
+    if (posts.length === REARM_LIMIT || others.length === REARM_LIMIT) console.warn(`re-armed only the ${REARM_LIMIT} workspaces with the earliest deadlines`)
+    yield* Effect.forEach(soonest, ([workspaceId, at]) => arm(workspaceId, at), { concurrency: 10, discard: true })
   })
 
 const SWEEP_EVERY_MS = 7 * 24 * HOUR
@@ -84,52 +76,58 @@ const sweepIfDue = (now: number) =>
     yield* sweepOrphanMedia(now).pipe(Effect.onError(() => run("UPDATE maintenance_task SET last_run_at = 0 WHERE name = 'media_sweep'").pipe(Effect.ignore)))
   })
 
+/** Runs one step of a scheduled run on its own: a failure is logged and the steps after it still run. */
+const step = <A, E, R>(name: string, work: Effect.Effect<A, E, R>) =>
+  work.pipe(Effect.catchCause((cause) => Effect.sync(() => console.error(`Scheduled step failed: ${name}`, cause))))
+
 const maintenance = (now: number) =>
   Effect.gen(function* () {
-    yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)
-    yield* run("DELETE FROM review_hit WHERE slot < ?1", now - HOUR)
+    // The queue-sending step first, so nothing below costs the day's refreshes and checks.
+    yield* step(
+      "queue token refreshes and health checks",
+      Effect.gen(function* () {
+        const expiring = yield* all<{ id: string }>(
+          "SELECT id FROM channel WHERE status = 'active' AND access_expires_at IS NOT NULL AND access_expires_at < ?1",
+          // Runs daily. A week ahead gives a 60-day Meta token seven daily chances to
+          // refresh before it dies, while short-lived ones (Bluesky's hours) are
+          // refreshed every day; Meta refuses to refresh a token less than a day old,
+          // and a just-connected one has 60 days left, so it is not tried.
+          now + 7 * 24 * HOUR,
+        )
+
+        const stale = yield* all<{ id: string }>(
+          "SELECT id FROM channel WHERE status = 'active' AND (last_checked_at IS NULL OR last_checked_at < ?1)",
+          // A little under a day, so a channel checked by yesterday's run is checked again today.
+          now - 23 * HOUR,
+        )
+
+        yield* send([
+          ...expiring.map((r): Message => ({ kind: "refresh", channelId: r.id })),
+          ...stale.map((r): Message => ({ kind: "health", channelId: r.id })),
+        ])
+      }),
+    )
+
+    yield* step("delete expired OAuth states", run("DELETE FROM oauth_state WHERE expires_at < ?1", now))
+    yield* step("delete old review rate-limit slots", run("DELETE FROM review_hit WHERE slot < ?1", now - HOUR))
     // A delivery's last answer is shown on its endpoint; the row itself is only kept long enough to dedupe a repeated announcement.
-    yield* run("DELETE FROM webhook_delivery WHERE created_at < ?1", now - WEBHOOK_KEEP_MS)
-
-    const expiring = yield* all<{ id: string }>(
-      "SELECT id FROM channel WHERE status = 'active' AND access_expires_at IS NOT NULL AND access_expires_at < ?1",
-      // Runs daily. A week ahead gives a 60-day Meta token seven daily chances to
-      // refresh before it dies, while short-lived ones (Bluesky's hours) are
-      // refreshed every day; Meta refuses to refresh a token less than a day old,
-      // and a just-connected one has 60 days left, so it is not tried.
-      now + 7 * 24 * HOUR,
-    )
-
-    const stale = yield* all<{ id: string }>(
-      "SELECT id FROM channel WHERE status = 'active' AND (last_checked_at IS NULL OR last_checked_at < ?1)",
-      // A little under a day, so a channel checked by yesterday's run is checked again today.
-      now - 23 * HOUR,
-    )
-
-    yield* send([
-      ...expiring.map((r): Message => ({ kind: "refresh", channelId: r.id })),
-      ...stale.map((r): Message => ({ kind: "health", channelId: r.id })),
-    ])
-
-    yield* sweepIfDue(now).pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Orphan media sweep failed", cause))))
-
-    yield* reconcileBilling(now).pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Billing reconcile failed", cause))))
-
-    // Last, so a failed re-seal never costs the day's refreshes and checks.
-    yield* reseal.pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Master key rotation failed", cause))))
+    yield* step("delete old webhook deliveries", run("DELETE FROM webhook_delivery WHERE created_at < ?1", now - WEBHOOK_KEEP_MS))
+    yield* step("orphan media sweep", sweepIfDue(now))
+    yield* step("billing reconcile", reconcileBilling(now))
+    // Last, so a failed re-seal never costs the rest.
+    yield* step("master key rotation", reseal)
   })
 
 /**
  * A scheduled run. `now` is its scheduled time, which e2e runs set to travel
  * in time; those runs only catch up. The daily Cron Trigger also re-arms
- * every workspace and does maintenance.
+ * every workspace and does maintenance. Each step runs on its own: one that fails is logged and the next still runs.
  */
 export const tick = (now: number, { maintain }: { readonly maintain: boolean }) =>
   Effect.gen(function* () {
-    const { changed } = yield* catchUp(now)
-    yield* announce(changed.map((r) => r.id))
+    yield* step("catch up", Effect.flatMap(catchUp(now), ({ changed }) => announce(changed.map((r) => r.id))))
 
     if (!maintain) return
-    yield* rearm(now)
+    yield* step("re-arm workspaces", rearm())
     yield* maintenance(now)
   })

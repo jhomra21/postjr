@@ -9,7 +9,11 @@ import { type EndpointRow, post, webhookSecretScope } from "./webhook-delivery.t
 
 /** Endpoints a workspace registers, and the test event (docs/webhooks.md). Sending is webhook-delivery.ts; making events is webhook-events.ts. */
 
-const toEndpoint = (row: EndpointRow): WebhookEndpoint => ({
+type Listed = EndpointRow & { readonly not_sent: number }
+
+const LISTED = `SELECT e.*, (SELECT COUNT(*) FROM webhook_delivery d WHERE d.endpoint_id = e.id AND d.fail_reason = 'endpoint_disabled') AS not_sent FROM webhook_endpoint e`
+
+const toEndpoint = (row: Listed): WebhookEndpoint => ({
   id: row.id,
   url: row.url,
   secretHint: row.secret_hint,
@@ -20,16 +24,17 @@ const toEndpoint = (row: EndpointRow): WebhookEndpoint => ({
   lastStatus: row.last_status,
   lastError: row.last_error,
   lastSuccessAt: row.last_success_at,
+  notSent: row.not_sent,
   createdAt: row.created_at,
 })
 
 const endpointRow = (workspaceId: string, id: string) =>
-  first<EndpointRow>("SELECT * FROM webhook_endpoint WHERE workspace_id = ?1 AND id = ?2", workspaceId, id).pipe(
-    Effect.filterOrFail((row): row is EndpointRow => row !== null, () => new NotFound({ message: "Webhook endpoint not found." })),
+  first<Listed>(`${LISTED} WHERE e.workspace_id = ?1 AND e.id = ?2`, workspaceId, id).pipe(
+    Effect.filterOrFail((row): row is Listed => row !== null, () => new NotFound({ message: "Webhook endpoint not found." })),
   )
 
 export const listWebhooks = (workspaceId: string) =>
-  Effect.map(all<EndpointRow>(`SELECT * FROM webhook_endpoint WHERE workspace_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ${MAX_WEBHOOKS}`, workspaceId), (rows) => rows.map(toEndpoint))
+  Effect.map(all<Listed>(`${LISTED} WHERE e.workspace_id = ?1 ORDER BY e.created_at DESC, e.id DESC LIMIT ${MAX_WEBHOOKS}`, workspaceId), (rows) => rows.map(toEndpoint))
 
 /** Characters of the secret kept in clear, to tell endpoints apart: "whsec_" and four more. */
 const HINT_CHARS = 10
@@ -80,14 +85,16 @@ export const testWebhook = (workspaceId: string, id: string) =>
     const body = JSON.stringify({ id: `evt_${ulid()}`, type: "webhook.test", created: Math.floor(now / 1000), data: { message: "This is a test event from PostJr." } })
     const outcome = yield* post(endpoint, body)
 
+    // The success turns the endpoint on and clears its count only if the endpoint is still as it was when the test began: a delivery
+    // that failed meanwhile keeps its failure, and one that disabled it is not undone by an answer that left before it.
     yield* run(
       `UPDATE webhook_endpoint SET last_attempt_at = ?2, last_status = ?3, last_error = ?4,
          last_success_at = CASE WHEN ?5 = 1 THEN ?2 ELSE last_success_at END,
-         status = CASE WHEN ?5 = 1 THEN 'active' ELSE status END,
-         failures = CASE WHEN ?5 = 1 THEN 0 ELSE failures END,
-         disabled_reason = CASE WHEN ?5 = 1 THEN NULL ELSE disabled_reason END
-       WHERE id = ?1`,
-      id, Date.now(), outcome.status, outcome.error, outcome.ok ? 1 : 0,
+         status = CASE WHEN ?5 = 1 AND failures = ?6 AND status = ?7 THEN 'active' ELSE status END,
+         disabled_reason = CASE WHEN ?5 = 1 AND failures = ?6 AND status = ?7 THEN NULL ELSE disabled_reason END,
+         failures = CASE WHEN ?5 = 1 AND failures = ?6 AND status = ?7 THEN 0 ELSE failures END
+       WHERE id = ?1 AND workspace_id = ?8`,
+      id, Date.now(), outcome.status, outcome.error, outcome.ok ? 1 : 0, endpoint.failures, endpoint.status, workspaceId,
     )
 
     return { ok: outcome.ok, status: outcome.status, error: outcome.error, endpoint: toEndpoint(yield* endpointRow(workspaceId, id)) }

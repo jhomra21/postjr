@@ -1,4 +1,5 @@
 import type { Publication } from "@postjr/domain/api"
+import { CHECK_GRACE_MS, DELETION_GRACE_MS } from "@postjr/domain/deadline"
 import { LEASE_MS, RECONCILE_EVERY_MS, RECONCILE_SETTLE_MS, UNCONFIRMED_PATIENCE_MS } from "@postjr/domain/publication"
 import { Array as Arr, Effect } from "effect"
 import { ulid } from "ulid"
@@ -6,6 +7,7 @@ import { stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { advanceSeries } from "../series.ts"
 import { WEBHOOK_ATTEMPT_LEASE_MS, WEBHOOK_MAX_ATTEMPTS } from "@postjr/domain/webhook"
+import { HELD_SQL } from "./held.ts"
 import { type Message, QUEUE_BATCH } from "./messages.ts"
 import { transition } from "./transitions.ts"
 
@@ -20,9 +22,6 @@ const CLAIM_LIMIT = 25
 /** Webhook deliveries one sweep sends; a workspace with more drains 50 a second, as the alarm re-arms. */
 const WEBHOOK_SWEEP_LIMIT = 50
 
-/** A check or look this overdue lost its queue message; the sweep sends it again. */
-export const CHECK_GRACE_MS = 60_000
-
 /** Production always uses RECONCILE_SETTLE_MS and RECONCILE_EVERY_MS; only an instance wired to the fake network can shorten both. */
 const fakeReconcileMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_RECONCILE_MS ? Number(env.FAKE_RECONCILE_MS) : null)
 
@@ -36,25 +35,13 @@ export const patienceMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_UNCONFIRMED_P
 export const lookEveryMs = () => fakeReconcileMs() ?? RECONCILE_EVERY_MS
 
 /**
- * A deletion still pending after this long lost its message or ran out of
- * busy-channel retries (2.5 minutes in all). It fails so the owner can retry.
- */
-export const DELETION_GRACE_MS = 10 * 60_000
-
-/**
  * Soonest an alarm re-arms after running: a workspace with more than
  * CLAIM_LIMIT due rows drains 25 a second, and a deadline that is due right
  * now (a lease ending this millisecond, or clock skew) cannot spin the alarm.
  */
 export const MIN_GAP_MS = 1000
 
-/**
- * A scheduled copy whose post needs approval and has none is held: it is never
- * claimed and has no deadline, so neither the alarm nor the cron wakes for it.
- * Approving (or turning the gate off) announces the post's copies, which arms
- * their deadlines again. Written for queries that read `publication` unaliased.
- */
-export const HELD_SQL = "EXISTS (SELECT 1 FROM post WHERE post.id = publication.post_id AND post.needs_approval = 1 AND post.review_state != 'approved')"
+export { HELD_SQL }
 
 /** The columns a changed publication is announced with. */
 export interface ChangedRow {
@@ -63,18 +50,6 @@ export interface ChangedRow {
   readonly post_id: string
   readonly state: Publication["state"]
   readonly updated_at: number
-}
-
-/** The columns a publication's next deadline is read from. */
-export interface DeadlineRow {
-  readonly state: Publication["state"]
-  readonly due_at: number
-  readonly lease_until: number | null
-  readonly next_check_at: number | null
-  readonly deletion: string | null
-  readonly deletion_requested_at: number | null
-  /** 1 while the copy waits for its post's approval (HELD_SQL). */
-  readonly held: number
 }
 
 const RETURNED = "id, workspace_id, channel_id, post_id, state, updated_at"
@@ -121,7 +96,7 @@ const EXPIRED_MESSAGE = "PostJr could not confirm for 2 days whether this post w
  * - a parked publication whose check is overdue, or an unconfirmed one whose look is, gets its message again,
  *   and its next_check_at moves to now so the next sweep waits another grace period.
  *
- * Their deadlines are what publicationDeadlines and deadlineOf read: change the three together.
+ * Their deadlines are what publicationDeadlines and deadlineOf (packages/domain/src/deadline.ts) read: change them together.
  * The lease sweeps repeat the publication_lease index's own predicate, which
  * SQLite needs before it uses a partial index; without it they scan the table.
  */
@@ -182,9 +157,17 @@ const webhookSweepStatement = (now: number, workspaceId?: string) => {
   )
 }
 
+/** A delivery whose last attempt was claimed and never wrote a result has no attempt left to send: it ends as failed once the claim's lease has run out. */
+const webhookUnfinishedStatement = (now: number, workspaceId?: string) =>
+  stmt(
+    `UPDATE webhook_delivery SET state = 'failed', fail_reason = 'unfinished', last_error = 'The last attempt did not finish.'
+     WHERE state = 'pending' AND attempt_count >= ${WEBHOOK_MAX_ATTEMPTS} AND next_attempt_at <= ?1 ${workspaceId ? "AND workspace_id = ?2" : ""}`,
+    ...(workspaceId ? [now, workspaceId] : [now]),
+  )
+
 /**
  * The earliest time each workspace's publications need the sweep, as `workspace_id, t` rows: the one rule that the alarm
- * (nextDeadlineStatement), the cron's re-arming (cron.ts) and deadlineOf below all follow. `scope` limits it to the workspace bound as ?1.
+ * (nextDeadlineStatement), the cron's re-arming (cron.ts) and deadlineOf (packages/domain/src/deadline.ts) all follow. `scope` limits it to the workspace bound as ?1.
  * Four SELECTs, so the caller may add one: D1 allows five in a compound query.
  */
 export const publicationDeadlines = (scope: boolean) => {
@@ -196,26 +179,17 @@ export const publicationDeadlines = (scope: boolean) => {
     UNION ALL SELECT workspace_id, MIN(deletion_requested_at) + ${DELETION_GRACE_MS} FROM publication WHERE deletion = 'pending' ${only} GROUP BY workspace_id`
 }
 
-/** The workspace's earliest deadline, or null when nothing waits on time. */
+/** A pending webhook delivery is due at its next attempt, a retry's backoff or a claim's lease: every one has a deadline, so none can wait with no wake-up. */
+export const webhookDeadlines = (scope: boolean) =>
+  `SELECT workspace_id, MIN(next_attempt_at) AS t FROM webhook_delivery WHERE state = 'pending' ${scope ? "AND workspace_id = ?1" : ""} GROUP BY workspace_id`
+
+/** An active feed is due at its next check. */
+export const feedDeadlines = (scope: boolean) =>
+  `SELECT workspace_id, MIN(next_check_at) AS t FROM feed WHERE status = 'active' ${scope ? "AND workspace_id = ?1" : ""} GROUP BY workspace_id`
+
+/** The workspace's earliest deadline for the work `catchUp` does (feeds are read by checkDueFeeds), or null when nothing waits on time. */
 const nextDeadlineStatement = (workspaceId: string) =>
-  stmt(
-    `SELECT MIN(t) AS at FROM (
-       ${publicationDeadlines(true)}
-       UNION ALL SELECT workspace_id, MIN(next_attempt_at) FROM webhook_delivery WHERE workspace_id = ?1 AND state = 'pending' AND attempt_count < ${WEBHOOK_MAX_ATTEMPTS} GROUP BY workspace_id)`,
-    workspaceId,
-  )
-
-/** One publication's next deadline, by the same rules as publicationDeadlines. */
-export const deadlineOf = (row: DeadlineRow): number | null => {
-  const times = [
-    row.state === "scheduled" && row.held === 0 ? row.due_at : null,
-    (row.state === "claimed" || row.state === "publishing") ? row.lease_until : null,
-    (row.state === "processing" || row.state === "unconfirmed") && row.next_check_at !== null ? row.next_check_at + CHECK_GRACE_MS : null,
-    row.deletion === "pending" && row.deletion_requested_at !== null ? row.deletion_requested_at + DELETION_GRACE_MS : null,
-  ].filter((t): t is number => t !== null)
-
-  return times.length === 0 ? null : Math.min(...times)
-}
+  stmt(`SELECT MIN(t) AS at FROM (${publicationDeadlines(true)} UNION ALL ${webhookDeadlines(true)})`, workspaceId)
 
 /**
  * Sweeps and claims what is due, for one workspace or for all, in one D1
@@ -237,6 +211,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
         sweep.stalled,
         sweep.overdue,
         claimStatement(token, now, workspaceId ? { workspaceId } : {}),
+        webhookUnfinishedStatement(now, workspaceId),
         ...(workspaceId ? [nextDeadlineStatement(workspaceId)] : []),
         // Last, so the results above keep their places.
         webhookSweepStatement(now, workspaceId),
@@ -251,7 +226,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
     ])
     // What was just claimed (or cancelled, or finished) may have been a series' last scheduled occurrence.
     const advanced = yield* advanceSeries(now, workspaceId)
-    const at = workspaceId ? (results[7]?.results[0]?.at ?? null) : null
+    const at = workspaceId ? (results[8]?.results[0]?.at ?? null) : null
     const soonest = Math.min(at ?? Infinity, ...advanced.map((r) => r.due_at))
 
     return {

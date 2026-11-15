@@ -252,15 +252,38 @@ test("F6 names, comments, ids and counts are bounded", async ({ request, playwri
   const capped = await decide(guest, token, { decision: "approved", author: "Ana", revision })
   expect(capped.status()).toBe(422)
   expect((await postOf(request, post.id)).review.state).toBe("waiting")
+  // The cap is per version and says what to do: an edit starts the count again.
+  expect((await json(capped, Problem)).message).toContain("Ask the sender to change the post")
 
-  // 20 links a post, revoked ones counted.
+  // 20 live links a post; a revoked one frees its place.
   const crowded = await draft(request, unique("links"))
+  const links = []
 
-  for (let i = 0; i < 20; i++) await share(request, crowded.post.id)
+  for (let i = 0; i < 20; i++) links.push(await share(request, crowded.post.id))
 
   const refused = await request.post(`/v1/posts/${crowded.post.id}/review-links`, { data: {} })
   expect(refused.status()).toBe(422)
-  expect((await json(refused, Problem)).message).toContain("at most 20")
+  expect((await json(refused, Problem)).message).toContain("at most 20 live")
+  expect((await request.delete(`/v1/review-links/${links[0]!.id}`)).status()).toBe(200)
+  await share(request, crowded.post.id)
+  expect((await request.post(`/v1/posts/${crowded.post.id}/review-links`, { data: {} })).status()).toBe(422)
+  await guest.dispose()
+})
+
+test("F6 a post at its decision limit takes decisions again once the owner changes it", async ({ request, playwright, baseURL }) => {
+  const guest = await guestOf(playwright, baseURL!)
+  const handle = unique("cap-edit")
+  const { post, channel } = await draft(request, handle)
+  const { token } = await share(request, post.id)
+  localState("review-fill", post.id, "changes_requested", "100")
+  const { revision } = await viewOf(guest, token)
+  expect((await decide(guest, token, { decision: "approved", author: "Ana", revision })).status()).toBe(422)
+
+  const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: `Changed ${handle}`, channelIds: [channel.id], expectedRevision: post.revision } })
+  expect(edited.ok(), await edited.text()).toBe(true)
+  const next = await viewOf(guest, token)
+  expect(next.revision).toBeGreaterThan(revision)
+  expect((await decide(guest, token, { decision: "approved", author: "Ana", revision: next.revision })).status()).toBe(200)
   await guest.dispose()
 })
 

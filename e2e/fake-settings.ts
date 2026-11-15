@@ -16,6 +16,8 @@ export const FAKE_SETTING_DEFAULTS = {
   FAKE_RECONCILE_MS: "1000",
   // Only publish-machine.spec.ts sets it.
   FAKE_UNCONFIRMED_PATIENCE_MS: "",
+  // Only background-machines.spec.ts sets it.
+  FAKE_ALARM_RETRY_MS: "",
   // Only the cost harness (e2e/cost) sets it.
   FAKE_METER: "",
 } as const
