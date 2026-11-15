@@ -43,6 +43,8 @@ export interface Env {
   /** "true" once the owner has set <APP_URL>/v1/tiktok/webhook as the app's callback URL in the TikTok developer portal: status checks then wait 60 s instead of a few seconds, because TikTok's events carry the fast path. */
   readonly TIKTOK_WEBHOOKS?: string
   readonly TIKTOK_INBOX?: string
+  /** The token OpenAI's apps portal shows for domain verification; served as text/plain at /.well-known/openai-apps-challenge. 404 when empty. */
+  readonly OPENAI_APPS_CHALLENGE?: string
   /**
    * The OAuth 2.0 Client ID and Client Secret of the owner's X app (console.x.com, user authentication as a Web App, a
    * confidential client), not its OAuth 1.0a API key and secret. X is offered only when both are set.

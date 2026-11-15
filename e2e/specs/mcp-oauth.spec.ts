@@ -439,6 +439,20 @@ test("OAuth registration accepts the callbacks Claude, Claude Code and ChatGPT s
   }
 })
 
+test("OpenAI's domain challenge is the configured token as plain text and nothing else", async ({ playwright, baseURL }) => {
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+
+  try {
+    const response = await anonymous.get("/.well-known/openai-apps-challenge")
+
+    expect(response.status()).toBe(200)
+    expect(response.headers()["content-type"]).toBe("text/plain")
+    expect(await response.text()).toBe("e2e-openai-challenge-token")
+  } finally {
+    await anonymous.dispose()
+  }
+})
+
 test("OAuth registration enforces the callback count and length boundaries", async ({ playwright, baseURL }) => {
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.242" } })
   const registration = (redirects: Array<string>, name = "Callback limits") => ({ client_name: name, redirect_uris: redirects, token_endpoint_auth_method: "none" })

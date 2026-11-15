@@ -106,6 +106,10 @@ const handlers = {
 
     if (pathname.startsWith("/api/auth/")) return withRetryAfter(auth.handler(request))
 
+    if (pathname === "/.well-known/openai-apps-challenge") {
+      return env.OPENAI_APPS_CHALLENGE ? new Response(env.OPENAI_APPS_CHALLENGE, { headers: { "content-type": "text/plain" } }) : new Response("Not found", { status: 404 })
+    }
+
     if (pathname.startsWith("/.well-known/")) return auth.handler(request)
 
     if (pathname === "/api/agent-consent" && request.method === "GET") return agentConsentDetails(request)
