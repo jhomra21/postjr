@@ -2,7 +2,8 @@ import { createMemo, createSignal, Show } from "solid-js"
 import { derivePasswordKey } from "@postjr/domain/password"
 import { getHealth } from "../api.ts"
 import { Captcha, resetCaptcha } from "../components/Captcha.tsx"
-import { FerryMark } from "../components/Marks.tsx"
+import { Icon, type IconName } from "../components/Icons.tsx"
+import { FerryMark, ProviderMark } from "../components/Marks.tsx"
 import { authClient, takeLinkError } from "../session.ts"
 import { field, useLeaving } from "../form.ts"
 import { Button } from "../ui/button.tsx"
@@ -36,6 +37,8 @@ const INTROS: Record<Mode, string> = {
 }
 
 const SUBMITS: Record<Mode, string> = { "sign-in": "Sign in", "sign-up": "Create an account", forgot: "Email me a link", reset: "Save and sign in" }
+
+const SUBMIT_ICONS: Record<Mode, IconName> = { "sign-in": "signIn", "sign-up": "accounts", forgot: "mail", reset: "signIn" }
 
 /** What a refusal from Better Auth says here: the limits and the sign-up check in plain words, anything else as Better Auth worded it. */
 const refusal = (mode: Mode, error: { readonly status: number; readonly code?: string | undefined; readonly message?: string | undefined }) => {
@@ -192,27 +195,27 @@ export const SignIn = () => {
         <Show when={mode() === "sign-up" ? health().captchaSiteKey : null}>{(siteKey) => <Captcha siteKey={siteKey()} onToken={setCaptchaToken} />}</Show>
         <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
         <Show when={notice()}>{(message) => <p class="t-meta text-foreground" role="status">{message()}</p>}</Show>
-        <Button class="w-full" type="submit" pending={busy() && via() === "form"} disabled={busy() || leaving() !== null}>
+        <Button class="w-full" type="submit" icon={<Icon name={SUBMIT_ICONS[mode()]} />} pending={busy() && via() === "form"} disabled={busy() || leaving() !== null}>
           {SUBMITS[mode()]}
         </Button>
         <Show when={mode() === "sign-in" && health().mail}>
-          <button class="t-meta text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
+          <button class="t-meta text-muted-foreground underline" type="button" disabled={busy() || leaving() !== null} onClick={() => switchTo("forgot")}>Forgot your password?</button>
         </Show>
         <Show when={mode() === "sign-in" && PASSKEYS}>
-          <Button variant="secondary" class="w-full" type="button" pending={busy() && via() === "passkey"} disabled={busy() || leaving() !== null} onClick={signInPasskey}>Sign in with a passkey</Button>
+          <Button variant="secondary" class="w-full" type="button" icon={<Icon name="key" />} pending={busy() && via() === "passkey"} disabled={busy() || leaving() !== null} onClick={signInPasskey}>Sign in with a passkey</Button>
         </Show>
         <Show when={(mode() === "sign-in" || mode() === "sign-up") && (health().signIn.github || health().signIn.google)}>
           <div class="flex gap-2">
             <Show when={health().signIn.github}>
-              <Button variant="secondary" class="flex-1" type="button" pending={leaving() === "github"} disabled={busy() || leaving() !== null} onClick={() => void social("github")}>GitHub</Button>
+              <Button variant="secondary" class="flex-1" type="button" icon={<ProviderMark provider="github" />} pending={leaving() === "github"} disabled={busy() || leaving() !== null} onClick={() => void social("github")}>GitHub</Button>
             </Show>
             <Show when={health().signIn.google}>
-              <Button variant="secondary" class="flex-1" type="button" pending={leaving() === "google"} disabled={busy() || leaving() !== null} onClick={() => void social("google")}>Google</Button>
+              <Button variant="secondary" class="flex-1" type="button" icon={<ProviderMark provider="google" />} pending={leaving() === "google"} disabled={busy() || leaving() !== null} onClick={() => void social("google")}>Google</Button>
             </Show>
           </div>
         </Show>
       </form>
-      <button class="mt-4 t-meta text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
+      <button class="mt-4 t-meta text-muted-foreground underline" type="button" disabled={busy() || leaving() !== null} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
         {SWITCH_LABELS[mode()]}
       </button>
       <p class="mt-8 t-meta text-muted-foreground">
