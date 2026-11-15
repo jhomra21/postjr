@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import type { Browser, Page } from "@playwright/test"
 import { connectVia } from "../oauth.ts"
-import { addAccounts, connectFake, expect, ownerState, test, unique } from "../support.ts"
+import { addAccounts, connectFake, expect, fakePosts, ownerState, scheduleAt, test, unique } from "../support.ts"
 
 const RESULTS = new URL("../results/state-d/", import.meta.url)
 
@@ -66,6 +66,25 @@ test("a version tab keeps its label on one line when YouTube needs choices", asy
   await tab.click()
   await shot(page, "composer-1440-youtube-tab.png")
   await context.close()
+})
+
+test("Ctrl+Enter does not send a time that passed after it was chosen", async ({ page, request }) => {
+  const handle = unique("passed")
+  await connectFake(request, handle)
+  await page.clock.install({ time: new Date("2030-06-01T09:00:00") })
+  await page.goto("/compose")
+  const text = page.getByLabel("Text", { exact: true })
+  await text.fill("The time will pass")
+  await addAccounts(page, handle)
+  await scheduleAt(page, "2030-06-01T09:30")
+  await expect(page.getByRole("button", { name: /^Schedule · / })).toBeEnabled()
+  const sends: Array<string> = []
+  page.on("request", (r) => { if (["POST", "PATCH"].includes(r.method()) && r.postData()?.includes('"schedule"')) sends.push(r.url()) })
+  await page.clock.fastForward("01:00:00")
+  await text.press("Control+Enter")
+  await expect(page.getByRole("alert")).toContainText("That time has already passed")
+  expect(sends, "no schedule was sent").toEqual([])
+  expect(await fakePosts(request, handle)).toHaveLength(0)
 })
 
 test("the composer at 390, empty and filled", async ({ browser, baseURL, request }) => {
