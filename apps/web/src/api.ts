@@ -321,6 +321,10 @@ export const api = {
   startOAuth: (network: typeof OAuthNetwork.Type) => run((c) => c.channels.startOAuth({ params: { network } })),
   /** Where to send the browser to sign the channel's account in again. */
   reconnect: (id: string) => run((c) => c.channels.reconnect({ params: { id } })),
+  /** The channels of the Discord server a person just added the bot to, named by the callback's `discordPick`. */
+  discordChannels: (pick: string) => run((c) => c.channels.discordChannels({ params: { pick } })),
+  connectDiscord: (pick: string, channelIds: Arr.NonEmptyReadonlyArray<string>) =>
+    mutate(["channels"], () => run((c) => c.channels.connectDiscord({ params: { pick }, payload: { channelIds } }))),
   checkChannel: (id: string) => mutate(["channels"], () => run((c) => c.channels.check({ params: { id } }))),
   disconnect: (id: string) => mutate(["channels", "groups", ...CONTENT], () => run((c) => c.channels.disconnect({ params: { id } }))),
   createGroup: (input: typeof CreateGroupInput.Type) => mutate(["groups"], () => run((c) => c.groups.create({ payload: input }))),

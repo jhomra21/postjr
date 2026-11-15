@@ -9,7 +9,7 @@ A refusal is never only logged. It is a `429 TooManyRequests` (`message` in plai
 | Requests per workspace | 600 a minute | 429, 60 seconds | `spendRequest` in `apps/worker/src/http.ts`; Cloudflare `RateLimit` binding `REQUESTS` (`infra/alchemy/alchemy.run.ts`) |
 | Writes (not GET or HEAD) per workspace | 240 a minute | 429, 60 seconds | same, binding `WRITES` |
 | Posts created per workspace | 300 in 24 hours; 25 with no plan | 429 | `requirePostRoom` in `apps/worker/src/post-limits.ts`, from `createPost` and each post of a bulk |
-| Posts per account in any 24 hours | `POSTS_PER_DAY`: 100 Bluesky and Mastodon, 250 Threads, 50 Instagram, X and LinkedIn, 25 TikTok, 6 YouTube Shorts; a thread part counts | 422 on the account | `scheduleLimits` in `post-limits.ts`, from schedule, create-with-schedule, update and the dry-run check |
+| Posts per account in any 24 hours | `POSTS_PER_DAY`: 100 Bluesky and Mastodon, 250 Threads, 50 Instagram, X and LinkedIn, 25 TikTok, 6 YouTube Shorts, 100 Discord (a channel; Discord has no PostJr-wide quota, so no per-workspace cap, `docs/networks/discord.md`); a thread part counts | 422 on the account | `scheduleLimits` in `post-limits.ts`, from schedule, create-with-schedule, update and the dry-run check |
 | X posts per workspace in 24 hours | 100; 20 during the free trial | 422 on each X account | same |
 | YouTube Shorts per workspace in 24 hours | 10; 3 during the free trial | 422 on each YouTube account | same |
 | Posts waiting to go out per workspace | 3,000 | 422 | same |

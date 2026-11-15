@@ -18,7 +18,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
-import { connectVia } from "../oauth.ts"
+import { connectDiscord, connectVia } from "../oauth.ts"
 import { addAccounts, expect, FAKE, json, test, unique, type APIRequestContext } from "../support.ts"
 
 const OUT = fileURLToPath(new URL(`../results/previews-v4/${process.env.PREVIEWS_LABEL ?? "after"}/`, import.meta.url))
@@ -28,6 +28,8 @@ interface Account {
   readonly network: string
   /** What the composer's picker and the preview name the account by. */
   readonly handle: string
+  /** What the composer's picker is searched by, when the handle alone is not unique. */
+  readonly pick?: string
   readonly channelId: string
 }
 
@@ -61,6 +63,15 @@ const connectOAuth = async (request: APIRequestContext, network: "x" | "threads"
   return { network, handle, channelId: await connectVia(request, network, handle) }
 }
 
+/** A Discord account is a channel: the composer and the preview name it "#general". */
+const connectDiscordChannel = async (request: APIRequestContext): Promise<Account> => {
+  const server = unique("pv-discord")
+  const [channelId] = await connectDiscord(request, server)
+
+  // Every server has a #general, so the picker is told apart by the server's name.
+  return { network: "discord", handle: "#general", pick: `Server ${server}`, channelId: channelId! }
+}
+
 const LONG = "We rebuilt the scheduler this quarter and learned three things the hard way: queues forget, clocks drift, and every retry needs a name. Read the write-up at https://example.com/scheduler and tell us what you would have done. #buildinpublic @sam"
 
 const SCENARIOS = {
@@ -78,8 +89,8 @@ const SCENARIOS = {
 } as const
 
 /** Networks that draw the ALT mark on a described image. */
-const ALT_NETWORKS = new Set(["x", "bluesky", "mastodon", "threads"])
-const THREAD_NETWORKS = new Set(["x", "bluesky", "mastodon", "threads"])
+const ALT_NETWORKS = new Set(["x", "bluesky", "mastodon", "threads", "discord"])
+const THREAD_NETWORKS = new Set(["x", "bluesky", "mastodon", "threads", "discord"])
 
 for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as const) {
   test(`every network's preview mirrors its post: ${scenario}`, async ({ page, request }) => {
@@ -96,6 +107,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
       await connectOAuth(request, "linkedin"),
       await connectOAuth(request, "tiktok"),
       await connectOAuth(request, "youtube"),
+      await connectDiscordChannel(request),
     ]
 
     const created = await request.post("/v1/posts", { data: await SCENARIOS[scenario](request) })
@@ -106,7 +118,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`/posts/${id}`)
-      await addAccounts(page, ...accounts.map((a) => a.handle))
+      await addAccounts(page, ...accounts.map((a) => a.pick ?? a.handle))
 
       // A phone folds the previews under one button, which starts open.
       if (width < 768) await expect(page.getByRole("button", { name: /^Preview/ })).toHaveAttribute("aria-expanded", "true")

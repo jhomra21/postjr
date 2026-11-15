@@ -1,14 +1,16 @@
 /**
  * The connect walk the OAuth network specs share (X, TikTok, Instagram,
- * Threads): start the flow as PostJr does, approve the fake consent page on
+ * Threads, YouTube; Discord ends in a choice of channels): start the flow as PostJr does, approve the fake consent page on
  * its quick path as a handle, and follow PostJr's callback as the browser
  * would. Only `connectVia` asserts a connection. Refusal tests call
  * `consentAs` or `approveAs` and assert the error they expect.
  */
+import { Schema } from "effect"
+import { Channel, DiscordChoices } from "../packages/domain/src/api.ts"
 import { ConsentUrl, expect, json, type APIRequestContext } from "./support.ts"
 import { MAINTENANCE_CRON } from "../packages/domain/src/publication.ts"
 
-type Network = "x" | "tiktok" | "instagram" | "threads" | "linkedin" | "youtube"
+type Network = "x" | "tiktok" | "instagram" | "threads" | "linkedin" | "youtube" | "discord"
 
 /** Starts the connect flow and answers the consent page's URL. */
 export const startUrl = async (request: APIRequestContext, network: Network) => {
@@ -34,11 +36,30 @@ export const approveAs = async (request: APIRequestContext, consent: string | UR
 export const consentAs = async (request: APIRequestContext, network: Network, handle: string) => approveAs(request, await startUrl(request, network), handle)
 
 /** Connects an account and answers its channel id. */
-export const connectVia = async (request: APIRequestContext, network: Network, handle: string) => {
+export const connectVia = async (request: APIRequestContext, network: Exclude<Network, "discord">, handle: string) => {
   const back = await consentAs(request, network, handle)
   expect(back.get("error")).toBeNull()
 
   return back.get("connected")!
+}
+
+/**
+ * Adds the fake Discord bot to the server `handle` and chooses channels of it (by name), as the owner does on Accounts.
+ * Answers the channel ids in the order chosen. Discord's callback does not connect anything itself: it hands back a
+ * `discordPick` that the choice then uses.
+ */
+export const connectDiscord = async (request: APIRequestContext, handle: string, names: ReadonlyArray<string> = ["general"]) => {
+  const back = await consentAs(request, "discord", handle)
+  expect(back.get("error")).toBeNull()
+  const pick = back.get("discordPick")!
+  expect(pick).toBeTruthy()
+  const choices = await json(await request.get(`/v1/channels/discord/${pick}`), DiscordChoices)
+  const ids = names.map((name) => choices.channels.find((c) => c.name === name)!.id)
+  const made = await request.post(`/v1/channels/discord/${pick}`, { data: { channelIds: ids } })
+  expect(made.ok(), await made.text()).toBe(true)
+  const channels = await json(made, Schema.Array(Channel))
+
+  return names.map((name) => channels.find((c) => c.handle === `#${name}`)!.id)
 }
 
 /** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */

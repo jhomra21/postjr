@@ -211,6 +211,32 @@ const COPY: Record<Id, Copy> = {
       ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
+  discord: {
+    title: "Schedule Discord Posts (Coming Soon) | PostJr",
+    description: "Schedule Discord posts with PostJr: text with images or a video, sent to the server channels you choose. The 2,000-character limit is checked as you write.",
+    headline: "Schedule Discord posts",
+    lede: "Add the PostJr bot to your server, choose its channels, and pick a time. PostJr posts the message when the time comes. The connection is ready and waits for Discord's approval of the app.",
+    soon: "Discord is coming soon. PostJr cannot add its bot to servers other than the owner's until Discord approves the app, and Discord has not yet. Until then you can write and check posts against these limits, but not send them.",
+    waitingOn: "Discord",
+    counted: "Discord counts each character you see as one, up to 2,000.",
+    does: [
+      "Adds a bot to your server and lets you choose the text and announcement channels it may post in. Each channel is its own account.",
+      "Checks a post against Discord's limits as you write: 2,000 characters, up to 10 images or one video.",
+      "Shows a Discord message preview next to your text.",
+      "Deletes a published message from Discord, from the calendar or through the API.",
+    ],
+    know: [
+      "PostJr posts as its bot, not as you. The bot needs only View Channel, Send Messages, Attach Files, Embed Links and Read Message History.",
+      "A file can be up to 20 MB, and a message up to 25 MB in all. PostJr sends images or one video, not both.",
+      "Later parts of a thread are posted as replies to the part before them, in the same channel.",
+      "PostJr never pings @everyone, roles or people from a post, and never reads your server's messages beyond looking for the one it posted.",
+    ],
+    faq: [
+      ["Which Discord channels can PostJr post in?", "Text and announcement channels the bot can see. Forum channels and voice channels are not offered."],
+      ["Do I need to be a server owner?", "You need the Manage Server permission to add a bot to a server."],
+      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+    ],
+  },
   threads: {
     title: "Schedule Threads Posts (Coming Soon) | PostJr",
     description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",
