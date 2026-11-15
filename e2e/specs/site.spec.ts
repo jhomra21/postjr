@@ -259,6 +259,11 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     await expect(privacy.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
     await expect(privacy).not.toContainText("whoever runs this PostJr")
 
+    // Anthropic's and OpenAI's directory reviews read the policy for what a connected AI app can reach and how to revoke it.
+    await expect(privacy.getByRole("heading", { level: 2, name: "AI apps you connect" })).toBeVisible()
+
+    for (const said of ["https://app.postjr.com/mcp", "Claude, ChatGPT, Codex", "publication results and errors", "cannot create or remove API keys", "does not receive or keep your conversation", "that app's own privacy policy", "beside API keys"]) await expect(privacy).toContainText(said)
+
     await page.goto(`${origin}/terms`)
     await expect(page.locator("main").getByRole("link", { name: "YouTube Terms of Service" })).toHaveAttribute("href", "https://www.youtube.com/t/terms")
     await expect(page.locator("main")).toContainText("When you use PostJr's YouTube features you agree to be bound by the")
