@@ -37,7 +37,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await tiktok.getByRole("button", { name: "Add image or video" }).click()
     await (await chooser).setFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP_MP4 })
 
-    await expect(page.getByTestId(`variant-media-${ttId}`)).toContainText("Only this account gets the media below.")
+    await expect(page.getByTestId(`variant-${ttId}`)).toContainText("and its own media.")
     await expect(tiktok.getByRole("button", { name: "Add image or video" })).toHaveCount(0)
     await expect(tiktok.getByText("TikTok needs an image or a video.")).toHaveCount(0)
     await expect(previewFor(page, xId).locator("img, video")).toHaveCount(0)
@@ -45,7 +45,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
     await tiktok.getByRole("button", { name: "Use for all accounts" }).click()
     await expect(tiktok.getByRole("button", { name: "Use for all accounts" })).toHaveCount(0)
-    await expect(page.getByTestId(`variant-media-${ttId}`)).toContainText("Posts the shared media.")
+    await expect(page.getByTestId(`variant-${ttId}`)).toContainText("Posts the shared text and media.")
     await expect(previewFor(page, xId).locator("video")).toHaveCount(1)
   })
 }

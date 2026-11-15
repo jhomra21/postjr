@@ -75,7 +75,7 @@ export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; read
     <Popover>
       <PopoverTrigger
         hover
-        class="t-meta flex min-h-8 items-center justify-end gap-x-3.5 rounded-field px-1 hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+        class="t-meta flex min-h-8 flex-wrap items-center justify-end gap-x-3.5 rounded-field px-1 hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
         data-testid="limits-trigger"
       >
         <Show when={near().length > 0} fallback={<Show when={nearest()}>{(count) => item(count, true)}</Show>}>

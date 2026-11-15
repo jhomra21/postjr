@@ -75,8 +75,8 @@ const Compose = (props: ComposerProps & {
 
   /** The title row: the page title and the post's state at the left; Save draft, the "…" menu and Drafts at the right. It is as wide as the tray, and reads its own width. */
   const titleRow = (
-    <div class="@container flex items-start justify-between gap-3">
-      <div class="min-w-0">
+    <div class="@container flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <div class="min-w-32 flex-1 basis-0">
         <h1 class="title">{title()}</h1>
         <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
         <p class="t-meta text-muted-foreground">

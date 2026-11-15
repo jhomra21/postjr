@@ -351,6 +351,17 @@ const auditPage = (): Audit => {
     return `${el.tagName.toLowerCase()}${id ? `[${id}]` : ""}${text ? ` "${text}"` : ""}`
   }
 
+  // A row that scrolls sideways on purpose (the composer's version tabs) holds its items past the edge; the row itself must still end inside the screen.
+  const inScrollingRow = (el: Element) => {
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      const overflow = getComputedStyle(parent).overflowX
+
+      if (overflow === "auto" || overflow === "scroll") return parent.getBoundingClientRect().right <= innerWidth + 1
+    }
+
+    return false
+  }
+
   const wider: Array<string> = []
   const pastEdge: Array<string> = []
   let clippedHeight = 0
@@ -365,7 +376,7 @@ const auditPage = (): Audit => {
 
     if (!scrolls && cs.textOverflow !== "ellipsis" && el.clientWidth > 1 && el.scrollWidth - el.clientWidth > 1 && wider.length < 25) wider.push(`${label(el)} ${el.scrollWidth}>${el.clientWidth}`)
 
-    if (box.right > innerWidth + 1 && !el.closest("[aria-hidden=true], [data-state=closed]") && pastEdge.length < 25) pastEdge.push(`${label(el)} right=${Math.round(box.right)}`)
+    if (box.right > innerWidth + 1 && !inScrollingRow(el) && !el.closest("[aria-hidden=true], [data-state=closed]") && pastEdge.length < 25) pastEdge.push(`${label(el)} right=${Math.round(box.right)}`)
 
     if (cs.overflowY !== "visible" && el.scrollHeight - el.clientHeight > 1 && !scrolls) clippedHeight++
   }
