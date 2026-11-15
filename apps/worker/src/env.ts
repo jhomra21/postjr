@@ -92,6 +92,8 @@ export interface Env {
   readonly FAKE_RECONCILE_MS?: string
   /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: how long an unconfirmed copy is looked at before it ends as failed, in milliseconds (UNCONFIRMED_PATIENCE_MS). */
   readonly FAKE_UNCONFIRMED_PATIENCE_MS?: string
+  /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: how long a failed workspace alarm waits before its first retry, in milliseconds (ALARM_RETRY_MS); each next retry waits twice as long. */
+  readonly FAKE_ALARM_RETRY_MS?: string
   /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: a JSON object that lowers the numbers in ABUSE, and a network's daily cap by its name (apps/worker/src/limits.ts). */
   readonly FAKE_LIMITS?: string
   /** Rate limits per workspace, per minute: every request, and the ones that are not GET or HEAD. Their limits are set where the stack declares them. */

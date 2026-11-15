@@ -1,11 +1,12 @@
 import type { Publication } from "@postjr/domain/api"
+import { deadlineOf, type DeadlineRow, earliest } from "@postjr/domain/deadline"
 import { DurableObject } from "cloudflare:workers"
 import { Effect } from "effect"
 import { all } from "./db.ts"
 import { env, type Env } from "./env.ts"
 import { checkDueFeeds } from "./feed-check.ts"
 import { meterObject, meterStorage } from "./meter.ts"
-import { catchUp, type ChangedRow, deadlineOf, type DeadlineRow, HELD_SQL, MIN_GAP_MS } from "./publisher/due.ts"
+import { catchUp, type ChangedRow, HELD_SQL, MIN_GAP_MS } from "./publisher/due.ts"
 import { emitDeleted, emitPublications, EVENT_STATES } from "./webhook-events.ts"
 
 /** What the browser hears: one publication changed, a post was deleted, or a reviewer commented or decided. It refetches; D1 stays the source of truth. */
@@ -16,8 +17,23 @@ export type WorkspaceEvent =
   | { readonly type: "build"; readonly id: string }
   | { readonly type: "review"; readonly postId: string; readonly kind: "comment" | "approved" | "changes_requested"; readonly author: string; readonly at: number }
 
-/** How long a failed alarm waits before it tries again. */
+/** How long a failed alarm waits before its first retry; each next one waits twice as long, up to ALARM_RETRY_MAX_MS. */
 const ALARM_RETRY_MS = 60_000
+
+const ALARM_RETRY_MAX_MS = 15 * 60_000
+
+/**
+ * Failed alarms in a row after which the workspace stops retrying. Its work then waits for the next thing that arms it (an
+ * announcement, or the daily run's re-arm) and for the daily run's own catch-up, which claims what is due in every workspace.
+ * That keeps a row that always fails from retrying forever, and loses no due publication.
+ */
+const ALARM_GIVE_UP_AFTER = 6
+
+/** Production always uses ALARM_RETRY_MS; only an instance wired to the fake network can shorten it. */
+const alarmRetryMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_ALARM_RETRY_MS ? Number(env.FAKE_ALARM_RETRY_MS) : ALARM_RETRY_MS)
+
+/** Storage key of the count of failed alarms in a row. */
+const FAILURES_KEY = "alarmFailures"
 
 /**
  * Longer than any request takes from arming to its commit. A wake-up armed
@@ -120,9 +136,9 @@ export class WorkspaceEvents extends DurableObject<Env> {
 
   /**
    * Claims and recovers what is due in this workspace, tells its tabs, checks
-   * its due feeds, and arms the next deadline. It never gives up: if the work fails (D1 down, a
-   * queue error), it tries again a minute later instead of letting the
-   * runtime's six retries run out, so a due post is never left without a wake-up.
+   * its due feeds, and arms the next deadline. If the work fails (D1 down, a queue error) it tries
+   * again after a wait that doubles from a minute to a quarter of an hour, instead of letting the runtime's six
+   * immediate retries run out, and stops after ALARM_GIVE_UP_AFTER failures in a row: see there.
    */
   override async alarm(): Promise<void> {
     const workspaceId = this.ctx.id.name
@@ -140,9 +156,16 @@ export class WorkspaceEvents extends DurableObject<Env> {
       const pending = await this.#pendingIntents()
       const wakeAt = Math.min(next ?? Infinity, nextFeed ?? Infinity, ...pending.map((i) => i.wakeAt))
       await this.notify([], Number.isFinite(wakeAt) ? Math.max(wakeAt, Date.now() + MIN_GAP_MS) : undefined)
+
+      if (await this.#storage.get(FAILURES_KEY)) await this.#storage.delete(FAILURES_KEY)
     } catch (error) {
-      console.error("workspace alarm failed; trying again in a minute", error)
-      await this.#wakeBy(Date.now() + ALARM_RETRY_MS)
+      const failures = ((await this.#storage.get<number>(FAILURES_KEY)) ?? 0) + 1
+      await this.#storage.put(FAILURES_KEY, failures)
+
+      if (failures >= ALARM_GIVE_UP_AFTER) return console.error(`workspace alarm failed ${failures} times in a row; it waits for the daily run`, error)
+      const wait = Math.min(alarmRetryMs() * 2 ** (failures - 1), ALARM_RETRY_MAX_MS)
+      console.error(`workspace alarm failed ${failures} times in a row; trying again in ${Math.round(wait / 1000)} seconds`, error)
+      await this.#wakeBy(Date.now() + wait)
     }
   }
 
@@ -225,9 +248,7 @@ export const announce = (publicationIds: ReadonlyArray<string>) =>
         yield* Effect.forEach(
           Map.groupBy(rows, (r) => r.workspace_id),
           ([workspaceId, items]) => {
-            const deadlines = items.map(deadlineOf).filter((t) => t !== null)
-
-            return notify(workspaceId, items.map(toEvent), deadlines.length > 0 ? Math.min(...deadlines) : undefined)
+            return notify(workspaceId, items.map(toEvent), earliest(items.map(deadlineOf)) ?? undefined)
           },
           { concurrency: "unbounded", discard: true },
         )

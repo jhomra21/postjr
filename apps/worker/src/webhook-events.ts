@@ -51,29 +51,33 @@ interface PublicationFacts {
 const FACTS = `p.id, p.workspace_id, p.post_id, p.channel_id, p.state, p.inbox, p.external_url, p.error_code, p.error_message, p.attempt_count, p.attempt_id, c.network, c.handle`
 
 /**
- * Writes the event for each of the workspace's active endpoints, once: `dedupe` names it, and the same name again
+ * Writes the event for each of the workspace's endpoints, once: `dedupe` names it, and the same name again
  * (the publisher announces after every message) changes nothing. A workspace that may not schedule gets no new events.
  */
 const emit = (workspaceId: string, type: string, dedupe: string, data: Effect.Effect<unknown>) =>
   Effect.gen(function* () {
-    const endpoints = yield* all<{ id: string }>("SELECT id FROM webhook_endpoint WHERE workspace_id = ?1 AND status = 'active'", workspaceId)
+    const endpoints = yield* all<{ id: string; status: "active" | "disabled" }>("SELECT id, status FROM webhook_endpoint WHERE workspace_id = ?1", workspaceId)
 
     if (endpoints.length === 0 || !(yield* isEntitled(workspaceId))) return
     const now = Date.now()
     const payload = yield* data
 
+    // A disabled endpoint still gets its row, already failed: the endpoint counts them, so turning it back on shows what it missed.
     const results = yield* Effect.promise(() =>
       env.DB.batch<{ id: string }>(
         endpoints.map((endpoint) =>
           env.DB.prepare(
-            `INSERT OR IGNORE INTO webhook_delivery (id, endpoint_id, workspace_id, type, dedupe_key, body, state, next_attempt_at, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?8) RETURNING id`,
-          ).bind(ulid(), endpoint.id, workspaceId, type, dedupe, JSON.stringify({ id: `evt_${ulid()}`, type, created: Math.floor(now / 1000), data: payload }), now + SEND_GRACE_MS, now),
+            `INSERT OR IGNORE INTO webhook_delivery (id, endpoint_id, workspace_id, type, dedupe_key, body, state, fail_reason, last_error, next_attempt_at, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?9, ?10, ?11, ?7, ?8) RETURNING id`,
+          ).bind(
+            ulid(), endpoint.id, workspaceId, type, dedupe, JSON.stringify({ id: `evt_${ulid()}`, type, created: Math.floor(now / 1000), data: payload }), now + SEND_GRACE_MS, now,
+            ...(endpoint.status === "active" ? ["pending", null, null] : ["failed", "endpoint_disabled", "The endpoint is disabled."]),
+          ),
         ),
       ),
     )
 
-    const queued = results.flatMap((r) => r.results.map((row): Message => ({ kind: "webhook", deliveryId: row.id, attempt: 0 })))
+    const queued = results.flatMap((r, i) => (endpoints[i]!.status === "active" ? r.results.map((row): Message => ({ kind: "webhook", deliveryId: row.id, attempt: 0 })) : []))
 
     if (queued.length > 0) yield* Effect.promise(() => env.PUBLISH_QUEUE.sendBatch(queued.map((body) => ({ body }))))
   }).pipe(Effect.catchCause((cause) => Effect.sync(() => console.warn("webhook event failed", cause))))
@@ -86,7 +90,7 @@ export const emitPublications = (ids: ReadonlyArray<string>) =>
         const rows = yield* all<PublicationFacts>(
           `SELECT ${FACTS} FROM publication p JOIN channel c ON c.id = p.channel_id
            WHERE p.id IN (SELECT value FROM json_each(?1)) AND p.state IN ('published', 'failed', 'unconfirmed') AND p.updated_at > ?2
-             AND EXISTS (SELECT 1 FROM webhook_endpoint e WHERE e.workspace_id = p.workspace_id AND e.status = 'active')`,
+             AND EXISTS (SELECT 1 FROM webhook_endpoint e WHERE e.workspace_id = p.workspace_id)`,
           JSON.stringify([...new Set(ids)]),
           Date.now() - FRESH_MS,
         )

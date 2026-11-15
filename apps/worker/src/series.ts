@@ -6,6 +6,7 @@ import { lapsedWorkspaces } from "./billing.ts"
 import { all, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import type { ChangedRow } from "./publisher/due.ts"
+import { HELD_SQL } from "./publisher/held.ts"
 
 export interface SeriesRow {
   readonly id: string
@@ -88,7 +89,11 @@ const latestCopies = (postId: string) =>
  */
 export const advanceSeries = (now: number, workspaceId?: string) =>
   Effect.gen(function* () {
-    const waiting = "s.state = 'active' AND (?1 IS NULL OR s.workspace_id = ?1) AND NOT EXISTS (SELECT 1 FROM publication p WHERE p.post_id = s.last_post_id AND p.state = 'scheduled')"
+    // A scheduled copy keeps the series waiting, except one that is held for approval and past its time: it is not going out on its own,
+    // so the series goes on, and one overdue held copy at most is left behind each time.
+    const waiting = `s.state = 'active' AND (?1 IS NULL OR s.workspace_id = ?1) AND NOT EXISTS (
+      SELECT 1 FROM publication WHERE post_id = s.last_post_id AND state = 'scheduled' AND NOT (due_at <= ${Math.trunc(now)} AND ${HELD_SQL}))`
+
     const candidates = yield* all<{ workspace_id: string }>(`SELECT DISTINCT s.workspace_id FROM series s WHERE ${waiting}`, workspaceId ?? null)
     // Left out in SQL rather than skipped after the fetch, so lapsed workspaces cannot fill the limit and starve the others.
     const lapsed = yield* lapsedWorkspaces(candidates.map((c) => c.workspace_id))

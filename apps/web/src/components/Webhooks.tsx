@@ -30,6 +30,11 @@ const WebhookRow = (props: { readonly webhook: WebhookEndpoint }) => {
         help={<><code>{w().secretHint}…</code> · {lastDelivery(w())}</>}
       >
         <div class="space-y-2">
+          <Show when={w().notSent > 0}>
+            <p class="t-meta text-muted-foreground" data-testid="webhook-not-sent">
+              {w().notSent} {w().notSent === 1 ? "event" : "events"} in the last 7 days {w().notSent === 1 ? "was" : "were"} not sent while this endpoint was disabled.
+            </p>
+          </Show>
           <Show when={disabled() || failing()}>
             <div class="space-y-1">
               <Badge variant="ochre">{disabled() ? "Disabled" : "Failing"}</Badge>

@@ -1,10 +1,11 @@
-import { FEED_INTERVAL_MS, FEED_MAX_BACKOFF_MS, type FeedItem, Invalid, MAX_NOTE_NAME } from "@postjr/domain/api"
+import { FEED_INTERVAL_MS, FEED_MAX_BACKOFF_MS, FEED_PAUSE_AFTER, type FeedItem, Invalid, MAX_NOTE_NAME } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, batch, first, stmt } from "./db.ts"
 import { type ParsedFeed, type ParsedItem, parseFeed, renderTemplate } from "./feed-parse.ts"
 import { checkedUrl, fetchPublic, outboundSignal, refused } from "./outbound.ts"
 import { postsLeft } from "./post-limits.ts"
+import { feedDeadlines } from "./publisher/due.ts"
 
 export interface FeedRow {
   readonly id: string
@@ -190,20 +191,24 @@ export const record = (row: FeedRow, now: number, fetched: Fetched) =>
       ...(ok ? [stmt("DELETE FROM feed_item WHERE feed_id = ?1 AND created_at < ?2 AND item_key NOT IN (SELECT value FROM json_each(?3))", row.id, now - SEEN_KEPT_MS, listed)] : []),
       stmt(
         `UPDATE feed SET initialized = 1, etag = ?2, last_modified = ?3, last_checked_at = ?4, last_success_at = ?4, failures = 0, last_error = NULL,
-           latest_json = ?5, next_check_at = ?6 WHERE id = ?1`,
+           latest_json = ?5, next_check_at = ?6 WHERE id = ?1 AND last_checked_at IS ?7`,
         row.id, ok ? fetched.etag : row.etag, ok ? fetched.lastModified : row.last_modified, now,
-        ok ? JSON.stringify(items.slice(0, LATEST_ITEMS).map(toFeedItem)) : row.latest_json, now + FEED_INTERVAL_MS,
+        ok ? JSON.stringify(items.slice(0, LATEST_ITEMS).map(toFeedItem)) : row.latest_json, now + FEED_INTERVAL_MS, row.last_checked_at,
       ),
     ])
   })
 
-/** A failed read keeps what the last good one wrote; the wait doubles from one interval to a day. */
+/**
+ * A failed read keeps what the last good one wrote; the wait doubles from one interval to a day. The FEED_PAUSE_AFTER-th failure in
+ * a row pauses the feed, and only its owner resumes it. Like a good read, it is written only by the check that claimed the feed.
+ */
 const fail = (row: FeedRow, now: number, message: string) => {
   const failures = row.failures + 1
 
   return batch([stmt(
-    "UPDATE feed SET failures = ?2, last_error = ?3, last_checked_at = ?4, next_check_at = ?5 WHERE id = ?1",
-    row.id, failures, message, now, now + Math.min(FEED_INTERVAL_MS * 2 ** (failures - 1), FEED_MAX_BACKOFF_MS),
+    `UPDATE feed SET failures = ?2, last_error = ?3, last_checked_at = ?4, next_check_at = ?5, status = CASE WHEN ?2 >= ${FEED_PAUSE_AFTER} THEN 'paused' ELSE status END
+     WHERE id = ?1 AND last_checked_at IS ?6`,
+    row.id, failures, message, now, now + Math.min(FEED_INTERVAL_MS * 2 ** (failures - 1), FEED_MAX_BACKOFF_MS), row.last_checked_at,
   )])
 }
 
@@ -242,5 +247,5 @@ export const checkDueFeeds = (workspaceId: string, now: number) =>
     const rows = yield* claimDueFeeds(workspaceId, now)
     yield* Effect.forEach(rows, (row) => checkFeed(row, now), { concurrency: 3, discard: true })
 
-    return (yield* first<{ at: number | null }>("SELECT MIN(next_check_at) AS at FROM feed WHERE workspace_id = ?1 AND status = 'active'", workspaceId))?.at ?? null
+    return (yield* first<{ at: number | null }>(`SELECT MIN(t) AS at FROM (${feedDeadlines(true)})`, workspaceId))?.at ?? null
   })

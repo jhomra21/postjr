@@ -4,7 +4,7 @@ import { Effect } from "effect"
 import { isEntitled } from "./billing.ts"
 import { first } from "./db.ts"
 import { DAY_MS, limits, secondsUntil, waitWords } from "./limits.ts"
-import { MAX_IMAGE_BYTES, readImageBody, storeImage } from "./media.ts"
+import { MAX_IMAGE_BYTES, readImageBody, storeImage, type UploadCaps } from "./media.ts"
 import { storeVideo } from "./video-upload.ts"
 
 export type UploadBody = Pick<Request, "headers" | "body"> & { readonly prefix?: ReadonlyArray<Uint8Array> }
@@ -83,7 +83,7 @@ const sizeWords = (bytes: number) => (bytes >= 1e9 ? `${bytes / 1e9} GB` : bytes
  * Refuses a workspace that has uploaded its day's files or bytes (the last 24 hours), before any of the body is read.
  * The bytes still to come are judged by the request's content-length; a body with no length is judged on what is stored.
  */
-const requireUploadRoom = (workspaceId: string, headers: Headers) =>
+const requireUploadRoom = (workspaceId: string, headers: Headers): Effect.Effect<UploadCaps, TooManyRequests> =>
   Effect.gen(function* () {
     const now = Date.now()
     const planned = yield* isEntitled(workspaceId)
@@ -109,12 +109,15 @@ const requireUploadRoom = (workspaceId: string, headers: Headers) =>
 
       return yield* new TooManyRequests({ message, retryAfter })
     }
+
+    // The same limits are checked again by the insert that stores the file (media.ts), after the body is read.
+    return { files: limits.uploadsPerDay, bytes: byteCap }
   })
 
 /** Both sources use this one byte-based image/video decision and the same storage functions. */
 export const storeUpload = (workspaceId: string, source: UploadBody, remote?: { url: string; signal: AbortSignal }) =>
   Effect.gen(function* () {
-    yield* requireUploadRoom(workspaceId, source.headers)
+    const caps = yield* requireUploadRoom(workspaceId, source.headers)
 
     // Preserve raw upload's early refusal, before reading a body the client may still be writing.
     if (!remote && !source.headers.get("content-type")?.startsWith("video/") && Number(source.headers.get("content-length")) > MAX_IMAGE_BYTES) {
@@ -137,7 +140,7 @@ export const storeUpload = (workspaceId: string, source: UploadBody, remote?: { 
     if (input.mime?.startsWith("video/") || (!remote && headers.get("content-type")?.startsWith("video/"))) {
       if (remote) headers.set("content-type", input.mime!)
 
-      return yield* storeVideo(workspaceId, { body: input.body, prefix: input.prefix, headers }, remote?.signal)
+      return yield* storeVideo(workspaceId, { body: input.body, prefix: input.prefix, headers }, caps, remote?.signal)
     }
 
     if (Number(headers.get("content-length")) > MAX_IMAGE_BYTES) {
@@ -146,5 +149,5 @@ export const storeUpload = (workspaceId: string, source: UploadBody, remote?: { 
       return yield* new TooLarge({ message: "Images must be 20 MB or smaller." })
     }
 
-    return yield* storeImage(workspaceId, yield* readImageBody({ body: imageBody(input) }))
+    return yield* storeImage(workspaceId, yield* readImageBody({ body: imageBody(input) }), caps)
   })
