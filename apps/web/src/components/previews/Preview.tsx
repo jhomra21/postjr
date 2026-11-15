@@ -1,9 +1,9 @@
 import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import { blankOf, type Draft, followUpsOf, issuesOf, mediaOf, needsMedia, rulesOf } from "../../compose/draft.ts"
+import { blankOf, type Draft, followUpsOf, issuesOf, mediaOf, needsMedia, rulesOf, settled } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
-import { CustomMark } from "../compose/CopyTabs.tsx"
+import { CustomMark } from "../compose/Versions.tsx"
 import { Icon } from "../Icons.tsx"
 import { Avatar } from "../Account.tsx"
 import { AccountMark } from "../Marks.tsx"
@@ -11,7 +11,7 @@ import { MOCKED, NetworkMock } from "./NetworkMock.tsx"
 import { MediaGrid } from "./PreviewMedia.tsx"
 import { tiktokDraft, TikTokPrivacyInline, type TikTokDraft } from "../TikTokSettings.tsx"
 import { tiktokProblems, youtubeProblems } from "@postjr/domain/networks"
-import { youtubeDraft, YouTubePrivacyInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
+import { youtubeDraft, YouTubeKidsInline, YouTubePrivacyInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
 import { Button } from "../../ui/button.tsx"
 
 /**
@@ -58,12 +58,11 @@ export const Preview = (props: {
   /** The text without the attached notes, which show as their own sections under it. */
   const shown = () => props.draft.overrides[props.channel.id] ?? props.draft.body
   const edited = () => props.custom ?? props.draft.overrides[props.channel.id] !== undefined
-  /** TikTok's and YouTube's "who can see it" is chosen in this card's footer, so it is not also an error line. */
+  /** TikTok's "who can see it" and YouTube's two choices are made in this card's footer, so they are not also error lines. */
   const tiktokHere = () => props.onTikTok !== undefined && network() === "tiktok"
   const youtubeHere = () => props.onYouTube !== undefined && network() === "youtube"
-  const privacyHere = () => tiktokHere() || youtubeHere()
-  const privacyProblem = () => (network() === "youtube" ? youtubeProblems(undefined)[0] : tiktokProblems(undefined)[0])
-  const issues = () => (props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft).filter((issue) => !privacyHere() || issue !== privacyProblem()) : [])
+  const chosenHere = (): ReadonlyArray<string> => (tiktokHere() ? tiktokProblems(undefined).slice(0, 1) : youtubeHere() ? youtubeProblems(undefined) : [])
+  const issues = () => (props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft).filter((issue) => !chosenHere().includes(issue)) : [])
   /** What is wrong, said once in the header; numbers live in the editor's footer. A reviewer's card has none. */
   const status = () => (props.onText ? statusOf(props.channel, props.draft) : null)
   const failing = () => status()?.level === "error"
@@ -203,7 +202,7 @@ export const Preview = (props: {
               text={shown()}
               split={split()}
               label={`Text for ${channelName(props.channel)}`}
-              followUps={followUps().map((part) => part.body)}
+              followUps={followUps().map((part) => ({ body: part.body, media: settled(part.media) }))}
               media={media()}
               place={place()}
             />
@@ -220,7 +219,10 @@ export const Preview = (props: {
               {(part, i) => (
                 <li class="flex gap-2 border-b border-rule px-3 py-2 last:border-b-0">
                   <span class="t-meta w-4 shrink-0 text-right tabular-nums text-muted-foreground">{i() + 2}</span>
-                  <p class="t-body min-w-0 whitespace-pre-wrap wrap-anywhere">{part.body}</p>
+                  <div class="min-w-0 flex-1">
+                    <p class="t-body whitespace-pre-wrap wrap-anywhere">{part.body}</p>
+                    <Show when={settled(part.media).length > 0}><div class="mt-2"><MediaGrid media={settled(part.media)} network={network()} place={place()} /></div></Show>
+                  </div>
                 </li>
               )}
             </For>
@@ -252,6 +254,10 @@ export const Preview = (props: {
             <label class="inline-flex items-center gap-1.5">
               Who can see it
               <YouTubePrivacyInline draft={props.draft.youtube[props.channel.id] ?? youtubeDraft()} onChange={(patch) => props.onYouTube?.(patch)} />
+            </label>
+            <label class="inline-flex items-center gap-1.5">
+              Made for kids
+              <YouTubeKidsInline draft={props.draft.youtube[props.channel.id] ?? youtubeDraft()} onChange={(patch) => props.onYouTube?.(patch)} />
             </label>
           </Show>
           <Show when={props.onEdit}>

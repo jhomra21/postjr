@@ -15,7 +15,7 @@
  * - a rate limit is retried before X's reset, spent credits are retried or unexplained, a revoked token does not ask to reconnect
  * - deleting leaves the post on X, or a post already gone fails to count as deleted
  */
-import { postNow, addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -182,8 +182,7 @@ test("the composer counts as X does and never shows a cost; the rules refuse wha
   await body.fill(`${exact}x`)
   await expect(page.getByTestId("counter")).toHaveText("1 over")
   await expect(page.getByTestId("issues").getByText("X allows 280 characters; this has 281.")).toBeVisible()
-  await postNow(page)
-  await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Post now", exact: true })).toBeDisabled()
   await page.screenshot({ path: test.info().outputPath("x-counter-over.png"), fullPage: true })
   const plain = "Kana かな and an emoji 🎉, no link"
   await body.fill(plain)

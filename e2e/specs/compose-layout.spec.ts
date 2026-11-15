@@ -13,15 +13,8 @@
  * - the card grows a second divider or a row of controls of its own under the text, the media drifts away from its text, a tile has no visible Remove, or the message bar breaks into several lines
  * - the arrow keys, Home and End do nothing on the copy tabs, or every tab is a tab stop
  */
-import { addAccounts, connectFake, createPost, expect, ownerState, postNow, scheduleAt, settled, test, unique } from "../support.ts"
+import { addAccounts, connectFake, createPost, customizeFor, expect, ownerState, postNowButton, scheduleAt, settled, test, unique } from "../support.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
-import type { Page } from "@playwright/test"
-
-/** Gives one account its own text through the heading's "Customize per account" menu; its tab appears. */
-const customizeFor = async (page: Page, handle: string) => {
-  await page.getByRole("button", { name: "Customize per account" }).click()
-  await page.getByRole("menuitem", { name: new RegExp(handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).click()
-}
 
 // A different picture: the same bytes upload as the same asset, which the composer attaches once.
 
@@ -40,21 +33,25 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   await expect(to.getByRole("button", { name: `Remove ${other}` })).toBeVisible()
   await to.getByRole("button", { name: `Remove ${other}` }).click()
   await expect(to.getByRole("button", { name: `Remove ${other}` })).toHaveCount(0)
-  // One text, and no tabs until an account has text of its own.
+  // One account with nothing of its own: one text, and no tabs.
   await expect(page.getByRole("tab")).toHaveCount(0)
 
+  // Two accounts: Shared and one tab each.
+  await page.getByRole("button", { name: "Add recipient" }).click()
+  await addAccounts(page, other)
+  await expect(page.getByRole("tab")).toHaveCount(3)
   await page.getByLabel("Text", { exact: true }).fill("One text for the layout check")
   await customizeFor(page, handle)
   const tab = page.getByRole("tab", { name: new RegExp(handle) })
-  await expect(tab).toContainText("Custom copy")
+  await expect(tab).toContainText("custom")
   await page.getByRole("button", { name: "Use shared text" }).click()
-  await expect(page.getByRole("tab")).toHaveCount(0)
+  await expect(tab).not.toContainText("custom")
+  await page.getByRole("tab", { name: "Shared" }).click()
 
-  await postNow(page)
-  const publish = page.getByRole("button", { name: "Publish now", exact: true })
-  await expect(publish).toHaveText("Publish now")
+  // With no time chosen the control offers Post now; with one it is the split button, and the time is on it once.
+  await expect(postNowButton(page)).toBeVisible()
   await scheduleAt(page, "2030-06-01T09:30")
-  await expect(page.getByTestId("send-time")).toHaveText(/Sat Jun 1, 09:30/)
+  await expect(page.getByTestId("send-time")).toHaveText(/^Sat Jun 1 09:30/)
 
   const dropped = await page.evaluateHandle((bytes) => {
     const data = new DataTransfer()
@@ -75,23 +72,23 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   await expect(page.getByRole("button", { name: "Edit image 2" })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("compose-desktop.png"), fullPage: true })
 
-  // One divider, above the send footer; the media sits right under the text it belongs to, Remove is on the tile, and the message bar is one line.
+  // The card has no divider; the media sits right under the text it belongs to, Remove is on the tile, and the message bar is one line.
   const card = page.locator('[data-drop="post"]')
   const dividers = await card.evaluate((el) => [...el.children].flatMap((child) => (parseFloat(getComputedStyle(child).borderTopWidth) > 0 ? [child.getAttribute("data-testid")] : [])))
-  expect(dividers, "the rows with a divider above them").toEqual(["schedule-footer"])
+  expect(dividers, "the card's rows with a divider above them").toEqual([])
   const field = (await page.getByLabel("Text", { exact: true }).boundingBox())!
   const tile = (await page.locator('[aria-label="Media in the post"] li').first().boundingBox())!
   // The field's own 12px of bottom padding is the gap between its last line and the tiles.
   expect(tile.y - (field.y + field.height)).toBeLessThanOrEqual(1)
   await expect(page.getByRole("button", { name: "Remove image 1", exact: true })).toBeVisible()
 
-  const bar = await Promise.all([page.getByRole("button", { name: "Attach media" }), page.getByRole("button", { name: "Add to thread" }), page.getByTestId("limits-trigger")].map(async (item) => {
+  const bar = await Promise.all([page.getByRole("button", { name: "Attach media" }), page.getByTestId("limits-trigger")].map(async (item) => {
     const box = (await item.boundingBox())!
 
     return box.y + box.height / 2
   }))
 
-  expect(Math.max(...bar) - Math.min(...bar), "Attach media, Add to thread and the counter share a line").toBeLessThanOrEqual(2)
+  expect(Math.max(...bar) - Math.min(...bar), "Attach media and the counter share a line").toBeLessThanOrEqual(2)
 
   const draft = await createPost(request, `Edit layout ${handle}`)
   await page.goto(`/posts/${draft.id}`)
@@ -129,12 +126,11 @@ test("a window opens on the canvas with the title over it, the editor under the 
   const editor = (await page.locator("[data-composer]").boundingBox())!
   expect(editor.y + editor.height).toBeLessThanOrEqual(900)
   expect(editor.y).toBeGreaterThan(title.y + title.height)
-  const card = page.locator('[data-drop="post"]')
   expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThan(48)
-  const footer = card.getByTestId("schedule-footer")
-  await expect(footer.getByRole("button", { name: "Save draft" })).toBeInViewport()
-  await expect(footer.getByTestId("send-time")).toBeInViewport()
-  await expect(footer.getByRole("button", { name: "Choose a time", exact: true })).toBeInViewport()
+  const footer = page.getByTestId("send-control")
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
+  await expect(footer.getByRole("group", { name: "Quick times" })).toBeInViewport()
+  await expect(postNowButton(page)).toBeInViewport()
 
   // One whole preview, the other account as a row, in a column at the right that starts under the zoom control and ends at the window's foot.
   const column = page.getByRole("complementary", { name: "Previews" })
@@ -157,7 +153,8 @@ test("a window opens on the canvas with the title over it, the editor under the 
   const grown = (await page.locator("[data-composer]").boundingBox())!
   expect(grown.y + grown.height).toBeLessThanOrEqual(900)
   expect(grown.y).toBeGreaterThanOrEqual(title.y + title.height)
-  await expect(footer.getByRole("button", { name: "Save draft" })).toBeInViewport()
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
+  await expect(footer).toBeInViewport()
 })
 
 for (const width of [360, 390]) {
@@ -180,7 +177,7 @@ for (const width of [360, 390]) {
     // Six tabs (Shared and five customized accounts) would wrap into several rows; they stay in one and scroll.
 
     for (const handle of handles) await customizeFor(page, handle)
-    const tabs = page.getByRole("tablist", { name: "Copy" })
+    const tabs = page.getByRole("tablist", { name: "Versions" })
     await expect(tabs).toHaveCSS("overflow-x", "auto")
     expect((await tabs.boundingBox())!.height).toBeLessThan(56)
     expect(await tabs.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
@@ -225,7 +222,7 @@ test("copy tabs move with the arrow keys, Home and End, and only the selected ta
   await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true")
 })
 
-test("on a phone the composer takes the full width and the primary action stays on screen", async ({ browser, baseURL, request }) => {
+test("on a phone the composer takes the full width and the whole send control stays on screen", async ({ browser, baseURL, request }) => {
   const handle = unique("layout-phone")
   await connectFake(request, handle)
   const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
@@ -233,39 +230,36 @@ test("on a phone the composer takes the full width and the primary action stays 
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Written on a phone")
   await addAccounts(page, handle)
-  await expect(page.getByRole("button", { name: "Choose a time", exact: true })).toBeInViewport()
+  await page.getByLabel("Text", { exact: true }).blur()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
 
-  // The send bar is one row, Save draft and the primary action; the time is a field after the words, above the previews.
-  const bar = page.getByTestId("send-bar")
-  const time = page.getByTestId("send-time")
+  // The send control is one bar at the foot of the screen: the quick times and Post now with no time, the split button with one. Save draft is in the title row.
+  const bar = page.getByTestId("send-control")
+  await expect(bar.getByRole("button", { name: "Save draft" })).toHaveCount(0)
   await expect(bar.getByTestId("send-time")).toHaveCount(0)
-  await expect(time).toHaveText("No time set")
+  await expect(postNowButton(page)).toBeInViewport()
   await scheduleAt(page, "2030-06-01T09:30")
-  await expect(time).toHaveText(/Sat Jun 1, 09:30/)
+  const time = page.getByTestId("send-time")
+  await expect(time).toHaveText(/^Sat Jun 1 09:30/)
+  await expect(bar.getByTestId("send-time")).toHaveCount(1)
   const barBox = (await bar.boundingBox())!
-  const pill = (await time.boundingBox())!
-  const save = (await bar.getByRole("button", { name: "Save draft" }).boundingBox())!
   const primary = (await bar.getByRole("button", { name: /^Schedule · / }).boundingBox())!
+  const change = (await bar.getByRole("button", { name: "Change time" }).boundingBox())!
   expect(barBox.height).toBeLessThanOrEqual(72)
-  const card = (await page.locator('[data-drop="post"]').boundingBox())!
-  expect(pill.y).toBeGreaterThanOrEqual(card.y + card.height)
-  // The save state sits above the card, and Attach media, Add to thread and the counter share one line.
-  const saved = (await page.getByTestId("save-state").boundingBox())!
-  expect(saved.y + saved.height).toBeLessThanOrEqual(card.y)
-  const attach = (await page.getByRole("button", { name: "Attach media" }).boundingBox())!
-  const thread = (await page.getByRole("button", { name: "Add to thread" }).boundingBox())!
-  const counter = (await page.getByTestId("limits-trigger").boundingBox())!
-  expect(Math.abs(attach.y + attach.height / 2 - (thread.y + thread.height / 2))).toBeLessThanOrEqual(2)
-  expect(Math.abs(attach.y + attach.height / 2 - (counter.y + counter.height / 2))).toBeLessThanOrEqual(2)
-  expect(save.y).toBe(primary.y)
+  expect(primary.y).toBe(change.y)
 
-  for (const control of [pill, save, primary]) expect(control.height).toBeGreaterThanOrEqual(44)
+  for (const control of [primary, change]) expect(control.height).toBeGreaterThanOrEqual(44)
 
-  expect(primary.x - (save.x + save.width)).toBe(8)
   // The page's spacer is the bar's own height and 24px more, so the last row scrolls clear of it.
   const spacer = await bar.evaluate((el) => el.previousElementSibling?.getBoundingClientRect().height ?? 0)
   expect(spacer).toBe(Math.round(barBox.height) + 24)
+  // The save state is in the title row, above the card; Attach media and the counter share one line.
+  const card = (await page.locator('[data-drop="post"]').boundingBox())!
+  const saved = (await page.getByTestId("save-state").boundingBox())!
+  expect(saved.y + saved.height).toBeLessThanOrEqual(card.y)
+  const attach = (await page.getByRole("button", { name: "Attach media" }).boundingBox())!
+  const counter = (await page.getByTestId("limits-trigger").boundingBox())!
+  expect(Math.abs(attach.y + attach.height / 2 - (counter.y + counter.height / 2))).toBeLessThanOrEqual(2)
   // Previews sit behind one 44px disclosure under the editor; an 800px screen opens it, and it folds away again.
   const disclosure = page.getByRole("button", { name: "Preview 1 version" })
   await expect(disclosure).toBeVisible()

@@ -1,5 +1,6 @@
 import { type ComposerHandle, type ComposerProps, createComposer } from "../compose/session.ts"
 import { Composer } from "../components/compose/Composer.tsx"
+import { PostActions, SaveState } from "../components/compose/PostActions.tsx"
 import { isCanvasMedia, type MediaRef } from "@postjr/domain/api"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
@@ -72,12 +73,21 @@ const Compose = (props: ComposerProps & {
   /** A copy of a thread with some parts out and the next one waiting: the post is publishing, not scheduled. */
   const partial = () => props.post?.publications.find((p) => p.betweenParts)
 
-  const heading = (
-    <div class="min-w-0">
-      <h1 class="title">{title()}</h1>
-      <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
-      <p class="t-meta text-muted-foreground" data-testid="draft-state">{partial() ? "Publishing" : composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, now())}` : "Draft"}<Show when={partial()}>{(copy) => <span data-testid="parts-status"> · {partsStatus(copy())}</span>}</Show></p>
-
+  /** The title row: the page title and the post's state at the left; Save draft, the "…" menu and Drafts at the right. It is as wide as the tray, and reads its own width. */
+  const titleRow = (
+    <div class="@container flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <div class="min-w-32 flex-1 basis-0">
+        <h1 class="title">{title()}</h1>
+        <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
+        <p class="t-meta text-muted-foreground">
+          <span data-testid="draft-state">{partial() ? "Publishing" : composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, now())}` : "Draft"}<Show when={partial()}>{(copy) => <span data-testid="parts-status"> · {partsStatus(copy())}</span>}</Show></span>
+          <SaveState composer={composer} />
+        </p>
+      </div>
+      <div class="pointer-events-auto flex shrink-0 items-center gap-2">
+        <PostActions composer={composer} />
+        {props.drafts()}
+      </div>
     </div>
   )
 
@@ -134,11 +144,8 @@ const Compose = (props: ComposerProps & {
             </For>
           </>}
         </Stage>
-        {/* The boxes take the pointer; the rest of the corner leaves the canvas under it reachable. */}
-        <div class="pointer-events-none absolute top-3 left-4 z-10 flex items-start gap-3">
-          {heading}
-          <div class="pointer-events-auto">{props.drafts()}</div>
-        </div>
+        {/* The row is the tray's width, so its actions end on the tray's right edge; its controls take the pointer, the rest leaves the canvas under it reachable. */}
+        <div class="pointer-events-none absolute top-3 left-4 z-10" style={{ width: dockWidth(previewsShown()) }}>{titleRow}</div>
       </Show>
       <Show when={ghost()}>
         {(g) => (
@@ -150,16 +157,13 @@ const Compose = (props: ComposerProps & {
         )}
       </Show>
       <Show when={narrow()}>
-        <div class="flex w-full items-start justify-between gap-4 px-5 pt-4 pb-1">
-          {heading}
-          <div class="flex items-center gap-2">{props.drafts()}</div>
-        </div>
+        <div class="w-full px-5 pt-4 pb-1">{titleRow}</div>
         {props.rail()}
       </Show>
       {/* From md up the editor starts under the title row, left-aligned with the title, the previews column beside it with the same top. Each grows to the window's foot and scrolls inside; the send bar is sticky at the editor's foot. */}
       <div ref={(el) => (row = el)} class="px-5 pt-3 md:pointer-events-none md:absolute md:top-24 md:left-4 md:flex md:items-start md:gap-6 md:p-0" style={{ "padding-bottom": narrow() ? `calc(1.75rem + ${keyboard()}px)` : undefined }}>
         <div
-          class="md:pointer-events-auto md:max-h-[calc(100dvh-8rem)] md:overflow-y-auto md:rounded-card"
+          class="md:pointer-events-auto md:max-h-[calc(100dvh-8rem)] md:overflow-y-auto md:rounded-card md:border md:border-border md:bg-background md:shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)]"
           style={{ width: narrow() ? undefined : dockWidth(previewsShown()) }}
           data-composer
         >
@@ -214,16 +218,17 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; dr
 
           const draftMedia = (refs: ReadonlyArray<MediaRef>) => Promise.all(refs.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? "")))
 
-          const [media, assets, variantMedia] = await Promise.all([
+          const [media, assets, variantMedia, threadMedia] = await Promise.all([
             draftMedia(initial.media),
             Promise.all([...new Set(initial.canvas.filter(isCanvasMedia).map((c) => c.assetId))].map((assetId) => getMedia(assetId))),
             Promise.all(initial.variants.flatMap((v) => (v.media ? [draftMedia(v.media).then((list) => [v.channelId, list] as const)] : []))).then(Object.fromEntries),
+            Promise.all(initial.thread.map((part) => draftMedia(part.media))),
           ])
 
-          return { initial, media, assets, variantMedia }
+          return { initial, media, assets, variantMedia, threadMedia }
         })
 
-        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} variantMedia={untrack(ready).variantMedia} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} rail={props.rail} />}</Show>
+        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} variantMedia={untrack(ready).variantMedia} threadMedia={untrack(ready).threadMedia} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} rail={props.rail} />}</Show>
       }}
     </Show>
   )

@@ -46,7 +46,6 @@ test("the network receives short links, a visit redirects and counts, and the po
 
   const id = new URL(page.url()).pathname.split("/").pop()!
   await postNow(page)
-  await page.getByRole("button", { name: "Publish now" }).click()
   await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible()
   await expect.poll(async () => (await fakePosts(request, handle)).length, { timeout: 20_000 }).toBe(1)
 

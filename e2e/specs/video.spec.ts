@@ -135,7 +135,6 @@ test("the composer trims and crops a video in the browser before it uploads", as
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.", { timeout: 60_000 })
   await page.screenshot({ path: test.info().outputPath("compose-video.png"), fullPage: true })
   await postNow(page)
-  await page.getByRole("button", { name: "Publish" }).click()
 
   await expect.poll(() => sentVideo(request, handle), { timeout: 30_000 }).toBeTruthy()
   const sent = (await sentVideo(request, handle))!

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Publication } from "../../packages/domain/src/api.ts"
-import { postNow, addAccounts, scheduleAt, expect, test, ownerState } from "../support.ts"
+import { postNow, addAccounts, customizeFor, scheduleAt, expect, test, ownerState } from "../support.ts"
 import { attachReceipts, connectFake, fakePosts, json, later, MINUTE, tick, unique, untilState } from "../support.ts"
 
 test("a post scheduled in the browser publishes after the tab is closed", async ({ browser, request, baseURL }) => {
@@ -64,17 +64,14 @@ test("customizing one channel's text leaves the others on the shared text", asyn
   const a = unique("shared")
   const b = unique("custom")
   await connectFake(request, a)
-  const custom = await connectFake(request, b)
+  await connectFake(request, b)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Shared text")
   await addAccounts(page, a, b)
-  await page.getByRole("button", { name: "Customize per account" }).click()
-  await page.getByRole("menuitem", { name: new RegExp(b) }).click()
-  const card = page.getByTestId(`variant-${custom.id}`)
-  await card.getByLabel(`Text for ${b}`).fill("Only for the second channel")
+  await customizeFor(page, new RegExp(b))
+  await page.getByRole("tabpanel").getByLabel(`Text for ${b}`).fill("Only for the second channel")
   await page.screenshot({ path: test.info().outputPath("customized.png"), fullPage: true })
   await postNow(page)
-  await page.getByRole("button", { name: "Publish" }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await expect.poll(async () => (await fakePosts(request, b)).map((p) => p.text)).toEqual(["Only for the second channel"])
   await expect.poll(async () => (await fakePosts(request, a)).map((p) => p.text)).toEqual(["Shared text"])

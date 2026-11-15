@@ -1,6 +1,6 @@
 /**
- * "Choose a time" in the phone's send bar, tapped with the page scrolled to its
- * foot, where the When control sits far above the screen.
+ * "Pick a time…" in the phone's send bar, tapped with the page scrolled to its
+ * foot, far from the writing card.
  *
  * Failure modes guarded against:
  * - the When panel opens attached to a control that is off screen, so the person sees nothing happen
@@ -11,7 +11,7 @@
 import { fileURLToPath } from "node:url"
 import { addAccounts, connectFake, expect, ownerState, test, unique } from "../support.ts"
 
-test("tapping Choose a time at the foot of the page opens the When panel in view, and a time can be chosen", async ({ browser, baseURL, request }) => {
+test("tapping Pick a time at the foot of the page opens the When panel in view, and a time can be chosen", async ({ browser, baseURL, request }) => {
   const handle = unique("foot")
   const more = [unique("foot"), unique("foot"), unique("foot")]
   await connectFake(request, handle)
@@ -26,10 +26,8 @@ test("tapping Choose a time at the foot of the page opens the When panel in view
   // The previews are open by default at this height, which is what makes the page long.
   await expect(page.getByRole("button", { name: /^Preview/ })).toHaveAttribute("aria-expanded", "true")
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  const choose = page.getByRole("button", { name: "Choose a time", exact: true })
+  const choose = page.getByTestId("time-trigger")
   await expect(choose).toBeInViewport()
-  const when = page.getByTestId("send-time")
-  expect(await when.evaluate((el) => el.getBoundingClientRect().bottom), "the When control starts above the screen").toBeLessThan(0)
   // CHOOSE_TIME_LABEL=before keeps the screenshots of a run on the unfixed code beside the fixed ones.
   const dir = fileURLToPath(new URL(`../results/choose-time/${process.env.CHOOSE_TIME_LABEL ?? "after"}`, import.meta.url))
   await page.screenshot({ path: `${dir}-1-scrolled.png` })
@@ -37,7 +35,6 @@ test("tapping Choose a time at the foot of the page opens the When panel in view
   await choose.tap()
   const panel = page.getByRole("dialog", { name: "When to post" })
   await expect(panel).toBeVisible()
-  await page.getByRole("radio", { name: "Schedule…" }).check()
   const field = page.getByLabel("Publish at")
   await expect(field).toBeVisible()
   await expect(panel).toHaveAttribute("data-state", "open")
@@ -57,9 +54,7 @@ test("tapping Choose a time at the foot of the page opens the When panel in view
   expect(fieldBox.height).toBeGreaterThanOrEqual(44)
 
   await field.fill("2030-06-01T09:30")
-  await page.getByRole("button", { name: "Tomorrow 9:00" }).tap()
-  await field.fill("2030-06-01T09:30")
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: /^Schedule · Sat 09:30$/ })).toBeVisible()
+  await expect(page.getByTestId("send-time")).toHaveText(/^Sat Jun 1 09:30/)
   await context.close()
 })

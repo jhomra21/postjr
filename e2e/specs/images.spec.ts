@@ -42,7 +42,6 @@ test("the composer resizes an image and fills an empty alt field automatically",
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
   await page.screenshot({ path: test.info().outputPath("compose-image.png"), fullPage: true })
   await postNow(page)
-  await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe("A fake description of the image.")
   // 2400x1200 PNG in, JPEG with the long side capped at IMAGE_TARGET.maxSide (2048) out.
   expect((await fakePosts(request, handle))[0]?.images[0]).toMatchObject({ mime: "image/jpeg", width: 2048, height: 1024 })
@@ -89,7 +88,6 @@ test("the composer resizes an image and fills an empty alt field automatically",
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
   await page.screenshot({ path: test.info().outputPath("cropped-image.png"), fullPage: true })
   await postNow(page)
-  await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await fakePosts(request, croppedHandle))[0]?.images[0]).toMatchObject({ mime: "image/jpeg", width: 20, height: 20 })
   await test.info().attach("cropped-image.json", { body: JSON.stringify(pixels), contentType: "application/json" })
 })

@@ -28,7 +28,7 @@ import { instance } from "../instance.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
   addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
-  pause, postNow, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
+  pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
 } from "../support.ts"
 
 const SCOPE = "https://www.googleapis.com/auth/youtube"
@@ -166,37 +166,35 @@ test("a YouTube account connects with offline access, one scope and a forced con
 
 test("the composer asks who can see the Short and whether it is made for kids, with no default, and sends only what was chosen", async ({ page, request }) => {
   const handle = unique("yt-compose")
-  await connectVia(request, "youtube", handle)
+  const channelId = await connectVia(request, "youtube", handle)
   const draft = await createPost(request, `Composed for ${handle}`, [{ assetId: await vertical(request), alt: "A test pattern" }])
   await page.goto(`/posts/${draft.id}`)
   await addAccounts(page, handle)
-  await page.getByRole("tab", { name: new RegExp(handle) }).click()
-  const panel = page.getByTestId("youtube-settings")
-  const privacy = panel.getByRole("combobox", { name: "Who can see this YouTube Short" })
+  // Both choices are in the YouTube preview card, once each; the composer card has no panel or help text of its own.
+  const card = page.getByTestId(`preview-${channelId}`).first()
+  await expect(page.getByTestId("youtube-settings")).toHaveCount(0)
+  await expect(page.getByText("YouTube needs your choices")).toHaveCount(0)
+  await expect(page.getByText("The first line of the text is the title")).toHaveCount(0)
+  const privacy = card.getByRole("combobox", { name: "Who can see this YouTube Short" })
+  await expect(page.getByRole("combobox", { name: "Who can see this YouTube Short" })).toHaveCount(1)
   await expect(privacy).toHaveValue("")
   expect(await privacy.locator("option").allTextContents()).toEqual(["Choose…", "Public", "Unlisted", "Private"])
-  const kids = panel.getByRole("radio", { name: "Yes, it is made for kids" })
-  const notKids = panel.getByRole("radio", { name: "No, it is not made for kids" })
-  await expect(kids).not.toBeChecked()
-  await expect(notKids).not.toBeChecked()
+  const kids = card.getByRole("combobox", { name: "Is this YouTube Short made for kids?" })
+  await expect(page.getByRole("combobox", { name: "Is this YouTube Short made for kids?" })).toHaveCount(1)
+  await expect(kids).toHaveValue("")
+  expect(await kids.locator("option").allTextContents()).toEqual(["Choose…", "Yes", "No"])
 
-  await postNow(page)
-  const publish = page.getByRole("button", { name: "Publish" })
-  const required = panel.getByRole("group", { name: "YouTube choices" })
-  await expect(required).toHaveAttribute("data-state", "needed")
+  const publish = postNowButton(page)
   await expect(page.getByTestId("issues").getByText("Choose who can see this YouTube Short.")).toBeVisible()
   await expect(publish).toBeDisabled()
   await expect(publish).toHaveAttribute("title", `@${handle}: Choose who can see this YouTube Short.`)
-  await expect(page.getByRole("tab", { name: new RegExp(handle) })).toContainText("needs choices")
   await page.screenshot({ path: shot("composer-required.png"), fullPage: true })
 
   // One answer is not enough: both are required.
   await privacy.selectOption({ label: "Unlisted" })
   await expect(page.getByTestId("issues").getByText("Say whether this YouTube Short is made for kids.")).toBeVisible()
   await expect(publish).toBeDisabled()
-  await notKids.check()
-  await expect(required).toHaveAttribute("data-state", "chosen")
-  await expect(page.getByRole("tab", { name: new RegExp(handle) })).not.toContainText("needs choices")
+  await kids.selectOption({ label: "No" })
   await expect(publish).toBeEnabled()
   await publish.click()
 
@@ -390,6 +388,9 @@ test("screenshots: Add an account, the composer's YouTube tab and the Shorts pre
     const { context, request, page } = await freshUser(browser, baseURL!, size)
     const handle = unique("yt-shot")
     const channelId = await connectVia(request, "youtube", handle)
+    // A second account, so the composer shows its version tabs beside the YouTube one.
+    const other = unique("x-shot")
+    await connectVia(request, "x", other)
     const draft = await createPost(request, `How we cut our build from ten minutes to one\nThe write-up, with the three changes that mattered most, is at https://example.com/build #buildinpublic`, [{ assetId: await vertical(request), alt: "A test pattern" }])
 
     await page.goto("/accounts")
@@ -401,8 +402,7 @@ test("screenshots: Add an account, the composer's YouTube tab and the Shorts pre
     await page.keyboard.press("Escape")
 
     await page.goto(`/posts/${draft.id}`)
-    await addAccounts(page, handle)
-    await postNow(page)
+    await addAccounts(page, handle, other)
     // On a phone the previews sit behind a disclosure, which starts open.
     const card = page.getByTestId(`preview-${channelId}`).first()
     await expect(card).toBeVisible()
@@ -412,6 +412,8 @@ test("screenshots: Add an account, the composer's YouTube tab and the Shorts pre
     await expect(card.getByTestId("shorts-title")).not.toContainText("write-up")
     await expect(card.getByRole("combobox", { name: "Who can see this YouTube Short" })).toBeVisible()
     await expect(card.getByText("Who can see it")).toHaveCount(1)
+    await expect(card.getByRole("combobox", { name: "Is this YouTube Short made for kids?" })).toBeVisible()
+    await expect(page.getByText("YouTube needs your choices")).toHaveCount(0)
     await page.getByRole("tab", { name: new RegExp(handle) }).click()
     await page.screenshot({ path: shot(`composer-youtube-tab-${label}.png`), fullPage: true })
 

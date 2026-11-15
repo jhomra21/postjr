@@ -61,6 +61,7 @@ test("the thumbnail carries a reminder while the alt text is missing and a phone
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveCount(0)
   await thumbnail.tap()
   const alt = page.getByRole("textbox", { name: "Alt text" })
+  // The fake describer answers after the tools open; clearing before it lands is overwritten by its text.
   await expect(alt).toHaveValue("A fake description of the image.")
   await alt.fill("")
   await expect(thumbnail.getByTestId("alt-reminder")).toHaveText("No alt")

@@ -12,11 +12,11 @@ const NEAR = 0.2
 type Count = { readonly network: Network; readonly room: number; readonly share: number }
 
 /** One entry per network: the account with the least room left, the way the network's limit is met. */
-const countsOf = (channels: ReadonlyArray<Channel>, draft: Draft): ReadonlyArray<Count> => {
+const countsOf = (channels: ReadonlyArray<Channel>, draft: Draft, part?: number): ReadonlyArray<Count> => {
   const tightest = new Map<Network, Count>()
 
   for (const c of channels) {
-    const room = roomOf(draft, c)
+    const room = roomOf(draft, c, part)
     const share = room / rulesOf(c).maxChars
     const best = tightest.get(c.network)
 
@@ -34,11 +34,11 @@ type Limit = { readonly key: string; readonly network: Network; readonly handle?
  * Every limit the post meets, tightest first: one row per network, or one per account where accounts on the same
  * network have different room (their own copies, or a longer limit such as X Premium).
  */
-const limitsOf = (channels: ReadonlyArray<Channel>, draft: Draft): ReadonlyArray<Limit> => {
+const limitsOf = (channels: ReadonlyArray<Channel>, draft: Draft, part?: number): ReadonlyArray<Limit> => {
   const byNetwork = new Map<Network, Array<{ channel: Channel; room: number; share: number }>>()
 
   for (const channel of channels) {
-    const room = roomOf(draft, channel)
+    const room = roomOf(draft, channel, part)
     const entry = { channel, room, share: room / rulesOf(channel).maxChars }
     byNetwork.set(channel.network, [...(byNetwork.get(channel.network) ?? []), entry].toSorted((a, b) => a.share - b.share))
   }
@@ -56,8 +56,8 @@ const limitsOf = (channels: ReadonlyArray<Channel>, draft: Draft): ReadonlyArray
  * What the networks have room for. A network is named only when it is within 20% of its limit or over it; otherwise
  * one line gives the nearest limit ("X limit · 150 left"). Every width uses this one counter.
  */
-export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; readonly draft: Draft }) => {
-  const counts = () => countsOf(props.channels, props.draft)
+export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; readonly draft: Draft; /** One part's count (0 is the post, 1 its first reply); the whole thread's when omitted. */ readonly part?: number }) => {
+  const counts = () => countsOf(props.channels, props.draft, props.part)
   const near = () => counts().filter((c) => c.share <= NEAR)
   const nearest = () => counts().reduce<Count | undefined>((best, c) => (best === undefined || c.share < best.share ? c : best), undefined)
 
@@ -84,7 +84,7 @@ export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; read
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Character limits for every account" data-testid="limits-list">
         <ul class="t-body space-y-1 p-2">
-          <For each={limitsOf(props.channels, props.draft)} keyed={(limit) => limit.key}>
+          <For each={limitsOf(props.channels, props.draft, props.part)} keyed={(limit) => limit.key}>
             {(limit) => (
               <li class="flex items-start gap-2" data-testid="limit-row" data-network={limit().network}>
                 <span class="mt-0.5"><AccountMark network={limit().network} size={20} /></span>

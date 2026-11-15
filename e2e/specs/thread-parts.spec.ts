@@ -222,28 +222,28 @@ test("the composer sets when the rest goes, for the post and per account; previe
   for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
     const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport })
     const page = await context.newPage()
-    const part = (n: number) => page.getByRole("textbox", { name: `Part ${n}`, exact: true })
+    const reply = (n: number) => page.getByRole("textbox", { name: `Reply ${n}`, exact: true })
 
     try {
       await page.goto("/compose")
       await addAccounts(page, bluesky.handle, instagram, tiktok)
       await page.getByLabel("Text", { exact: true }).fill(`Parts that wait ${tag} ${name}`)
-      await page.getByRole("button", { name: "Add to thread" }).click()
-      await part(2).fill("The details, once people liked it.")
+      await page.getByRole("button", { name: "Add reply" }).click()
+      await reply(1).fill("The details, once people liked it.")
       // Centred first: a button at the screen's foot sits under a phone's send bar, which returns when the click blurs the field.
-      await page.getByRole("button", { name: "Add to thread" }).evaluate((el) => el.scrollIntoView({ block: "center" }))
-      await page.getByRole("button", { name: "Add to thread" }).click()
-      await part(3).fill("And the link.")
+      await page.getByRole("button", { name: "Add reply" }).evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await page.getByRole("button", { name: "Add reply" }).click()
+      await reply(2).fill("And the link.")
 
       // The post-wide choice sets every part; each part can still be changed.
       const rest = page.getByTestId("send-rest").getByRole("combobox")
       await expect(rest.locator("option")).toHaveText(["Right away", "After 30 minutes", "When it reaches 50 likes"])
       await rest.selectOption("likes")
-      await expect(page.getByLabel("When to post part 2")).toHaveValue("likes")
-      await expect(page.getByLabel("Likes before part 3")).toHaveValue("50")
+      await expect(page.getByLabel("When to post reply 1")).toHaveValue("likes")
+      await expect(page.getByLabel("Likes before reply 2")).toHaveValue("50")
       await expect(page.getByTestId("count-wait-note")).toContainText("stops after 7 days")
-      await expect(page.getByTestId("parts-left-out")).toHaveText("TikTok cannot take parts. Only part 1 goes there.")
-      await page.getByLabel("Likes before part 2").fill("20")
+      await expect(page.getByTestId("parts-left-out")).toHaveText("TikTok cannot take replies. Only the first post goes there.")
+      await page.getByLabel("Likes before reply 1").fill("20")
       await expect(rest).toHaveValue("set")
 
       // Instagram shows the parts as comments under the post; Bluesky as a connected thread.
@@ -251,7 +251,7 @@ test("the composer sets when the rest goes, for the post and per account; previe
       await expect(page.getByTestId(`preview-${bluesky.channelId}`).getByRole("list", { name: "Thread" }).getByRole("listitem")).toHaveCount(3)
 
       // Comments need no media, so the parts raise no problem of their own for Instagram beyond its first part.
-      await expect(page.getByTestId("issues")).not.toContainText("Part 2: Instagram")
+      await expect(page.getByTestId("issues")).not.toContainText("Reply 1: Instagram")
       await page.getByTestId(`preview-${instagramId}`).scrollIntoViewIfNeeded()
       await page.getByTestId(`preview-${instagramId}`).screenshot({ path: `${dir}/preview-instagram-${name}.png` })
       await page.getByTestId(`preview-${bluesky.channelId}`).screenshot({ path: `${dir}/preview-bluesky-${name}.png` })

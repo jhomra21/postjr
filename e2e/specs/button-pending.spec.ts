@@ -15,7 +15,7 @@
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import type { Locator, Page } from "@playwright/test"
-import { addAccounts, connectFake, expect, OWNER, ownerState, postNow, SIGNED_OUT, test, unique } from "../support.ts"
+import { addAccounts, connectFake, expect, OWNER, ownerState, SIGNED_OUT, test, unique } from "../support.ts"
 
 const out = fileURLToPath(new URL("../results/ux-pass/pending/", import.meta.url))
 const HOLD_MS = 1500
@@ -53,9 +53,8 @@ test("Publish now shows a spinner on the button that was pressed, and only that 
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Pending post")
   await addAccounts(page, handle)
-  await postNow(page)
   await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
-  const publish = page.getByRole("button", { name: "Publish now", exact: true })
+  const publish = page.getByRole("button", { name: "Post now", exact: true })
   const draft = page.getByRole("button", { name: "Save draft" })
   const width = (await publish.boundingBox())!.width
   const writes = await slow(page, (method, path) => method !== "GET" && path.startsWith("/v1/posts"))

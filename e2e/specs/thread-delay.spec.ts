@@ -177,25 +177,25 @@ test("the composer sets a wait per part, and the rows say how far a thread got a
   for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
     const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport })
     const page = await context.newPage()
-    const part = (n: number) => page.getByRole("textbox", { name: `Part ${n}`, exact: true })
+    const reply = (n: number) => page.getByRole("textbox", { name: `Reply ${n}`, exact: true })
 
     try {
       await page.goto("/compose")
       await addAccounts(page, account.handle)
       await page.getByLabel("Text", { exact: true }).fill(`A thread with a wait ${tag} ${name}`)
-      await page.getByRole("button", { name: "Add to thread" }).click()
-      await part(2).fill("An hour later: the numbers.")
-      await page.getByRole("button", { name: "Add to thread" }).click()
-      await part(3).fill("And a day after that: what we learned.")
+      await page.getByRole("button", { name: "Add reply" }).click()
+      await reply(1).fill("An hour later: the numbers.")
+      await page.getByRole("button", { name: "Add reply" }).click()
+      await reply(2).fill("And a day after that: what we learned.")
 
       // The default is right after; the menu offers the presets and a custom number of minutes.
-      const when2 = page.getByLabel("When to post part 2")
-      await expect(when2).toHaveValue("0")
-      await expect(when2.locator("option")).toHaveText(["Right away", "After 5 min", "After 15 min", "After 1 h", "After 3 h", "After 1 d", "Custom", "When it reaches likes", "When it gets comments"])
-      await when2.selectOption("60")
-      await page.getByLabel("When to post part 3").selectOption("custom")
-      await page.getByLabel("Minutes before part 3").fill("90")
-      await expect(page.getByLabel("Minutes before part 3")).toHaveValue("90")
+      const when1 = page.getByLabel("When to post reply 1")
+      await expect(when1).toHaveValue("0")
+      await expect(when1.locator("option")).toHaveText(["Right away", "After 5 min", "After 15 min", "After 1 h", "After 3 h", "After 1 d", "Custom", "When it reaches likes", "When it gets comments"])
+      await when1.selectOption("60")
+      await page.getByLabel("When to post reply 2").selectOption("custom")
+      await page.getByLabel("Minutes before reply 2").fill("90")
+      await expect(page.getByLabel("Minutes before reply 2")).toHaveValue("90")
 
       // The phone's send bar is out of sight while a field has focus.
       await page.locator(":focus").blur()

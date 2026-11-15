@@ -8,7 +8,7 @@
  * - "Write something or attach media" and "needs an image" shown on a draft nobody has written in
  * - the same problem listed once per account
  * - the send bar floats over the editor while the keyboard is up, or stays hidden after it
- * - Choose a time scrolls the page to the When control instead of opening beside its own button
+ * - Pick a time scrolls the page to the writing card instead of opening beside its own button
  * - a panel taller or wider than the screen, or a date field that takes no time
  * - a popover that vanishes with no closing state, or stays clickable after it closes
  *
@@ -16,7 +16,7 @@
  */
 import { fileURLToPath } from "node:url"
 import { devices, type Page, webkit } from "@playwright/test"
-import { connectFake, expect, ownerState, test, unique } from "../support.ts"
+import { connectFake, expect, ownerState, postNowButton, test, unique } from "../support.ts"
 
 const label = process.env.COMPOSE_PHONE_LABEL ?? "after"
 const frames = fileURLToPath(new URL("../results/compose-phone/", import.meta.url))
@@ -64,24 +64,23 @@ phoneTest("ticking accounts in the phone menu does not move the card behind it",
   await menu.getByRole("button", { name: /^Done/ }).tap()
   await expect(menu).toBeHidden()
 
-  for (const handle of handles) await expect(row.getByRole("button", { name: /Add recipient/ }).getByText(handle, { exact: true })).toBeVisible()
+  for (const handle of handles) await expect(row.locator("span.border-control").getByText(handle, { exact: true })).toBeVisible()
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
   await shot(page, "3-closed")
 
   // "To", the chips and the add control are one group: the label sits against the first chip, and the add control follows the last chip or starts a line under the first.
-  const trigger = row.getByRole("button", { name: /Add recipient/ })
-  const to = (await trigger.getByText("To", { exact: true }).boundingBox())!
-  const chips = trigger.locator("span.border-control")
+  const to = (await row.getByText("To", { exact: true }).boundingBox())!
+  const chips = row.locator("span.border-control")
   const first = (await chips.first().boundingBox())!
   const last = (await chips.last().boundingBox())!
-  const add = (await trigger.locator("span.border-dashed").boundingBox())!
+  const add = (await row.getByRole("button", { name: /Add recipient/ }).boundingBox())!
   expect(first.x - (to.x + to.width), "the label sits against the first chip").toBeLessThanOrEqual(12)
 
   if (add.y > last.y + 1) expect(Math.abs(add.x - first.x), "a wrapped add control starts under the first chip").toBeLessThanOrEqual(1)
   else expect(add.x - (last.x + last.width), "the add control follows the last chip").toBeLessThanOrEqual(12)
 })
 
-phoneTest("with one account the To row is one line: the label, the chip and the add control", async ({ phone: page, request }) => {
+phoneTest("with one account the To row is the label, the chip and the add control, on at most two touch-sized lines", async ({ phone: page, request }) => {
   const handle = unique("one")
   await connectFake(request, handle)
   await page.goto("/compose")
@@ -91,7 +90,7 @@ phoneTest("with one account the To row is one line: the label, the chip and the 
   await menu.getByRole("button", { name: /^Done/ }).tap()
   await expect(menu).toBeHidden()
   const row = page.getByTestId("to-row")
-  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(48)
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(2 * 44 + 8)
   await shot(page, "3b-one-account")
 })
 
@@ -111,8 +110,8 @@ phoneTest("an untouched draft lists no requirement problems, and a real problem 
   await expect(page.getByText("Write something or attach media.")).toHaveCount(0)
   await shot(page, "4-untouched")
   // The send button keeps saying why it is off.
-  await expect(page.getByRole("button", { name: "Choose a time" })).toBeDisabled()
-  expect(await page.getByRole("button", { name: "Choose a time" }).getAttribute("title")).toContain("Write something or attach media.")
+  await expect(postNowButton(page)).toBeDisabled()
+  expect(await postNowButton(page).getAttribute("title")).toContain("Write something or attach media.")
 
   await page.getByLabel("Text", { exact: true }).fill("x".repeat(600))
   await expect(issues.locator("li")).toHaveCount(1)
@@ -123,7 +122,7 @@ phoneTest("an untouched draft lists no requirement problems, and a real problem 
 phoneTest("the send bar steps aside while a text field has focus and returns on blur", async ({ phone: page, request }) => {
   await connectFake(request, unique("bar"))
   await page.goto("/compose")
-  const bar = page.getByTestId("send-bar")
+  const bar = page.getByTestId("send-control")
   await expect(bar).toBeVisible()
   await shot(page, "6-bar-idle")
   const text = page.getByLabel("Text", { exact: true })
@@ -137,7 +136,7 @@ phoneTest("the send bar steps aside while a text field has focus and returns on 
   await expect(bar).toBeVisible()
 })
 
-phoneTest("Choose a time opens from its own button, above the send bar, without scrolling the page", async ({ phone: page, request }) => {
+phoneTest("Pick a time opens from its own button, above the send bar, without scrolling the page", async ({ phone: page, request }) => {
   const handles = [unique("when"), unique("when")]
 
   for (const handle of handles) await connectFake(request, handle)
@@ -153,7 +152,7 @@ phoneTest("Choose a time opens from its own button, above the send bar, without 
   // The first autosave gives the draft its address; scrolling before it lands would be undone by it.
   await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  const choose = page.getByRole("button", { name: "Choose a time", exact: true })
+  const choose = page.getByTestId("time-trigger")
   await expect(choose).toBeInViewport()
   const scrolled = await page.evaluate(() => window.scrollY)
   await shot(page, "8-footer")
@@ -162,7 +161,6 @@ phoneTest("Choose a time opens from its own button, above the send bar, without 
   await expect(panel).toHaveAttribute("data-state", "open")
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
   expect(await page.evaluate(() => window.scrollY), "the page stayed where it was").toBe(scrolled)
-  await page.getByRole("radio", { name: /Schedule/ }).check()
   const field = page.getByLabel("Publish at")
   await expect(field).toBeVisible()
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
@@ -179,15 +177,15 @@ phoneTest("Choose a time opens from its own button, above the send bar, without 
   await field.fill("2030-06-01T09:30")
   await page.keyboard.press("Escape")
   await expect(panel).toBeHidden()
-  await expect(page.getByRole("button", { name: /^Schedule · Sat 09:30$/ })).toBeVisible()
+  await expect(page.getByTestId("send-time")).toHaveText(/^Sat Jun 1 09:30/)
 
-  // The When control in the page opens the same panel beside itself.
-  await page.getByTestId("send-time").evaluate((el) => el.scrollIntoView({ block: "center" }))
-  await page.getByTestId("send-time").tap()
+  // With a time chosen the chevron of the split button opens the same panel above itself.
+  const change = page.getByRole("button", { name: "Change time" })
+  await change.tap()
   await expect(panel).toHaveAttribute("data-state", "open")
-  const pill = (await page.getByTestId("send-time").boundingBox())!
+  const chevron = (await change.boundingBox())!
   const open = (await panel.boundingBox())!
-  expect(Math.min(Math.abs(open.y - (pill.y + pill.height)), Math.abs(open.y + open.height - pill.y)), "next to the pill").toBeLessThanOrEqual(12)
+  expect(chevron.y - (open.y + open.height), "above the chevron and close to it").toBeLessThanOrEqual(12)
 })
 
 phoneTest("a popover closes through a closing state, then leaves nothing clickable", async ({ phone: page, request }) => {

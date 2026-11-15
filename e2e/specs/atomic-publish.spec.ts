@@ -15,7 +15,7 @@
  */
 import { Schema } from "effect"
 import { Post, Publication } from "../../packages/domain/src/api.ts"
-import { addAccounts, expect, postNow, test, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, type Page } from "../support.ts"
 import { attachReceipts, clientId, connectFake, fakePosts, json, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const postId = clientId
@@ -50,7 +50,6 @@ const prepare = async (page: Page, handle: string) => {
   await page.getByLabel("Text", { exact: true }).fill("Atomic publish")
   await addAccounts(page, handle)
   await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
-  await postNow(page)
 }
 
 const visibility = (page: Page, state: string) => page.evaluate((state) => {
@@ -80,7 +79,7 @@ test("composer publishes in one keepalive request without a schedule call", asyn
   await prepare(page, handle)
   const writes: string[] = []
   page.on("request", (r) => { if (["POST", "PATCH"].includes(r.method()) && r.url().includes("/v1/posts")) writes.push(`${r.method()} ${new URL(r.url()).pathname}`) })
-  await page.getByRole("button", { name: "Publish now", exact: true }).click()
+  await page.getByRole("button", { name: "Post now", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible()
   await expect.poll(() => fakePosts(request, handle)).toHaveLength(1)
   expect(writes).toHaveLength(1)
@@ -144,7 +143,7 @@ test("a dropped committed response retries the identical request after becoming 
     await visibility(page, "hidden")
     await route.abort("failed")
   })
-  await page.getByRole("button", { name: "Publish now", exact: true }).click()
+  await page.getByRole("button", { name: "Post now", exact: true }).click()
   await expect.poll(() => committed?.id).toBeTruthy()
   // The composer's own status; the sidebar can carry a reconnect notice (role status) from an earlier test's channel.
   await expect(page.getByRole("main").getByRole("status").filter({ hasText: "Publishing" })).toHaveText("Publishing…")
@@ -231,7 +230,6 @@ test("composer publishes an existing draft with one revision-checked update", as
   await addAccounts(page, handle)
   // The edit autosaved; the publish edits the revision that left.
   await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
-  await postNow(page)
   const current = await json(await request.get(`/v1/posts/${draft.id}`), Post)
   expect(current).toMatchObject({ body: "Published edit", channelIds: expect.arrayContaining([expect.any(String)]) })
   const writes: { url: string; method: string; data: SaveInput }[] = []
@@ -240,7 +238,7 @@ test("composer publishes an existing draft with one revision-checked update", as
       writes.push({ url: r.url(), method: r.method(), data: r.postDataJSON() })
     }
   })
-  await page.getByRole("button", { name: "Publish now", exact: true }).click()
+  await page.getByRole("button", { name: "Post now", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible()
   expect(writes).toHaveLength(1)
   expect(writes[0]!.method).toBe("PATCH")
@@ -291,7 +289,7 @@ for (const status of [422, 503]) {
 
       return route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ message: "Server refused" }) })
     })
-    await page.getByRole("button", { name: "Publish now", exact: true }).click()
+    await page.getByRole("button", { name: "Post now", exact: true }).click()
     await expect(page.getByRole("alert")).toHaveText("Server refused")
     expect(calls).toBe(1)
     await receipt("http-no-retry", { status, calls })
@@ -308,7 +306,7 @@ test("composer stops after three network retries", async ({ page, request }) => 
 
     return route.abort("failed")
   })
-  await page.getByRole("button", { name: "Publish now", exact: true }).click()
+  await page.getByRole("button", { name: "Post now", exact: true }).click()
   await expect(page.getByRole("alert")).toBeVisible()
   expect(bodies).toHaveLength(4)
   expect(new Set(bodies).size).toBe(1)

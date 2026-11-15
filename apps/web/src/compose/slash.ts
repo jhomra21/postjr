@@ -1,4 +1,4 @@
-export type SlashCommand = "to" | "group" | "now" | "schedule" | "draft" | "attach" | "note" | "copy"
+export type SlashCommand = "to" | "group" | "now" | "schedule" | "draft" | "attach" | "note" | "copy" | "reply"
 
 export const slashAt = (value: string, caret: number) => {
   const before = value.slice(0, caret)
@@ -21,6 +21,7 @@ export const commands: ReadonlyArray<{ command: SlashCommand; label: string }> =
   { command: "attach", label: "/attach" },
   { command: "note", label: "/note" },
   { command: "copy", label: "/copy account" },
+  { command: "reply", label: "/reply" },
 ]
 
 export const isSlashCommand = (value: string): value is SlashCommand => commands.some((item) => item.command === value)

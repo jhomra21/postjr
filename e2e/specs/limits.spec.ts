@@ -14,7 +14,7 @@
 import { fileURLToPath } from "node:url"
 import type { Page } from "@playwright/test"
 import { connectVia } from "../oauth.ts"
-import { addAccounts, connectFake, expect, ownerState, settled, test, unique } from "../support.ts"
+import { addAccounts, customizeFor, connectFake, expect, ownerState, settled, test, unique } from "../support.ts"
 
 const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(`../results/limits/${name}.png`, import.meta.url)) })
 
@@ -122,8 +122,7 @@ test("accounts on one network with different room get a row each, with their han
   await page.keyboard.press("Escape")
 
   // Giving the second account its own, longer copy makes the two differ.
-  await page.getByRole("button", { name: "Customize per account" }).click()
-  await page.getByRole("menuitem", { name: new RegExp(second) }).click()
+  await customizeFor(page, new RegExp(second))
   await page.getByLabel(new RegExp(`^Text for .*${second}`)).first().fill("A longer copy that only the second account sends")
   await page.getByTestId("limits-trigger").click()
   const rows = list.getByTestId("limit-row")

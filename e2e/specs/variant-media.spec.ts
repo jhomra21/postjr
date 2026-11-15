@@ -15,7 +15,7 @@
 import { mkdir } from "node:fs/promises"
 import { Post } from "../../packages/domain/src/api.ts"
 import { LANDSCAPE_PNG, SQUARE_JPG, uploadImage } from "../fixtures.ts"
-import { addAccounts, connectFake, expect, fakePosts, json, later, postNow, test, unique, untilState } from "../support.ts"
+import { addAccounts, customizeFor, connectFake, expect, fakePosts, json, later, postNow, test, unique, untilState } from "../support.ts"
 
 const SHOTS = "results/variant-media"
 
@@ -99,15 +99,14 @@ test("the composer gives one account its own media, previews it and publishes it
   await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: LANDSCAPE_PNG })
   await expect(page.locator('[aria-label="Media in the post"] li img')).toHaveCount(1)
 
-  await page.getByRole("button", { name: "Customize per account" }).click()
-  await page.getByRole("menuitem", { name: new RegExp(b) }).click()
+  await customizeFor(page, new RegExp(b))
   await page.getByTestId(`variant-media-${second.id}`).getByRole("button", { name: "Use different media" }).click()
   const own = page.getByRole("list", { name: "Media for this account" })
   await expect(own.locator("img")).toHaveCount(1)
   await own.locator("li").first().hover()
   await page.getByRole("button", { name: "Edit image 1" }).click()
   await page.getByRole("button", { name: "Remove image 1" }).click()
-  await expect(page.getByTestId(`variant-media-${second.id}`)).toContainText("No media for this account")
+  await expect(page.getByTestId(`variant-${second.id}`)).toContainText("no media")
   await expect(page.getByTestId(`preview-${second.id}`).locator("img")).toHaveCount(0)
   await expect(page.getByTestId(`preview-${first.id}`).locator("img")).toHaveCount(1)
   await page.screenshot({ path: `${SHOTS}/no-media-1440.png` })
@@ -140,7 +139,6 @@ test("the composer gives one account its own media, previews it and publishes it
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await postNow(page)
-  await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await fakePosts(request, a))[0]?.images.length).toBe(1)
   await expect.poll(async () => (await fakePosts(request, b))[0]?.images.length).toBe(1)
   const [sentA, sentB] = [(await fakePosts(request, a))[0]!.images[0]!, (await fakePosts(request, b))[0]!.images[0]!]

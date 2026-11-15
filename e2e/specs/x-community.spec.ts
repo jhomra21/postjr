@@ -150,7 +150,6 @@ test("a group saves a community per X account, and choosing it sets the communit
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await postNow(page)
-  await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(() => tweetsOf(x.handle)).toEqual([{ text: "My own words", communityId: ID }])
   await test.info().attach("x-community-composer.json", { body: JSON.stringify(tweetsOf(x.handle), null, 2), contentType: "application/json" })
 })

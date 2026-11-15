@@ -1,10 +1,11 @@
 import type { Channel, Note } from "@postjr/domain/api"
 import { ulid } from "ulid"
-import { createMemo, createSignal } from "solid-js"
+import { createMemo, createSignal, flush } from "solid-js"
 import type { SlashOption } from "../components/compose/SlashMenu.tsx"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
 import type { Draft } from "./draft.ts"
 import { commands, isSlashCommand, matches, slashAt, type SlashCommand } from "./slash.ts"
+import type { SaveMode } from "./session.ts"
 import { parseWhen } from "./when.ts"
 
 type SlashState = NonNullable<ReturnType<typeof slashAt>>
@@ -18,7 +19,8 @@ export const createSlashMenu = (deps: {
   readonly draft: () => Draft
   readonly setDraft: (update: (draft: Draft) => void) => void
   readonly setTab: (id: string) => void
-  readonly save: (schedule: boolean) => Promise<void>
+  readonly save: (mode: SaveMode) => Promise<void>
+  readonly addPart: () => void
   readonly openFilePicker: () => void
   readonly addNote: (note: typeof Note.Type) => boolean
   readonly focusBody: (start: number) => void
@@ -75,7 +77,7 @@ export const createSlashMenu = (deps: {
       commands.some(({ command }) => command.startsWith(parsed.command))
     )
 
-    const noArguments = ["now", "draft", "attach", "note"].includes(parsed?.command ?? "")
+    const noArguments = ["now", "draft", "attach", "note", "reply"].includes(parsed?.command ?? "")
     const closesWithoutArguments = parsed !== null && noArguments && /\s/.test(parsed.token.slice(parsed.command.length))
 
     setState(recognized && !closesWithoutArguments ? parsed : null)
@@ -97,12 +99,16 @@ export const createSlashMenu = (deps: {
     if (scheduled && "error" in scheduled) return
 
     replaceCommandText(current)
+    // A save reads the draft at once, and must not see the command text still in it.
+    flush()
 
-    if (command === "now") deps.setDraft((draft) => { draft.when = "now" })
+    if (command === "now") void deps.save("now")
 
-    if (command === "schedule" && scheduled && "at" in scheduled) deps.setDraft((draft) => { draft.when = "later"; draft.at = toLocalInput(scheduled.at) })
+    if (command === "schedule" && scheduled && "at" in scheduled) deps.setDraft((draft) => { draft.at = toLocalInput(scheduled.at) })
 
-    if (command === "draft") void deps.save(false)
+    if (command === "draft") void deps.save("draft")
+
+    if (command === "reply") deps.addPart()
 
     if (command === "attach") deps.openFilePicker()
 

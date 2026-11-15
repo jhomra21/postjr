@@ -13,7 +13,7 @@
  * - Tab leaves the text box and the menu stays open over the next control
  */
 import { mkdir } from "node:fs/promises"
-import { addAccounts, connectFake, designShot, expect, json, ownerState, settled, test, unique } from "../support.ts"
+import { addAccounts, customizeFor, connectFake, designShot, expect, json, ownerState, settled, test, unique } from "../support.ts"
 import { Post, Group } from "../../packages/domain/src/api.ts"
 
 test.beforeEach(async () => mkdir("../docs/design/round-2/built/slash", { recursive: true }))
@@ -109,7 +109,7 @@ test("the menu closes when focus leaves the text box", async ({ page }) => {
 
 test("slash activates only at whitespace, Escape preserves text, and command modes apply", async ({ page, request }) => {
   const handle = unique("slash-actions")
-  const channel = await connectFake(request, handle)
+  await connectFake(request, handle)
   const otherHandle = unique("slash-actions-other")
   await connectFake(request, otherHandle)
   const groupName = unique("slash-group")
@@ -149,7 +149,7 @@ test("slash activates only at whitespace, Escape preserves text, and command mod
   await text.fill("/")
   await page.keyboard.type("now")
   await page.keyboard.press("Enter")
-  await expect(page.getByRole("button", { name: "Publish now", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Post now", exact: true })).toBeVisible()
   await expect(text).toHaveValue("")
 
   await text.fill("/schedule tomorrow 9am")
@@ -178,7 +178,8 @@ test("slash activates only at whitespace, Escape preserves text, and command mod
   await page.getByLabel("Text", { exact: true }).fill("/copy slash")
   await page.keyboard.press("Enter")
   await expect(page.getByRole("tab", { name: new RegExp(handle) })).toHaveAttribute("aria-selected", "true")
-  await expect(page.getByLabel(`Text for ${handle} on Test network`)).toBeVisible()
+  // /copy only picks the account's tab; its text stays the shared text until "Customize text".
+  await expect(page.getByText("Posts the shared text and media.")).toBeVisible()
   await page.getByRole("tab", { name: "Shared" }).click()
 
   await text.fill("/")
@@ -186,9 +187,8 @@ test("slash activates only at whitespace, Escape preserves text, and command mod
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await expect(text).toHaveValue("")
 
-  await page.getByRole("button", { name: "Customize per account" }).click()
-  await page.getByRole("menuitem", { name: new RegExp(handle) }).click()
-  const accountCopy = page.getByTestId(`variant-${channel.id}`).getByRole("textbox")
+  await customizeFor(page, new RegExp(handle))
+  const accountCopy = page.getByRole("tabpanel").getByLabel(new RegExp(`^Text for .*${handle}`))
   await accountCopy.fill("/now")
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await expect(accountCopy).toHaveValue("/now")
