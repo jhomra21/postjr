@@ -665,3 +665,13 @@ Reads `status` from the channel list. `needs_reconnect` is drawn as "Disconnecte
 - The daily reconcile reads at most 50 stale rows a run (oldest first, 23-hour threshold); a Stripe 404 counts as canceled. A failed read skips that row and the run goes on.
 - The subscription table is rebuilt (migration 0042) with CHECKs: (status = 'past_due') = (past_due_since IS NOT NULL) and 	rial_refused = 0 OR status = 'canceled'. Existing rows that broke them are repaired in the copy.
 - Dropped: none.
+
+## Review fixes (batch A follow-up)
+
+Fixed: Settle a subscription's outcome from its write; make Checkout, deletion and reconcile race-safe
+
+- Admission is decided by the write, not by reads before it. The subscription write reports whether it landed (D1 changes); a live subscription whose write did not land because the workspace is gone or deleting, or the row holds another live subscription, is cancelled at Stripe. The event is recorded as handled only after that settles; if the cancel fails the handler answers 5xx and Stripe retries. The preflight usable/liveElsewhere reads are gone. E2E: `billing-machine.spec.ts` "two subscriptions for one workspace arriving together" and "a workspace deleted while the webhook was mid-way" (the fake Stripe's `gateReads` stops the handler at its subscription read).
+- Checkout creation sends a Stripe `Idempotency-Key` of workspace plus the Checkout it replaces, then stores the session with a compare-and-set on `checkout_session_id`; a click that loses the set returns the stored session. E2E: "two Checkout clicks at once open one session".
+- `deleteAccount`: everything after the `deleting_since` mark is one failure boundary that clears it. A D1 read failure between the mark and the batch cannot be injected in the e2e suite, so this has no e2e test; the previous per-operation handlers are replaced by the single `Effect.onError`.
+- Reconcile writes `event_created` cut to the whole second, Stripe's resolution for a webhook's `created`, so a cancellation made in the second of a reconcile still applies (`>=`). Limit: an older event from that same second also applies. E2E: "a cancellation made in the second of a reconcile still applies".
+- Channel statuses: connect, refresh, deauthorize, disconnect and `unreachable` now take their status from `channelStep` (bound as a parameter, each write keeping its own guard on `credential_version` or `status`). No observable behaviour changed, so no failing e2e exists for this one; the existing channel-health, reconnect, accounts and meta-callbacks specs cover it.

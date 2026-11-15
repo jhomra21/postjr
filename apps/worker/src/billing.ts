@@ -149,16 +149,27 @@ export const startCheckout = (workspaceId: string, userId: string) =>
     if (opened?.state === "complete" && !row) return yield* new Conflict({ message: CHECKOUT_PAID })
     const user = (yield* first<{ email: string }>("SELECT email FROM user WHERE id = ?1", userId))!
 
+    const previous = workspace?.checkout_session_id ?? null
+
+    // The attempt is the Checkout it replaces: clicks made at once share a key, so Stripe answers them with one session.
     const session = yield* createCheckoutSession({
       workspaceId,
       email: user.email,
       customerId: row?.stripe_customer_id ?? null,
       trialDays: !row || row.trial_used === 0 ? PLAN.trialDays : null,
+      idempotencyKey: `checkout-${workspaceId}-${previous ?? "first"}`,
     })
 
-    yield* run("UPDATE workspace SET checkout_session_id = ?2 WHERE id = ?1", workspaceId, session.id)
+    // Kept only if no other attempt kept its own first; that one is the Checkout to return.
+    const kept = yield* run("UPDATE workspace SET checkout_session_id = ?2 WHERE id = ?1 AND checkout_session_id IS ?3 AND deleting_since IS NULL", workspaceId, session.id, previous)
 
-    return { url: session.url }
+    if (kept === 1) return { url: session.url }
+    const current = yield* first<{ checkout_session_id: string | null }>("SELECT checkout_session_id FROM workspace WHERE id = ?1", workspaceId)
+    const winner = current?.checkout_session_id ? yield* readCheckout(current.checkout_session_id) : null
+
+    if (winner?.state === "open") return { url: winner.url }
+
+    return yield* new Conflict({ message: "Checkout is already being set up. Try again in a moment." })
   })
 
 /** Stripe's customer portal, once a customer exists. */

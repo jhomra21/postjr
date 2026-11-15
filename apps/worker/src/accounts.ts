@@ -40,40 +40,47 @@ export const deleteAccount = (userId: string) =>
     // A deletion that fails leaves the account as it was, so its mark goes too.
     const unmark = run(`UPDATE workspace SET deleting_since = NULL WHERE id ${inWorkspaces}`, ids).pipe(Effect.ignore)
 
-    // The account must never be gone while Stripe keeps charging: a refusal or an outage stops the deletion here.
-    if (billingOn()) {
-      // Marked first: a Checkout that completes from here on is cancelled by the webhook, not recorded, so no subscription appears after the live ones below were read.
-      yield* run(`UPDATE workspace SET deleting_since = ?2 WHERE id ${inWorkspaces}`, ids, Date.now())
+    // Marked first: a Checkout that completes from here on is cancelled by the webhook, not recorded, so no subscription appears after the live ones below were read.
+    if (billingOn()) yield* run(`UPDATE workspace SET deleting_since = ?2 WHERE id ${inWorkspaces}`, ids, Date.now())
 
-      const live = yield* all<{ stripe_subscription_id: string }>(
-        `SELECT stripe_subscription_id FROM subscription WHERE workspace_id ${inWorkspaces} AND stripe_subscription_id IS NOT NULL AND status != 'canceled'`,
-        ids,
-      )
+    // Everything after the mark is one failure boundary: whatever goes wrong there, the account stays as it was, so its mark goes too.
+    const removal = Effect.gen(function* () {
+      // The account must never be gone while Stripe keeps charging: a refusal or an outage stops the deletion here.
+      if (billingOn()) {
+        const live = yield* all<{ stripe_subscription_id: string }>(
+          `SELECT stripe_subscription_id FROM subscription WHERE workspace_id ${inWorkspaces} AND stripe_subscription_id IS NOT NULL AND status != 'canceled'`,
+          ids,
+        )
 
-      yield* Effect.forEach(live, (row) => cancelSubscription(row.stripe_subscription_id), { discard: true }).pipe(Effect.onError(() => unmark))
-    }
+        yield* Effect.forEach(live, (row) => cancelSubscription(row.stripe_subscription_id), { discard: true })
+      }
 
-    const assets = yield* all<{ id: string; r2_key: string }>(`SELECT id, r2_key FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids)
-    yield* batch([
-      stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
-      stmt(`DELETE FROM publication_part WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
-      stmt(`DELETE FROM publication WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM review_comment WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM review_link WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM post_variant WHERE post_id IN (SELECT id FROM post WHERE workspace_id ${inWorkspaces})`, ids),
-      stmt(`DELETE FROM post WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM support_request WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM short_link WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM series WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM subscription WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM oauth_state WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM api_key WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM channel WHERE workspace_id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM workspace_member WHERE user_id = ?2 OR workspace_id ${inWorkspaces}`, ids, userId),
-      stmt(`DELETE FROM workspace WHERE id ${inWorkspaces}`, ids),
-      stmt(`DELETE FROM "user" WHERE id = ?1`, userId),
-    ]).pipe(Effect.onError(() => unmark))
+      const assets = yield* all<{ id: string; r2_key: string }>(`SELECT id, r2_key FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids)
+      yield* batch([
+        stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
+        stmt(`DELETE FROM publication_part WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
+        stmt(`DELETE FROM publication WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM review_comment WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM review_link WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM post_variant WHERE post_id IN (SELECT id FROM post WHERE workspace_id ${inWorkspaces})`, ids),
+        stmt(`DELETE FROM post WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM support_request WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM short_link WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM series WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM subscription WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM oauth_state WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM api_key WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM channel WHERE workspace_id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM workspace_member WHERE user_id = ?2 OR workspace_id ${inWorkspaces}`, ids, userId),
+        stmt(`DELETE FROM workspace WHERE id ${inWorkspaces}`, ids),
+        stmt(`DELETE FROM "user" WHERE id = ?1`, userId),
+      ])
+
+      return assets
+    })
+
+    const assets = yield* removal.pipe(Effect.onError(() => unmark))
     yield* removeFiles(workspaces, assets).pipe(
       Effect.catchCause((cause) => Effect.sync(() => console.error("deleting an account's media files failed", cause))),
     )

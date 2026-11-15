@@ -16,6 +16,8 @@ export interface StripeSetup {
   readonly refuseCancel?: boolean
   /** Holds a paid Checkout's webhooks back until `releaseWebhooks`. */
   readonly hold?: boolean
+  /** Makes the fake's subscription reads wait (a webhook handler stops mid-way) until set false. */
+  readonly gateReads?: boolean
   /** The card fingerprint the next Checkouts pay with; "" returns to a new card each time. */
   readonly card?: string
 }

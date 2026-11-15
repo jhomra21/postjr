@@ -1,6 +1,6 @@
 import { type Channel, ConnectFailed, LIMITS, NotFound, PlanRequired } from "@postjr/domain/api"
 import { ACCOUNT_LIMIT_MESSAGE } from "@postjr/domain/billing"
-import { channelStep } from "@postjr/domain/channel"
+import { type ChannelState, channelStep } from "@postjr/domain/channel"
 import { EXPIRING_SIGN_IN, MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@postjr/domain/networks"
 import { adapters } from "@postjr/providers"
 import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@postjr/providers/adapter"
@@ -124,9 +124,9 @@ const saveCredentials = (row: ChannelRow, stored: StoredCredentials, lease: stri
     const ct = yield* encrypt(JSON.stringify(stored.data), credentialsScope(row))
 
     const changed = yield* run(
-      `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3, credential_version = credential_version + 1
+      `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = ?7, last_error = NULL, updated_at = ?3, credential_version = credential_version + 1
        WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected' AND credential_version = ?6`,
-      ct, stored.accessExpiresAt, Date.now(), row.id, lease, row.credential_version,
+      ct, stored.accessExpiresAt, Date.now(), row.id, lease, row.credential_version, channelStep(row.status, "refreshed"),
     )
 
     if (changed === 1) return { credentials: stored.data, version: row.credential_version + 1 } satisfies Fresh
@@ -152,14 +152,21 @@ const saveCredentials = (row: ChannelRow, stored: StoredCredentials, lease: stri
  * `unreachable` (the provider could not answer) keeps the status and the version and only records the error on an
  * active channel, leaving `last_checked_at` as it was so the next daily check tries again.
  */
-export const applyChannelEvent = (channel: Pick<ChannelRow, "id" | "status">, event: "auth_failed" | "unreachable", reason: string, readVersion: number) =>
-  event === "unreachable"
-    ? run("UPDATE channel SET last_error = ?1 WHERE id = ?2 AND status = 'active' AND credential_version = ?3", reason, channel.id, readVersion)
-    : run(
-        `UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3, credential_version = credential_version + 1
-         WHERE id = ?4 AND status != 'disconnected' AND credential_version = ?5`,
-        channelStep(channel.status, event), reason, Date.now(), channel.id, readVersion,
-      )
+export const applyChannelEvent = (channel: Pick<ChannelRow, "id" | "status">, event: "auth_failed" | "unreachable", reason: string, readVersion: number) => {
+  const next = channelStep(channel.status, event)
+
+  if (event === "unreachable") {
+    return next === "active"
+      ? run("UPDATE channel SET last_error = ?1 WHERE id = ?2 AND status = ?3 AND credential_version = ?4", reason, channel.id, next, readVersion)
+      : Effect.succeed(0)
+  }
+
+  return run(
+    `UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3, credential_version = credential_version + 1
+     WHERE id = ?4 AND status != 'disconnected' AND credential_version = ?5`,
+    next, reason, Date.now(), channel.id, readVersion,
+  )
+}
 
 const clampChars = (text: string, max: number) => (text.length <= max ? text : Array.from(text).slice(0, max).join(""))
 
@@ -186,7 +193,7 @@ export const upsertChannel = (o: {
     const now = Date.now()
     const profile = storable(o.profile)
 
-    const existing = yield* first<{ id: string; status: string }>(
+    const existing = yield* first<{ id: string; status: ChannelState }>(
       "SELECT id, status FROM channel WHERE workspace_id = ?1 AND network = ?2 AND external_id = ?3",
       o.workspaceId, o.network, o.profile.externalId,
     )
@@ -200,12 +207,12 @@ export const upsertChannel = (o: {
     const written = yield* run(
       `INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_url, instance_domain,
          credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at, meta_user_id)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?11, ?11, ?13 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?14, ?11, ?11, ?11, ?13 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
        ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
-         access_expires_at = ?10, status = 'active', last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
+         access_expires_at = ?10, status = ?14, last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
          meta_user_id = coalesce(?13, meta_user_id)`,
       id, o.workspaceId, o.network, profile.externalId, profile.handle, profile.displayName, profile.avatarUrl,
-      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, profile.metaUserId ?? null,
+      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, profile.metaUserId ?? null, channelStep(existing?.status ?? null, "connected"),
     )
 
     if (written === 0) return yield* new PlanRequired({ message: ACCOUNT_LIMIT_MESSAGE, reason: "account_limit" })
@@ -314,7 +321,7 @@ export const disconnectStatements = (channelId: string, now: number, forget = fa
   // Mastodon reuses one token per app and account, so revoking it could
   // cut off another connection. Disconnect forgets the token instead.
   [
-    stmt(`UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1${forget ? FORGET_PROFILE : ""} WHERE id = ?1`, channelId, now),
+    stmt(`UPDATE channel SET status = ?3, credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1${forget ? FORGET_PROFILE : ""} WHERE id = ?1`, channelId, now, channelStep(null, "disconnected")),
     stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", channelId, now),
     stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
     // Parked work with nothing public yet stops too; a later reconnect must not publish it.
