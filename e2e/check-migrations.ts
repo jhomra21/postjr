@@ -44,6 +44,9 @@ const seed = new Map([
   ["0046_youtube.sql", `
     INSERT INTO channel (id, workspace_id, network, external_id, handle, credentials_ct, status, created_at, updated_at)
       VALUES ('c4', 'w1', 'youtube', 'UC-1', '@dave', x'01', 'active', 0, 0);`],
+  ["0049_more_networks.sql", `
+    INSERT INTO channel (id, workspace_id, network, external_id, handle, credentials_ct, status, created_at, updated_at)
+      VALUES ('c5', 'w1', 'pinterest', 'pin-1', 'erin', x'01', 'active', 0, 0);`],
 ])
 
 for (const file of files) {
@@ -63,7 +66,7 @@ const images = db.query<{ n: number }, []>("SELECT count(*) AS n FROM media_asse
 const channels = db.query<{ networks: string }, []>("SELECT group_concat(network, ',') AS networks FROM (SELECT network FROM channel ORDER BY id)").get()
 const members = db.query<{ n: number }, []>("SELECT count(*) AS n FROM channel_group_member").get()
 
-if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || images?.n !== 1 || members?.n !== 2 || channels?.networks !== "fake,tiktok,linkedin,youtube") {
+if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || images?.n !== 1 || members?.n !== 2 || channels?.networks !== "fake,tiktok,linkedin,youtube,pinterest") {
   console.error("migration check failed", { violations, attempts, publications, images, members, channels })
   process.exit(1)
 }
@@ -174,7 +177,7 @@ console.log("a publication row holds what its state needs")
 // Channels that existed before the credential version start at 0, and a new one cannot omit it.
 const versions = db.query<{ v: number }, []>("SELECT credential_version AS v FROM channel ORDER BY id").all().map((r) => r.v)
 
-if (versions.join() !== "0,0,0,0") {
+if (versions.join() !== "0,0,0,0,0") {
   console.error("channels that predate the credential version must start at 0", versions)
   process.exit(1)
 }
