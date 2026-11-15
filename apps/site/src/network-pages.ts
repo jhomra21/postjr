@@ -211,6 +211,32 @@ const COPY: Record<Id, Copy> = {
       ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
+  slack: {
+    title: "Schedule Slack Messages (Coming Soon) | PostJr",
+    description: "Schedule messages to Slack channels with PostJr: text and images, posted as the PostJr app, with replies in a thread. Waiting on Slack's app review.",
+    headline: "Schedule Slack messages",
+    lede: "Write a message, choose the channels and a time. PostJr posts it as the PostJr app when the time comes. The connection is ready and waits for Slack's app review.",
+    soon: "Slack is coming soon. PostJr cannot connect to Slack until Slack approves the app, and Slack has not yet. Until then you can write and check messages against these limits, but not send them.",
+    waitingOn: "Slack",
+    counted: "Slack's formatting applies: *bold*, _italic_, ~strike~ and `code` format the text, and PostJr escapes & < > so a message never pings @channel by accident.",
+    does: [
+      "Lets you choose which channels of a workspace to post in; each channel is one account.",
+      "Posts text with up to 10 PNG, JPEG or GIF images, uploaded to Slack as files, with their alt text.",
+      "Sends later parts of a thread as replies in the message's thread.",
+      "Deletes a posted message from Slack, from the calendar or through the API.",
+    ],
+    know: [
+      "PostJr posts as its own app, never as you. Invite it to a private channel first (/invite @PostJr); public channels need no invite.",
+      "A message is text and images. PostJr does not send video or other files to Slack yet.",
+      "Slack limits an app to about one message a second in a channel. When Slack asks PostJr to slow down, the message waits and goes out after.",
+      "PostJr's app asks for permission to read channel messages only to find a message whose confirmation was lost, so it is never posted twice.",
+    ],
+    faq: [
+      ["Can PostJr post to a private channel?", "Yes, once someone adds the PostJr app to it with /invite @PostJr. Private channels the app is not in are not listed."],
+      ["Does the message show my name?", "No. It shows the PostJr app as the sender."],
+      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+    ],
+  },
   threads: {
     title: "Schedule Threads Posts (Coming Soon) | PostJr",
     description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",

@@ -32,7 +32,7 @@ export interface MockProps {
 const partMedia = (m: MockProps, part: number) => (part === 0 ? m.media : (m.followUps[part - 1]?.media ?? []))
 
 /** Networks with a mock; any other (the test network) keeps the plain card. */
-export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube"])
+export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube", "slack"])
 
 // Line icons on a 24 grid, drawn after Lucide's (ISC) shapes, which match the networks' own.
 const GLYPHS = {
@@ -434,6 +434,39 @@ const YouTubeMock = (props: { readonly m: MockProps }) => {
   )
 }
 
+/** Slack: the channel's name on top, the message from the PostJr app (never the account's owner) with its APP tag, and later parts as replies in the thread under it. */
+const SlackMock = (props: { readonly m: MockProps }) => {
+  const app = (): MockProps => ({ ...props.m, name: "PostJr" })
+
+  return (
+    <div class="mock-font text-[#1d1c1d]">
+      <p class="t-mock-14-18 border-b border-[#dddddd] px-4 py-2 font-bold" data-testid="slack-channel">{props.m.handle}</p>
+      <div class="flex gap-2 px-4 py-3">
+        <Face m={app()} px={36} corners="rounded-lg" />
+        <div class="min-w-0 flex-1">
+          <div class="t-mock-14-18 flex items-baseline gap-1.5">
+            <span class="font-black">PostJr</span>
+            <span class="t-mock-12 rounded-[3px] bg-[#e8e8e8] px-1 font-bold text-[#616061]">APP</span>
+            <span class="t-mock-12 text-[#616061]">now</span>
+          </div>
+          <PostText m={props.m} part={0} size="t-mock-15-20" link="text-[#1264a3]" />
+          <Show when={props.m.media.length > 0}><div class="mt-2 max-w-[22.5rem]"><MediaGrid media={props.m.media} network="slack" place={props.m.place} /></div></Show>
+          <Show when={props.m.followUps.length > 0}>
+            <p class="t-mock-12 mt-2 font-semibold text-[#1264a3]">{props.m.followUps.length} {props.m.followUps.length === 1 ? "reply" : "replies"}</p>
+            <ol class="mt-1 flex flex-col gap-2 border-l-2 border-[#dddddd] pl-3" aria-label="Replies in the thread">
+              <For each={props.m.followUps}>
+                {(reply, i) => (
+                  <li class="t-mock-14-18 wrap-anywhere whitespace-pre-wrap">{linked(reply.body, "text-[#1264a3]")}<Show when={reply.media.length > 0}><span class="t-mock-12 block text-[#616061]">{reply.media.length} {reply.media.length === 1 ? "image" : "images"}</span></Show><span class="sr-only">Reply {i() + 1}</span></li>
+                )}
+              </For>
+            </ol>
+          </Show>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** The post as the account's network draws it. Only a network in `MOCKED` has one. */
 export const NetworkMock = (props: MockProps) => (
   <Switch>
@@ -445,5 +478,6 @@ export const NetworkMock = (props: MockProps) => (
     <Match when={props.channel.network === "instagram"}><InstagramMock m={props} /></Match>
     <Match when={props.channel.network === "tiktok"}><TikTokMock m={props} /></Match>
     <Match when={props.channel.network === "youtube"}><YouTubeMock m={props} /></Match>
+    <Match when={props.channel.network === "slack"}><SlackMock m={props} /></Match>
   </Switch>
 )

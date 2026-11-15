@@ -32,7 +32,7 @@ export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { messa
 export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()("TooManyRequests", { message: Schema.String, retryAfter: Schema.Finite }, { httpApiStatus: 429 }) {}
 
 /** Networks whose accounts connect through the network's own consent page. */
-export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x", "linkedin", "youtube"])
+export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "slack"])
 
 /** The network refused a request made for the owner: a connect attempt (bad password, unknown instance), or reading an account's options. */
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
@@ -965,7 +965,7 @@ export const Health = Schema.Struct({
   /** This instance can send mail, so it offers password reset and email verification. */
   mail: Schema.Boolean,
   /** Networks that need the owner's developer app, and whether this instance has it. */
-  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean }),
+  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean, slack: Schema.Boolean }),
   /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Coming soon". */
   metaLive: Schema.Boolean,
   /** Origin of the public site that holds the privacy, terms and data-deletion pages. */
@@ -1003,7 +1003,15 @@ export class Account extends HttpApiGroup.make("account")
   .middleware(Authenticated) {}
 
 /** Where a consent page sends the browser back. */
-const CALLBACK = "Redirects to /accounts with `connected` (a new channel), `reconnected` (the same channel again) or `error`."
+const CALLBACK = "Redirects to /accounts with `connected` (a new channel), `reconnected` (the same channel again), `choose` (a Slack workspace is signed in and its channels are waiting to be chosen, with `network=slack`) or `error`."
+
+/** The destinations one sign-in reaches, such as a Slack workspace's channels, waiting for the person to choose which become accounts. */
+export const PendingChoice = Schema.Struct({
+  workspace: Schema.String,
+  channels: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, isPrivate: Schema.Boolean, connected: Schema.Boolean })),
+})
+
+export type PendingChoice = typeof PendingChoice.Type
 
 export class Channels extends HttpApiGroup.make("channels")
   .add(
@@ -1066,6 +1074,27 @@ export class Channels extends HttpApiGroup.make("channels")
       query: { code: Schema.optional(Schema.String), state: Schema.String, error: Schema.optional(Schema.String), error_description: Schema.optional(Schema.String) },
       success: Schema.Void,
     }).annotateMerge(doc("Network callback", CALLBACK)),
+  )
+  .add(
+    HttpApiEndpoint.get("pendingChoice", "/channels/oauth/:network/choose/:state", {
+      params: { network: OAuthNetwork, state: Schema.String },
+      success: PendingChoice,
+      error: [NotFound],
+    }).annotateMerge(doc(
+      "List the channels to choose from",
+      "After Slack's consent page, its callback redirects to /accounts with `choose` and `network=slack`. This lists that workspace's channels (public ones, and private ones the PostJr app was invited to), valid for 10 minutes; `connected` marks channels that are already accounts.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("choose", "/channels/oauth/:network/choose/:state", {
+      params: { network: OAuthNetwork, state: Schema.String },
+      payload: Schema.Struct({ channelIds: Schema.NonEmptyArray(Schema.String) }),
+      success: Schema.Array(Channel),
+      error: [NotFound, ConnectFailed, PlanRequired],
+    }).annotateMerge(doc(
+      "Connect the chosen channels",
+      `Makes one account of each chosen channel (a Slack channel is an account: its id is the account's id, its handle "#name"). ${PLAN_GATE}`,
+    )),
   )
   .add(
     HttpApiEndpoint.post("reconnect", "/channels/:id/reconnect", {

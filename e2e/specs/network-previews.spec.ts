@@ -11,6 +11,7 @@
  * - a long text is not cut where LinkedIn and Instagram cut it, or "see more" does not open it
  * - the video network shows no video, or shows no cover for a photo post; a text-only post leaves TikTok without its empty frame
  * - a YouTube Short's mock loses the Shorts mark or the channel handle, draws an image, or asks for "who can see it" as an error line instead of in the card
+ * - a Slack message loses its channel, its PostJr APP tag, or its replies in the thread
  * - the text becomes editable inside a mock, or loses its name for assistive tech ("Text for <account>")
  */
 import { Schema } from "effect"
@@ -18,7 +19,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
-import { connectVia } from "../oauth.ts"
+import { connectSlack, connectVia } from "../oauth.ts"
 import { addAccounts, expect, FAKE, json, test, unique, type APIRequestContext } from "../support.ts"
 
 const OUT = fileURLToPath(new URL(`../results/previews-v4/${process.env.PREVIEWS_LABEL ?? "after"}/`, import.meta.url))
@@ -61,6 +62,14 @@ const connectOAuth = async (request: APIRequestContext, network: "x" | "threads"
   return { network, handle, channelId: await connectVia(request, network, handle) }
 }
 
+/** A Slack account is a channel the owner chose; the composer and the preview name it `#<handle>-general`. */
+const connectSlackAccount = async (request: APIRequestContext): Promise<Account> => {
+  const handle = unique("pv-slack")
+  const [channel] = await connectSlack(request, handle)
+
+  return { network: "slack", handle: `${handle}-general`, channelId: channel!.id }
+}
+
 const LONG = "We rebuilt the scheduler this quarter and learned three things the hard way: queues forget, clocks drift, and every retry needs a name. Read the write-up at https://example.com/scheduler and tell us what you would have done. #buildinpublic @sam"
 
 const SCENARIOS = {
@@ -96,6 +105,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
       await connectOAuth(request, "linkedin"),
       await connectOAuth(request, "tiktok"),
       await connectOAuth(request, "youtube"),
+      await connectSlackAccount(request),
     ]
 
     const created = await request.post("/v1/posts", { data: await SCENARIOS[scenario](request) })
@@ -132,6 +142,8 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
           if (THREAD_NETWORKS.has(account.network)) await expect(preview.getByRole("list", { name: "Thread" }).getByRole("listitem")).toHaveCount(3)
           // Instagram's later parts are the first comments under the post.
           else if (account.network === "instagram") await expect(preview.getByRole("list", { name: "Comments" }).getByRole("listitem")).toHaveCount(2)
+          // Slack's later parts are replies in the message's thread.
+          else if (account.network === "slack") await expect(preview.getByRole("list", { name: "Replies in the thread" }).getByRole("listitem")).toHaveCount(2)
           else await expect(preview.getByText(/posts part 1 only/)).toBeVisible()
         } else {
           await expect(preview.getByRole("list", { name: "Thread" })).toHaveCount(0)
@@ -184,6 +196,12 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
           await expect(preview.getByText("Choose who can see this YouTube Short.")).toHaveCount(0)
 
           if (scenario === "text-only") await expect(preview.getByText("No video or photos yet")).toBeVisible()
+        }
+
+        // A Slack message is from the PostJr app, in the channel; its APP tag is drawn, and the image shows without an ALT mark.
+        if (account.network === "slack") {
+          await expect(preview.getByTestId("slack-channel")).toHaveText(`#${account.handle}`)
+          await expect(preview.getByText("APP", { exact: true })).toBeVisible()
         }
 
         // TikTok draws the cover of a photo post; a post with no image draws none.

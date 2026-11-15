@@ -32,6 +32,19 @@ export const saveState = (o: {
     )
   })
 
+/** Reads what an attempt saved without using it up, for a step that is shown before it is finished. Null when it is unknown, used or expired. */
+export const peekState = (workspaceId: string, network: string, state: string) =>
+  Effect.gen(function* () {
+    const saved = yield* first<{ verifier_ct: ArrayBuffer; expires_at: number }>(
+      "SELECT verifier_ct, expires_at FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3",
+      state, workspaceId, network,
+    )
+
+    if (!saved || saved.expires_at < Date.now()) return null
+
+    return yield* decrypt(saved.verifier_ct, ["oauth", state])
+  })
+
 /**
  * Takes a connect attempt back, once: the row is deleted as it is read, and
  * only for the workspace and network that started it. Null when it is

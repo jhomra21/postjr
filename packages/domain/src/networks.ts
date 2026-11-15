@@ -1,6 +1,6 @@
 import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, linkedinLength, mastodonLength, utf8Bytes, xLength } from "./text.ts"
 
-export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube"] as const
+export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube", "slack"] as const
 
 export type Network = (typeof Networks)[number]
 
@@ -9,7 +9,7 @@ export type Network = (typeof Networks)[number]
  * the networks it shares; the test network's is for local runs. YouTube's is PostJr's own: every upload spends one of the
  * project's 100 a day (docs/networks/youtube.md).
  */
-export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6 }
+export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6, slack: 50 }
 
 /**
  * Networks whose APIs cannot delete a post. The owner deletes such a copy in
@@ -32,7 +32,7 @@ export const RECONNECT_NOTICE_MS = 7 * 24 * 60 * 60 * 1000
  * LinkedIn is out: a comment needs w_member_social_feed, which "Share on LinkedIn" does not grant (comments-api, 2026-11).
  * Threads replies need threads_manage_replies (create-replies, 2026-11).
  */
-export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon", "threads"])
+export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon", "threads", "slack"])
 
 /**
  * Networks whose later parts are comments on the published post, in order. Instagram needs instagram_manage_comments
@@ -118,6 +118,7 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   mastodon: "Mastodon connects the account signed in on that server in this browser. For another account, sign out there first.",
   linkedin: "LinkedIn connects the account signed in on linkedin.com in this browser. For another account, sign out there first. LinkedIn asks you to connect again every 60 days.",
   youtube: "YouTube connects a channel of the Google account you choose. If the account has several channels, Google asks which one.",
+  slack: "Slack connects one workspace and asks which channels to post in; each channel is one account. PostJr posts as the PostJr app. For a private channel, invite the app first: /invite @PostJr.",
 }
 
 export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
@@ -553,6 +554,21 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         imagePixels: null,
         gifPixels: null,
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: YOUTUBE_SHORT_MAX_MS, maxPixels: null, squareOrTaller: true },
+      }
+    case "slack":
+      // chat.postMessage and the block reference (docs.slack.dev, 2026-11): the text rides in a section block, which takes 3,000
+      // characters. Images go up as files and show as image blocks (PNG, JPEG, GIF).
+      return {
+        label: "Slack",
+        maxChars: 3000,
+        length: (text) => text.length,
+        maxImages: 10,
+        requiresMedia: false,
+        imageMimes: new Set(["image/jpeg", "image/png", "image/gif"]),
+        imageBytes: 20 * 1024 * 1024,
+        imagePixels: null,
+        gifPixels: null,
+        video: null,
       }
   }
 }
