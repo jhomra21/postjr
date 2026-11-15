@@ -32,9 +32,9 @@ The server does not advertise Client ID Metadata Documents, so Claude registers 
 
 ## Risks to settle before submitting
 
-1. **Tool descriptions that tell the model to call other tools.** Anthropic's criteria reject descriptions that instruct the model to call other tools or change its behavior. Several PostJr descriptions give sequence hints, for example `create_post` ("call get_tiktok_options first", "call list_pinterest_boards", "call get_reddit_options"), and `get_reddit_options`, `get_tiktok_options` and `list_pinterest_boards` say what to do before posting. They are facts about what a network needs, not hidden instructions, but a reviewer may flag them. If the scan flags one, reword it as a requirement ("a TikTok post needs `privacy` from `get_tiktok_options`").
+1. **Tool descriptions that tell the model to call other tools.** Done. Anthropic's criteria reject descriptions that instruct the model to call other tools or change its behavior. `create_post`, `get_tiktok_options`, `list_pinterest_boards`, `delete_posts`, `cancel_post` and the publication delete tool now state requirements and where a value comes from ("a TikTok copy needs privacy ... one of the options get_tiktok_options returns") with no "call X first". Every fact is kept.
 2. **`create_post` description is about 5,000 characters.** It holds every network's media and field rules. It is accurate and useful to an agent, but long. Moving the per-network rules into the input schema's field descriptions would shorten it. Not done here because it changes what agents read and the parity specs compare it.
-3. **Privacy policy does not mention AI apps.** <https://postjr.com/privacy> says what PostJr keeps and where it goes, but not that a connected AI app (Claude, ChatGPT) can read the person's posts, accounts and review comments through the MCP server, nor that a person can revoke an agent in Settings. Add a short "AI apps you connect" section before submitting. Legal text is the owner's to write.
+3. **Privacy policy and AI apps.** Done. <https://postjr.com/privacy> has an "AI apps you connect" section: what a connected app can read and change, that PostJr keeps only tool arguments and not the conversation, and that Settings revokes an app. `site.spec.ts` checks it. The owner should still read the wording.
 4. **No web support page.** The only contact is `support@postjr.com`. The portal accepts a support contact, so an email works here.
 
 ## Portal fields
@@ -148,8 +148,8 @@ Not recommended: adding a fake adapter to prod behind an allow-list. It changes 
 
 ## What the owner must do
 
-1. Add the privacy-policy section on AI apps (risk 3).
-2. Decide on risks 1 and 2 (descriptions).
+1. Read the privacy-policy section on AI apps (risk 3).
+2. Decide on risk 2 (description length).
 3. Set up the reviewer workspace above.
 4. Submit at <https://claude.ai/directory/manage> with the fields above.
 5. Separately, publish the Claude Code plugin: create `jhomra21/postjr-plugins` from `plugins/claude/` (see its README). That is a different channel from this directory; Anthropic's plugin directory has its own form at <https://claude.com/docs/plugins/submit>.

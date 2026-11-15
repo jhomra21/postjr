@@ -83,8 +83,8 @@ Run all eight with the reviewer account before submitting, and fix `plugin.json`
 
 ## Risks to settle before submitting
 
-1. **Privacy policy must say what the plugin returns to ChatGPT.** OpenAI requires the policy to disclose data types returned. <https://postjr.com/privacy> does not mention AI apps. Add a section (posts, connected account names and handles, publication results, review comments, feed and webhook settings, plan status).
-2. **Tool descriptions.** OpenAI wants descriptions that say when to use the tool and are accurate, with no instructions that favor or steer. `create_post` is about 5,000 characters and tells the model to call `get_tiktok_options`, `list_pinterest_boards` and `get_reddit_options` first. It is accurate, but long. A scan may flag it; reword to requirements if so.
+1. **Privacy policy must say what the plugin returns to ChatGPT.** Done. <https://postjr.com/privacy> has an "AI apps you connect" section listing the data types a connected app can reach.
+2. **Tool descriptions.** OpenAI wants descriptions that say when to use the tool and are accurate, with no instructions that favor or steer. The "call X first" wording is gone; descriptions now state requirements and where a value comes from. `create_post` is still about 5,000 characters. A scan may flag the length.
 3. **Minimal outputs.** OpenAI asks tools not to return session, trace or internal IDs. PostJr returns its own post and publication IDs, which later calls need. If flagged, explain they are needed to refer to a post.
 4. **Age suitability (13 to 17).** The plugin posts what the user writes; it generates no content. Say so in the review note if asked.
 5. **Plan limits.** On ChatGPT Business only admins and owners can add a custom MCP server (OpenAI's help article 12584461). The page at `/agents` links to it instead of repeating plan rules.
@@ -105,8 +105,8 @@ Same plan as [claude.md](claude.md#reviewer-demo-workspace-plan-only): one revie
 ## What the owner must do
 
 1. Verify the OpenAI organization and grant Apps Management Write.
-2. Add the `/.well-known/openai-apps-challenge` route when the portal shows the token.
-3. Update the privacy policy (risk 1).
+2. Set the token the portal shows as the `OPENAI_APPS_CHALLENGE` variable and deploy. The route `/.well-known/openai-apps-challenge` already serves it as plain text (404 while unset).
+3. Read the privacy-policy section on AI apps (risk 1).
 4. Build the reviewer workspace and run the eight test cases.
 5. Host the demo video and add its URL to `plugin.json`.
 6. Run `bun run plugin:chatgpt`, upload the zip, connect and scan, submit.
