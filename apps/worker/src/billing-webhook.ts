@@ -1,7 +1,7 @@
-import { isLive, type SubscriptionStatus } from "@postjr/domain/billing"
+import type { SubscriptionStatus } from "@postjr/domain/billing"
 import { Effect, Option, Schema } from "effect"
 import { sha256Hex } from "./crypto.ts"
-import { batch, first, stmt } from "./db.ts"
+import { batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, announceBilling } from "./events.ts"
 import { advanceSeries } from "./series.ts"
@@ -59,19 +59,27 @@ const toMillis = (seconds: number | null | undefined) => (seconds === null || se
 const workspaceByColumn = (column: "stripe_subscription_id" | "stripe_customer_id", value: string) =>
   Effect.map(first<{ workspace_id: string }>(`SELECT workspace_id FROM subscription WHERE ${column} = ?1`, value), (row) => row?.workspace_id ?? null)
 
-/** Whether a workspace can hold a plan: it exists and is not being deleted. */
-const usable = (workspaceId: string) =>
-  Effect.map(first<{ deleting_since: number | null }>("SELECT deleting_since FROM workspace WHERE id = ?1", workspaceId), (row) => row !== null && row.deleting_since === null)
-
-/** Whether the workspace's row already holds a live subscription other than this one. */
-const liveElsewhere = (workspaceId: string, subscriptionId: string) =>
+/**
+ * Whether a write that did not land left `subscriptionId` with no place: the workspace is gone or being deleted, or its
+ * row holds another live subscription. Read after the write, so it states what the write itself ran into. A write
+ * refused as older than the row, with the row on this subscription, is not this.
+ */
+const homeless = (workspaceId: string, subscriptionId: string) =>
   Effect.map(
-    first<{ stripe_subscription_id: string | null; status: SubscriptionStatus }>("SELECT stripe_subscription_id, status FROM subscription WHERE workspace_id = ?1", workspaceId),
-    (row) => row !== null && row.stripe_subscription_id !== null && row.stripe_subscription_id !== subscriptionId && isLive(row.status),
+    first<{ open: number; held: string | null }>(
+      `SELECT EXISTS (SELECT 1 FROM workspace WHERE id = ?1 AND deleting_since IS NULL) AS open,
+              (SELECT stripe_subscription_id FROM subscription WHERE workspace_id = ?1 AND status IN ('trialing', 'active', 'past_due')) AS held`,
+      workspaceId,
+    ),
+    (row) => row === null || row.open === 0 || (row.held !== null && row.held !== subscriptionId),
   )
 
-/** Ends a subscription no row can hold, and records nothing: its events find no live row to move. */
-const ended = (subscriptionId: string) => Effect.as(cancelSubscription(subscriptionId), { workspaceId: null, statements: [] })
+/** What an event comes to: its workspace, the statements that record it, and the live subscription the first of them tries to place (cancelled if it cannot be). */
+interface Handled {
+  readonly workspaceId: string
+  readonly statements: ReadonlyArray<D1PreparedStatement>
+  readonly placing?: string
+}
 
 /**
  * The write for a subscription's state, as Stripe reports it at `at` (UTC ms). It lands only when it is not older than
@@ -104,8 +112,6 @@ const plan = (type: string, raw: string, at: number, now: number) =>
 
       const workspaceId = session.client_reference_id
 
-      // A workspace that is gone or being deleted, or that already has a live subscription, cannot hold this one.
-      if (session.subscription && !((yield* usable(workspaceId)) && !(yield* liveElsewhere(workspaceId, session.subscription)))) return yield* ended(session.subscription)
       // One trial per card: a card seen on another workspace's trial gets this subscription cancelled at once, so the plan starts without one.
       const trial = session.subscription ? yield* trialCardOf(session.subscription) : null
       const fingerprint = trial?.trial ? trial.fingerprint : null
@@ -133,6 +139,7 @@ const plan = (type: string, raw: string, at: number, now: number) =>
       // A trial is used up by checking out: a workspace never gets a second one.
       return {
         workspaceId,
+        placing: session.subscription ?? undefined,
         statements: [stmt(
           `INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, trial_used, card_hash, event_created, updated_at)
            SELECT ?1, ?2, ?3, 'incomplete', 1, ?5, 0, ?4 WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1 AND deleting_since IS NULL)
@@ -152,10 +159,7 @@ const plan = (type: string, raw: string, at: number, now: number) =>
       if (!workspaceId) return null
       const status = type === "customer.subscription.deleted" ? "canceled" : statusOf(sub.status)
 
-      // A subscription that is still running but has no row to hold it: cancel it, or nothing would.
-      if (status !== "canceled" && !((yield* usable(workspaceId)) && !(yield* liveElsewhere(workspaceId, sub.id)))) return yield* ended(sub.id)
-
-      return { workspaceId, statements: [subscriptionWrite(workspaceId, sub, status, at, now)] }
+      return { workspaceId, placing: status === "canceled" ? undefined : sub.id, statements: [subscriptionWrite(workspaceId, sub, status, at, now)] }
     }
 
     if (type === "invoice.payment_failed") {
@@ -205,13 +209,14 @@ export const handleWebhook = (request: Request) =>
     if (!event) return reply(400, "Not a Stripe event.")
 
     if (yield* first("SELECT 1 FROM stripe_event WHERE id = ?1", event.id)) return reply(200, "Already handled.")
-    const handled = yield* plan(event.type, raw, event.created * 1000, now)
+    const handled: Handled | null = yield* plan(event.type, raw, event.created * 1000, now)
+    const applied = handled ? (yield* batch(handled.statements)).some((changes) => changes > 0) : false
 
-    // The event is recorded in the same batch as its write, so a failed write is retried and a handled one never repeats.
-    yield* batch([
-      stmt("INSERT INTO stripe_event (id, type, received_at) VALUES (?1, ?2, ?3) ON CONFLICT (id) DO NOTHING", event.id, event.type, now),
-      ...(handled?.statements ?? []),
-    ])
+    // The write's own outcome decides, not a read before it: a live subscription it could not place is ended at Stripe, and if that fails the event stays unrecorded so Stripe retries it.
+    if (handled?.placing && !applied && (yield* homeless(handled.workspaceId, handled.placing))) yield* cancelSubscription(handled.placing)
+
+    // Recorded once the outcome is settled. The writes are idempotent (equal event time applies again), so a crash before this retries safely.
+    yield* run("INSERT INTO stripe_event (id, type, received_at) VALUES (?1, ?2, ?3) ON CONFLICT (id) DO NOTHING", event.id, event.type, now)
 
     if (handled?.workspaceId) yield* planChanged(handled.workspaceId, now)
 

@@ -201,6 +201,89 @@ test.describe.serial("the subscription machine", () => {
     }
   })
 
+  /** One event as Stripe would send it, straight to this instance's webhook. */
+  const sendRaw = async (request: APIRequestContext, type: string, object: ReceiptEntry) => {
+    const response = await request.post(`${FAKE()}/__stripe/send`, { data: { type, object, webhookUrl: endpoint(), sign: "valid" } })
+    expect(response.ok(), await response.text()).toBe(true)
+
+    return json(response, Schema.Struct({ status: Schema.Finite }))
+  }
+
+  const deletes = (subscriptionId: string) => calls(subscriptionId).filter((c) => c.startsWith("DELETE"))
+
+  test("P-M1-1: two subscriptions for one workspace arriving together leave one, and the other is cancelled", async ({ playwright, request }) => {
+    const rounds = await Promise.all(["race-a", "race-b", "race-c", "race-d"].map((label) => signUp(playwright, label)))
+    const ids = (workspaceId: string) => ["a", "b"].map((side) => `sub_race_${workspaceId}_${side}`)
+
+    const answers = await Promise.all(
+      rounds.flatMap(({ workspaceId }) =>
+        ids(workspaceId).map((id) => sendRaw(request, "customer.subscription.created", { id, object: "subscription", customer: `cus_${id}`, status: "active", metadata: { workspace_id: workspaceId }, current_period_end: Math.floor(Date.now() / 1000) + 86_400 })),
+      ),
+    )
+
+    expect(answers.map((a) => a.status)).toEqual(answers.map(() => 200))
+
+    for (const { api, workspaceId } of rounds) {
+      const cancelled = ids(workspaceId).filter((id) => deletes(id).length > 0)
+      history.push({ test: "P-M1-1 race", step: "both admitted at once", workspaceId, cancelled })
+      expect(cancelled, "exactly one of the two is cancelled at Stripe").toHaveLength(1)
+      expect(await billing(api, "P-M1-1 race", "after the pair")).toMatchObject({ status: "active" })
+    }
+  })
+
+  test("P-M1-2: two Checkout clicks at once open one session", async ({ playwright, request }) => {
+    const { api, workspaceId } = await signUp(playwright, "clicks")
+    const [first, second] = await Promise.all([api.post("/v1/billing/checkout"), api.post("/v1/billing/checkout")])
+    const urls = [(await json(first, BillingUrl)).url, (await json(second, BillingUrl)).url]
+    const sessions = (await stripeState(request)).sessions.filter((s) => s.workspaceId === workspaceId)
+    history.push({ test: "P-M1-2 clicks", step: "two clicks at once", urls, sessions: sessions.length })
+    expect(sessions, "Stripe holds one session").toHaveLength(1)
+    expect(urls[0]).toBe(urls[1])
+  })
+
+  test("P-M1-1: a subscription that reaches a workspace deleted while the webhook was mid-way is cancelled", async ({ playwright, request }) => {
+    const { api, workspaceId, account } = await signUp(playwright, "midway")
+    await setStripe(request, { hold: true })
+
+    try {
+      // Paid on Stripe, its webhooks held back for good: the fake has the subscription, PostJr has no row.
+      const { url } = await json(await api.post("/v1/billing/checkout"), BillingUrl)
+      expect((await request.post(`${url}/complete`, { maxRedirects: 0 })).status()).toBe(303)
+      const paid = (await stripeState(request)).subscriptions.find((s) => s.workspaceId === workspaceId)!
+
+      // The Checkout's event is handled up to its read of the subscription, where the fake holds it.
+      await setStripe(request, { gateReads: true })
+      const handling = sendRaw(request, "checkout.session.completed", { id: "cs_midway", object: "checkout.session", mode: "subscription", client_reference_id: workspaceId, customer: "cus_midway", subscription: paid.id })
+      await expect.poll(() => calls(paid.id).filter((c) => c.startsWith("GET")).length).toBe(1)
+
+      const removed = await api.post("/api/auth/delete-user", { data: { password: (await passwordAccount(account, inst.base)).password }, headers: { origin: inst.base } })
+      expect(removed.status(), await removed.text()).toBe(200)
+      await setStripe(request, { gateReads: false })
+      expect((await handling).status).toBe(200)
+
+      const after = (await stripeState(request)).subscriptions.find((s) => s.id === paid.id)!
+      history.push({ test: "P-M1-1 midway", step: "webhook finished after the deletion", subscription: paid.id, stripeStatus: after.status, calls: calls(paid.id) })
+      expect(deletes(paid.id), "Stripe was told to cancel it").toContain("DELETE /v1/subscriptions 200")
+      expect(after.status).toBe("canceled")
+    } finally {
+      await setStripe(request, { gateReads: false, hold: false })
+      await releaseWebhooks(request)
+    }
+  })
+
+  test("P-M1-4: a cancellation made in the second of a reconcile still applies", async ({ playwright, request }) => {
+    const { api, workspaceId } = await signUp(playwright, "same-second")
+    await startsTrial(api, request)
+    await change(request, workspaceId, { status: "active" })
+
+    // Start of a second, so the reconcile and the event below share it.
+    await new Promise((resolve) => setTimeout(resolve, 1000 - (Date.now() % 1000) + 20))
+    await maintain(api, Date.now() + 2 * DAY_MS)
+    expect(await billing(api, "P-M1-4 second", "reconciled")).toMatchObject({ status: "active" })
+    await change(request, workspaceId, { status: "canceled" }, "subscription.deleted")
+    expect(await billing(api, "P-M1-4 second", "cancelled in the same second")).toMatchObject({ status: "canceled", canSchedule: false })
+  })
+
   test("P-M1-5: the subscription's created event arriving after the refusal cannot bring it back", async ({ playwright, request }) => {
     const first = await signUp(playwright, "fp-a")
     const second = await signUp(playwright, "fp-b")

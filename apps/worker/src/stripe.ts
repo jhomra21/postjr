@@ -16,12 +16,12 @@ const Session = Schema.Struct({ id: Schema.String, url: Schema.String })
 const unavailable = new BadGateway({ message: "Stripe did not answer. Try again in a moment." })
 
 /** POST /v1/<path> with a form body; answers the `id` and `url` of the session it creates. */
-const createSession = (path: string, form: ReadonlyArray<readonly [string, string]>) =>
+const createSession = (path: string, form: ReadonlyArray<readonly [string, string]>, idempotencyKey?: string) =>
   Effect.tryPromise({
     try: async () => {
       const response = await fetch(`${apiBase()}/v1/${path}`, {
         method: "POST",
-        headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "content-type": "application/x-www-form-urlencoded" },
+        headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "content-type": "application/x-www-form-urlencoded", ...(idempotencyKey && { "idempotency-key": idempotencyKey }) },
         body: form.reduce((body, [name, value]) => (body.append(name, value), body), new URLSearchParams()),
         signal: outboundSignal(),
       })
@@ -137,9 +137,10 @@ export const readCheckout = (sessionId: string): Effect.Effect<Checkout, BadGate
 /**
  * https://docs.stripe.com/api/checkout/sessions/create : a subscription to one Price with a card always collected.
  * `trial` adds the free days. The workspace id travels on the session and on the subscription, which is how the
- * webhooks find the workspace again.
+ * webhooks find the workspace again. Calls with one `idempotencyKey` (https://docs.stripe.com/api/idempotent_requests)
+ * get the same session, so two clicks at once open one.
  */
-export const createCheckoutSession = (o: { readonly workspaceId: string; readonly email: string; readonly customerId: string | null; readonly trialDays: number | null }) =>
+export const createCheckoutSession = (o: { readonly workspaceId: string; readonly email: string; readonly customerId: string | null; readonly trialDays: number | null; readonly idempotencyKey: string }) =>
   createSession("checkout/sessions", [
     ["mode", "subscription"],
     ["line_items[0][price]", env.STRIPE_PRICE_ID ?? ""],
@@ -153,7 +154,7 @@ export const createCheckoutSession = (o: { readonly workspaceId: string; readonl
     ...(o.customerId ? [["customer", o.customerId] as const] : [["customer_email", o.email] as const]),
     ["success_url", `${env.APP_URL}/settings?section=billing&checkout=success`],
     ["cancel_url", `${env.APP_URL}/settings?section=billing&checkout=cancelled`],
-  ])
+  ], o.idempotencyKey)
 
 /** https://docs.stripe.com/api/customer_portal/sessions/create */
 export const createPortalSession = (customerId: string) =>

@@ -26,8 +26,9 @@ interface Stale {
 
 const reconcileOne = (row: Stale) =>
   Effect.gen(function* () {
-    // The wall clock, not the run's scheduled time: this is Stripe's state as of this read.
-    const at = Date.now()
+    // The wall clock, not the run's scheduled time: this is Stripe's state as of this read. Cut to the whole second, the
+    // resolution of a webhook's `created`, so an event made in the second of the read is not older than the row and still applies.
+    const at = Math.floor(Date.now() / 1000) * 1000
     const sub = yield* readSubscription(row.stripe_subscription_id)
     const status = sub ? statusOf(sub.status) : "canceled"
 

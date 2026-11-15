@@ -13,6 +13,8 @@
  * - GET /stripe/v1/checkout/sessions/:id answers `status` ("open", or "complete" once paid) and the pay `url` (404 for an unknown id). Each call is a receipt (path `/v1/checkout/sessions/read`) whose `handle` is the session id.
  * - GET /stripe/v1/subscriptions/:id answers the whole subscription (status, dates, metadata) as well as the card, so PostJr can reconcile a row against it.
  * - POST /__stripe/config { hold? } holds a paid Checkout's webhooks back (Stripe delivers late) until POST /__stripe/release { reverse? } sends them, the Checkout's event first when `reverse` (Stripe keeps no order). Held events carry the time they were made.
+ * - POST /stripe/v1/checkout/sessions honours an Idempotency-Key header: the same key answers the session the first call made (each call is still a receipt).
+ * - POST /__stripe/config { gateReads: true } makes every subscription read wait, after its receipt, until a config call sets it false: a webhook handler stops mid-way while a spec acts.
  * - POST /__stripe/config { webhookUrl, secret, clockBehindMs?, refuseCancel?, card? } registers an endpoint: where its webhooks go, how they are signed, and how far behind real time Stripe's clock runs for it (events' `created` and trial dates). Without a webhookUrl it changes the last endpoint named.
  *   `refuseCancel` and `card` are shared by every endpoint. `card` is the fingerprint of the card the next checkouts are paid with; without it every subscription has a card of its own.
  * - An endpoint is the origin of a Checkout's success_url plus `/v1/billing/webhook` (PostJr's APP_URL). The Checkout's webhooks, and every event about its subscription, go there, so instances sharing this fake each get their own.
@@ -72,6 +74,7 @@ const Control = Schema.Struct({
   clockBehindMs: Schema.optional(Schema.Finite),
   refuseCancel: Schema.optional(Schema.Boolean),
   hold: Schema.optional(Schema.Boolean),
+  gateReads: Schema.optional(Schema.Boolean),
   reverse: Schema.optional(Schema.Boolean),
   card: Schema.optional(Schema.String),
   workspaceId: Schema.optional(Schema.String),
@@ -122,6 +125,21 @@ export const stripeFake = (deps: Deps) => {
   /** While on, a paid Checkout's webhooks wait here (Stripe delivers late) until POST /__stripe/release. */
   let hold = false
   const held: Array<() => Promise<{ readonly status: number }>> = []
+  /** While gated, subscription reads wait on this promise; `openGate` lets them through. */
+  let gate: Promise<void> | undefined
+  let openGate = () => {}
+
+  /** The body each Idempotency-Key first answered. */
+  const idempotent = new Map<string, unknown>()
+
+  const setGate = (closed: boolean) => {
+    if (closed && !gate) gate = new Promise<void>((resolve) => { openGate = resolve })
+
+    if (!closed) {
+      openGate()
+      gate = undefined
+    }
+  }
 
   /** Stripe's clock for one endpoint: how a subscription that is days old is made without waiting. Events' `created` and trial dates read it; signatures and the Worker's own clock do not. */
   const clockOf = (url: string) => Date.now() - (endpoints.get(url)?.clockBehindMs ?? 0)
@@ -194,6 +212,9 @@ export const stripeFake = (deps: Deps) => {
     deps.receipt({ method: "POST", path: "/v1/checkout/sessions", handle: workspaceId, form: body, problems, status: problems.length ? 400 : 200 })
 
     if (problems.length) return failure(400, problems.join("; "))
+    const key = req.headers.get("idempotency-key")
+
+    if (key && idempotent.has(key)) return Response.json(idempotent.get(key))
     // The endpoint is the origin the Worker builds its success_url from (APP_URL), so each instance's webhooks come back to it.
     const webhookUrl = `${new URL(body.success_url!).origin}/v1/billing/webhook`
     const customer = body.customer ?? next("cus")
@@ -201,7 +222,11 @@ export const stripeFake = (deps: Deps) => {
     const session: Session = { id: next("cs_test"), customer, workspaceId, trialDays: body["subscription_data[trial_period_days]"] ? 7 : null, successUrl: body.success_url!, webhookUrl, completed: false }
     sessions.set(session.id, session)
 
-    return Response.json({ id: session.id, object: "checkout.session", url: `${base}/stripe/pay/${session.id}` })
+    const created = { id: session.id, object: "checkout.session", url: `${base}/stripe/pay/${session.id}` }
+
+    if (key) idempotent.set(key, created)
+
+    return Response.json(created)
   }
 
   /** Cancels at once, as Stripe's DELETE does; the receipt's handle is the subscription id. Unknown ids are 404, and `refuseCancel` makes every call a 500. */
@@ -218,11 +243,12 @@ export const stripeFake = (deps: Deps) => {
   }
 
   /** What PostJr reads to compare cards: whether the subscription began with a trial, and its default payment method's fingerprint. */
-  const readSubscription = (req: Request, id: string) => {
+  const readSubscription = async (req: Request, id: string) => {
     const sub = subs.get(id)
     const status = !req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`) ? 401 : sub ? 200 : 404
 
     deps.receipt({ method: "GET", path: "/v1/subscriptions/read", handle: id, status })
+    await gate
 
     if (status !== 200) return failure(status, status === 404 ? `No such subscription: '${id}'` : "Invalid API Key provided.")
 
@@ -292,6 +318,8 @@ export const stripeFake = (deps: Deps) => {
       card = body.card ?? card
       hold = body.hold ?? hold
 
+      if (body.gateReads !== undefined) setGate(body.gateReads)
+
       return Response.json({ ok: true })
     }
 
@@ -359,6 +387,8 @@ export const stripeFake = (deps: Deps) => {
       sent.length = 0
       held.length = 0
       hold = false
+      setGate(false)
+      idempotent.clear()
     },
 
     async handle(req: Request, url: URL): Promise<Response> {
