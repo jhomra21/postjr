@@ -13,6 +13,7 @@
  * - a YouTube Short's mock loses the Shorts mark or the channel handle, draws an image, or asks for "who can see it" as an error line instead of in the card
  * - a Telegram channel's mock loses the channel's name or handle, or the post part 1 only note a thread needs
  * - a Pin's mock loses its title, the account's handle or the board select, or asks for the board as an error line instead of in the card
+ * - a Slack message loses its channel, its PostJr APP tag, or its replies in the thread
  * - the text becomes editable inside a mock, or loses its name for assistive tech ("Text for <account>")
  */
 import { Schema } from "effect"
@@ -20,7 +21,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
-import { connectDiscord, connectVia } from "../oauth.ts"
+import { connectDiscord, connectSlack, connectVia } from "../oauth.ts"
 import { connectTelegram } from "../telegram.ts"
 import { addAccounts, expect, FAKE, json, test, unique, type APIRequestContext } from "../support.ts"
 
@@ -81,6 +82,14 @@ const connectTelegramAccount = async (request: APIRequestContext): Promise<Accou
   return { network: "telegram", handle, channelId: await connectTelegram(request, handle) }
 }
 
+/** A Slack account is a channel the owner chose; the composer and the preview name it `#<handle>-general`. */
+const connectSlackAccount = async (request: APIRequestContext): Promise<Account> => {
+  const handle = unique("pv-slack")
+  const [channel] = await connectSlack(request, handle)
+
+  return { network: "slack", handle: `${handle}-general`, channelId: channel!.id }
+}
+
 const LONG = "We rebuilt the scheduler this quarter and learned three things the hard way: queues forget, clocks drift, and every retry needs a name. Read the write-up at https://example.com/scheduler and tell us what you would have done. #buildinpublic @sam"
 
 const SCENARIOS = {
@@ -119,6 +128,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
       await connectDiscordChannel(request),
       await connectTelegramAccount(request),
       await connectOAuth(request, "pinterest"),
+      await connectSlackAccount(request),
     ]
 
     const created = await request.post("/v1/posts", { data: await SCENARIOS[scenario](request) })
@@ -156,6 +166,8 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
           if (THREAD_NETWORKS.has(account.network)) await expect(preview.getByRole("list", { name: "Thread" }).getByRole("listitem")).toHaveCount(3)
           // Instagram's later parts are the first comments under the post.
           else if (account.network === "instagram") await expect(preview.getByRole("list", { name: "Comments" }).getByRole("listitem")).toHaveCount(2)
+          // Slack's later parts are replies in the message's thread.
+          else if (account.network === "slack") await expect(preview.getByRole("list", { name: "Replies in the thread" }).getByRole("listitem")).toHaveCount(2)
           else await expect(preview.getByText(/posts part 1 only/)).toBeVisible()
         } else {
           await expect(preview.getByRole("list", { name: "Thread" })).toHaveCount(0)
@@ -216,6 +228,12 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
           await expect(preview.getByRole("combobox", { name: "Board for this Pin" })).toBeVisible()
           await expect(preview.getByText("Choose a board for this Pin.")).toHaveCount(0)
           await expect(preview.getByTestId("pin-title")).toContainText(scenario === "text-image" ? "Harbour walk, first light." : /\S/)
+        }
+
+        // A Slack message is from the PostJr app, in the channel; its APP tag is drawn, and the image shows without an ALT mark.
+        if (account.network === "slack") {
+          await expect(preview.getByTestId("slack-channel")).toHaveText(`#${account.handle}`)
+          await expect(preview.getByText("APP", { exact: true })).toBeVisible()
         }
 
         // TikTok draws the cover of a photo post; a post with no image draws none.

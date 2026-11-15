@@ -69,6 +69,7 @@ test("Add account opens on the networks, connects the test network and closes; t
   await page.getByRole("button", { name: "Add account" }).click()
   const sheet = page.getByRole("dialog", { name: "Add account" })
   await expect(sheet.getByRole("button", { name: "Bluesky", exact: true })).toBeVisible()
+  await expect(sheet.getByRole("button", { name: "Slack", exact: true })).toBeVisible()
 
   // A form network's step has Back to the list.
   await sheet.getByRole("button", { name: "Bluesky", exact: true }).click()

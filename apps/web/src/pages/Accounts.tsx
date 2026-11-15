@@ -7,6 +7,7 @@ import { Account, Avatar } from "../components/Account.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
 import { NO_FILTER, saveFilter } from "../components/CalendarFilter.tsx"
 import { DiscordChannels } from "../components/DiscordChannels.tsx"
+import { ChooseChannels } from "../components/ChooseChannels.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
@@ -504,12 +505,13 @@ export const Accounts = () => {
   const channels = createMemo(() => getChannels())
   const groups = createMemo(() => getGroups())
   const health = createMemo(() => getHealth())
-  const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string; discordPick?: string }>()
+  const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string; discordPick?: string; choose?: string; network?: string }>()
   // What the consent page sent back is read once and taken out of the address, so a reload does not show the same banner or dialog again.
-  const landed = { error: search.error, connected: search.connected, reconnected: search.reconnected, discordPick: search.discordPick }
+  const landed = { error: search.error, connected: search.connected, reconnected: search.reconnected, discordPick: search.discordPick, choose: search.network === "slack" ? search.choose : undefined }
   const [discordPick, setDiscordPick] = createSignal(landed.discordPick)
+  const [slackChoose, setSlackChoose] = createSignal(landed.choose)
 
-  if (landed.error || landed.connected || landed.reconnected || landed.discordPick) history.replaceState(null, "", location.pathname)
+  if (landed.error || landed.connected || landed.reconnected || landed.discordPick || landed.choose) history.replaceState(null, "", location.pathname)
   const broken = () => channels().filter((c) => c.status === "needs_reconnect").length
   // Accounts that need reconnecting lead the list; the rest keep their order.
   const sorted = () => channels().toSorted((a, b) => Number(b.status === "needs_reconnect") - Number(a.status === "needs_reconnect"))
@@ -569,6 +571,9 @@ export const Accounts = () => {
         <Show when={landed.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
         <Show when={discordPick()}>{(pick) => <DiscordChannels pick={pick()} onClose={() => setDiscordPick(undefined)} />}</Show>
+        <Show when={slackChoose()} keyed>
+          {(state) => <ChooseChannels network="slack" state={state} done={() => setSlackChoose(undefined)} />}
+        </Show>
           {/* From 1200px: the connected accounts and then Groups at the left, Add an account in a side column; below that one column in the same order. */}
           <div class="space-y-8 min-[75rem]:grid min-[75rem]:grid-cols-[minmax(520px,1fr)_360px] min-[100rem]:grid-cols-[minmax(520px,1fr)_420px] min-[75rem]:items-start min-[75rem]:gap-x-6 min-[75rem]:space-y-0">
           <div class="min-w-0 space-y-8">

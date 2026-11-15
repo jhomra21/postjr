@@ -416,6 +416,8 @@ const SURFACES = {
   "channels.finishMastodon": [],
   "channels.startOAuth": ["web", "cli"],
   "channels.finishOAuth": [],
+  "channels.pendingChoice": ["web"],
+  "channels.choose": ["web"],
   "channels.discordChannels": ["web"],
   "channels.connectDiscord": ["web"],
   "channels.startTelegram": ["web"],

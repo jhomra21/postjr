@@ -1,14 +1,14 @@
-import { ConnectFailed, type OAuthNetwork } from "@postjr/domain/api"
+import { ConnectFailed, NotFound, type OAuthNetwork, type PendingChoice } from "@postjr/domain/api"
 import { accountHint, comingSoonMessage, isMetaNetwork, type Network, rulesFor } from "@postjr/domain/networks"
-import type { Profile } from "@postjr/providers/adapter"
+import type { Credentials, Destination, OAuthConnect, Profile } from "@postjr/providers/adapter"
 import { authorizeUrl, exchangeCode, fetchInstanceLimits, registerApp } from "@postjr/providers/mastodon"
 import { Effect, Result } from "effect"
 import { requireRoom } from "./billing.ts"
 import { randomToken, decrypt, encrypt } from "./crypto.ts"
 import { first, run } from "./db.ts"
 import { env } from "./env.ts"
-import { getChannel, mastodonSecretScope, metaLive, registry, upsertChannel } from "./channels.ts"
-import { pkce, saveState, takeState } from "./oauth.ts"
+import { credentialsOf, getChannel, listChannels, mastodonSecretScope, metaLive, registry, toChannel, upsertChannel } from "./channels.ts"
+import { peekState, pkce, saveState, takeState } from "./oauth.ts"
 
 const mastodonRedirect = () => `${env.APP_URL}/v1/channels/mastodon/callback`
 
@@ -102,7 +102,7 @@ export const wrongAccount = (workspaceId: string, channelId: string | null | und
   })
 
 /** What a connect callback answers: the account it connected, or why it did not. The router turns it into a redirect to /accounts. */
-export type Outcome = { readonly connected: string } | { readonly reconnected: string } | { readonly discordPick: string } | { readonly error: string }
+export type Outcome = { readonly connected: string } | { readonly reconnected: string } | { readonly discordPick: string } | { readonly choose: string; readonly network: string } | { readonly error: string }
 
 type Exchanged = Pick<Parameters<typeof upsertChannel>[0], "profile" | "stored">
 
@@ -171,12 +171,109 @@ export const finishMastodonConnect = (workspaceId: string, query: { state: strin
     })
   })
 
+/** What waits while the person chooses: the sign-in's credentials, the workspace's name and the places it reaches. Sealed in the oauth_state row. */
+interface Pending {
+  readonly data: Credentials
+  readonly workspace: string
+  readonly destinations: ReadonlyArray<Destination>
+}
+
+type Destinations = NonNullable<OAuthConnect["destinations"]>
+
+/**
+ * A network whose one sign-in reaches several places to post (a Slack workspace's channels). A new connect saves what the
+ * sign-in reached and sends the person to choose; each place they choose becomes an account. A reconnect renews the token
+ * of every account of that workspace, since they share it, and refuses another workspace.
+ */
+const finishWorkspaceConnect = (o: {
+  readonly workspaceId: string
+  readonly network: Network
+  readonly saved: { readonly channelId: string | null; readonly verifier: string }
+  readonly query: { readonly code?: string | undefined; readonly error?: string | undefined }
+  readonly oauth: OAuthConnect
+  readonly destinations: Destinations
+}): Effect.Effect<Outcome> =>
+  Effect.gen(function* () {
+    const label = rulesFor(o.network).label
+
+    if (o.query.error || !o.query.code) return { error: `${label} did not grant access.` }
+    const signedIn = yield* Effect.result(o.oauth.exchange({ code: o.query.code, redirectUri: oauthRedirect(o.network), verifier: o.saved.verifier }))
+
+    if (Result.isFailure(signedIn)) return { error: `${label} refused the connection: ${signedIn.failure.message}` }
+    const { stored, profile } = signedIn.success
+
+    if (o.saved.channelId) {
+      const row = yield* getChannel(o.workspaceId, o.saved.channelId)
+
+      if (!row || row.network !== o.network || row.status === "disconnected") return { error: "The channel you were reconnecting is gone. Nothing changed." }
+
+      if ((yield* credentialsOf(row)).teamId !== stored.data.teamId) return { error: `You signed in to ${label} workspace ${profile.handle}, not ${row.display_name}. Nothing changed.` }
+      const siblings = (yield* listChannels(o.workspaceId)).filter((c) => c.network === o.network)
+
+      for (const sibling of siblings) {
+        if ((yield* credentialsOf(sibling)).teamId !== stored.data.teamId) continue
+        const account = o.destinations.account(stored.data, { id: sibling.external_id, name: sibling.handle.replace(/^#/, ""), isPrivate: false })
+        const renewed = yield* upsertChannel({ workspaceId: o.workspaceId, network: o.network, ...account }).pipe(Effect.result)
+
+        if (Result.isFailure(renewed)) return { error: renewed.failure.message }
+      }
+
+      return { reconnected: row.id }
+    }
+
+    const listed = yield* Effect.result(o.destinations.list(stored.data))
+
+    if (Result.isFailure(listed)) return { error: `${label} would not list its channels: ${listed.failure.message}` }
+
+    if (listed.success.length === 0) return { error: `PostJr found no ${label} channel to post in. Create a public channel, or invite the app to a private one, then connect again.` }
+    const state = randomToken(24)
+    const pending: Pending = { data: stored.data, workspace: profile.displayName ?? profile.handle, destinations: listed.success }
+    yield* saveState({ state, workspaceId: o.workspaceId, network: o.network, verifier: JSON.stringify(pending) })
+
+    return { choose: state, network: o.network }
+  })
+
+const pendingOf = (workspaceId: string, network: typeof OAuthNetwork.Type, state: string) =>
+  Effect.gen(function* () {
+    const saved = yield* peekState(workspaceId, network, state)
+
+    if (saved === null) return yield* new NotFound({ message: "The list of channels expired. Connect again." })
+
+    // SAFETY: the row holds what finishWorkspaceConnect wrote with JSON.stringify of a Pending, sealed to this state.
+    return JSON.parse(saved.verifier) as Pending
+  })
+
+/** The places a finished sign-in reaches, marking the ones that are already accounts. */
+export const pendingChoice = (workspaceId: string, network: typeof OAuthNetwork.Type, state: string): Effect.Effect<PendingChoice, NotFound> =>
+  Effect.gen(function* () {
+    const pending = yield* pendingOf(workspaceId, network, state)
+    const known = new Set((yield* listChannels(workspaceId)).filter((c) => c.network === network).map((c) => c.external_id))
+
+    return { workspace: pending.workspace, channels: pending.destinations.map((d) => ({ ...d, connected: known.has(d.id) })) }
+  })
+
+/** Makes an account of each chosen place. The saved sign-in is used up only once all are made, so a refused one (the plan's limit) can be retried. */
+export const chooseDestinations = (workspaceId: string, network: typeof OAuthNetwork.Type, state: string, ids: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const destinations = registry.get(network)?.oauth?.destinations
+    const pending = yield* pendingOf(workspaceId, network, state)
+    const chosen = pending.destinations.filter((d) => ids.includes(d.id))
+
+    if (!destinations || chosen.length === 0) return yield* new ConnectFailed({ message: `Choose at least one of the ${rulesFor(network).label} channels listed.` })
+    const rows = yield* Effect.forEach(chosen, (destination) => upsertChannel({ workspaceId, network, ...destinations.account(pending.data, destination) }))
+    yield* takeState(workspaceId, network, state)
+
+    return rows.map(toChannel)
+  })
+
 export const finishOAuthConnect = (workspaceId: string, network: typeof OAuthNetwork.Type, query: { state: string; code?: string; error?: string }): Effect.Effect<Outcome> =>
   Effect.gen(function* () {
     const saved = yield* takeState(workspaceId, network, query.state)
 
     if (!saved) return { error: "The sign-in link expired. Try connecting again." }
     const oauth = registry.get(network)?.oauth
+
+    if (oauth?.destinations) return yield* finishWorkspaceConnect({ workspaceId, network, saved, query, oauth, destinations: oauth.destinations })
 
     return yield* finishConnect({
       workspaceId,

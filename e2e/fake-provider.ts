@@ -38,6 +38,8 @@
  * POST /__pinterest/revoke?handle= ends the handle's Pinterest grant, and POST /__pinterest/deny-boards?handle= makes its board reads
  * answer 403 PINNER_DATA_ACCESS_DENIED (e2e/fake/pinterest.ts).
  *
+ * POST /__slack/revoke?handle= uninstalls the app from the Slack workspace of that consent handle: its tokens answer token_revoked.
+ *
  * GET /__tiktok/refresh-token?handle= and /__x/refresh-token?handle= answer
  * the handle's newest TikTok or X refresh token, so a test can use it up as
  * a lost refresh answer would.
@@ -69,6 +71,7 @@ import { threadsFake } from "./fake/threads.ts"
 import { tiktokFake } from "./fake/tiktok.ts"
 import { xFake } from "./fake/x.ts"
 import { telegramFake } from "./fake/telegram.ts"
+import { slackFake } from "./fake/slack.ts"
 import { youtubeFake } from "./fake/youtube.ts"
 import { discordFake } from "./fake/discord.ts"
 import { pinterestFake } from "./fake/pinterest.ts"
@@ -236,6 +239,7 @@ const youtube = youtubeFake({ behaviorOf, receipt, hang, port })
 const discord = discordFake({ behaviorOf, receipt, hang, port })
 const telegram = telegramFake({ behaviorOf, receipt, hang })
 const pinterest = pinterestFake({ behaviorOf, receipt, hang, port })
+const slack = slackFake({ behaviorOf, receipt, hang, port })
 const mastodon = mastodonFake({ behaviorOf, receipt, port, countsOf })
 const bluesky = blueskyFake({ behaviorOf, receipt, countsOf })
 const feeds = feedsFake()
@@ -309,6 +313,7 @@ const server = Bun.serve({
       discord.reset()
       telegram.reset()
       pinterest.reset()
+      slack.reset()
       mastodon.reset()
       bluesky.reset()
       feeds.reset()
@@ -331,7 +336,7 @@ const server = Bun.serve({
       return Response.json({ id, ...countsOf(id) })
     }
 
-    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...youtube.posts(), ...discord.posts(), ...telegram.posts(), ...pinterest.posts(), ...mastodon.posts(), ...bluesky.posts()] })
+    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...youtube.posts(), ...discord.posts(), ...telegram.posts(), ...pinterest.posts(), ...slack.posts(), ...mastodon.posts(), ...bluesky.posts()] })
 
     if (route === "POST /__mastodon/down") {
       mastodon.down(url.searchParams.get("domain") ?? "")
@@ -355,6 +360,12 @@ const server = Bun.serve({
       return Response.json({ ok: true })
     }
 
+    if (route === "POST /__slack/revoke") {
+      slack.revoke(url.searchParams.get("handle") ?? "")
+
+      return Response.json({ ok: true })
+    }
+
     if (route === "POST /__pinterest/revoke" || route === "POST /__pinterest/deny-boards") {
       const handle = url.searchParams.get("handle") ?? ""
 
@@ -363,6 +374,8 @@ const server = Bun.serve({
 
       return Response.json({ ok: true })
     }
+
+    if (url.pathname.startsWith("/slack/")) return slack.handle(req, url)
 
     if (url.pathname.startsWith("/threads/")) return threads.handle(req, url)
 

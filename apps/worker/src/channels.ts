@@ -40,6 +40,7 @@ export const registry = adapters({
   discord: env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET && env.DISCORD_BOT_TOKEN ? { id: env.DISCORD_CLIENT_ID, secret: env.DISCORD_CLIENT_SECRET, botToken: env.DISCORD_BOT_TOKEN } : undefined,
   telegram: env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET ? { botToken: env.TELEGRAM_BOT_TOKEN, seen: telegramSeen } : undefined,
   pinterest: env.PINTEREST_CLIENT_ID && env.PINTEREST_CLIENT_SECRET ? { id: env.PINTEREST_CLIENT_ID, secret: env.PINTEREST_CLIENT_SECRET } : undefined,
+  slack: env.SLACK_CLIENT_ID && env.SLACK_CLIENT_SECRET ? { id: env.SLACK_CLIENT_ID, secret: env.SLACK_CLIENT_SECRET } : undefined,
 })
 
 export const adapterFor = (network: Network) => {

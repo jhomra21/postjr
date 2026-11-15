@@ -6,11 +6,11 @@
  * `consentAs` or `approveAs` and assert the error they expect.
  */
 import { Schema } from "effect"
-import { Channel, DiscordChoices } from "../packages/domain/src/api.ts"
+import { Channel, DiscordChoices, PendingChoice } from "../packages/domain/src/api.ts"
 import { ConsentUrl, expect, json, type APIRequestContext } from "./support.ts"
 import { MAINTENANCE_CRON } from "../packages/domain/src/publication.ts"
 
-type Network = "x" | "tiktok" | "instagram" | "threads" | "linkedin" | "youtube" | "discord" | "pinterest"
+type Network = "x" | "tiktok" | "instagram" | "threads" | "linkedin" | "youtube" | "discord" | "pinterest" | "slack"
 
 /** Starts the connect flow and answers the consent page's URL. */
 export const startUrl = async (request: APIRequestContext, network: Network) => {
@@ -60,6 +60,23 @@ export const connectDiscord = async (request: APIRequestContext, handle: string,
   const channels = await json(made, Schema.Array(Channel))
 
   return names.map((name) => channels.find((c) => c.handle === `#${name}`)!.id)
+}
+
+/**
+ * Signs a Slack workspace in as `handle`, then chooses the channels `<handle>-<suffix>` of the fake workspace (general, launch,
+ * ops): one account for each, answered in the order asked.
+ */
+export const connectSlack = async (request: APIRequestContext, handle: string, suffixes: ReadonlyArray<string> = ["general"]) => {
+  const back = await consentAs(request, "slack", handle)
+  expect(back.get("error")).toBeNull()
+  expect(back.get("network")).toBe("slack")
+  const state = back.get("choose")!
+  const offer = await json(await request.get(`/v1/channels/oauth/slack/choose/${state}`), PendingChoice)
+  const ids = suffixes.map((s) => offer.channels.find((c) => c.name === `${handle}-${s}`)!.id)
+  const chosen = await request.post(`/v1/channels/oauth/slack/choose/${state}`, { data: { channelIds: ids } })
+  expect(chosen.ok(), await chosen.text()).toBe(true)
+
+  return json(chosen, Schema.Array(Channel))
 }
 
 /** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */

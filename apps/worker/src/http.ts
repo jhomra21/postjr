@@ -30,7 +30,7 @@ import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
 import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, metaLive, pinterestBoards, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
 import { connectDiscordChannels, discordChoices, finishDiscordConnect } from "./discord.ts"
 import { startTelegramConnect } from "./telegram.ts"
-import { connectFailed, finishMastodonConnect, finishOAuthConnect, type Outcome, startMastodonAt, startOAuthFor, wrongAccount } from "./connect.ts"
+import { chooseDestinations, connectFailed, finishMastodonConnect, finishOAuthConnect, type Outcome, pendingChoice, startMastodonAt, startOAuthFor, wrongAccount } from "./connect.ts"
 import { randomToken, sha256Hex } from "./crypto.ts"
 import { all, first, run } from "./db.ts"
 import { describeAsset, readFrame } from "./describe.ts"
@@ -105,7 +105,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       mail: mailEnabled(),
-      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube"), discord: registry.has("discord"), telegram: registry.has("telegram"), pinterest: registry.has("pinterest") },
+      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube"), discord: registry.has("discord"), telegram: registry.has("telegram"), pinterest: registry.has("pinterest"), slack: registry.has("slack") },
       metaLive,
       siteUrl,
       testNetwork: registry.has("fake"),
@@ -277,6 +277,8 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
     )
     .handle("discordChannels", ({ params }) => inWorkspace((workspaceId) => discordChoices(workspaceId, params.pick)))
     .handle("connectDiscord", ({ params, payload }) => inWorkspace((workspaceId) => connectDiscordChannels(workspaceId, params.pick, payload.channelIds)))
+    .handle("pendingChoice", ({ params }) => inWorkspace((workspaceId) => pendingChoice(workspaceId, params.network, params.state)))
+    .handle("choose", ({ params, payload }) => inWorkspace((workspaceId) => chooseDestinations(workspaceId, params.network, params.state, payload.channelIds)))
     .handle("check", ({ params }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace

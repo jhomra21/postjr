@@ -7,6 +7,7 @@ import { instagramAdapter } from "./instagram.ts"
 import { linkedinAdapter } from "./linkedin.ts"
 import { mastodonAdapter, useFakeMastodon } from "./mastodon.ts"
 import { pinterestAdapter } from "./pinterest.ts"
+import { slackAdapter } from "./slack.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
 import { type TelegramConfig, telegramAdapter } from "./telegram.ts"
@@ -41,6 +42,8 @@ export interface AdapterConfig {
   readonly telegram?: { readonly botToken: string; readonly seen?: TelegramConfig["seen"] } | undefined
   /** The Pinterest app's id and secret. */
   readonly pinterest?: AppCredentials | undefined
+  /** The Slack app's client id and client secret. */
+  readonly slack?: AppCredentials | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -141,6 +144,16 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       clientSecret: config.pinterest.secret,
       apiHost: fake ? `${fake}/pinterest` : "https://api.pinterest.com",
       authHost: fake ? `${fake}/pinterest` : "https://www.pinterest.com",
+      ...quick,
+    }))
+  }
+
+  if (config.slack) {
+    all.push(slackAdapter({
+      clientId: config.slack.id,
+      clientSecret: config.slack.secret,
+      apiHost: fake ? `${fake}/slack/api` : "https://slack.com/api",
+      authHost: fake ? `${fake}/slack` : "https://slack.com",
       ...quick,
     }))
   }

@@ -216,6 +216,13 @@ export const unreachable = (reason: string): HealthResult => ({ ok: false, kind:
 /** The health answer for an error from the provider's account call: a refusal of the credentials is `auth`; a server error, a timeout or anything unclassified is `unreachable`. */
 export const unhealthyBy = (e: { readonly message: string }): HealthResult => (e instanceof Unauthorized || e instanceof Rejected ? unhealthy(e.message) : unreachable(e.message))
 
+/** One place a sign-in can post to: a Slack channel. */
+export interface Destination {
+  readonly id: string
+  readonly name: string
+  readonly isPrivate: boolean
+}
+
 /**
  * A network whose accounts connect by redirecting to the network's consent
  * page and back with a code (Threads, Instagram, TikTok, X). The worker keeps
@@ -225,6 +232,14 @@ export const unhealthyBy = (e: { readonly message: string }): HealthResult => (e
  * others leave them out.
  */
 export interface OAuthConnect {
+  /**
+   * A sign-in that reaches several places to post (a Slack workspace's channels): `exchange` answers the sign-in itself, and the
+   * person picks which destinations become accounts. `account` is that destination's credentials and profile, from the sign-in's.
+   */
+  readonly destinations?: {
+    readonly list: (signedIn: Credentials) => Effect.Effect<ReadonlyArray<Destination>, Rejected | RateLimited | Unauthorized | Ambiguous>
+    readonly account: (signedIn: Credentials, destination: Destination) => { readonly stored: StoredCredentials; readonly profile: Profile }
+  }
   readonly authorizeUrl: (o: { readonly state: string; readonly redirectUri: string; readonly codeChallenge: string }) => string
   readonly exchange: (o: { readonly code: string; readonly redirectUri: string; readonly verifier: string }) => Effect.Effect<
     { readonly stored: StoredCredentials; readonly profile: Profile },

@@ -339,6 +339,10 @@ export const api = {
   startTelegram: (channelId?: string) => run((c) => c.channels.startTelegram({ payload: { channelId } })),
   startMastodon: (instance: string) => run((c) => c.channels.startMastodon({ payload: { instance } })),
   startOAuth: (network: typeof OAuthNetwork.Type) => run((c) => c.channels.startOAuth({ params: { network } })),
+  /** The channels a signed-in workspace offers, waiting to be chosen (the `choose` state Accounts is sent back with). */
+  pendingChoice: (network: typeof OAuthNetwork.Type, state: string) => run((c) => c.channels.pendingChoice({ params: { network, state } })),
+  chooseChannels: (network: typeof OAuthNetwork.Type, state: string, channelIds: readonly [string, ...string[]]) =>
+    mutate(["channels"], () => run((c) => c.channels.choose({ params: { network, state }, payload: { channelIds } }))),
   /** Where to send the browser to sign the channel's account in again. */
   reconnect: (id: string) => run((c) => c.channels.reconnect({ params: { id } })),
   /** The channels of the Discord server a person just added the bot to, named by the callback's `discordPick`. */

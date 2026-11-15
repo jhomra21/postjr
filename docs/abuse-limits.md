@@ -9,7 +9,7 @@ A refusal is never only logged. It is a `429 TooManyRequests` (`message` in plai
 | Requests per workspace | 600 a minute | 429, 60 seconds | `spendRequest` in `apps/worker/src/http.ts`; Cloudflare `RateLimit` binding `REQUESTS` (`infra/alchemy/alchemy.run.ts`) |
 | Writes (not GET or HEAD) per workspace | 240 a minute | 429, 60 seconds | same, binding `WRITES` |
 | Posts created per workspace | 300 in 24 hours; 25 with no plan | 429 | `requirePostRoom` in `apps/worker/src/post-limits.ts`, from `createPost` and each post of a bulk |
-| Posts per account in any 24 hours | `POSTS_PER_DAY`: 100 Bluesky and Mastodon, 250 Threads, 50 Instagram, X and LinkedIn, 25 TikTok and Pinterest, 6 YouTube Shorts, 100 Discord and Telegram (a channel or chat; neither network has a PostJr-wide quota, so no per-workspace cap, `docs/networks/discord.md` and `docs/networks/telegram.md`); a thread part counts | 422 on the account | `scheduleLimits` in `post-limits.ts`, from schedule, create-with-schedule, update and the dry-run check |
+| Posts per account in any 24 hours | `POSTS_PER_DAY`: 100 Bluesky and Mastodon, 250 Threads, 50 Instagram, X and LinkedIn, 25 TikTok and Pinterest, 6 YouTube Shorts, 100 Discord and Telegram (a channel or chat; neither network has a PostJr-wide quota, so no per-workspace cap, `docs/networks/discord.md` and `docs/networks/telegram.md`), 50 Slack; a thread part counts | 422 on the account | `scheduleLimits` in `post-limits.ts`, from schedule, create-with-schedule, update and the dry-run check |
 | X posts per workspace in 24 hours | 100; 20 during the free trial | 422 on each X account | same |
 | YouTube Shorts per workspace in 24 hours | 10; 3 during the free trial | 422 on each YouTube account | same |
 | Pinterest Pins per workspace in 24 hours | 20; 5 during the free trial | 422 on each Pinterest account | same; Pinterest's Trial access gives the whole app 300 writes a day (`docs/networks/pinterest.md`) |
@@ -34,6 +34,10 @@ When YouTube answers `quotaExceeded` anyway (other workspaces, or an unaudited p
 ## Telegram's limits are per chat and per bot, not a shared allowance
 
 Every workspace posts through one PostJr bot, but Telegram's limits are not a daily allowance one workspace can use up. They are rates: about 1 message a second in one chat, at most 20 messages a minute in one group, and about 30 messages a second across everything the bot sends (core.telegram.org/bots/faq, "How can I message all of my bot's subscribers at once?"). A burst past them is answered 429 with `retry_after` seconds. The copy goes back to scheduled, due after those seconds, and the wait does not spend its attempts. So there is no per-workspace Telegram cap beyond the per-account `POSTS_PER_DAY` of 100, and `abuse.ts` has no Telegram entry. The paid broadcast tier (up to 1,000 messages a second, 0.1 Star each beyond 30 a second) needs 100,000 Stars and 100,000 monthly users and is not used. Revisit this if PostJr's total Telegram traffic nears 30 messages a second: then the bot's rate, shared by all workspaces, becomes a shared allowance like YouTube's.
+
+## Slack has no shared allowance
+
+Slack counts its limits per method, per workspace, per app (`docs.slack.dev/apis/web-api/rate-limits`): one workspace's posts never use up another's. So there is no per-workspace daily cap like X's or YouTube's, only the per-account `POSTS_PER_DAY` of 50 (a channel takes about one message a second; 50 a day is far under it and stops a loop). When Slack answers 429 the copy waits for `Retry-After` and does not spend its attempts. The one tight limit is on reading: an app outside the Slack Marketplace may call `conversations.history` and `conversations.replies` once a minute for 15 messages, which the adapter uses only to look for a message whose answer was lost (`docs/networks/slack.md`).
 
 ## Switching the sign-up check on
 
