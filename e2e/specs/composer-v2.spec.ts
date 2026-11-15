@@ -8,17 +8,18 @@
  * - Post now needs more than one press, or a quick time schedules instead of only setting the time
  * - Ctrl or Cmd + Enter with no time publishes or schedules something
  * - a refused schedule leaves the button spinning and disabled, or hides the reason
- * - a file dropped on one reply is stored on another part, or the previews leave out a reply's media
+ * - a file dropped on one reply is stored on another part, is lost when the post is reopened, or the previews leave out a reply's media
  *
  * Screenshots (every width, empty and filled) go to e2e/results/composer-v2/ for a person to open.
  */
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 import { Schema } from "effect"
-import { Invalid } from "../../packages/domain/src/api.ts"
+import { Invalid, Post } from "../../packages/domain/src/api.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
-import { addAccounts, connectFake, expect, fakePosts, ownerState, postNowButton, test, unique } from "../support.ts"
+import { connectVia } from "../oauth.ts"
+import { addAccounts, connectFake, expect, fakePosts, json, ownerState, postNowButton, test, unique } from "../support.ts"
 
 const RESULTS = new URL("../results/composer-v2/", import.meta.url)
 
@@ -36,7 +37,18 @@ const WIDTHS = [
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
 const blur = (page: Page) => page.locator(":focus").evaluateAll((els) => els.forEach((el) => el instanceof HTMLElement && el.blur()))
 
-/** Two accounts, text, two images, two replies and a chosen time; returns the handles. */
+/** A file dropped on a card, as the browser delivers it. */
+const dropFile = (card: Locator, name: string, bytes: Buffer) =>
+  card.evaluate(
+    (el, file) => {
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))], file.name, { type: "image/jpeg" }))
+      el.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }))
+    },
+    { name, base64: bytes.toString("base64") },
+  )
+
+/** Two accounts, text, two images, two replies (the first with an image of its own) and a chosen time; returns the handles. */
 const fill = async (page: Page, request: Parameters<typeof connectFake>[0]) => {
   const [a, b] = [unique("v2-a"), unique("v2-b")]
   await connectFake(request, a)
@@ -57,6 +69,11 @@ const fill = async (page: Page, request: Parameters<typeof connectFake>[0]) => {
     await page.getByPlaceholder("Write a reply").nth(index).fill(words)
   }
 
+  await blur(page)
+  const chooser = page.waitForEvent("filechooser")
+  await page.getByRole("button", { name: "Attach media to reply 1" }).click()
+  await (await chooser).setFiles({ name: "reply.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
+  await expect(page.getByRole("button", { name: "Remove image 1 from reply 1" })).toBeVisible()
   await blur(page)
   await page.getByRole("button", { name: "Tomorrow 9:00" }).click()
   await expect(page.getByTestId("send-time")).toBeVisible()
@@ -185,4 +202,38 @@ test("a schedule the server refuses returns the button to idle and shows the err
   await expect(page.getByText("Publishing…")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Save draft" })).toBeEnabled()
   expect(await fakePosts(request, handle)).toHaveLength(0)
+})
+
+test("a file dropped on reply 1 is stored on that part, and the previews show it", async ({ page, request }) => {
+  const handle = unique("reply-media")
+  // The test network sends no replies, so its preview has none to show; X does.
+  const channelId = await connectVia(request, "x", handle)
+  await page.goto("/compose")
+  await page.getByLabel("Text", { exact: true }).fill("The post itself")
+  await addAccounts(page, handle)
+  await page.getByRole("button", { name: "Add reply" }).click()
+  await page.getByPlaceholder("Write a reply").fill("The reply, with a picture")
+  await dropFile(page.locator('[data-drop="post"][data-part="1"]'), "square.jpg", SQUARE_JPG)
+
+  await expect(page.getByRole("button", { name: "Remove image 1 from reply 1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Remove image 1", exact: true })).toHaveCount(0)
+
+  await page.waitForURL(/\/posts\//)
+  const id = new URL(page.url()).pathname.split("/").pop()!
+
+  await expect.poll(async () => {
+    const stored = await json(await request.get(`/v1/posts/${id}`), Post)
+
+    return `${stored.media.length} on the post, ${stored.thread[0]?.media.length ?? "no reply"} on reply 1`
+  }).toBe("0 on the post, 1 on reply 1")
+
+  // The preview draws the stored file under the reply, not under the post.
+  const src = await page.getByRole("button", { name: "Edit image 1 in reply 1" }).locator("img").getAttribute("src")
+  expect(src).not.toMatch(/^blob:/)
+  await expect(page.getByTestId(`preview-${channelId}`).getByRole("list", { name: "Thread" }).locator(`img[src="${src}"]`)).toHaveCount(1)
+
+  // Reopened, the reply's tile is back on the reply.
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Remove image 1 from reply 1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Remove image 1", exact: true })).toHaveCount(0)
 })

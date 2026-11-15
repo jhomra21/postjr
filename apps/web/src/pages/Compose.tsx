@@ -218,16 +218,17 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; dr
 
           const draftMedia = (refs: ReadonlyArray<MediaRef>) => Promise.all(refs.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? "")))
 
-          const [media, assets, variantMedia] = await Promise.all([
+          const [media, assets, variantMedia, threadMedia] = await Promise.all([
             draftMedia(initial.media),
             Promise.all([...new Set(initial.canvas.filter(isCanvasMedia).map((c) => c.assetId))].map((assetId) => getMedia(assetId))),
             Promise.all(initial.variants.flatMap((v) => (v.media ? [draftMedia(v.media).then((list) => [v.channelId, list] as const)] : []))).then(Object.fromEntries),
+            Promise.all(initial.thread.map((part) => draftMedia(part.media))),
           ])
 
-          return { initial, media, assets, variantMedia }
+          return { initial, media, assets, variantMedia, threadMedia }
         })
 
-        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} variantMedia={untrack(ready).variantMedia} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} rail={props.rail} />}</Show>
+        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} variantMedia={untrack(ready).variantMedia} threadMedia={untrack(ready).threadMedia} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} rail={props.rail} />}</Show>
       }}
     </Show>
   )

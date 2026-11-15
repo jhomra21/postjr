@@ -69,9 +69,14 @@ const WorkOverlay = (props: { work: MediaWork; kind: string; index: number; onRe
   </div>
 }
 
+/** Which card a tile is in, when it is a reply's: "Edit image 1 in reply 2", "Remove image 1 from reply 2". The post's own tiles carry no suffix. */
+const tileLabel = (verb: "Edit" | "Remove", item: DraftMedia, index: number, reply: number | undefined) => `${verb} ${item.kind} ${index + 1}${reply === undefined ? "" : ` ${verb === "Edit" ? "in" : "from"} reply ${reply}`}`
+
 const Thumbnail = (props: {
   item: DraftMedia
   index: number
+  /** Set on a reply's tile: the reply's number. */
+  reply?: number | undefined
   insert: boolean
   insertEnd: boolean
   open: boolean
@@ -110,7 +115,7 @@ const Thumbnail = (props: {
       class="relative size-24 cursor-pointer rounded-field outline-offset-2 aria-expanded:ring-2 aria-expanded:ring-ring"
       role="button"
       tabindex={0}
-      aria-label={`Edit ${props.item.kind} ${props.index + 1}`}
+      aria-label={tileLabel("Edit", props.item, props.index, props.reply)}
       aria-expanded={props.open ? "true" : "false"}
       title={props.item.describeFailed ? "The description could not be written" : undefined}
       onKeyDown={(event) => {
@@ -146,7 +151,7 @@ const Thumbnail = (props: {
         )}
       </Show>
     </div>
-    <RemoveButton label={`Remove ${props.item.kind} ${props.index + 1}`} onRemove={props.onRemove} />
+    <RemoveButton label={tileLabel("Remove", props.item, props.index, props.reply)} onRemove={props.onRemove} />
   </li>
 }
 
@@ -228,6 +233,8 @@ export const MediaRow = (props: {
   media: ReadonlyArray<DraftMedia>
   /** Names the row for assistive technology; the post's own is "Media in the post". */
   label?: string | undefined
+  /** Set when the row is a reply's: the reply's number, which its tiles' labels carry. */
+  reply?: number | undefined
   notes?: ReadonlyArray<typeof Note.Type>
   attachedNotes?: ReadonlyArray<string>
   onNoteRemove?: (id: string) => void
@@ -264,7 +271,7 @@ export const MediaRow = (props: {
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return
     const item = altItem()
-    const badge = item ? `Edit ${item.kind} ${props.altIndex() + 1}` : null
+    const badge = item ? tileLabel("Edit", item, props.altIndex(), props.reply) : null
     props.onToggleAlt(props.altOpen()!)
 
     if (badge) queueMicrotask(() => [...document.querySelectorAll<HTMLButtonElement>("[aria-label]")].find((button) => button.getAttribute("aria-label") === badge)?.focus())
@@ -279,7 +286,7 @@ export const MediaRow = (props: {
   return <>
     <Show when={props.media.length}>
       <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3" aria-label={props.label ?? "Media in the post"} data-drop="media-row">
-        <For each={props.media}>{(item, index) => <Thumbnail item={item} index={index()} insert={mediaInsert() === index()} insertEnd={mediaInsert() === props.media.length && index() === props.media.length - 1} open={props.altOpen() === item.assetId} onRetry={() => props.onRetry(item.assetId)} onRemove={() => props.onRemove(index())}
+        <For each={props.media}>{(item, index) => <Thumbnail item={item} index={index()} reply={props.reply} insert={mediaInsert() === index()} insertEnd={mediaInsert() === props.media.length && index() === props.media.length - 1} open={props.altOpen() === item.assetId} onRetry={() => props.onRetry(item.assetId)} onRemove={() => props.onRemove(index())}
           onToggle={() => {
             const closing = props.altOpen() === item.assetId
             props.onToggleAlt(item.assetId)

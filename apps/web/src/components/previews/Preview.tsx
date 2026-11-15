@@ -1,6 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import { blankOf, type Draft, followUpsOf, issuesOf, mediaOf, needsMedia, rulesOf } from "../../compose/draft.ts"
+import { blankOf, type Draft, followUpsOf, issuesOf, mediaOf, needsMedia, rulesOf, settled } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/Versions.tsx"
@@ -197,7 +197,7 @@ export const Preview = (props: {
               text={shown()}
               split={split()}
               label={`Text for ${channelName(props.channel)}`}
-              followUps={followUps().map((part) => part.body)}
+              followUps={followUps().map((part) => ({ body: part.body, media: settled(part.media) }))}
               media={media()}
               place={place()}
             />
@@ -214,7 +214,10 @@ export const Preview = (props: {
               {(part, i) => (
                 <li class="flex gap-2 border-b border-rule px-3 py-2 last:border-b-0">
                   <span class="t-meta w-4 shrink-0 text-right tabular-nums text-muted-foreground">{i() + 2}</span>
-                  <p class="t-body min-w-0 whitespace-pre-wrap wrap-anywhere">{part.body}</p>
+                  <div class="min-w-0 flex-1">
+                    <p class="t-body whitespace-pre-wrap wrap-anywhere">{part.body}</p>
+                    <Show when={settled(part.media).length > 0}><div class="mt-2"><MediaGrid media={settled(part.media)} network={network()} place={place()} /></div></Show>
+                  </div>
                 </li>
               )}
             </For>

@@ -1,4 +1,4 @@
-import { type CanvasItem, type Channel, type Media, type MediaRef, Note } from "@postjr/domain/api"
+import { type CanvasItem, type Channel, type Media, Note } from "@postjr/domain/api"
 import { charLimit, COMMENTS, EMPTY_POST, type MediaFacts, rulesFor, sendsParts, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
@@ -53,8 +53,8 @@ export interface Draft {
   canvas: Array<DraftItem>
   notes: Array<typeof Note.Type>
   attachedNotes: Array<string>
-  /** The parts after the first, in order. Their media is kept as the post has it; the composer writes their text. */
-  thread: Array<{ body: string; media: Array<MediaRef> } & Timing>
+  /** The parts after the first, in order, each with the media it carries. */
+  thread: Array<{ body: string; media: Array<DraftMedia> } & Timing>
   /** Channel id to when its later parts go, in place of each part's own. Absent means the parts' own. */
   later: Record<string, Timing>
   /** Channel id to its own text. Absent means the account posts the shared text. */
@@ -98,7 +98,7 @@ export const toContent = (draft: Draft): Content => ({
   canvas: draft.canvas.map((item) => ({ ...item })),
   notes: draft.notes.map((note) => ({ ...note })),
   attachedNotes: [...draft.attachedNotes],
-  thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })), delayMinutes: part.delayMinutes, ...wireTiming(part) })),
+  thread: draft.thread.map((part) => ({ body: part.body, media: settled(part.media).map(({ assetId, alt }) => ({ assetId, alt })), delayMinutes: part.delayMinutes, ...wireTiming(part) })),
   channelIds: [...draft.selected],
   shortenLinks: draft.shortenLinks,
   variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok), ...Object.keys(draft.xCommunity), ...Object.keys(draft.later)])].map((channelId) => {
@@ -121,8 +121,8 @@ export const mediaOf = (draft: Draft, channelId: string) => settled(listFor(draf
 /** Whether the account posts images, which TikTok sends as a photo carousel instead of a video. */
 export const isPhotoPost = (draft: Draft, channelId: string) => mediaOf(draft, channelId).some((m) => m.kind === "image")
 
-/** Whether any attachment of the draft, the post's or an account's own, is still being processed or uploaded. */
-export const uploadingAny = (draft: Draft) => [draft.media, ...Object.values(draft.mediaOverrides)].some((list) => list.some((m) => m.work && m.work.state !== "failed"))
+/** Whether any attachment of the draft, the post's, an account's own or a reply's, is still being processed or uploaded. */
+export const uploadingAny = (draft: Draft) => [draft.media, ...Object.values(draft.mediaOverrides), ...draft.thread.map((part) => part.media)].some((list) => list.some((m) => m.work && m.work.state !== "failed"))
 
 export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
 

@@ -216,26 +216,28 @@ export const Thread = (props: {
     </div>
   )
 
-  const media = () => (
+  /** The media of one card; the post's also holds the notes, which belong to the post and not to a reply. */
+  const media = (part: number) => (
     <MediaRow
-      media={listOf(draft)}
-      label={copyId() !== undefined && draft.mediaOverrides[copyId()!] ? "Media for this account" : undefined}
-      notes={draft.notes}
-      attachedNotes={draft.attachedNotes}
+      media={listOf(draft, part)}
+      label={part > 0 ? `Media in reply ${part}` : copyId() !== undefined && draft.mediaOverrides[copyId()!] ? "Media for this account" : undefined}
+      reply={part > 0 ? part : undefined}
+      notes={part === 0 ? draft.notes : undefined}
+      attachedNotes={part === 0 ? draft.attachedNotes : undefined}
       noteOpen={noteOpen}
       onNoteToggle={(id) => setNoteOpen(noteOpen() === id ? null : id)}
       onNoteEdit={editNote}
       onNoteRemove={removeNote}
       onNoteMove={moveNote}
       altOpen={altOpen}
-      altIndex={altIndex}
+      altIndex={() => altIndex(part)}
       onToggleAlt={(assetId) => setAltOpen(altOpen() === assetId ? null : assetId)}
-      onAlt={setAlt}
+      onAlt={(index, text) => setAlt(index, text, part)}
       onEdit={edit}
       onRetry={retry}
       onRetryDescribe={(assetId) => void retryDescribe(assetId)}
-      onMove={move}
-      onRemove={removeMedia}
+      onMove={(index, by) => move(index, by, part)}
+      onRemove={(index) => removeMedia(index, part)}
       onDragAt={onDragAt}
       onDrop={onDrop}
       onNoteDragAt={onNoteDragAt}
@@ -243,18 +245,24 @@ export const Thread = (props: {
     />
   )
 
+  const over = (part: number) => {
+    const target = dropping()
+
+    return target !== null && target !== "canvas" && target.part === part
+  }
+
   return (
     <div>
       <PostCard
         part={0}
-        over={dropping() === "post"}
+        over={over(0)}
         attachLabel="Attach media"
-        onAttach={openFilePicker}
-        onFiles={(files) => void addFiles(files, "post")}
+        onAttach={() => openFilePicker(0)}
+        onFiles={(files) => void addFiles(files, { part: 0 })}
         counter={<Counter channels={selectedChannels()} draft={draft} part={0} />}
       >
         {text()}
-        {media()}
+        {media(0)}
         {props.strip}
       </PostCard>
       <ol aria-label="Replies">
@@ -267,7 +275,10 @@ export const Thread = (props: {
               </div>
               <PostCard
                 part={i() + 1}
+                over={over(i() + 1)}
                 attachLabel={`Attach media to reply ${i() + 1}`}
+                onAttach={() => openFilePicker(i() + 1)}
+                onFiles={(files) => void addFiles(files, { part: i() + 1 })}
                 counter={<Counter channels={repliers()} draft={draft} part={i() + 1} />}
                 header={
                   <div class="flex items-center justify-between pt-1.5 pr-1.5 pl-4">
@@ -286,6 +297,7 @@ export const Thread = (props: {
                   onInput={(e) => editPart(i(), e.currentTarget.value)}
                   onKeyDown={shortcut}
                 />
+                {media(i() + 1)}
               </PostCard>
             </li>
           )}

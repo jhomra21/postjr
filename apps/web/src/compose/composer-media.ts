@@ -31,7 +31,10 @@ const release = () => {
 /** True while a file is being processed, uploaded or waits its turn: a reload now would lose it, like an unsaved edit. */
 export const hasMediaInFlight = () => running > 0
 
-const lists = (d: Draft) => [d.media, ...Object.values(d.mediaOverrides)]
+const lists = (d: Draft) => [d.media, ...Object.values(d.mediaOverrides), ...d.thread.map((part) => part.media)]
+
+/** The list a part holds: the post's shared media for the post, a reply's own for a reply. */
+const sharedOf = (d: Draft, part: number) => (part === 0 ? d.media : d.thread[part - 1]!.media)
 
 /** The room a freshly dropped canvas item fits, in world pixels: 160 tall is 96px on screen at the first view, the size of the post's attachment tile. */
 const DROP_BOX = { width: 320, height: 160 } as const
@@ -43,12 +46,13 @@ export const createComposerMedia = (deps: {
   files: Record<string, Media>
   setFiles: (update: (files: Record<string, Media>) => void) => void
   setError: (message: string | null) => string | null
-  full: () => boolean
-  maxMedia: () => number
-  /** Every network this list goes to takes images and videos together. */
-  mixedMedia: () => boolean
-  /** The attachments an attach, move or removal works on now: an account's own media while its tab has some, else the post's. */
-  listOf: (draft: Draft) => Array<DraftMedia>
+  /** No more images or video fit in the part (0 is the post, 1 its first reply). */
+  full: (part: number) => boolean
+  maxMedia: (part: number) => number
+  /** Every network this part goes to takes images and videos together. */
+  mixedMedia: (part: number) => boolean
+  /** The attachments an attach, move or removal works on now: for the post an account's own media while its tab has some, else the post's; for a reply its own. */
+  listOf: (draft: Draft, part: number) => Array<DraftMedia>
   signal: AbortSignal
   saveCanvas: () => void
   /** The attachment whose tools are open, and the way to open another: a re-crop swaps the asset under it. */
@@ -79,36 +83,36 @@ export const createComposerMedia = (deps: {
     })
 
   /** Why one more attachment cannot join the post now, or null. */
-  const refusal = (video: boolean) => {
-    if (full()) return `This post takes at most ${maxMedia()} attachments.`
+  const refusal = (video: boolean, part: number) => {
+    if (full(part)) return `${part === 0 ? "This post" : `Reply ${part}`} takes at most ${maxMedia(part)} attachments.`
 
-    if (!mixedMedia() && (video ? listOf(draft).length > 0 : listOf(draft).some((m) => m.kind === "video"))) return "Every supported network takes one video on its own. Remove the attached media to add this file."
+    if (!mixedMedia(part) && (video ? listOf(draft, part).length > 0 : listOf(draft, part).some((m) => m.kind === "video"))) return "Every supported network takes one video on its own. Remove the attached media to add this file."
 
     return null
   }
 
-  const pickFile = (file: File | undefined) => {
+  const pickFile = (file: File | undefined, part: number) => {
     if (!file) return
 
     if (classifyFile(file) === "text") return void attachNotes([file])
     setError(null)
 
     if (classifyFile(file) === "refused") return void setError(refusalMessage([file.name]))
-    const refused = refusal(file.type.startsWith("video/"))
+    const refused = refusal(file.type.startsWith("video/"), part)
 
     if (refused) return void setError(refused)
-    attachFile(file)
+    attachFile(file, part)
   }
 
   /**
    * Puts a file in the post at once, as a placeholder with its own progress, and makes the stored asset in the
    * background: the person keeps writing, choosing accounts and a time while it goes up.
    */
-  const attachFile = (file: File) => {
+  const attachFile = (file: File, part: number) => {
     const id = `pending-${ulid()}`
     held.set(id, { file })
     wanted.set(id, NO_EDITS)
-    setDraft((d) => void listOf(d).push({ assetId: id, alt: "", url: "", kind: file.type.startsWith("video/") ? "video" : "image", mime: file.type, bytes: file.size, width: 0, height: 0, durationMs: null, work: { state: "processing", progress: 0, fresh: true } }))
+    setDraft((d) => void listOf(d, part).push({ assetId: id, alt: "", url: "", kind: file.type.startsWith("video/") ? "video" : "image", mime: file.type, bytes: file.size, width: 0, height: 0, durationMs: null, work: { state: "processing", progress: 0, fresh: true } }))
     // The next file of the same pick is checked against a list that already holds this one.
     flush()
     void run(id)
@@ -289,17 +293,17 @@ export const createComposerMedia = (deps: {
     })
   }
 
-  const pickInput = (input: HTMLInputElement) => {
+  const pickInput = (input: HTMLInputElement, part: number) => {
     const files = [...(input.files ?? [])]
     // Cleared so picking the same file again still fires change.
     input.value = ""
 
-    if (files.length > 1) return addFiles(files, "post")
+    if (files.length > 1) return addFiles(files, { part })
 
-    return pickFile(files[0])
+    return pickFile(files[0], part)
   }
 
-  const addFiles = async (files: ReadonlyArray<File>, target: "post" | "canvas", at?: { x: number; y: number }) => {
+  const addFiles = async (files: ReadonlyArray<File>, target: "canvas" | { part: number }, at?: { x: number; y: number }) => {
     if (target === "canvas") return addToCanvas(files, at ?? { x: 0, y: 0 })
 
     const notes = files.filter((file) => classifyFile(file) === "text")
@@ -311,13 +315,13 @@ export const createComposerMedia = (deps: {
     if (invalid.length) setError(refusalMessage(invalid.map((file) => file.name)))
     const accepted = media.filter((file) => !invalid.includes(file))
 
-    if (accepted.length === 1) return pickFile(accepted[0])
+    if (accepted.length === 1) return pickFile(accepted[0], target.part)
 
     for (const file of accepted) {
-      const refused = refusal(file.type.startsWith("video/"))
+      const refused = refusal(file.type.startsWith("video/"), target.part)
 
       if (refused) setError(`${file.name}: ${refused}`)
-      else attachFile(file)
+      else attachFile(file, target.part)
     }
   }
 
@@ -365,12 +369,12 @@ export const createComposerMedia = (deps: {
    * a file. The item stays on the canvas with a tick; the alt text is asked
    * for as an attachment's is, and the draft autosaves once it arrives.
    */
-  const addToPost = async (assetId: string) => {
+  const addToPost = async (assetId: string, part = 0) => {
     const media = files[assetId]
 
-    if (!media || inPost(assetId)) return
+    if (!media || sharedOf(draft, part).some((m) => m.assetId === assetId)) return
     setError(null)
-    const refused = refusal(media.kind === "video")
+    const refused = refusal(media.kind === "video", part)
 
     if (refused) {
       setError(refused)
@@ -379,14 +383,14 @@ export const createComposerMedia = (deps: {
     }
 
     const canDescribe = media.kind === "image"
-    setDraft((d) => void d.media.push({ ...toDraft(media, ""), describing: canDescribe }))
+    setDraft((d) => void sharedOf(d, part).push({ ...toDraft(media, ""), describing: canDescribe }))
 
     if (canDescribe) await describe(assetId)
   }
 
-  const move = (index: number, by: number) =>
+  const move = (index: number, by: number, part = 0) =>
     setDraft((d) => {
-      const list = listOf(d)
+      const list = listOf(d, part)
       const [item] = list.splice(index, 1)
 
       if (item) list.splice(Math.max(0, Math.min(list.length, index + by)), 0, item)

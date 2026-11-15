@@ -22,11 +22,14 @@ export interface MockProps {
   /** The text cut where the network stops taking it; null while it fits. */
   readonly split: { readonly fits: string; readonly over: string } | null
   readonly label: string
-  /** Texts of the parts after the first, as the network shows replies. */
-  readonly followUps: ReadonlyArray<string>
+  /** The parts after the first, as the network shows replies: their words and their own media. */
+  readonly followUps: ReadonlyArray<{ readonly body: string; readonly media: ReadonlyArray<DraftMedia> }>
   readonly media: ReadonlyArray<DraftMedia>
   readonly place: MediaPlace
 }
+
+/** The media a part shows: the post's (part 0) or the reply's own. */
+const partMedia = (m: MockProps, part: number) => (part === 0 ? m.media : (m.followUps[part - 1]?.media ?? []))
 
 /** Networks with a mock; any other (the test network) keeps the plain card. */
 export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok"])
@@ -132,7 +135,7 @@ const clipped = (text: string, clip: Clip) => {
 const PostText = (props: { readonly m: MockProps; readonly part: number; readonly link: string; readonly clip?: Clip; readonly lead?: JSX.Element; readonly size?: "t-body" | "t-mock" | "t-mock-15-20" | "t-mock-15-21" | "t-mock-14-18" }) => {
   const [open, setOpen] = createSignal(false)
   const first = () => props.part === 0
-  const text = () => (first() ? props.m.text : (props.m.followUps[props.part - 1] ?? ""))
+  const text = () => (first() ? props.m.text : (props.m.followUps[props.part - 1]?.body ?? ""))
   const split = () => (first() ? props.m.split : null)
   const cut = () => (props.clip && !split() && !open() ? clipped(text(), props.clip) : null)
 
@@ -191,7 +194,7 @@ const XMock = (props: { readonly m: MockProps }) => (
         <>
           <NameLine name={props.m.name} handle={props.m.handle} nameClass="t-mock-15-20 font-bold" rest="t-mock-15-20 text-[#536471]" more={<Glyph name="more" class="ml-auto size-[18px] shrink-0 self-center text-[#536471]" />} />
           <div class="mt-0.5"><PostText m={props.m} part={part} size="t-mock-15-20" link="text-[#1d9bf0]" /></div>
-          <Show when={part === 0 && props.m.media.length > 0}><div class="mt-3"><MediaGrid media={props.m.media} network="x" place={props.m.place} /></div></Show>
+          <Show when={partMedia(props.m, part).length > 0}><div class="mt-3"><MediaGrid media={partMedia(props.m, part)} network="x" place={props.m.place} /></div></Show>
           {/* Reply, repost, like and views are spaced across the row; bookmark and share sit together at its end. */}
           <div class="mt-3 flex items-center text-[#536471]">
             <Actions icons={["comment", "repost", "heart", "views"]} class="flex-1 justify-between pr-6" size="size-[18.75px]" weight="fill-none stroke-current stroke-[1.75]" />
@@ -217,7 +220,7 @@ const ThreadsMock = (props: { readonly m: MockProps }) => (
             <Glyph name="more" class="size-5 text-[#6b6b6b]" />
           </div>
           <PostText m={props.m} part={part} size="t-mock-15-21" link="text-[#0064e0]" />
-          <Show when={part === 0 && props.m.media.length > 0}><div class="mt-3"><Carousel media={props.m.media} place={props.m.place} /></div></Show>
+          <Show when={partMedia(props.m, part).length > 0}><div class="mt-3"><Carousel media={partMedia(props.m, part)} place={props.m.place} /></div></Show>
           <Actions icons={["heart", "comment", "repost", "send"]} class="mt-3 gap-2" size="size-5" />
         </>
       )}
@@ -235,7 +238,7 @@ const BlueskyMock = (props: { readonly m: MockProps }) => (
         <>
           <NameLine name={props.m.name} handle={props.m.handle} nameClass="t-mock-15-20 font-semibold" rest="t-mock-15-20 text-[#6f869f]" />
           <PostText m={props.m} part={part} size="t-mock-15-20" link="text-[#006aff]" />
-          <Show when={part === 0 && props.m.media.length > 0}><div class="mt-2.5"><MediaGrid media={props.m.media} network="bluesky" place={props.m.place} /></div></Show>
+          <Show when={partMedia(props.m, part).length > 0}><div class="mt-2.5"><MediaGrid media={partMedia(props.m, part)} network="bluesky" place={props.m.place} /></div></Show>
           <Actions icons={["comment", "repost", "heart", "more"]} class="mt-3 max-w-[18rem] justify-between text-[#6f869f]" size="size-[18px]" />
         </>
       )}
@@ -261,7 +264,7 @@ const MastodonMock = (props: { readonly m: MockProps }) => (
             <div class="t-mock-12 text-[#21212ccc] wrap-anywhere">{props.m.handle.slice(0, props.m.handle.lastIndexOf("@"))}<wbr />{props.m.handle.slice(props.m.handle.lastIndexOf("@"))}</div>
           </div>
           <div class="mt-1"><PostText m={props.m} part={part} link="text-[#47309c]" /></div>
-          <Show when={part === 0 && props.m.media.length > 0}><div class="mt-2.5"><MediaGrid media={props.m.media} network="mastodon" place={props.m.place} /></div></Show>
+          <Show when={partMedia(props.m, part).length > 0}><div class="mt-2.5"><MediaGrid media={partMedia(props.m, part)} network="mastodon" place={props.m.place} /></div></Show>
           {/* Reply, boost and favourite at the left; bookmark and more at the right. */}
           <div class="mt-2.5 flex items-center text-[#21212ccc]" aria-hidden="true">
             <Actions icons={["reply", "repost", "star"]} class="gap-6" size="size-5" />
@@ -326,7 +329,7 @@ const InstagramMock = (props: { readonly m: MockProps }) => (
       <Show when={props.m.followUps.length > 0}>
         <ol class="mt-1 flex flex-col gap-0.5" aria-label="Comments">
           <For each={props.m.followUps}>
-            {(comment) => <li class="t-mock-14-18 wrap-anywhere whitespace-pre-wrap"><span class="font-semibold">{bare(props.m.handle)} </span>{linked(comment, "text-[#00376b]")}</li>}
+            {(comment) => <li class="t-mock-14-18 wrap-anywhere whitespace-pre-wrap"><span class="font-semibold">{bare(props.m.handle)} </span>{linked(comment.body, "text-[#00376b]")}</li>}
           </For>
         </ol>
       </Show>

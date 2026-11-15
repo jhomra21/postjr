@@ -1,5 +1,5 @@
 import { type Channel, type Group, LIMITS, MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
-import { type Network } from "@postjr/domain/networks"
+import { type Network, sendsParts } from "@postjr/domain/networks"
 import { useNavigate, useSearchParams } from "@solidjs/router"
 import { Array as Arr } from "effect"
 import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js"
@@ -36,6 +36,8 @@ export interface ComposerProps {
   media?: ReadonlyArray<DraftMedia>
   /** Each account's own media, by channel id, for the variants that have it. */
   variantMedia?: Readonly<Record<string, ReadonlyArray<DraftMedia>>>
+  /** Each reply's media, in the order of the thread. */
+  threadMedia?: ReadonlyArray<ReadonlyArray<DraftMedia>>
   /** The canvas items' assets, loaded with the post. */
   assets?: ReadonlyArray<Media>
   /** A new draft was saved for the first time (Save draft or an autosave), so the page now has an id. */
@@ -73,7 +75,7 @@ export const createComposer = (props: ComposerProps) => {
     canvas: [...(props.post?.canvas ?? [])],
     notes: [...(props.post?.notes ?? [])],
     attachedNotes: [...(props.post?.attachedNotes ?? [])],
-    thread: (props.post?.thread ?? []).map((part) => ({ body: part.body, media: [...part.media], ...timingOf(part) })),
+    thread: (props.post?.thread ?? []).map((part, i) => ({ body: part.body, media: [...(props.threadMedia?.[i] ?? [])], ...timingOf(part) })),
     later: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.later ? [[v.channelId, timingOf(v.later)]] : []))),
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     mediaOverrides: Object.fromEntries(Object.entries(props.variantMedia ?? {}).map(([channelId, media]) => [channelId, [...media]])),
@@ -90,7 +92,7 @@ export const createComposer = (props: ComposerProps) => {
   const repeat = () => ruleOf(draft.repeat, draft.at)
 
   /** Every asset the draft can draw or attach, by id: the post's media, the canvas assets, and whatever is attached or dropped later. */
-  const [files, setFiles] = createStore<Record<string, Media>>(Object.fromEntries([...(props.media ?? []), ...Object.values(props.variantMedia ?? {}).flat()].map(toMedia).concat(props.assets ?? []).map((m) => [m.id, m])))
+  const [files, setFiles] = createStore<Record<string, Media>>(Object.fromEntries([...(props.media ?? []), ...Object.values(props.variantMedia ?? {}).flat(), ...(props.threadMedia ?? []).flat()].map(toMedia).concat(props.assets ?? []).map((m) => [m.id, m])))
   const [error, setError] = createSignal<string | null>(null)
   /** The error is the plan's refusal (402), shown with a link to Billing. */
   const [refused, setRefused] = createSignal(false)
@@ -107,7 +109,9 @@ export const createComposer = (props: ComposerProps) => {
   const [altOpen, setAltOpen] = createSignal<string | null>(null)
   const [noteOpen, setNoteOpen] = createSignal<string | null>(null)
   /** The surface a drag from the other one is over: the media row for a canvas item, the stage for a thumbnail. */
-  const [dropping, setDropping] = createSignal<"post" | "canvas" | null>(null)
+  const [dropping, setDropping] = createSignal<"canvas" | { part: number } | null>(null)
+  /** The part (0 is the post, 1 its first reply) the file picker opens for. */
+  const [pickPart, setPickPart] = createSignal(0)
   /** The thumbnail being dragged towards the stage, drawn under the pointer. */
   const [ghost, setGhost] = createSignal<{ media: Media; x: number; y: number } | null>(null)
   let fileInput!: HTMLInputElement
@@ -123,11 +127,11 @@ export const createComposer = (props: ComposerProps) => {
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
   /** The tab's account; a tab whose account was removed falls back to All accounts. */
   const copyId = createMemo(() => selectedChannels().find((c) => c.id === tab())?.id)
-  /** The attachments the editor shows: the tab account's own media once it has some, the shared media otherwise. */
-  const listOf = (d: Draft) => d.mediaOverrides[copyId() ?? ""] ?? d.media
-  /** No more images or video fit; notes still do. */
-  const mediaFull = () => listOf(draft).length >= maxMedia()
-  const altIndex = () => listOf(draft).findIndex((m) => m.assetId === altOpen())
+  /** The attachments a part shows: for the post the tab account's own media once it has some, the shared media otherwise; for a reply its own. */
+  const listOf = (d: Draft, part = 0) => (part === 0 ? (d.mediaOverrides[copyId() ?? ""] ?? d.media) : d.thread[part - 1]!.media)
+  /** No more images or video fit in the part the picker is for; notes still do. */
+  const mediaFull = (part = pickPart()) => listOf(draft, part).length >= maxMedia(part)
+  const altIndex = (part = 0) => listOf(draft, part).findIndex((m) => m.assetId === altOpen())
   const networks = createMemo(() => [...new Set(selectedChannels().map((c) => c.network))])
 
   /** What is left of a network's limit: the tightest account's when several share the network. */
@@ -139,16 +143,18 @@ export const createComposer = (props: ComposerProps) => {
   // Every network takes one video, so one attachment is always possible, even where images are not (TikTok).
   // The cap is the smallest of the selected networks' own, up to what one post may hold.
   // Accounts with media of their own do not hold the shared media to their limits, and an own list holds to its account's.
-  const holding = () => {
+  // A reply goes to every account that sends replies.
+  const holding = (part: number) => {
+    if (part > 0) return selectedChannels().filter((c) => sendsParts(c.network))
     const own = copyId() !== undefined && draft.mediaOverrides[copyId()!] !== undefined
 
     return selectedChannels().filter((c) => (own ? c.id === copyId() : draft.mediaOverrides[c.id] === undefined))
   }
 
   // With no account chosen yet, most networks' four.
-  const maxMedia = () => Math.max(1, holding().length === 0 ? 4 : Math.min(LIMITS.media, ...holding().map((c) => rulesOf(c).maxImages)))
+  const maxMedia = (part: number) => Math.max(1, holding(part).length === 0 ? 4 : Math.min(LIMITS.media, ...holding(part).map((c) => rulesOf(c).maxImages)))
   /** Images and videos may share the list only when every network it goes to takes them together (Instagram's carousel). */
-  const mixedMedia = () => holding().length > 0 && holding().every((c) => rulesOf(c).mixedMedia === true)
+  const mixedMedia = (part: number) => holding(part).length > 0 && holding(part).every((c) => rulesOf(c).mixedMedia === true)
 
   const blocked = () => selectedChannels().some((c) => issuesOf(c, draft).length > 0)
 
@@ -226,7 +232,7 @@ export const createComposer = (props: ComposerProps) => {
   })
 
   const {
-    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, edit, retry, discard, settle, addFiles, addToPost, retryDescribe, move,
+    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput: pickFor, edit, retry, discard, settle, addFiles, addToPost, retryDescribe, move,
     moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas,
   } = createComposerMedia({
     draft, setDraft, files, setFiles, setError, full: mediaFull, maxMedia, mixedMedia, listOf, signal: controller.signal, saveCanvas: session.now, altOpen, setAltOpen,
@@ -247,7 +253,12 @@ export const createComposer = (props: ComposerProps) => {
     slashMenu.close()
     setDraft((d) => void (d.mediaOverrides[channelId] ??= []))
     setTab(channelId)
-    // The picker reads its accept list and the attach reads the tab's list, so both must be current before it opens.
+    openFilePicker()
+  }
+
+  /** Opens the file picker for a part; the picker reads its accept list and the attach reads the part's list, so both must be current first. */
+  const openFilePicker = (part = 0) => {
+    setPickPart(part)
     flush()
     fileInput.click()
   }
@@ -264,15 +275,15 @@ export const createComposer = (props: ComposerProps) => {
 
   const setTikTok = (channelId: string, patch: Partial<TikTokDraft>) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))
 
-  const setAlt = (index: number, text: string) => setDraft((d) => void (listOf(d)[index]!.alt = text))
+  const setAlt = (index: number, text: string, part = 0) => setDraft((d) => void (listOf(d, part)[index]!.alt = text))
 
-  const removeMedia = (index: number) => {
-    const item = listOf(draft)[index]
+  const removeMedia = (index: number, part = 0) => {
+    const item = listOf(draft, part)[index]
 
     setAltOpen(null)
 
     if (item) discard(item.assetId)
-    setDraft((d) => void listOf(d).splice(index, 1))
+    setDraft((d) => void listOf(d, part).splice(index, 1))
   }
 
   /** "draft" keeps the post; "schedule" sends it at the chosen time (and repeat); "now" sends it at once, whatever time is chosen. */
@@ -414,7 +425,7 @@ export const createComposer = (props: ComposerProps) => {
 
       await save(mode)
     },
-    openFilePicker: () => fileInput.click(),
+    openFilePicker: () => openFilePicker(),
     addNote: (note) => {
       if (draft.notes.length >= MAX_NOTES) {
         setError(`A post can keep up to ${MAX_NOTES} notes.`)
@@ -500,13 +511,24 @@ export const createComposer = (props: ComposerProps) => {
     moveItem(index, to.x, to.y)
   }
 
+  /** The post or reply card under the pointer, by part. */
+  const partAt = (e: PointerEvent) => {
+    const card = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-drop=post]")
+
+    return card ? Number(card.dataset.part) : null
+  }
+
   const onCanvasDragAt = (e: PointerEvent | null) => {
-    setDropping(e && dropTargetAt(e) === "post" ? "post" : null)
+    const part = e ? partAt(e) : null
+
+    setDropping(part === null ? null : { part })
   }
 
   const onCanvasDrop = (assetId: string, e: PointerEvent) => {
-    if (dropTargetAt(e) !== "post") return false
-    void addToPost(assetId)
+    const part = partAt(e)
+
+    if (part === null) return false
+    void addToPost(assetId, part)
 
     return true
   }
@@ -520,10 +542,14 @@ export const createComposer = (props: ComposerProps) => {
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-attachment-index]")
 
     if (dropTargetAt(e) === "media-row") {
-      const from = listOf(draft).findIndex((media) => media.assetId === item.assetId)
+      // A tile is reordered inside its own card; dropped on another card's row it stays where it was.
+      const part = draft.thread.findIndex((reply) => reply.media.some((media) => media.assetId === item.assetId)) + 1
+
+      if (partAt(e) !== part) return
+      const from = listOf(draft, part).findIndex((media) => media.assetId === item.assetId)
 
       setDraft((d) => {
-        const list = listOf(d)
+        const list = listOf(d, part)
         const targetIndex = Number(target?.dataset.attachmentIndex ?? list.length)
         const afterMid = !!target && e.clientX > target.getBoundingClientRect().left + target.getBoundingClientRect().width / 2
         const [moved] = list.splice(from, 1)
@@ -561,11 +587,11 @@ export const createComposer = (props: ComposerProps) => {
     editNote, attachNote, toggleNote, removeNote, moveNote,
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, waitingForMedia, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
-    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
+    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput: (input: HTMLInputElement) => pickFor(input, pickPart()), edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, onOpenTime, issues, holdup, everywhere, copies, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
-    bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
+    bodyInput: () => bodyInput, mediaFull, openFilePicker,
   }
 }
 
