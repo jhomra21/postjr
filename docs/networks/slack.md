@@ -4,6 +4,15 @@ PostJr posts text and images to a Slack channel as the PostJr app, at the time t
 
 The adapter is `packages/providers/src/slack.ts`; the fake network is `e2e/fake/slack.ts`; the end-to-end check is `e2e/specs/slack.spec.ts`. Facts below were read from Slack's documentation (docs.slack.dev) and from Postiz's Slack provider in November 2026. Every page of docs.slack.dev can be read as Markdown by adding `.md` to its address, which is how they were fetched.
 
+## Slack's agent skills
+
+Slack publishes skills for coding agents. The index is <https://docs.slack.dev/.well-known/skills/index.json> (the folder address `/.well-known/skills/` returns 404). They were fetched and read, not installed; the installer steps in <https://docs.slack.dev/agent-setup/prompt.md> were not followed. The index lists `block-kit`, `create-slack-app`, `deploy-slack-app`, `slack-api`, `slack-cli`, `slack-docs`, `slack-messaging`, `slack-search` and `test-slack-app`. None is about OAuth distribution, scopes, file uploads or rate limits alone; `slack-api` covers them by pointing to the method and guide pages cited below.
+
+- `slack-api` (<https://docs.slack.dev/.well-known/skills/slack-api/SKILL.md>): read each method's contract (scopes, token type, rate tier) from `https://docs.slack.dev/reference/methods/<method>.md`; always check the top-level `ok`; `missing_scope` carries `needed` and `provided`; `files.upload` is deprecated in favour of the external upload flow; honour `Retry-After` on 429 and never loop tightly; paginate with `response_metadata.next_cursor`. PostJr does each of these.
+- `block-kit` (<https://docs.slack.dev/.well-known/skills/block-kit/SKILL.md>, `references/design-principles.md`): a message needs a top-level `text` fallback; `mrkdwn` is `*bold*`, and the `markdown` block does not keep its `block_id`, so PostJr uses a `section` with `mrkdwn` (its `block_id` carries the lost-answer marker); images need descriptive `alt_text`; 50 blocks per message. `blocks.validate` checks shape only and needs no token; PostJr's payload (a `section` with a custom `block_id`, then an image block with `slack_file`) returned `ok: true` on 15 November 2026.
+- `slack-messaging` (<https://docs.slack.dev/.well-known/skills/slack-messaging/SKILL.md>) covers the Slack MCP message tools, which use standard markdown. It does not apply to bot-token posting through the Web API.
+- `slack-docs` (<https://docs.slack.dev/.well-known/skills/slack-docs/SKILL.md>): where the docs live (`.md` pages, `/llms.txt`).
+
 ## What PostJr does
 
 | Person does | PostJr does |
@@ -95,7 +104,7 @@ Where Postiz and the official docs disagree, PostJr follows the docs: Postiz's p
 1. Go to <https://api.slack.com/apps> and choose **Create New App** > **From scratch**. Name it `PostJr` and pick the owner's own workspace as the development workspace. (A manifest is not needed.)
 2. **Basic Information** > **Display Information**: upload the PostJr icon, write the short and long descriptions, background colour.
 3. **OAuth & Permissions** > **Redirect URLs** > Add New Redirect URL, exactly `https://app.postjr.com/v1/channels/oauth/slack/callback`, and Save URLs.
-4. Same page > **Scopes** > **Bot Token Scopes**: add `chat:write`, `chat:write.public`, `files:write`, `channels:read`, `groups:read`, `channels:history`, `groups:history`. Add no User Token Scopes.
+4. Same page > **Scopes** > **Bot Token Scopes**: add `chat:write`, `chat:write.public`, `files:write`, `channels:read`, `groups:read`, `channels:history`, `groups:history`. Add no User Token Scopes. The authorize URL asks for exactly these seven, so an app created from a manifest must list the same seven (the first five alone are enough to post; without the two history scopes, change `SCOPES` in `slack.ts` to match and a lost answer is left to the owner).
 5. Leave **Token Rotation** (OAuth & Permissions) **off**. PostJr does not refresh tokens and refuses an app that has rotation on.
 6. Do **not** turn on Event Subscriptions, Interactivity or slash commands. PostJr has no inbound Slack endpoint, so there is no webhook URL or signing secret to set.
 7. **Manage Distribution** (Basic Information) > complete the checklist (the redirect URL, no hard-coded secrets) and **Activate Public Distribution**. Until this is on, the app installs only on the owner's workspace.
