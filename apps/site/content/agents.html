@@ -1,12 +1,23 @@
 <h1>Connect your AI agent to PostJr</h1>
 <div class="wave" aria-hidden="true"></div>
-<p class="lede">Add one address to Claude Code, Codex or ChatGPT, sign in to PostJr once, and ask. Your agent can write, schedule, check and cancel posts on the same calendar you see.</p>
+<p class="lede">Add one address to Claude, Claude Code, Codex or ChatGPT, sign in to PostJr once, and ask. Your agent can write, schedule, check and cancel posts on the same calendar you see.</p>
 
 <section aria-labelledby="endpoint">
   <h2 id="endpoint">The address</h2>
   <pre><code>https://app.postjr.com/mcp</code></pre>
   <p>This is PostJr's MCP server. Your agent finds the sign-in on its own: it opens PostJr in a browser, you sign in and approve what the app may do, and you are done. You need a PostJr account first, and the trial starts at $0 today.</p>
   <p>To stop an agent, open Settings in PostJr. Connected agent apps are listed beside your API keys, and revoking one cuts its access at once.</p>
+</section>
+
+<section aria-labelledby="claude-ai">
+  <h2 id="claude-ai">Claude and Claude Desktop</h2>
+  <ol>
+    <li>In Claude, open <strong>Customize</strong>, then <strong>Connectors</strong>, press the plus button and choose <strong>Add custom connector</strong>.</li>
+    <li>Name it PostJr and enter <code>https://app.postjr.com/mcp</code> as the server URL.</li>
+    <li>Press <strong>Add</strong>, then <strong>Connect</strong>, and sign in to PostJr when asked.</li>
+    <li>In a chat, press the plus button, open <strong>Connectors</strong> and turn on PostJr.</li>
+  </ol>
+  <p>On a Team or Enterprise plan, an Owner adds it first under <strong>Organization settings</strong>, then <strong>Connectors</strong>. Members then find PostJr in their own Connectors list and press Connect. A free Claude plan can have one custom connector. Plans and steps are Anthropic's to change: see <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Anthropic's guide</a>.</p>
 </section>
 
 <section aria-labelledby="claude">
@@ -44,7 +55,7 @@ url = "https://app.postjr.com/mcp"</code></pre>
     <li>Pick OAuth for authentication, accept the risk warning and choose <strong>Create as a plugin</strong>.</li>
     <li>Install it, sign in to PostJr when asked, then type <code>@PostJr</code> in a new chat.</li>
   </ol>
-  <p>Custom MCP servers work on ChatGPT web only. Which plans can add one, and whether an admin must, is OpenAI's rule and changes: check <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">OpenAI's guide</a> before you start.</p>
+  <p>Custom MCP servers are added on ChatGPT web. Which plans can add one, and whether an admin must, is OpenAI's rule and changes: check <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">OpenAI's guide</a> before you start.</p>
 </section>
 
 <section aria-labelledby="try">

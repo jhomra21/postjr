@@ -1,0 +1,9 @@
+{
+  "name": "postjr",
+  "version": "0.1.0",
+  "description": "Connect Claude Code to PostJr and schedule social posts with checks before anything goes out.",
+  "author": { "name": "PostJr", "email": "support@postjr.com", "url": "https://postjr.com" },
+  "homepage": "https://postjr.com/agents",
+  "repository": "https://github.com/jhomra21/postjr-plugins",
+  "keywords": ["social media", "scheduling", "posts", "mcp"]
+}

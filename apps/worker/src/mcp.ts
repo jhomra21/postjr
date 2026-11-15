@@ -89,8 +89,38 @@ type Endpoint<G extends Group> = Exclude<{ [K in keyof Client[G]]: Client[G][K] 
 
 type RequestOf<G extends Group, K extends Endpoint<G>> = Client[G][K] extends (request: infer R) => any ? Omit<NonNullable<R>, "responseMode"> : never
 
+/**
+ * What a client may assume before it runs a tool. Claude's and ChatGPT's directories both require a title and
+ * the hints on every tool, so each is spelled out and `tool` cannot be called without them.
+ * - readOnlyHint: changes nothing.
+ * - destructiveHint: can delete or overwrite, or send something that cannot be taken back (a publish).
+ * - idempotentHint: the same call again changes nothing more.
+ * - openWorldHint: reaches a network, a feed, a webhook address or a link outside PostJr.
+ */
+interface Annotations {
+  readonly title: string
+  readonly readOnlyHint: boolean
+  readonly destructiveHint: boolean
+  readonly idempotentHint: boolean
+  readonly openWorldHint: boolean
+}
+
+interface Reach {
+  readonly openWorld?: boolean
+  readonly idempotent?: boolean
+}
+
+const reads = (title: string, { openWorld = false }: Reach = {}): Annotations => ({ title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: openWorld })
+
+/** A write that only adds. */
+const adds = (title: string, { openWorld = false, idempotent = false }: Reach = {}): Annotations => ({ title, readOnlyHint: false, destructiveHint: false, idempotentHint: idempotent, openWorldHint: openWorld })
+
+/** A write that can delete, overwrite or publish. */
+const changes = (title: string, { openWorld = false, idempotent = false }: Reach = {}): Annotations => ({ title, readOnlyHint: false, destructiveHint: true, idempotentHint: idempotent, openWorldHint: openWorld })
+
 interface Tool {
   readonly name: string
+  readonly annotations: Annotations
   /** `group.endpoint` in the contract; listed as `_meta["postjr/endpoint"]` so a client can see what each tool calls. */
   readonly endpoint: string
   readonly input?: ReturnType<typeof input>
@@ -104,6 +134,7 @@ interface Tool {
 
 const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K extends Endpoint<G>>(o: {
   readonly name: string
+  readonly annotations: Annotations
   readonly group: G
   readonly endpoint: K
   readonly schema?: S
@@ -121,6 +152,7 @@ const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K
 
   return {
     name: o.name,
+    annotations: o.annotations,
     endpoint: `${o.group}.${String(o.endpoint)}`,
     input: schema,
     summary: o.summary,
@@ -145,70 +177,70 @@ const byId = (a: { readonly id: string }) => ({ params: { id: a.id } })
 /** The tools: names and argument names are what agents already use. */
 const TOOLS: ReadonlyArray<Tool> = [
   tool({
-    name: "get_billing", group: "billing", endpoint: "status", request: () => ({}),
+    name: "get_billing", annotations: reads("Get plan and billing status"), group: "billing", endpoint: "status", request: () => ({}),
     summary: "The workspace's plan: status, trial end or next charge, accounts used of the limit, and whether it can schedule and connect now. Read-only; a refused schedule or connect (402 PlanRequired) is explained here.",
   }),
-  tool({ name: "whoami", group: "account", endpoint: "me", request: () => ({}), summary: "The user and workspace this key acts for." }),
+  tool({ name: "whoami", annotations: reads("Show who this key acts for"), group: "account", endpoint: "me", request: () => ({}), summary: "The user and workspace this key acts for." }),
   tool({
-    name: "contact_support", group: "support", endpoint: "send", schema: SupportRequestInput, request: (a) => ({ payload: a }),
+    name: "contact_support", annotations: adds("Contact PostJr support"), group: "support", endpoint: "send", schema: SupportRequestInput, request: (a) => ({ payload: a }),
     summary: "Send a bug report, question or idea to PostJr support; they reply by email to this account's address. Required: kind (bug, question, idea) and message (1–5,000 chars). Optional page and context (build, userAgent, viewport). Never include tokens or passwords. At most 10 an hour.",
   }),
-  tool({ name: "list_channels", group: "channels", endpoint: "list", request: () => ({}), summary: "List connected channels with network, handle, status and limits." }),
+  tool({ name: "list_channels", annotations: reads("List connected accounts"), group: "channels", endpoint: "list", request: () => ({}), summary: "List connected channels with network, handle, status and limits." }),
   tool({
-    name: "disconnect_channel", group: "channels", endpoint: "disconnect", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }),
+    name: "disconnect_channel", annotations: changes("Disconnect an account", { idempotent: true }), group: "channels", endpoint: "disconnect", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }),
     summary: "Disconnect a channel: deletes its credentials and cancels its scheduled publications. Posts already published stay on the network. Connecting or reconnecting needs the network's consent page in a browser, so it is not a tool. Required: channelId.",
   }),
-  tool({ name: "check_channel", group: "channels", endpoint: "check", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Check a channel's connection. Required: channelId." }),
-  tool({ name: "get_reddit_options", group: "channels", endpoint: "reddit", schema: Schema.Struct({ channelId: Schema.String, subreddit: Schema.optional(Schema.String) }), request: (a) => ({ params: { id: a.channelId }, query: { subreddit: a.subreddit } }), summary: "List the subreddits a Reddit channel follows. Required: channelId. With subreddit (a name, r/name or link) it also returns that subreddit's flairs and flairRequired; a Reddit post needs the subreddit chosen in its reddit variant, and a flairId when flairRequired is true." }),
-  tool({ name: "get_tiktok_options", group: "channels", endpoint: "tiktok", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Get TikTok privacy options and limits before posting. Required: channelId; choose privacy from privacyOptions. canInbox says whether mode inbox (a draft for the creator's TikTok inbox) is available; if false the channel must reconnect." }),
+  tool({ name: "check_channel", annotations: reads("Check an account's connection", { openWorld: true }), group: "channels", endpoint: "check", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Check a channel's connection. Required: channelId." }),
+  tool({ name: "get_reddit_options", annotations: reads("Get Reddit subreddits and flairs", { openWorld: true }), group: "channels", endpoint: "reddit", schema: Schema.Struct({ channelId: Schema.String, subreddit: Schema.optional(Schema.String) }), request: (a) => ({ params: { id: a.channelId }, query: { subreddit: a.subreddit } }), summary: "List the subreddits a Reddit channel follows. Required: channelId. With subreddit (a name, r/name or link) it also returns that subreddit's flairs and flairRequired; a Reddit post needs the subreddit chosen in its reddit variant, and a flairId when flairRequired is true." }),
+  tool({ name: "get_tiktok_options", annotations: reads("Get TikTok posting options", { openWorld: true }), group: "channels", endpoint: "tiktok", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Get TikTok privacy options and limits before posting. Required: channelId; choose privacy from privacyOptions. canInbox says whether mode inbox (a draft for the creator's TikTok inbox) is available; if false the channel must reconnect." }),
   tool({
-    name: "list_pinterest_boards", group: "channels", endpoint: "pinterestBoards", schema: Schema.Struct({ channelId: Schema.String, boardId: Schema.optional(Schema.String) }),
+    name: "list_pinterest_boards", annotations: reads("List Pinterest boards", { openWorld: true }), group: "channels", endpoint: "pinterestBoards", schema: Schema.Struct({ channelId: Schema.String, boardId: Schema.optional(Schema.String) }),
     request: (a) => ({ params: { id: a.channelId }, query: { boardId: a.boardId } }),
     summary: "List the boards of a Pinterest channel before posting, read from Pinterest now. Required: channelId. Give boardId to also get that board's sections. Choose the Pin's board from the list; there is no default.",
   }),
-  tool({ name: "list_groups", group: "groups", endpoint: "list", request: () => ({}), summary: "List saved channel groups." }),
-  tool({ name: "create_group", group: "groups", endpoint: "create", schema: CreateGroupInput, request: (a) => ({ payload: a }), summary: "Create a group. Required: non-empty name (max 200 chars); channelIds must belong to this workspace. Optional startingText and startingVariants (channelId, body and, for an X account, xCommunityId: the X Community link or number its posts go to; members only) are what a new draft starts with when the group is picked in the composer." }),
+  tool({ name: "list_groups", annotations: reads("List account groups"), group: "groups", endpoint: "list", request: () => ({}), summary: "List saved channel groups." }),
+  tool({ name: "create_group", annotations: adds("Create an account group"), group: "groups", endpoint: "create", schema: CreateGroupInput, request: (a) => ({ payload: a }), summary: "Create a group. Required: non-empty name (max 200 chars); channelIds must belong to this workspace. Optional startingText and startingVariants (channelId, body and, for an X account, xCommunityId: the X Community link or number its posts go to; members only) are what a new draft starts with when the group is picked in the composer." }),
   tool({
-    name: "update_group", group: "groups", endpoint: "update", schema: Schema.Struct({ id: Schema.String, ...UpdateGroupInput.fields }),
+    name: "update_group", annotations: changes("Update an account group", { idempotent: true }), group: "groups", endpoint: "update", schema: Schema.Struct({ id: Schema.String, ...UpdateGroupInput.fields }),
     request: ({ id, ...payload }) => ({ params: { id }, payload }),
     summary: "Update a group. Required: id; optional name, publishTarget, position and expectedRevision. channelIds replaces the full member list; startingText (null clears) and startingVariants (replaces the list; each has channelId, body or null, and for X an xCommunityId) set the starting content; stale expectedRevision returns 409.",
   }),
-  tool({ name: "delete_group", group: "groups", endpoint: "delete", schema: Id, request: byId, summary: "Delete a group. Its channels stay connected. Required: id." }),
+  tool({ name: "delete_group", annotations: changes("Delete an account group", { idempotent: true }), group: "groups", endpoint: "delete", schema: Id, request: byId, summary: "Delete a group. Its channels stay connected. Required: id." }),
   tool({
-    name: "list_feeds", group: "feeds", endpoint: "list", schema: Schema.Struct({ view: View }), request: (a) => ({ query: a }),
+    name: "list_feeds", annotations: reads("List followed feeds"), group: "feeds", endpoint: "list", schema: Schema.Struct({ view: View }), request: (a) => ({ query: a }),
     summary: "List followed RSS/Atom feeds with status, last error and draft count. Set view: brief to omit templates and item previews.",
   }),
   tool({
-    name: "add_feed", group: "feeds", endpoint: "create", schema: CreateFeedInput, request: (a) => ({ payload: a }),
+    name: "add_feed", annotations: adds("Follow an RSS or Atom feed", { openWorld: true, idempotent: true }), group: "feeds", endpoint: "create", schema: CreateFeedInput, request: (a) => ({ payload: a }),
     summary: "Follow an RSS/Atom feed (https, public host; 20 per workspace). New items become drafts, never published posts. Required: url. Optional name, template (default \"{title} {link}\"; also {summary}, {author}, {feed}), channelIds or groupId for the drafts' accounts, firstFetch latest (default, drafts the newest item) or none. Checked about every 30 minutes. Re-adding a URL returns the existing feed. Use view: brief for a short answer.",
   }),
-  tool({ name: "preview_feed", group: "feeds", endpoint: "preview", schema: PreviewFeedInput, request: (a) => ({ payload: a }), summary: "Read a feed's title and newest items with add_feed's checks, without following it or making a draft. Required: url." }),
+  tool({ name: "preview_feed", annotations: reads("Preview a feed", { openWorld: true }), group: "feeds", endpoint: "preview", schema: PreviewFeedInput, request: (a) => ({ payload: a }), summary: "Read a feed's title and newest items with add_feed's checks, without following it or making a draft. Required: url." }),
   tool({
-    name: "update_feed", group: "feeds", endpoint: "update", schema: Schema.Struct({ id: Schema.String, ...UpdateFeedInput.fields }),
+    name: "update_feed", annotations: changes("Update a followed feed", { idempotent: true }), group: "feeds", endpoint: "update", schema: Schema.Struct({ id: Schema.String, ...UpdateFeedInput.fields }),
     request: ({ id, ...payload }) => ({ params: { id }, payload }),
     summary: "Change a feed. Required: id. Optional name, template, channelIds or groupId (setting one clears the other) and status active|paused (a paused feed is not checked). Drafts already made keep their text. Stale expectedRevision returns 409.",
   }),
-  tool({ name: "check_feed", group: "feeds", endpoint: "check", schema: Id, request: byId, summary: "Read a feed now and draft its new items; once a minute per feed, sooner returns 409. A failing feed keeps its error in lastError. Required: id." }),
-  tool({ name: "remove_feed", group: "feeds", endpoint: "remove", schema: Id, request: byId, summary: "Stop following a feed. Drafts it made stay. Required: id." }),
+  tool({ name: "check_feed", annotations: adds("Check a feed for new items", { openWorld: true }), group: "feeds", endpoint: "check", schema: Id, request: byId, summary: "Read a feed now and draft its new items; once a minute per feed, sooner returns 409. A failing feed keeps its error in lastError. Required: id." }),
+  tool({ name: "remove_feed", annotations: changes("Stop following a feed", { idempotent: true }), group: "feeds", endpoint: "remove", schema: Id, request: byId, summary: "Stop following a feed. Drafts it made stay. Required: id." }),
   tool({
-    name: "list_webhooks", group: "webhooks", endpoint: "list", request: () => ({}),
+    name: "list_webhooks", annotations: reads("List webhook endpoints"), group: "webhooks", endpoint: "list", request: () => ({}),
     summary: "List the workspace's webhook endpoints (up to 5) with status, last delivery result and failure count; secrets are never listed. A disabled endpoint stopped receiving events after repeated failures.",
   }),
   tool({
-    name: "create_webhook", group: "webhooks", endpoint: "create", schema: CreateWebhookInput, request: (a) => ({ payload: a }),
+    name: "create_webhook", annotations: adds("Create a webhook endpoint", { openWorld: true }), group: "webhooks", endpoint: "create", schema: CreateWebhookInput, request: (a) => ({ payload: a }),
     summary: `Register an HTTPS URL (public host, no port or credentials; 5 per workspace) that receives ${WEBHOOK_EVENTS.join(", ")} as signed JSON POSTs. Required: url. The answer holds the signing secret once, in secret: keep it, it cannot be read again. Verify each request's PostJr-Signature header (t=<unix>,v1=<hex HMAC-SHA256 of "t.body"> with the secret).`,
   }),
-  tool({ name: "test_webhook", group: "webhooks", endpoint: "test", schema: Id, request: byId, summary: "Send one signed webhook.test event now and return what the endpoint answered (ok, status, error). A disabled endpoint that accepts it is enabled again. Required: id." }),
-  tool({ name: "delete_webhook", group: "webhooks", endpoint: "delete", schema: Id, request: byId, summary: "Delete a webhook endpoint and its queued deliveries. Required: id." }),
-  tool({ name: "get_media", group: "media", endpoint: "get", schema: Id, request: byId, summary: "Get stored media facts. Required: id." }),
+  tool({ name: "test_webhook", annotations: adds("Send a test webhook", { openWorld: true }), group: "webhooks", endpoint: "test", schema: Id, request: byId, summary: "Send one signed webhook.test event now and return what the endpoint answered (ok, status, error). A disabled endpoint that accepts it is enabled again. Required: id." }),
+  tool({ name: "delete_webhook", annotations: changes("Delete a webhook endpoint", { idempotent: true }), group: "webhooks", endpoint: "delete", schema: Id, request: byId, summary: "Delete a webhook endpoint and its queued deliveries. Required: id." }),
+  tool({ name: "get_media", annotations: reads("Get an uploaded file"), group: "media", endpoint: "get", schema: Id, request: byId, summary: "Get stored media facts. Required: id." }),
   {
-    name: "describe_media", endpoint: "media.describe", input: DescribeMedia,
+    name: "describe_media", annotations: reads("Suggest alt text for an image"), endpoint: "media.describe", input: DescribeMedia,
     summary: "Suggest alt text for an uploaded image: its stored description, else its own caption, else Workers AI. Required: id. Optional language (default en). A video has no frame to read here, so give it alt text through upload_media_from_url or the post's media alt.",
     run: (a: { readonly id: string; readonly language?: string }) => ({ value: client.media.describe(a.id, { language: a.language ?? "en" }) }),
   },
-  tool({ name: "upload_media_from_url", group: "media", endpoint: "fromUrl", schema: MediaFromUrlInput, request: (a) => ({ payload: a }), summary: "Fetch and store a public HTTPS image (20 MiB max) or video (95 MB max); at most 3 redirects and 20 seconds. Required: url. Optional alt fills an empty asset description." }),
+  tool({ name: "upload_media_from_url", annotations: adds("Upload media from a link", { openWorld: true }), group: "media", endpoint: "fromUrl", schema: MediaFromUrlInput, request: (a) => ({ payload: a }), summary: "Fetch and store a public HTTPS image (20 MiB max) or video (95 MB max); at most 3 redirects and 20 seconds. Required: url. Optional alt fills an empty asset description." }),
   tool({
-    name: "list_posts", group: "posts", endpoint: "list", schema: Schema.Struct({
+    name: "list_posts", annotations: reads("List posts"), group: "posts", endpoint: "list", schema: Schema.Struct({
       limit: Schema.optional(Schema.Finite),
       offset: Schema.optional(Schema.Finite),
       cursor: Schema.optional(Schema.String.check(Schema.isMaxLength(CURSOR_CHARS))),
@@ -218,53 +250,53 @@ const TOOLS: ReadonlyArray<Tool> = [
     request: (a) => ({ query: a }),
     summary: "List posts, newest edited first. limit defaults to 50 (max 200); cursor (max 100 chars) is preferred over offset. Optional q searches body text (max 100 chars). Set view: brief to omit content.",
   }),
-  tool({ name: "get_post", group: "posts", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get a post and its publications. Required: id. Set view: brief to omit content and media." }),
+  tool({ name: "get_post", annotations: reads("Get a post"), group: "posts", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get a post and its publications. Required: id. Set view: brief to omit content and media." }),
   tool({
-    name: "create_post", group: "posts", endpoint: "create", schema: Schema.Struct({ ...CreatePostInput.fields, view: View }), request: (a) => ({ payload: a }),
+    name: "create_post", annotations: changes("Create a post, optionally schedule or publish it", { openWorld: true }), group: "posts", endpoint: "create", schema: Schema.Struct({ ...CreatePostInput.fields, view: View }), request: (a) => ({ payload: a }),
     summary: "Required: body (max 100,000 chars). Optional id must be an uppercase ULID for safe retries. schedule publishes to 1–100 workspace channelIds; send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. schedule.repeat (daily, weekly, monthly in an IANA timeZone) makes it a series; see schedule_post. Up to 4 images or 1 video on X, Bluesky and Mastodon; Instagram takes a carousel of up to 20 images and videos mixed (one video alone is a Reel), Threads and LinkedIn up to 20 images; scheduled media needs resolvable alt text. TikTok: one video, or up to 35 images as a photo carousel (JPEG or WebP, 20 MB each, scaled to 1080p by PostJr; optional tiktok.title up to 90 chars, the text is the description up to 4,000; tiktok.autoAddMusic true has TikTok pick music for a direct photo post); call get_tiktok_options first, choose privacy from its options in that channel's tiktok variant (no Duet or Stitch for photos), or set tiktok.mode inbox (needs canInbox) to send a draft to the creator's TikTok inbox: the copy ends published with inbox true, and nothing is posted until the creator finishes it in TikTok; scheduling records agreement to TikTok's music-use terms. YouTube Shorts: one vertical or square video of up to 3 minutes and nothing else; the title is the channel's youtube.title (up to 100 UTF-16 characters, no < or >, refused rather than cut) or, when none is set, the text's first line cut to 100; the whole text is the description (5,000 bytes); by posting the person confirms they have the rights to the video and that it follows YouTube's Terms of Service and Community Guidelines; the channel's youtube variant must set privacy (public, unlisted or private) and madeForKids (true or false), with no default. Telegram: text up to 4096 chars, or an album of up to 10 images, or one video up to 50 MB, with the text as caption (up to 1024 chars); no settings. Pinterest: one Pin, an image, 2 to 5 images or one video of 4 seconds to 15 minutes (text only is refused); title is the first line (100 chars), description (800) the lines after it when the first line fits the title, otherwise the whole text, link the first http(s) address in the text, alt text the image's; call list_pinterest_boards, then the channel's pinterest variant must set boardId (no default), optionally boardSectionId. Slack: text up to 3,000 chars and up to 10 images (PNG, JPEG, GIF) in one channel, sent as the PostJr app; later parts are replies in the message's thread. Reddit: the first line of the text is the title (up to 300 chars, never cut), the rest the body; one image makes an image post (title only); no video; the channel's reddit variant must set subreddit (call get_reddit_options) and a flairId when that subreddit requires one; nsfw and spoiler are off unless true. Variants override text by channel; shortenLinks true sends each http(s) link in the text as a short link on this app (the post keeps the original text; get_post lists each link's clicks in shortLinks), counted in every thread part; thread lists follow-up parts (each body, media and optional delayMinutes, 1 to 10080: how long after the part before it goes out; omit to send right after; or minLikes / minReplies: wait until the first post has that many (minReplies counts other people's replies, not your own earlier parts; likes readable on " + readableOn("likes") + ", replies on " + readableOn("replies") + "), looked at after 2 min, 5, 15, 30, 1 h, then hourly to 6 h, then every 6 h, given up after 7 days with the copy published and partsNote saying why), sent in order as replies on X, Bluesky, Mastodon and Threads and as comments on Instagram (which needs instagram_manage_comments) and Reddit; TikTok, LinkedIn, YouTube, Telegram and Pinterest send only part 1; variants[].later sets one timing for all later parts on that channel; a thread waiting for a part stays scheduled with betweenParts true until its last part is out; check_post reports each part; canvas max 24 items, notes max 24 (10,000 chars each), and attachedNotes must name them. needsApproval true holds its scheduled copies until a reviewer approves (see create_review_link). X posts spend API credits. Use view: brief to omit post content and media.",
   }),
-  tool({ name: "check_post", group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }), summary: "Validate a post without saving; returns each channel's final text, length, limit and problems." }),
+  tool({ name: "check_post", annotations: reads("Check a post against each network's limits"), group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }), summary: "Validate a post without saving; returns each channel's final text, length, limit and problems." }),
   tool({
-    name: "create_posts", group: "posts", endpoint: "bulk", schema: Schema.Struct({ posts: Schema.Array(CreatePostInput), view: View }), request: (a) => ({ payload: a }),
+    name: "create_posts", annotations: changes("Create several posts", { openWorld: true }), group: "posts", endpoint: "bulk", schema: Schema.Struct({ posts: Schema.Array(CreatePostInput), view: View }), request: (a) => ({ payload: a }),
     summary: `Create up to ${MAX_BULK} posts per call; each item has create_post's fields and rules. Give each a canonical uppercase ULID id for safe retries. Use view: brief to omit content and media.`,
   }),
   tool({
-    name: "update_post", group: "posts", endpoint: "update", schema: Schema.Struct({ postId: Schema.String, ...UpdatePostInput.fields }),
+    name: "update_post", annotations: changes("Edit a post", { openWorld: true, idempotent: true }), group: "posts", endpoint: "update", schema: Schema.Struct({ postId: Schema.String, ...UpdatePostInput.fields }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
     summary: "Replace a post's content. Required: postId and body (max 100,000 chars). Send media, thread, canvas, notes, attachedNotes, variants, channelIds and shortenLinks to keep them; omitted fields are cleared. Stale expectedRevision returns 409. Scheduling requires expectedRevision and create_post's schedule rules.",
   }),
   tool({
-    name: "schedule_post", group: "posts", endpoint: "schedule", schema: Schema.Struct({ postId: Schema.String, ...ScheduleInput.fields, view: View }),
+    name: "schedule_post", annotations: changes("Schedule or publish a post", { openWorld: true }), group: "posts", endpoint: "schedule", schema: Schema.Struct({ postId: Schema.String, ...ScheduleInput.fields, view: View }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
     summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Optional repeat makes a series: frequency daily|weekly (weekdays mon..sun)|monthly (monthDay 1–31), time HH:MM, timeZone (IANA, required), until (YYYY-MM-DD) or count; the time is then the start. endSeries (a series id from list_series) ends that series in the same write, only if this schedule lands. Missing media alt text must be resolvable. Use view: brief to omit content and media.",
   }),
-  tool({ name: "cancel_post", group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId }, query: {} }), summary: "Cancel scheduled publications. Required: postId. For a repeating post this skips that occurrence only; use cancel_series to end it." }),
+  tool({ name: "cancel_post", annotations: changes("Cancel a scheduled post", { idempotent: true }), group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId }, query: {} }), summary: "Cancel scheduled publications. Required: postId. For a repeating post this skips that occurrence only; use cancel_series to end it." }),
   tool({
-    name: "create_review_link", group: "reviews", endpoint: "createLink", schema: Schema.Struct({ postId: Schema.String, ...CreateReviewLinkInput.fields }),
+    name: "create_review_link", annotations: adds("Create a client review link"), group: "reviews", endpoint: "createLink", schema: Schema.Struct({ postId: Schema.String, ...CreateReviewLinkInput.fields }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
     summary: "Share a post with a client for sign-off. Returns a url anyone can open without an account to see the previews and leave comments, Approve or Request changes; the secret is in the url and shown only now. Required: postId. Optional expiresInDays (1–90, default 14); needsApproval true holds the post's scheduled copies until approved, false lifts the hold.",
   }),
   tool({
-    name: "set_review_requirement", group: "reviews", endpoint: "settings", schema: Schema.Struct({ postId: Schema.String, needsApproval: Schema.Boolean }),
+    name: "set_review_requirement", annotations: changes("Turn the approval hold on or off", { idempotent: true }), group: "reviews", endpoint: "settings", schema: Schema.Struct({ postId: Schema.String, needsApproval: Schema.Boolean }),
     request: ({ postId, needsApproval }) => ({ params: { id: postId }, payload: { needsApproval } }),
     summary: "Turn the approval hold on or off for a post. While on and the review is not approved, its scheduled copies stay scheduled and publish the moment it is approved; off releases them. A copy already publishing is not recalled. Required: postId, needsApproval.",
   }),
-  tool({ name: "revoke_review_link", group: "reviews", endpoint: "revokeLink", schema: Id, request: byId, summary: "Stop a review link working at once; its comments and decisions stay. Required: id (from list_review)." }),
+  tool({ name: "revoke_review_link", annotations: changes("Revoke a client review link", { idempotent: true }), group: "reviews", endpoint: "revokeLink", schema: Id, request: byId, summary: "Stop a review link working at once; its comments and decisions stay. Required: id (from list_review)." }),
   tool({
-    name: "list_review", group: "reviews", endpoint: "get", schema: Schema.Struct({ postId: Schema.String, view: View }),
+    name: "list_review", annotations: reads("Get a post's review"), group: "reviews", endpoint: "get", schema: Schema.Struct({ postId: Schema.String, view: View }),
     request: (a) => ({ params: { id: a.postId }, query: { view: a.view } }),
     summary: "A post's review: state (none, waiting, approved, changes_requested), needsApproval, comments and decisions. Required: postId. Set view: brief for the state and unresolved comments only. Editing the post puts a decision back to waiting.",
   }),
   tool({
-    name: "resolve_comment", group: "reviews", endpoint: "resolveComment", schema: Schema.Struct({ id: Schema.String, resolved: Schema.optional(Schema.Boolean) }),
+    name: "resolve_comment", annotations: adds("Resolve or reopen a review comment", { idempotent: true }), group: "reviews", endpoint: "resolveComment", schema: Schema.Struct({ id: Schema.String, resolved: Schema.optional(Schema.Boolean) }),
     request: ({ id, resolved }) => ({ params: { id }, payload: { resolved } }),
     summary: "Mark a reviewer's comment resolved, or reopen it with resolved: false. Required: id (from list_review).",
   }),
-  tool({ name: "list_series", group: "series", endpoint: "list", request: () => ({}), summary: "List repeating posts: rule, state, next departure (nextAt) and the postId to edit it through." }),
-  tool({ name: "cancel_series", group: "series", endpoint: "cancel", schema: Id, request: byId, summary: "End a repeating post and cancel its next departure; published occurrences stay. Required: id (from list_series)." }),
-  tool({ name: "delete_posts", group: "posts", endpoint: "deleteMany", schema: DeletePostsInput, request: (a) => ({ payload: a }), summary: "Remove up to 100 posts from PostJr. Live posts are refused unless fromNetworks is true; publishing posts are always refused. With fromNetworks, a post that was published stays in PostJr with its copies marked Deleted (status kept); call again without fromNetworks to remove it once its copies are deleted, or pass thenRemove with fromNetworks to have PostJr remove it as soon as no copy is still on a network (Instagram and TikTok copies are then left for the owner to delete and mark deleted). A post never published is removed (status removed). Copies on Instagram and TikTok cannot be deleted by apps: they are returned in `manual` with their links for the owner to delete by hand." }),
+  tool({ name: "list_series", annotations: reads("List repeating posts"), group: "series", endpoint: "list", request: () => ({}), summary: "List repeating posts: rule, state, next departure (nextAt) and the postId to edit it through." }),
+  tool({ name: "cancel_series", annotations: changes("End a repeating post", { idempotent: true }), group: "series", endpoint: "cancel", schema: Id, request: byId, summary: "End a repeating post and cancel its next departure; published occurrences stay. Required: id (from list_series)." }),
+  tool({ name: "delete_posts", annotations: changes("Delete posts", { openWorld: true, idempotent: true }), group: "posts", endpoint: "deleteMany", schema: DeletePostsInput, request: (a) => ({ payload: a }), summary: "Remove up to 100 posts from PostJr. Live posts are refused unless fromNetworks is true; publishing posts are always refused. With fromNetworks, a post that was published stays in PostJr with its copies marked Deleted (status kept); call again without fromNetworks to remove it once its copies are deleted, or pass thenRemove with fromNetworks to have PostJr remove it as soon as no copy is still on a network (Instagram and TikTok copies are then left for the owner to delete and mark deleted). A post never published is removed (status removed). Copies on Instagram and TikTok cannot be deleted by apps: they are returned in `manual` with their links for the owner to delete by hand." }),
   tool({
-    name: "list_publications", group: "publications", endpoint: "list",
+    name: "list_publications", annotations: reads("List publications"), group: "publications", endpoint: "list",
     schema: Schema.Struct({
       state: Schema.optional(Schema.String),
       channelId: Schema.optional(Schema.String),
@@ -278,19 +310,19 @@ const TOOLS: ReadonlyArray<Tool> = [
     request: (a) => ({ query: { limit: 20, ...a } }),
     summary: "List publications newest due first (20 by default, max 500). state is comma-separated: scheduled, claimed, publishing, processing, published, failed, unconfirmed, cancelled. Optional channelId, from (inclusive)/to (exclusive, UTC ms), cursor (max 100 chars) or offset. Use view: brief to omit text and account details.",
   }),
-  tool({ name: "get_publication", group: "publications", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get publication state, URL and errors. Required: id. Set view: brief to omit attempts and timestamps." }),
-  tool({ name: "wait_for_publications", group: "publications", endpoint: "wait", schema: Schema.Struct({ ...WaitForPublicationsInput.fields, view: View }), request: (a) => ({ payload: a }), summary: "Wait for 1–50 publication ids; timeoutMs defaults to 20,000 and maxes at 25,000. Returns states, URLs and errors." }),
+  tool({ name: "get_publication", annotations: reads("Get a publication"), group: "publications", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get publication state, URL and errors. Required: id. Set view: brief to omit attempts and timestamps." }),
+  tool({ name: "wait_for_publications", annotations: reads("Wait for publications to finish"), group: "publications", endpoint: "wait", schema: Schema.Struct({ ...WaitForPublicationsInput.fields, view: View }), request: (a) => ({ payload: a }), summary: "Wait for 1–50 publication ids; timeoutMs defaults to 20,000 and maxes at 25,000. Returns states, URLs and errors." }),
   tool({
-    name: "resolve_publication", group: "publications", endpoint: "resolve",
+    name: "resolve_publication", annotations: changes("Resolve an unconfirmed publication", { openWorld: true }), group: "publications", endpoint: "resolve",
     schema: Schema.Struct({ id: Schema.String, url: Schema.optional(Schema.String), retry: Schema.optional(Schema.Literal(true)), cancel: Schema.optional(Schema.Literal(true)) }),
     refuse: (a) => ([a.url !== undefined, a.retry === true, a.cancel === true].filter(Boolean).length === 1 ? undefined : "Send exactly one of url, retry or cancel."),
     request: ({ id, url, retry, cancel }) => ({ params: { id }, payload: url !== undefined ? { url } : retry ? { retry } : { cancel: cancel! } }),
     summary: "Resolve an unconfirmed publication with exactly one of url, retry: true or cancel: true. Required: id.",
   }),
-  tool({ name: "delete_publication", group: "publications", endpoint: "delete", schema: Id, request: byId, summary: "Delete one published copy from its network; asynchronous. TikTok cannot be deleted through its API. Required: id." }),
-  tool({ name: "mark_publication_deleted", group: "publications", endpoint: "markDeleted", schema: Id, request: byId, summary: "Record that a TikTok copy was deleted manually. Required: id." }),
+  tool({ name: "delete_publication", annotations: changes("Delete a published copy from its network", { openWorld: true, idempotent: true }), group: "publications", endpoint: "delete", schema: Id, request: byId, summary: "Delete one published copy from its network; asynchronous. TikTok cannot be deleted through its API. Required: id." }),
+  tool({ name: "mark_publication_deleted", annotations: adds("Mark a TikTok copy as deleted", { idempotent: true }), group: "publications", endpoint: "markDeleted", schema: Id, request: byId, summary: "Record that a TikTok copy was deleted manually. Required: id." }),
   tool({
-    name: "delete_from_networks", group: "publications", endpoint: "deleteMany", schema: DeleteFromNetworksInput, request: (a) => ({ payload: a }),
+    name: "delete_from_networks", annotations: changes("Delete posts from their networks", { openWorld: true, idempotent: true }), group: "publications", endpoint: "deleteMany", schema: DeleteFromNetworksInput, request: (a) => ({ payload: a }),
     summary: "Start deleting selected publications or all live copies of postIds (up to 100 total). TikTok copies are skipped; follow with get_publication.",
   }),
 ]
@@ -322,7 +354,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
   for (const t of TOOLS) {
     const description = t.summary ?? [descriptions.get(t.endpoint), t.note].filter(Boolean).join(" ")
     // The SDK reads every key it is given, so a tool without arguments gets no inputSchema key at all.
-    const config = { description, _meta: { "postjr/endpoint": t.endpoint }, ...(t.input && { inputSchema: t.input }) }
+    const config = { title: t.annotations.title, description, annotations: t.annotations, _meta: { "postjr/endpoint": t.endpoint }, ...(t.input && { inputSchema: t.input }) }
     server.registerTool(t.name, config, (args) => answer(authorization, t.run(args ?? {})))
   }
 

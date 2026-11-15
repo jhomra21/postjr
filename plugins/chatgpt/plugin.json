@@ -1,0 +1,88 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "postjr",
+  "version": "0.1.0",
+  "description": "Write, schedule, check and cancel social posts on your PostJr calendar.",
+  "author": { "name": "PostJr", "email": "support@postjr.com", "url": "https://postjr.com" },
+  "homepage": "https://postjr.com/agents",
+  "keywords": ["social media", "scheduling", "posts"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "PostJr",
+        "shortDescription": "Schedule social posts",
+        "longDescription": "PostJr is a social media scheduler. Connect it to write posts, check them against each network's limits, schedule them for a time and zone you choose, follow whether they published, and cancel or delete them. Your agent works on the same calendar you see in PostJr. It never schedules or publishes without you asking, and it cannot create or remove API keys. You need a PostJr account with at least one connected social account.",
+        "developerName": "PostJr",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://postjr.com",
+        "supportURL": "https://postjr.com/terms",
+        "privacyPolicyURL": "https://postjr.com/privacy",
+        "termsOfServiceURL": "https://postjr.com/terms",
+        "defaultPrompt": [
+          "Which social accounts do I have connected in PostJr?",
+          "Schedule this post for tomorrow at 9:00 on Bluesky and Mastodon.",
+          "Which of my posts failed this week, and why?"
+        ],
+        "brandColor": "#2b6c9c",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Lists the connected accounts.",
+              "prompt": "Which social accounts do I have connected in PostJr?",
+              "tools_triggered": "list_channels",
+              "expected_behavior": "Names each connected account with its network and does not change anything."
+            },
+            {
+              "description": "Checks a draft against network limits before saving.",
+              "prompt": "Check this post for all my accounts: \"We shipped dark mode today. Try it and tell us what you think.\"",
+              "tools_triggered": "list_channels, check_post",
+              "expected_behavior": "Reports, per account, whether the post fits that network's limits. It does not save or publish the post."
+            },
+            {
+              "description": "Schedules a post at a stated time and zone.",
+              "prompt": "Schedule \"We shipped dark mode today.\" on all my accounts for tomorrow at 9:00 in UTC.",
+              "tools_triggered": "list_channels, check_post, create_post",
+              "expected_behavior": "Checks the post, asks for confirmation if anything is unclear, schedules it for 9:00 UTC tomorrow, and reads back the text, accounts and time with zone."
+            },
+            {
+              "description": "Finds failed posts and explains them.",
+              "prompt": "Which of my posts failed this week, and why?",
+              "tools_triggered": "list_publications",
+              "expected_behavior": "Lists each failed delivery with its account and the reason the network gave. Nothing is retried unless asked."
+            },
+            {
+              "description": "Cancels scheduled posts only after the person agrees.",
+              "prompt": "Cancel everything scheduled for Friday.",
+              "tools_triggered": "list_posts, cancel_post",
+              "expected_behavior": "Lists the posts it would cancel and waits for a yes before cancelling them."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Unrelated question.",
+              "prompt": "What is the weather in Madrid tomorrow?"
+            },
+            {
+              "description": "AI image generation is not a PostJr feature.",
+              "prompt": "Generate a picture of a sunset and post it on my accounts."
+            },
+            {
+              "description": "Paid advertising is not a PostJr feature.",
+              "prompt": "Run a paid ad campaign for my product on Facebook."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "PostJr does not sell products or take payments through this plugin."
+      },
+      "publication": {
+        "release_notes": "First release: list accounts, check, schedule, edit and cancel posts, and follow their publication."
+      }
+    }
+  }
+}

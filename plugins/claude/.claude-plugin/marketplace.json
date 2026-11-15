@@ -1,0 +1,12 @@
+{
+  "name": "postjr",
+  "owner": { "name": "PostJr", "email": "support@postjr.com" },
+  "metadata": { "description": "PostJr for Claude Code: write, schedule and check social posts from your terminal." },
+  "plugins": [
+    {
+      "name": "postjr",
+      "source": "./plugins/postjr",
+      "description": "Connect Claude Code to PostJr and schedule social posts with checks before anything goes out."
+    }
+  ]
+}

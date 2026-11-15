@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.postjr/postjr",
+  "title": "PostJr",
+  "description": "Write, schedule, check and cancel social posts on your PostJr calendar from any AI agent.",
+  "version": "0.1.0",
+  "websiteUrl": "https://postjr.com/agents",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://app.postjr.com/mcp"
+    }
+  ]
+}

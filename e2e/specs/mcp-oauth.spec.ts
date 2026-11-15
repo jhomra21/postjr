@@ -419,6 +419,26 @@ test("OAuth registration accepts HTTPS and exact loopback callbacks, rejects uns
   }
 })
 
+test("OAuth registration accepts the callbacks Claude, Claude Code and ChatGPT send", async ({ playwright, baseURL }) => {
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.243" } })
+
+  try {
+    for (const uri of [
+      "https://claude.ai/api/mcp/auth_callback",
+      "https://claude.com/api/mcp/auth_callback",
+      "http://localhost:54321/callback",
+      "http://127.0.0.1:54321/callback",
+      "https://chatgpt.com/connector_platform_oauth_redirect",
+      "https://chatgpt.com/connector/oauth/abc123def456",
+    ]) {
+      const response = await anonymous.post("/api/auth/oauth2/register", { data: { client_name: "Directory client", redirect_uris: [uri], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] } })
+      expect(response.status(), `${uri}: ${await response.text()}`).toBe(201)
+    }
+  } finally {
+    await anonymous.dispose()
+  }
+})
+
 test("OAuth registration enforces the callback count and length boundaries", async ({ playwright, baseURL }) => {
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.242" } })
   const registration = (redirects: Array<string>, name = "Callback limits") => ({ client_name: name, redirect_uris: redirects, token_endpoint_auth_method: "none" })
