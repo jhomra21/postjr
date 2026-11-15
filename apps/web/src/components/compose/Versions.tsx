@@ -4,6 +4,7 @@ import type { Draft } from "../../compose/draft.ts"
 import { NETWORK_LABELS } from "../../format.ts"
 import { Avatar } from "../Account.tsx"
 import { tiktokIssues } from "../TikTokSettings.tsx"
+import { redditIssues } from "../RedditSettings.tsx"
 import { youtubeIssues } from "../YouTubeSettings.tsx"
 
 const tabClass = (on: boolean) =>
@@ -36,6 +37,7 @@ const VersionTabs = (props: {
   mediaOverrides: Draft["mediaOverrides"]
   tiktok: Draft["tiktok"]
   youtube: Draft["youtube"]
+  reddit: Draft["reddit"]
 }) => {
   const current = () => props.copyId() ?? "all"
 
@@ -128,6 +130,11 @@ const VersionTabs = (props: {
                 <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
                 <span class="font-normal text-rust-ink">needs choices</span>
               </Show>
+              <Show when={c.network === "reddit" && redditIssues(props.reddit[c.id]).length > 0}>
+                <span class="sr-only"> · </span>
+                <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
+                <span class="font-normal text-rust-ink">needs choices</span>
+              </Show>
             </button>
           )}
         </For>
@@ -193,7 +200,7 @@ export const Versions = (props: {
   onShareMedia: (channelId: string) => void
 }) => (
   <div>
-    <VersionTabs channels={props.channels} copyId={props.copyId} onTab={props.onTab} overrides={props.draft.overrides} mediaOverrides={props.draft.mediaOverrides} tiktok={props.draft.tiktok} youtube={props.draft.youtube} />
+    <VersionTabs channels={props.channels} copyId={props.copyId} onTab={props.onTab} overrides={props.draft.overrides} mediaOverrides={props.draft.mediaOverrides} tiktok={props.draft.tiktok} youtube={props.draft.youtube} reddit={props.draft.reddit} />
     <Show when={props.channels.find((c) => c.id === props.copyId())} keyed>
       {(channel) => (
         <VersionLine

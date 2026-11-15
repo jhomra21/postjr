@@ -208,6 +208,9 @@ export const getGroups = kept((): Promise<ReadonlyArray<Group>> => run((c) => c.
 
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
+
+/** A Reddit channel's subreddits, and the flair rules of `subreddit` when one is chosen. */
+export const getRedditOptions = query((channelId: string, subreddit: string) => run((c) => c.channels.reddit({ params: { id: channelId }, query: subreddit === "" ? {} : { subreddit } })), "reddit-options")
 export const getApiKeys = kept((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
 export const getWebhooks = kept((): Promise<ReadonlyArray<WebhookEndpoint>> => run((c) => c.webhooks.list()), "webhooks")
 

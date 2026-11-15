@@ -173,7 +173,7 @@ const Compose = (props: ComposerProps & {
           {/* The heading hangs above the column (PreviewColumn), so the first card's top is the editor card's top. The scroller is not positioned, so the heading is not clipped by it. */}
           <aside class="pointer-events-auto relative" style={{ width: PREVIEWS_WIDTH }} aria-label="Previews">
             <div class="max-h-[calc(100dvh-8rem)] overflow-y-auto">
-              <PreviewColumn layout="column" channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} onAddMedia={composer.addMediaFor} onShareMedia={composer.shareOwnMedia} onTikTok={composer.setTikTok} onYouTube={composer.setYouTube} />
+              <PreviewColumn layout="column" channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} onAddMedia={composer.addMediaFor} onShareMedia={composer.shareOwnMedia} onTikTok={composer.setTikTok} onYouTube={composer.setYouTube} onReddit={composer.setReddit} />
             </div>
           </aside>
         </Show>

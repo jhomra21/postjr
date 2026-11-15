@@ -1,5 +1,5 @@
 import type { Channel } from "@postjr/domain/api"
-import { type Network, youtubeTitle } from "@postjr/domain/networks"
+import { type Network, redditBody, redditTitle, youtubeTitle } from "@postjr/domain/networks"
 import type { JSX } from "@solidjs/web"
 import { createSignal, For, Match, Show, Switch } from "solid-js"
 import type { DraftMedia } from "../../compose/draft.ts"
@@ -26,13 +26,15 @@ export interface MockProps {
   readonly followUps: ReadonlyArray<{ readonly body: string; readonly media: ReadonlyArray<DraftMedia> }>
   readonly media: ReadonlyArray<DraftMedia>
   readonly place: MediaPlace
+  /** Reddit only: where the post goes and the flair chosen for it, as the person set them. */
+  readonly reddit?: { readonly subreddit: string; readonly flair: string }
 }
 
 /** The media a part shows: the post's (part 0) or the reply's own. */
 const partMedia = (m: MockProps, part: number) => (part === 0 ? m.media : (m.followUps[part - 1]?.media ?? []))
 
 /** Networks with a mock; any other (the test network) keeps the plain card. */
-export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube"])
+export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube", "reddit"])
 
 // Line icons on a 24 grid, drawn after Lucide's (ISC) shapes, which match the networks' own.
 const GLYPHS = {
@@ -51,6 +53,8 @@ const GLYPHS = {
   reply: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 6 6v3",
   plus: "M12 5v14M5 12h14",
   forward: "M14 4l7 7-7 7v-4c-6 0-9 1.5-11 5 .5-6 4-10 11-10z",
+  up: "M12 19V5M5 12l7-7 7 7",
+  down: "M12 5v14M19 12l-7 7-7-7",
   star: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z",
 } as const
 
@@ -132,7 +136,7 @@ const clipped = (text: string, clip: Clip) => {
  * is cut where the network cuts it, until the reader opens it (never while
  * part of it is marked, so the mark is not hidden).
  */
-const PostText = (props: { readonly m: MockProps; readonly part: number; readonly link: string; readonly clip?: Clip; readonly lead?: JSX.Element; readonly size?: "t-body" | "t-mock" | "t-mock-15-20" | "t-mock-15-21" | "t-mock-14-18" }) => {
+const PostText = (props: { readonly m: MockProps; readonly part: number; readonly link: string; readonly clip?: Clip; readonly lead?: JSX.Element; readonly size?: "t-body" | "t-mock" | "t-mock-15-20" | "t-mock-15-21" | "t-mock-14-18" | "t-mock-17-24" }) => {
   const [open, setOpen] = createSignal(false)
   const first = () => props.part === 0
   const text = () => (first() ? props.m.text : (props.m.followUps[props.part - 1]?.body ?? ""))
@@ -434,6 +438,48 @@ const YouTubeMock = (props: { readonly m: MockProps }) => {
   )
 }
 
+/** A Reddit post in a feed: the subreddit and who posted it, the title, the flair, the body or the image, and the vote, comment and share row. */
+const RedditMock = (props: { readonly m: MockProps }) => {
+  const subreddit = () => props.m.reddit?.subreddit ?? ""
+  /** The title is the first line and the body the rest, each as Reddit shows it; the over-limit mark is left to the header's counter. */
+  const title = (): MockProps => ({ ...props.m, text: redditTitle(props.m.text), split: null })
+
+  return (
+    <div class="mock-font px-4 pt-3 pb-3 text-[#1c1c1c]">
+      <div class="t-mock-12 flex items-center gap-1.5 text-[#576f76]">
+        <Face m={props.m} px={24} />
+        <span class="shrink-0 font-semibold text-[#1c1c1c]" data-testid="reddit-subreddit">{subreddit() === "" ? "Choose a subreddit" : `r/${subreddit()}`}</span>
+        <span class="shrink-0 whitespace-nowrap">• now</span>
+        <span class="min-w-0 truncate" dir="auto" data-testid="reddit-handle">{props.m.handle}</span>
+      </div>
+      <div class="mt-2" data-testid="reddit-title"><PostText m={title()} part={0} size="t-mock-17-24" link="text-[#0079d3]" /></div>
+      <Show when={props.m.reddit?.flair}>{(flair) => <span class="t-mock-12 mt-2 inline-block rounded-full bg-[#edeff1] px-2 py-0.5 font-medium" data-testid="reddit-flair">{flair()}</span>}</Show>
+      <Show when={redditBody(props.m.text) !== ""}><p class="t-mock-15-20 mt-2 wrap-anywhere whitespace-pre-wrap text-[#1c1c1c]" dir="auto" data-testid="reddit-body">{linked(redditBody(props.m.text), "text-[#0079d3]")}</p></Show>
+      <Show when={props.m.media.length > 0}><div class="mt-3"><MediaGrid media={props.m.media} network="reddit" place={props.m.place} /></div></Show>
+      <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[#576f76]" aria-hidden="true">
+        <span class="inline-flex items-center gap-1 rounded-full bg-[#edeff1] px-2 py-1"><Glyph name="up" class="size-4" /><span class="t-mock-12 font-semibold">Vote</span><Glyph name="down" class="size-4" /></span>
+        <span class="inline-flex items-center gap-1 rounded-full bg-[#edeff1] px-2 py-1"><Glyph name="comment" class="size-4" /><span class="t-mock-12 font-semibold">Comment</span></span>
+        <span class="inline-flex items-center gap-1 rounded-full bg-[#edeff1] px-2 py-1"><Glyph name="share" class="size-4" /><span class="t-mock-12 font-semibold">Share</span></span>
+      </div>
+      <Show when={props.m.followUps.length > 0}>
+        <ol class="mt-3 space-y-2 border-t border-[#edeff1] pt-3" aria-label="Comments">
+          <For each={props.m.followUps}>
+            {(part) => (
+              <li class="flex gap-2">
+                <Face m={props.m} px={24} />
+                <div class="min-w-0 flex-1">
+                  <div class="t-mock-12 text-[#576f76]"><span class="font-semibold text-[#1c1c1c]">{props.m.handle}</span> • now</div>
+                  <p class="t-mock-15-20 wrap-anywhere whitespace-pre-wrap" dir="auto">{part.body}</p>
+                </div>
+              </li>
+            )}
+          </For>
+        </ol>
+      </Show>
+    </div>
+  )
+}
+
 /** The post as the account's network draws it. Only a network in `MOCKED` has one. */
 export const NetworkMock = (props: MockProps) => (
   <Switch>
@@ -445,5 +491,6 @@ export const NetworkMock = (props: MockProps) => (
     <Match when={props.channel.network === "instagram"}><InstagramMock m={props} /></Match>
     <Match when={props.channel.network === "tiktok"}><TikTokMock m={props} /></Match>
     <Match when={props.channel.network === "youtube"}><YouTubeMock m={props} /></Match>
+    <Match when={props.channel.network === "reddit"}><RedditMock m={props} /></Match>
   </Switch>
 )

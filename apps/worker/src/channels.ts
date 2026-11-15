@@ -27,6 +27,7 @@ export const registry = adapters({
   x: env.X_CLIENT_ID && env.X_CLIENT_SECRET ? { id: env.X_CLIENT_ID, secret: env.X_CLIENT_SECRET } : undefined,
   linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? { id: env.LINKEDIN_CLIENT_ID, secret: env.LINKEDIN_CLIENT_SECRET } : undefined,
   youtube: env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET ? { id: env.YOUTUBE_CLIENT_ID, secret: env.YOUTUBE_CLIENT_SECRET } : undefined,
+  reddit: env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET ? { id: env.REDDIT_CLIENT_ID, secret: env.REDDIT_CLIENT_SECRET, username: env.REDDIT_USERNAME || "postjr" } : undefined,
 })
 
 export const adapterFor = (network: Network) => {
@@ -312,6 +313,24 @@ export const tiktokCreator = (workspaceId: string, channelId: string) =>
     if (Result.isFailure(credentials)) return yield* new ConnectFailed({ message: credentials.failure.message })
 
     return yield* creatorInfo(credentials.success.credentials).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
+  })
+
+/** A Reddit channel's subreddits and, for `subreddit`, its flair rules, read from Reddit now with the same fresh-token rule as TikTok's options. */
+export const redditOptions = (workspaceId: string, channelId: string, subreddit: string | undefined) =>
+  Effect.gen(function* () {
+    const row = yield* getChannel(workspaceId, channelId)
+    const adapter = row ? registry.get(row.network) : undefined
+    const options = row?.network === "reddit" ? adapter?.redditOptions : undefined
+
+    if (!row || !adapter || !options) return yield* new NotFound({ message: "Reddit channel not found." })
+
+    const credentials = yield* withChannelLease(row.id, (lease) => Effect.flatMap(channelById(row.id), (current) => freshCredentials(adapter, current!, lease))).pipe(
+      Effect.catchTag("ChannelBusy", () => Effect.map(credentialsOf(row), (current) => Result.succeed<Fresh>({ credentials: current, version: row.credential_version }))),
+    )
+
+    if (Result.isFailure(credentials)) return yield* new ConnectFailed({ message: credentials.failure.message })
+
+    return yield* options(credentials.success.credentials, subreddit).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
   })
 
 /** What a data-deletion request also takes from the row: the account's name, picture and ids from the network. */

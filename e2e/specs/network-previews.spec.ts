@@ -55,7 +55,7 @@ const connectMastodon = async (request: APIRequestContext): Promise<Account> => 
   return { network: "mastodon", handle, channelId: channels.find((c) => c.network === "mastodon" && c.handle === `@${handle}@${domain}`)!.id }
 }
 
-const connectOAuth = async (request: APIRequestContext, network: "x" | "threads" | "instagram" | "linkedin" | "tiktok" | "youtube"): Promise<Account> => {
+const connectOAuth = async (request: APIRequestContext, network: "x" | "threads" | "instagram" | "linkedin" | "tiktok" | "youtube" | "reddit"): Promise<Account> => {
   const handle = unique(`pv-${network}`)
 
   return { network, handle, channelId: await connectVia(request, network, handle) }
@@ -96,6 +96,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
       await connectOAuth(request, "linkedin"),
       await connectOAuth(request, "tiktok"),
       await connectOAuth(request, "youtube"),
+      await connectOAuth(request, "reddit"),
     ]
 
     const created = await request.post("/v1/posts", { data: await SCENARIOS[scenario](request) })
@@ -130,8 +131,8 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
         // A thread is every part on the networks that chain them; the others say they post part 1 only.
         if (scenario === "thread") {
           if (THREAD_NETWORKS.has(account.network)) await expect(preview.getByRole("list", { name: "Thread" }).getByRole("listitem")).toHaveCount(3)
-          // Instagram's later parts are the first comments under the post.
-          else if (account.network === "instagram") await expect(preview.getByRole("list", { name: "Comments" }).getByRole("listitem")).toHaveCount(2)
+          // Instagram's and Reddit's later parts are the first comments under the post.
+          else if (account.network === "instagram" || account.network === "reddit") await expect(preview.getByRole("list", { name: "Comments" }).getByRole("listitem")).toHaveCount(2)
           else await expect(preview.getByText(/posts part 1 only/)).toBeVisible()
         } else {
           await expect(preview.getByRole("list", { name: "Thread" })).toHaveCount(0)
@@ -184,6 +185,15 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
           await expect(preview.getByText("Choose who can see this YouTube Short.")).toHaveCount(0)
 
           if (scenario === "text-only") await expect(preview.getByText("No video or photos yet")).toBeVisible()
+        }
+
+        // A Reddit post names its subreddit (none chosen yet), the account, and asks for the subreddit in the card, not as an error line.
+        if (account.network === "reddit") {
+          await expect(preview.getByTestId("reddit-handle")).toContainText(account.handle)
+          await expect(preview.getByTestId("reddit-subreddit")).toHaveText("Choose a subreddit")
+          await expect(preview.getByRole("combobox", { name: "Subreddit for this Reddit post" })).toBeVisible()
+          await expect(preview.getByTestId("reddit-title")).not.toBeEmpty()
+          await expect(preview.getByText(/Choose a subreddit for this Reddit post/)).toHaveCount(0)
         }
 
         // TikTok draws the cover of a photo post; a post with no image draws none.

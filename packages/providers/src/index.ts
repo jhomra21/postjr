@@ -5,6 +5,7 @@ import { fakeAdapter } from "./fake.ts"
 import { instagramAdapter } from "./instagram.ts"
 import { linkedinAdapter } from "./linkedin.ts"
 import { mastodonAdapter, useFakeMastodon } from "./mastodon.ts"
+import { redditAdapter } from "./reddit.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
 import { youtubeAdapter } from "./youtube.ts"
@@ -32,6 +33,8 @@ export interface AdapterConfig {
   readonly linkedin?: AppCredentials | undefined
   /** The Google OAuth client for YouTube Shorts (not the sign-in client). */
   readonly youtube?: AppCredentials | undefined
+  /** The Reddit Data API "web app" (reddit.com/prefs/apps), and the Reddit username that User-Agent names as its owner. */
+  readonly reddit?: (AppCredentials & { readonly username: string }) | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -102,6 +105,17 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       tokenHost: fake ? `${fake}/youtube` : "https://oauth2.googleapis.com",
       // The smallest chunk YouTube takes, so the fake's short clip goes up in two requests.
       ...(fake && { chunkBytes: 256 * 1024 }),
+      ...quick,
+    }))
+  }
+
+  if (config.reddit) {
+    all.push(redditAdapter({
+      clientId: config.reddit.id,
+      clientSecret: config.reddit.secret,
+      apiHost: fake ? `${fake}/reddit` : "https://oauth.reddit.com",
+      authHost: fake ? `${fake}/reddit` : "https://www.reddit.com",
+      userAgent: `web:com.postjr.app:v1.0 (by /u/${config.reddit.username})`,
       ...quick,
     }))
   }

@@ -1,4 +1,4 @@
-import type { Network, PostSettings, TikTokCreator } from "@postjr/domain/networks"
+import type { Network, PostSettings, RedditOptions, TikTokCreator } from "@postjr/domain/networks"
 import { Data, Effect } from "effect"
 
 /** A JSON value as JSON.stringify writes it: `undefined` fields are dropped. */
@@ -251,4 +251,6 @@ export interface Adapter {
   readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>
   /** TikTok only: the account's posting options, which the composer shows before each post. */
   readonly creatorInfo?: (credentials: Credentials) => Effect.Effect<TikTokCreator, PublishError>
+  /** Reddit only: the subreddits the account follows and, for `subreddit`, its flair rules, which the composer shows before each post. */
+  readonly redditOptions?: (credentials: Credentials, subreddit: string | undefined) => Effect.Effect<RedditOptions, PublishError>
 }

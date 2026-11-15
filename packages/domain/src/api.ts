@@ -32,7 +32,7 @@ export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { messa
 export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()("TooManyRequests", { message: Schema.String, retryAfter: Schema.Finite }, { httpApiStatus: 429 }) {}
 
 /** Networks whose accounts connect through the network's own consent page. */
-export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x", "linkedin", "youtube"])
+export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "reddit"])
 
 /** The network refused a request made for the owner: a connect attempt (bad password, unknown instance), or reading an account's options. */
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
@@ -209,6 +209,28 @@ export const YouTubeSettings = Schema.Struct({
     + "The title is the post's first line (cut to 100 characters) and the description is the whole text (up to 5,000 bytes); neither may contain < or >. PostJr adds no #Shorts tag.",
 })
 
+export const RedditSettings = Schema.Struct({
+  subreddit: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+  flairId: Schema.optional(Schema.String.check(Schema.isMaxLength(100))),
+  flairText: Schema.optional(Schema.String.check(Schema.isMaxLength(100))),
+  nsfw: Schema.optional(Schema.Boolean),
+  spoiler: Schema.optional(Schema.Boolean),
+}).annotate({
+  description: "Required for a Reddit channel, which posts as the connected user to one subreddit. `subreddit` has no default: a name such as webdev, r/webdev or its link; the person chooses it per post (GET /v1/channels/:id/reddit lists the ones they follow). "
+    + "The first line of the text is the title (up to 300 characters, never cut) and the rest the body of a text post; one image makes it an image post (JPEG, PNG or GIF). No video, no gallery. "
+    + "`flairId` (from GET /v1/channels/:id/reddit?subreddit=) is required when that subreddit requires a flair. `nsfw` and `spoiler` are off unless true. Later thread parts are posted as comments on the post.",
+})
+
+/** The subreddits a Reddit account follows and, when one is asked for, that subreddit's flair rules. */
+export const RedditOptions = Schema.Struct({
+  subscribed: Schema.Array(Schema.String),
+  subreddit: Schema.optional(Schema.Struct({
+    name: Schema.String,
+    flairRequired: Schema.Boolean,
+    flairs: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
+  })),
+})
+
 /** What a TikTok account may post: read from TikTok before each post, as TikTok requires. */
 export const TikTokCreator = Schema.Struct({
   nickname: Schema.String,
@@ -230,6 +252,7 @@ export const Variant = Schema.Struct({
   media: Schema.optional(Nullable(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media)))),
   tiktok: Schema.optional(TikTokSettings),
   youtube: Schema.optional(YouTubeSettings),
+  reddit: Schema.optional(RedditSettings),
   /** An X channel only: the X Community every post of this account goes to. The community's link (https://x.com/i/communities/<id>) or its number; saved as the number. Omitted or null: no community. */
   xCommunityId: Schema.optional(Nullable(Schema.String.check(Schema.isMaxLength(200)))),
   /** When this account's later parts go; replaces every part's own timing for this account. Omitted or null: each part's own. */
@@ -965,7 +988,7 @@ export const Health = Schema.Struct({
   /** This instance can send mail, so it offers password reset and email verification. */
   mail: Schema.Boolean,
   /** Networks that need the owner's developer app, and whether this instance has it. */
-  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean }),
+  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean, reddit: Schema.Boolean }),
   /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Coming soon". */
   metaLive: Schema.Boolean,
   /** Origin of the public site that holds the privacy, terms and data-deletion pages. */
@@ -1056,7 +1079,7 @@ export class Channels extends HttpApiGroup.make("channels")
       success: Schema.Struct({ url: Schema.String }),
       error: [ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
-      "Start connecting Threads, Instagram, TikTok, X, LinkedIn or YouTube",
+      "Start connecting Threads, Instagram, TikTok, X, LinkedIn, YouTube or Reddit",
       `Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there. Threads and Instagram are refused with a "coming soon" message until the instance's Meta apps are live (/health \`metaLive\`). ${PLAN_GATE}`,
     )),
   )
@@ -1085,6 +1108,12 @@ export class Channels extends HttpApiGroup.make("channels")
     HttpApiEndpoint.get("tiktok", "/channels/:id/tiktok", { params: Id, success: TikTokCreator, error: [NotFound, ConnectFailed] }).annotateMerge(doc(
       "Read a TikTok channel's posting options",
       "Read from TikTok now: the account's nickname, the privacy levels it offers, interactions it turned off, its longest video in seconds, and `canInbox` (whether PostJr holds the video.upload permission that sending a draft to its TikTok inbox needs; false for a channel connected before PostJr asked for it, which must reconnect). Show them to the person and let them choose before scheduling a TikTok post, as TikTok requires.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.get("reddit", "/channels/:id/reddit", { params: Id, query: { subreddit: Schema.optional(Schema.String) }, success: RedditOptions, error: [NotFound, ConnectFailed] }).annotateMerge(doc(
+      "Read a Reddit channel's subreddits and flairs",
+      "Read from Reddit now: `subscribed` lists the subreddits the account follows (any other subreddit may be typed). With `subreddit` (a name, r/name or link) the answer also holds that subreddit's `flairRequired` (from its post requirements) and its `flairs` (id and text) the account may choose from. Choose both before scheduling a Reddit post: a flair is required when `flairRequired` is true.",
     )),
   )
   .add(
@@ -1187,7 +1216,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images or one video on its own (X, Bluesky); each network sets its own cap: Instagram takes a carousel of up to 20 images and videos mixed (one video alone is a Reel), Threads and LinkedIn 20 images, TikTok 35 photos. A TikTok channel takes one video or images (a photo carousel), and its variant needs \`tiktok\` settings: \`mode\` direct with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default), or \`mode\` inbox to send a draft to the creator's TikTok inbox (needs \`canInbox\`; the copy ends \`published\` with \`inbox: true\` and is not posted until the creator finishes it in TikTok); scheduling a direct post records their agreement to TikTok's Music Usage Confirmation. A YouTube channel takes one vertical or square video of up to 3 minutes and nothing else (a Short): the first line of the text is the title (cut to 100 characters), the whole text the description, and its variant needs \`youtube\` settings: \`privacy\` (public, unlisted or private) and \`madeForKids\`, both chosen by the person, with no default. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky, Mastodon and Threads send them as replies, in order; Instagram sends them as comments on the post (text only; its login configuration needs instagram_manage_comments); each is checked against that network's limits; TikTok, LinkedIn and YouTube send part 1 only. A part goes right away, \`delayMinutes\` after the part before it (the first part goes at the post's time), or, with \`minLikes\` and/or \`minReplies\`, once the first post has that many likes (readable on ${readableOn("likes")}) or comments from other people (readable on ${readableOn("replies")}; your own earlier parts are not counted); a network that cannot be read, such as LinkedIn, sends its part right away. PostJr looks after 2 minutes, 5, 15, 30, 1 hour, then hourly up to 6 hours, then every 6 hours, and gives up after 7 days: the copy is then \`published\` with \`partsNote\` ("Did not reach 50 likes in 7 days"), never failed. \`variants[].later\` (\`delayMinutes\`, \`minLikes\`, \`minReplies\`) sets one timing for every later part on that channel in place of the parts' own. A thread waiting for a part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at its next time (\`partPlan\` lists each part's timing, \`gateChecks\` the looks so far), and is \`published\` only when every part is out or the wait ended; a failed part retries itself and the parts after it, never the ones sent, except an Instagram comment Instagram refuses, which ends the thread with \`partsNote\` while the post stays published. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images or one video on its own (X, Bluesky); each network sets its own cap: Instagram takes a carousel of up to 20 images and videos mixed (one video alone is a Reel), Threads and LinkedIn 20 images, TikTok 35 photos. A TikTok channel takes one video or images (a photo carousel), and its variant needs \`tiktok\` settings: \`mode\` direct with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default), or \`mode\` inbox to send a draft to the creator's TikTok inbox (needs \`canInbox\`; the copy ends \`published\` with \`inbox: true\` and is not posted until the creator finishes it in TikTok); scheduling a direct post records their agreement to TikTok's Music Usage Confirmation. A YouTube channel takes one vertical or square video of up to 3 minutes and nothing else (a Short): the first line of the text is the title (cut to 100 characters), the whole text the description, and its variant needs \`youtube\` settings: \`privacy\` (public, unlisted or private) and \`madeForKids\`, both chosen by the person, with no default. A Reddit channel posts to one subreddit: the first line of the text is the title (up to 300 characters), the rest the body, one image makes an image post, and its variant needs \`reddit\` settings with the \`subreddit\` the person chose (GET /v1/channels/:id/reddit) and a \`flairId\` when that subreddit requires one; later thread parts are comments on the post. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky, Mastodon and Threads send them as replies, in order; Instagram and Reddit send them as comments on the post (text only; its login configuration needs instagram_manage_comments); each is checked against that network's limits; TikTok, LinkedIn and YouTube send part 1 only. A part goes right away, \`delayMinutes\` after the part before it (the first part goes at the post's time), or, with \`minLikes\` and/or \`minReplies\`, once the first post has that many likes (readable on ${readableOn("likes")}) or comments from other people (readable on ${readableOn("replies")}; your own earlier parts are not counted); a network that cannot be read, such as LinkedIn, sends its part right away. PostJr looks after 2 minutes, 5, 15, 30, 1 hour, then hourly up to 6 hours, then every 6 hours, and gives up after 7 days: the copy is then \`published\` with \`partsNote\` ("Did not reach 50 likes in 7 days"), never failed. \`variants[].later\` (\`delayMinutes\`, \`minLikes\`, \`minReplies\`) sets one timing for every later part on that channel in place of the parts' own. A thread waiting for a part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at its next time (\`partPlan\` lists each part's timing, \`gateChecks\` the looks so far), and is \`published\` only when every part is out or the wait ended; a failed part retries itself and the parts after it, never the ones sent, except an Instagram comment Instagram refuses, which ends the thread with \`partsNote\` while the post stays published. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(

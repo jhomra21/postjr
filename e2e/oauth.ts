@@ -8,7 +8,7 @@
 import { ConsentUrl, expect, json, type APIRequestContext } from "./support.ts"
 import { MAINTENANCE_CRON } from "../packages/domain/src/publication.ts"
 
-type Network = "x" | "tiktok" | "instagram" | "threads" | "linkedin" | "youtube"
+type Network = "x" | "tiktok" | "instagram" | "threads" | "linkedin" | "youtube" | "reddit"
 
 /** Starts the connect flow and answers the consent page's URL. */
 export const startUrl = async (request: APIRequestContext, network: Network) => {

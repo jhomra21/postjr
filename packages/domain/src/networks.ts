@@ -1,6 +1,6 @@
 import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, linkedinLength, mastodonLength, utf8Bytes, xLength } from "./text.ts"
 
-export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube"] as const
+export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube", "reddit"] as const
 
 export type Network = (typeof Networks)[number]
 
@@ -9,7 +9,7 @@ export type Network = (typeof Networks)[number]
  * the networks it shares; the test network's is for local runs. YouTube's is PostJr's own: every upload spends one of the
  * project's 100 a day (docs/networks/youtube.md).
  */
-export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6 }
+export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6, reddit: 10 }
 
 /**
  * Networks whose APIs cannot delete a post. The owner deletes such a copy in
@@ -36,9 +36,10 @@ export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon"
 
 /**
  * Networks whose later parts are comments on the published post, in order. Instagram needs instagram_manage_comments
- * (comment-moderation, 2026-11). LinkedIn is out for the same reason as above; TikTok has no comment API.
+ * (comment-moderation, 2026-11). Reddit has no thread chain: later parts are comments on the post (POST /api/comment).
+ * LinkedIn is out for the same reason as above; TikTok has no comment API.
  */
-export const COMMENTS: ReadonlySet<Network> = new Set(["instagram"])
+export const COMMENTS: ReadonlySet<Network> = new Set(["instagram", "reddit"])
 
 /** Does this network send later parts, as replies or as comments? */
 export const sendsParts = (network: Network) => THREADS.has(network) || COMMENTS.has(network)
@@ -118,6 +119,7 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   mastodon: "Mastodon connects the account signed in on that server in this browser. For another account, sign out there first.",
   linkedin: "LinkedIn connects the account signed in on linkedin.com in this browser. For another account, sign out there first. LinkedIn asks you to connect again every 60 days.",
   youtube: "YouTube connects a channel of the Google account you choose. If the account has several channels, Google asks which one.",
+  reddit: "Reddit connects the account signed in on reddit.com in this browser. For another account, log out of Reddit first. Each post goes to one subreddit you choose in its preview.",
 }
 
 export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
@@ -260,10 +262,69 @@ export const youtubeProblems = (settings: YouTubeSettings | undefined): Readonly
   ...(settings?.madeForKids === undefined ? ["Say whether this YouTube Short is made for kids."] : []),
 ]
 
-/** Per-network settings of one post: TikTok's and YouTube's required choices, and the X Community an X post goes to. */
+/**
+ * Where a Reddit post goes and how it is marked. The subreddit has no default (the account is the person, the
+ * destination is chosen per post), and the flair is required when the subreddit's rules say so. NSFW and spoiler are off unless set.
+ */
+export interface RedditSettings {
+  /** The subreddit's name without "r/". */
+  readonly subreddit?: string | undefined
+  readonly flairId?: string | undefined
+  /** The flair's text, kept to show what was chosen; the id is what Reddit takes. */
+  readonly flairText?: string | undefined
+  readonly nsfw?: boolean | undefined
+  readonly spoiler?: boolean | undefined
+}
+
+/** Reddit's title limit (the `title` parameter of POST /api/submit) and a text post's body limit. */
+export const REDDIT_TITLE_MAX = 300
+export const REDDIT_BODY_MAX = 40_000
+
+/** A Reddit post's title: the first line of its text. */
+export const redditTitle = (text: string): string => text.trim().split(/\r?\n/, 1)[0]!.trim()
+
+/** A Reddit text post's body: what follows the title line. */
+export const redditBody = (text: string): string => text.trim().split(/\r?\n/).slice(1).join("\n").trim()
+
+const SUBREDDIT_URL = /^(?:https?:\/\/(?:www\.|old\.|new\.)?reddit\.com)?\/?r\/([A-Za-z0-9_]{2,21})\/?(?:[?#].*)?$/i
+
+/** A subreddit's name from "r/name", "/r/name", its link or the bare name; null when it is none of them. */
+export const redditSubredditOf = (input: string): string | null => {
+  const text = input.trim()
+
+  return /^[A-Za-z0-9_]{2,21}$/.test(text) ? text : (SUBREDDIT_URL.exec(text)?.[1] ?? null)
+}
+
+export const REDDIT_SUBREDDIT_PROBLEM = "Choose a subreddit for this Reddit post (a name such as r/webdev or its link)."
+
+/** What the API refuses in a post's Reddit choices. `flairRequired` is what the chosen subreddit says (post_requirements), when it is known. */
+export const redditProblems = (settings: RedditSettings | undefined, flairRequired = false): ReadonlyArray<string> => [
+  ...(settings?.subreddit === undefined ? [REDDIT_SUBREDDIT_PROBLEM] : redditSubredditOf(settings.subreddit) === null ? [REDDIT_SUBREDDIT_PROBLEM] : []),
+  ...(flairRequired && !settings?.flairId ? [`r/${settings?.subreddit ?? ""} needs a flair on every post. Choose one.`] : []),
+]
+
+/** A Reddit image post holds a title and the image; the lines after the title would be dropped, so they are refused. */
+export const redditMediaProblems = (text: string, hasImage: boolean): ReadonlyArray<string> =>
+  hasImage && redditBody(text) !== "" ? ["A Reddit image post takes a title only. Keep one line of text, or remove the image."] : []
+
+/** One subreddit's posting rules as the composer shows them. */
+export interface RedditSubreddit {
+  readonly name: string
+  readonly flairRequired: boolean
+  readonly flairs: ReadonlyArray<{ readonly id: string; readonly text: string }>
+}
+
+/** What a Reddit account offers the composer: the subreddits it follows and, when one was asked for, that subreddit's flair rules. */
+export interface RedditOptions {
+  readonly subscribed: ReadonlyArray<string>
+  readonly subreddit?: RedditSubreddit | undefined
+}
+
+/** Per-network settings of one post: TikTok's, YouTube's and Reddit's required choices, and the X Community an X post goes to. */
 export interface PostSettings {
   readonly tiktok?: TikTokSettings | undefined
   readonly youtube?: YouTubeSettings | undefined
+  readonly reddit?: RedditSettings | undefined
   /** An X Community's id (the digits); see `xCommunityIdOf`. */
   readonly xCommunityId?: string | undefined
   /** When this account's later parts go: replaces the timing of each part, so one network can differ from the rest. */
@@ -553,6 +614,26 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         imagePixels: null,
         gifPixels: null,
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: YOUTUBE_SHORT_MAX_MS, maxPixels: null, squareOrTaller: true },
+      }
+    case "reddit":
+      // Reddit Data API: POST /api/submit and the post requirements (reddit.com/dev/api, 2026-11). Reddit documents no image size cap; 20 MB is PostJr's own.
+      return {
+        label: "Reddit",
+        // A text post's body takes 40,000 characters; the title (the first line) takes 300.
+        maxChars: REDDIT_BODY_MAX,
+        length: (text) => text.length,
+        extra: (text) =>
+          redditTitle(text) === "" ? "A Reddit post needs a title: start the text with it."
+          : redditTitle(text).length > REDDIT_TITLE_MAX ? `A Reddit title allows ${REDDIT_TITLE_MAX} characters; the first line has ${redditTitle(text).length}. Keep it short and put the rest on the next line.`
+          : undefined,
+        // One image, posted as an image post. A gallery needs a different endpoint; video needs a poster image PostJr does not make.
+        maxImages: 1,
+        requiresMedia: false,
+        imageMimes: new Set(["image/jpeg", "image/png", "image/gif"]),
+        imageBytes: 20 * 1024 * 1024,
+        imagePixels: null,
+        gifPixels: null,
+        video: null,
       }
   }
 }

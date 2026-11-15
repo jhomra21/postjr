@@ -82,7 +82,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(page.locator("main")).toContainText("$0 today")
       await expect(page.locator("main")).toContainText("$29 a month for up to 6 accounts")
       await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "TikTok"])
-      await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["Threads", "Instagram", "YouTube Shorts", "Facebook", "Coming soon"])
+      await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["Threads", "Instagram", "YouTube Shorts", "Reddit", "Facebook", "Coming soon"])
       await expect(page.locator("body")).not.toContainText("web app")
       await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy")
       await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms")

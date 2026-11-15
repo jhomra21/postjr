@@ -10,7 +10,8 @@ import { AccountMark } from "../Marks.tsx"
 import { MOCKED, NetworkMock } from "./NetworkMock.tsx"
 import { MediaGrid } from "./PreviewMedia.tsx"
 import { tiktokDraft, TikTokPrivacyInline, type TikTokDraft } from "../TikTokSettings.tsx"
-import { tiktokProblems, youtubeProblems } from "@postjr/domain/networks"
+import { redditProblems, redditSubredditOf, tiktokProblems, youtubeProblems } from "@postjr/domain/networks"
+import { redditDraft, RedditFlairInline, RedditMarksInline, type RedditDraft, RedditSubredditInline } from "../RedditSettings.tsx"
 import { youtubeDraft, YouTubeKidsInline, YouTubePrivacyInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
 import { Button } from "../../ui/button.tsx"
 
@@ -49,6 +50,8 @@ export const Preview = (props: {
   readonly onTikTok?: (patch: Partial<TikTokDraft>) => void
   /** Changes this YouTube account's choices; its "who can see it" is a select in the footer like TikTok's. */
   readonly onYouTube?: (patch: Partial<YouTubeDraft>) => void
+  /** Changes this Reddit account's choices: the subreddit, flair, NSFW and spoiler, in the footer. */
+  readonly onReddit?: (patch: Partial<RedditDraft>) => void
   /** The review page's view: images at their network's shape up to 360px tall, with a link to the whole image. */
   readonly inspect?: boolean
   /** Sits under a strip of tabs: the card's top edge is the strip's bottom, so its top corners are square. */
@@ -61,7 +64,8 @@ export const Preview = (props: {
   /** TikTok's "who can see it" and YouTube's two choices are made in this card's footer, so they are not also error lines. */
   const tiktokHere = () => props.onTikTok !== undefined && network() === "tiktok"
   const youtubeHere = () => props.onYouTube !== undefined && network() === "youtube"
-  const chosenHere = (): ReadonlyArray<string> => (tiktokHere() ? tiktokProblems(undefined).slice(0, 1) : youtubeHere() ? youtubeProblems(undefined) : [])
+  const redditHere = () => props.onReddit !== undefined && network() === "reddit"
+  const chosenHere = (): ReadonlyArray<string> => (tiktokHere() ? tiktokProblems(undefined).slice(0, 1) : youtubeHere() ? youtubeProblems(undefined) : redditHere() ? redditProblems(undefined) : [])
   const issues = () => (props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft).filter((issue) => !chosenHere().includes(issue)) : [])
   /** What is wrong, said once in the header; numbers live in the editor's footer. A reviewer's card has none. */
   const status = () => (props.onText ? statusOf(props.channel, props.draft) : null)
@@ -91,7 +95,7 @@ export const Preview = (props: {
 
   /** Some networks store the handle with its @ already; Mastodon adds the server; LinkedIn's is the member's name. */
   const handle = () => {
-    if (props.channel.network === "linkedin") return props.channel.handle
+    if (props.channel.network === "linkedin" || props.channel.network === "reddit") return props.channel.handle
     const at = props.channel.handle.startsWith("@") ? props.channel.handle : `@${props.channel.handle}`
 
     // A Mastodon handle that already names its server is left as it is.
@@ -205,6 +209,7 @@ export const Preview = (props: {
               followUps={followUps().map((part) => ({ body: part.body, media: settled(part.media) }))}
               media={media()}
               place={place()}
+              reddit={{ subreddit: redditSubredditOf(props.draft.reddit[props.channel.id]?.subreddit ?? "") ?? "", flair: props.draft.reddit[props.channel.id]?.flairText ?? "" }}
             />
           </div>
         </Show>
@@ -259,6 +264,14 @@ export const Preview = (props: {
               Made for kids
               <YouTubeKidsInline draft={props.draft.youtube[props.channel.id] ?? youtubeDraft()} onChange={(patch) => props.onYouTube?.(patch)} />
             </label>
+          </Show>
+          <Show when={redditHere()}>
+            <label class="inline-flex max-w-full items-center gap-1.5">
+              Subreddit
+              <RedditSubredditInline channelId={props.channel.id} draft={props.draft.reddit[props.channel.id] ?? redditDraft()} onChange={(patch) => props.onReddit?.(patch)} />
+            </label>
+            <RedditFlairInline draft={props.draft.reddit[props.channel.id] ?? redditDraft()} onChange={(patch) => props.onReddit?.(patch)} />
+            <RedditMarksInline draft={props.draft.reddit[props.channel.id] ?? redditDraft()} onChange={(patch) => props.onReddit?.(patch)} />
           </Show>
           <Show when={props.onEdit}>
             <button class="ml-auto rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>
