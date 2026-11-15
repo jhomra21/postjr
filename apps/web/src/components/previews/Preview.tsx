@@ -93,9 +93,9 @@ export const Preview = (props: {
     return props.onShareMedia !== undefined && own !== undefined && own.length > 0 && own.map((m) => m.assetId).join() !== props.draft.media.map((m) => m.assetId).join()
   }
 
-  /** Some networks store the handle with its @ already; Mastodon adds the server; LinkedIn's is the member's name. */
+  /** Some networks store the handle with its @ already; Mastodon adds the server; LinkedIn's is the member's name; Discord's is "#channel". */
   const handle = () => {
-    if (props.channel.network === "linkedin") return props.channel.handle
+    if (props.channel.network === "linkedin" || props.channel.network === "discord") return props.channel.handle
     const at = props.channel.handle.startsWith("@") ? props.channel.handle : `@${props.channel.handle}`
 
     // A Mastodon handle that already names its server is left as it is.

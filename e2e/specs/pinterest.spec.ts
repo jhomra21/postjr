@@ -58,7 +58,7 @@ const Sent = Schema.Struct({
   items: Schema.optional(Schema.Finite),
 })
 
-const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Sent)).filter((r) => r.handle === handle)
+const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter((line) => line.includes('"/pinterest/')).map(jsonLine(Sent)).filter((r) => r.handle === handle)
 
 const calls = (handle: string, path: string) => receipts(handle).filter((r) => r.path === path)
 

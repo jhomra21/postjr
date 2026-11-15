@@ -14,6 +14,7 @@ export type WorkspaceEvent =
   | { readonly type: "publication"; readonly publicationId: string; readonly postId: string; readonly state: Publication["state"]; readonly at: number }
   | { readonly type: "post-removed"; readonly postId: string; readonly at: number }
   | { readonly type: "billing"; readonly at: number }
+  | { readonly type: "channels"; readonly at: number }
   | { readonly type: "build"; readonly id: string }
   | { readonly type: "review"; readonly postId: string; readonly kind: "comment" | "approved" | "changes_requested"; readonly author: string; readonly at: number }
 
@@ -274,6 +275,9 @@ export const announceReview = (workspaceId: string, event: Omit<Extract<Workspac
 
 /** Tells open tabs that the workspace's plan changed, so they read it again. */
 export const announceBilling = (workspaceId: string) => notify(workspaceId, [{ type: "billing", at: Date.now() }])
+
+/** Tells open tabs that a channel appeared or changed outside any request of theirs (Telegram's webhook), so they read the channels again. */
+export const announceChannels = (workspaceId: string) => notify(workspaceId, [{ type: "channels", at: Date.now() }])
 
 /** Tells open tabs that these posts were deleted. Their rows are gone, so the caller names them. */
 export const announceRemoved = (workspaceId: string, postIds: ReadonlyArray<string>) =>

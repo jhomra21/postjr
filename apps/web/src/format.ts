@@ -155,6 +155,8 @@ export const NETWORK_LABELS: Record<Network, string> = {
   x: "X",
   linkedin: "LinkedIn",
   youtube: "YouTube Shorts",
+  discord: "Discord",
+  telegram: "Telegram",
   pinterest: "Pinterest",
 }
 
@@ -172,6 +174,8 @@ export const NETWORK_COLORS: Record<Network, string> = {
   x: "#1f2a37",
   linkedin: "#0a66c2",
   youtube: "#cc0000",
+  discord: "#5865f2",
+  telegram: "#1b7fb0",
   pinterest: "#e60023",
 }
 
@@ -179,7 +183,7 @@ export const NETWORK_COLORS: Record<Network, string> = {
 export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "testNetwork">): ReadonlyArray<Network> => [
   "bluesky",
   "mastodon",
-  ...(["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "pinterest"] as const).filter((n) => health.networks[n]),
+  ...(["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram", "pinterest"] as const).filter((n) => health.networks[n]),
   ...(health.testNetwork ? (["fake"] as const) : []),
 ]
 
@@ -281,8 +285,10 @@ export const inInbox = (p: Pick<Publication, "state" | "deletion" | "betweenPart
 /** A copy's state in words. Use this instead of `STATE_LABELS[shownState(p)]` wherever a copy is named. */
 export const stateLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox">) => (inInbox(p) ? INBOX_LABEL : STATE_LABELS[shownState(p)])
 
-/** Work the network is doing now: its copy shows live progress. */
-export const isInFlight = (state: ShownState) => state === "claimed" || state === "publishing" || state === "processing"
+const IN_FLIGHT = new Set<string>(["claimed", "publishing", "processing"])
+
+/** Work the network is doing now: its copy shows live progress. Takes a copy's own state, a shown one or a live event's. */
+export const isInFlight = (state: string) => IN_FLIGHT.has(state)
 
 /** What an in-flight copy is doing, in a few words: sending its media, waiting on the network to process it, or just publishing. Any other state keeps its own word. */
 export const stageLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "network" | "media" | "inbox">) => {

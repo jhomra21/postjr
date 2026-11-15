@@ -24,12 +24,34 @@ export const saveState = (o: {
   readonly instanceDomain?: string
   readonly channelId?: string
   readonly verifier: string
+  /** How long the state lasts; a connect that is finished away from the browser (Telegram's code) needs longer than a redirect. */
+  readonly ttlMs?: number
 }) =>
   Effect.gen(function* () {
     yield* run(
       "INSERT INTO oauth_state (state, workspace_id, network, instance_domain, channel_id, verifier_ct, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-      o.state, o.workspaceId, o.network, o.instanceDomain ?? null, o.channelId ?? null, yield* encrypt(o.verifier, ["oauth", o.state]), Date.now() + OAUTH_STATE_TTL_MS,
+      o.state, o.workspaceId, o.network, o.instanceDomain ?? null, o.channelId ?? null, yield* encrypt(o.verifier, ["oauth", o.state]), Date.now() + (o.ttlMs ?? OAUTH_STATE_TTL_MS),
     )
+  })
+
+/** A pending connect by its code alone, for a network whose answer arrives by webhook with no session (Telegram). Read, not taken: the code is spent once the chat connects. */
+export const pendingByCode = (network: string, code: string) =>
+  first<{ workspace_id: string; channel_id: string | null }>(
+    "SELECT workspace_id, channel_id FROM oauth_state WHERE state = ?1 AND network = ?2 AND expires_at >= ?3",
+    code, network, Date.now(),
+  )
+
+/** Spends a connect code; false when another delivery of the same message already did. */
+export const spendCode = (network: string, code: string) =>
+  Effect.map(run("DELETE FROM oauth_state WHERE state = ?1 AND network = ?2", code, network), (changes) => changes === 1)
+
+const readState = (statement: string) => (workspaceId: string, network: string, state: string) =>
+  Effect.gen(function* () {
+    const saved = yield* first<{ instance_domain: string | null; channel_id: string | null; verifier_ct: ArrayBuffer; expires_at: number }>(statement, state, workspaceId, network)
+
+    if (!saved || saved.expires_at < Date.now()) return null
+
+    return { instanceDomain: saved.instance_domain, channelId: saved.channel_id, verifier: yield* decrypt(saved.verifier_ct, ["oauth", state]) }
   })
 
 /**
@@ -37,14 +59,7 @@ export const saveState = (o: {
  * only for the workspace and network that started it. Null when it is
  * unknown, already used, or expired.
  */
-export const takeState = (workspaceId: string, network: string, state: string) =>
-  Effect.gen(function* () {
-    const saved = yield* first<{ instance_domain: string | null; channel_id: string | null; verifier_ct: ArrayBuffer; expires_at: number }>(
-      "DELETE FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3 RETURNING instance_domain, channel_id, verifier_ct, expires_at",
-      state, workspaceId, network,
-    )
+export const takeState = readState("DELETE FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3 RETURNING instance_domain, channel_id, verifier_ct, expires_at")
 
-    if (!saved || saved.expires_at < Date.now()) return null
-
-    return { instanceDomain: saved.instance_domain, channelId: saved.channel_id, verifier: yield* decrypt(saved.verifier_ct, ["oauth", state]) }
-  })
+/** Reads an attempt without using it up, for a step the person may repeat before it expires (choosing Discord channels). */
+export const peekState = readState("SELECT instance_domain, channel_id, verifier_ct, expires_at FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3")

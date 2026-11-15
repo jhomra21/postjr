@@ -61,6 +61,19 @@ export interface Env {
    */
   readonly YOUTUBE_CLIENT_ID?: string
   readonly YOUTUBE_CLIENT_SECRET?: string
+  /**
+   * The Discord app's client id and secret, and its bot's token (Bot page of the app in the developer portal). The bot token
+   * posts, reads back and deletes for every account; Discord is offered only when all three are set. See docs/networks/discord.md.
+   */
+  readonly DISCORD_CLIENT_ID?: string
+  readonly DISCORD_CLIENT_SECRET?: string
+  readonly DISCORD_BOT_TOKEN?: string
+  /**
+   * PostJr's Telegram bot (from @BotFather): its token, and the secret_token Telegram sends back in the
+   * X-Telegram-Bot-Api-Secret-Token header of every webhook call. Telegram is offered only when both are set. See docs/networks/telegram.md.
+   */
+  readonly TELEGRAM_BOT_TOKEN?: string
+  readonly TELEGRAM_WEBHOOK_SECRET?: string
   /** The Pinterest app's id and secret (developers.pinterest.com/apps). Pinterest is offered only when both are set. See docs/networks/pinterest.md. */
   readonly PINTEREST_CLIENT_ID?: string
   readonly PINTEREST_CLIENT_SECRET?: string

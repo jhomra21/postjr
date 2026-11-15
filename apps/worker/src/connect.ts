@@ -13,7 +13,7 @@ import { pkce, saveState, takeState } from "./oauth.ts"
 const mastodonRedirect = () => `${env.APP_URL}/v1/channels/mastodon/callback`
 
 /** The redirect URI the owner registers in each network's developer app. */
-const oauthRedirect = (network: string) => `${env.APP_URL}/v1/channels/oauth/${network}/callback`
+export const oauthRedirect = (network: string) => `${env.APP_URL}/v1/channels/oauth/${network}/callback`
 
 export const connectFailed = (e: { readonly message: string }) => new ConnectFailed({ message: e.message })
 
@@ -61,7 +61,9 @@ export const startMastodonAt = (workspaceId: string, domain: string, channelId?:
 /** Starts a connect through a network's consent page; `channelId` names the channel a reconnect is for. */
 export const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.Type, channelId?: string) =>
   Effect.gen(function* () {
-    const oauth = registry.get(network)?.oauth
+    const adapter = registry.get(network)
+    // Discord's page adds a bot to a server instead of signing a person in (`server`); the others sign in (`oauth`).
+    const oauth = adapter?.server ?? adapter?.oauth
     const label = rulesFor(network).label
 
     if (!metaLive && isMetaNetwork(network)) return yield* new ConnectFailed({ message: comingSoonMessage(label) })
@@ -100,7 +102,7 @@ export const wrongAccount = (workspaceId: string, channelId: string | null | und
   })
 
 /** What a connect callback answers: the account it connected, or why it did not. The router turns it into a redirect to /accounts. */
-export type Outcome = { readonly connected: string } | { readonly reconnected: string } | { readonly error: string }
+export type Outcome = { readonly connected: string } | { readonly reconnected: string } | { readonly discordPick: string } | { readonly error: string }
 
 type Exchanged = Pick<Parameters<typeof upsertChannel>[0], "profile" | "stored">
 

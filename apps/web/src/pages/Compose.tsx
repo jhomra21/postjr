@@ -14,7 +14,7 @@ import { DraftsButton, DraftsRail, rememberDraft, savedLabel, useRailOpen } from
 import { PreviewColumn } from "../components/previews/PreviewColumn.tsx"
 import { pendingSave } from "../compose/autosave.ts"
 import { toDraft } from "../compose/draft.ts"
-import { partsStatus } from "../format.ts"
+import { partsStatus, worstLabel } from "../format.ts"
 import { useNarrow } from "../viewport.ts"
 
 /** The previews column beside the editor: what the stage leaves after the editor's full 680px, between 240 and 360px, so the editor keeps the room its send row needs. */
@@ -73,6 +73,9 @@ const Compose = (props: ComposerProps & {
   /** A copy of a thread with some parts out and the next one waiting: the post is publishing, not scheduled. */
   const partial = () => props.post?.publications.find((p) => p.betweenParts)
 
+  /** Where the post stands: what its copies read as (scheduled, publishing, published, failed, deleted) once it has some, else how long ago the draft was saved. */
+  const stateWord = () => (partial() ? "Publishing" : props.post ? (composer.everywhere() ? worstLabel(props.post.publications) : `Saved ${savedLabel(props.post.updatedAt, now())}`) : "Draft")
+
   /** The title row: the page title and the post's state at the left; Save draft, the "…" menu and Drafts at the right. It is as wide as the tray, and reads its own width. */
   const titleRow = (
     <div class="@container flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -80,7 +83,7 @@ const Compose = (props: ComposerProps & {
         <h1 class="title">{title()}</h1>
         <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
         <p class="t-meta text-muted-foreground">
-          <span data-testid="draft-state">{partial() ? "Publishing" : composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, now())}` : "Draft"}<Show when={partial()}>{(copy) => <span data-testid="parts-status"> · {partsStatus(copy())}</span>}</Show></span>
+          <span data-testid="draft-state">{stateWord()}<Show when={partial()}>{(copy) => <span data-testid="parts-status"> · {partsStatus(copy())}</span>}</Show></span>
           <SaveState composer={composer} />
         </p>
       </div>

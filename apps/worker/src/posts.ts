@@ -329,7 +329,8 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     ...(content.needsApproval && { needsApproval: true }),
     // And this one, for saves made before short links existed.
     ...(content.shortenLinks && { shortenLinks: true }),
-        schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null, repeat: content.schedule.repeat },
+    // Only when named, so a replay of a schedule made before it existed still matches.
+    schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null, repeat: content.schedule.repeat, ...(content.schedule.endSeries && { endSeries: content.schedule.endSeries }) },
     expectedRevision,
   })))
 
@@ -362,7 +363,7 @@ const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
 /** The content with its schedule's time read into `dueAt`, so replay compares the time and not how it was written. */
 const withDueAt = <C extends { readonly schedule?: typeof ScheduleInput.Type | undefined }>(content: C) =>
   content.schedule
-    ? Effect.map(scheduleDueAt(content.schedule), (dueAt) => ({ ...content, schedule: { channelIds: content.schedule!.channelIds, dueAt, repeat: content.schedule!.repeat } }))
+    ? Effect.map(scheduleDueAt(content.schedule), (dueAt) => ({ ...content, schedule: { channelIds: content.schedule!.channelIds, dueAt, repeat: content.schedule!.repeat, endSeries: content.schedule!.endSeries } }))
     : Effect.succeed(content)
 
 /** When a schedule's first copy departs: its time, never before now; with a repeat, the first match of the rule at or after it. */
@@ -396,6 +397,10 @@ const restartSeries = (o: { readonly id: string; readonly workspaceId: string; r
   ...(o.post.series_id ? endSeries(o.post.series_id, o.now, { postId: o.post.id, token: o.token }) : []),
 ]
 
+/** Ends the series the schedule names in the post's own write: it is a no-op unless the series is this workspace's and still active, and unless the post's update won. Run before the new copies are planned, so the cancel cannot reach them. */
+const endNamedSeries = (o: { readonly workspaceId: string; readonly postId: string; readonly endSeries?: string | undefined; readonly now: number; readonly token: string }) =>
+  o.endSeries ? endSeries(o.endSeries, o.now, { postId: o.postId, token: o.token, workspaceId: o.workspaceId }) : []
+
 const conflict = () => new Conflict({ message: "The post changed or this request cannot be replayed. Reload it before editing." })
 
 export const createPost = (workspaceId: string, input: typeof CreatePostInput.Type) =>
@@ -404,6 +409,8 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
     yield* checkCanvasSize(input)
     yield* checkNotes(input)
     const content = yield* withDueAt(input)
+
+    if (content.schedule?.endSeries) return yield* new Invalid({ message: "A new post has no series to end. Send endSeries when scheduling an existing post.", problems: { schedule: ["endSeries needs an existing post."] } })
 
     if (content.id !== undefined && !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(content.id)) {
       return yield* new Invalid({ message: "Post id must be a canonical uppercase ULID." })
@@ -799,6 +806,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
         postId, workspaceId, post.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)),
       ),
       ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, at: due, now, token }) : []),
+      ...endNamedSeries({ workspaceId, postId, endSeries: schedule.endSeries, now, token }),
       ...statements,
     ])
 
@@ -870,6 +878,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
         content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0),
       ...variantStatements(postId, content.variants, media, token),
       ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, at: scheduledDue!, now, token }) : []),
+      ...endNamedSeries({ workspaceId, postId, endSeries: content.schedule?.endSeries, now, token }),
       // Replacing a schedule also cancels targets removed by the edit.
       ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'
         AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?3)`, postId, now, token)] : []),

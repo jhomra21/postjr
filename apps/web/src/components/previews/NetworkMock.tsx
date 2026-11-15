@@ -32,7 +32,7 @@ export interface MockProps {
 const partMedia = (m: MockProps, part: number) => (part === 0 ? m.media : (m.followUps[part - 1]?.media ?? []))
 
 /** Networks with a mock; any other (the test network) keeps the plain card. */
-export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube", "pinterest"])
+export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube", "discord", "telegram", "pinterest"])
 
 // Line icons on a 24 grid, drawn after Lucide's (ISC) shapes, which match the networks' own.
 const GLYPHS = {
@@ -434,6 +434,61 @@ const YouTubeMock = (props: { readonly m: MockProps }) => {
   )
 }
 
+/** A Discord channel in the light theme: its name over the messages, each from the PostJr app, a later part answering the one before. */
+const DiscordMock = (props: { readonly m: MockProps }) => (
+  <div class="mock-font text-[#2e3338]">
+    <p class="t-mock-14-18 flex items-center gap-1.5 border-b border-[#e3e5e8] px-4 py-2.5" data-testid="discord-channel">
+      <span class="font-semibold wrap-anywhere" dir="auto">{props.m.handle}</span>
+      <span class="min-w-0 truncate text-[#5c5e66]" dir="auto">· {props.m.name}</span>
+    </p>
+    <ol class="flex flex-col gap-3 px-4 py-3" aria-label={props.m.followUps.length > 0 ? "Thread" : undefined}>
+      <For each={Array.from({ length: props.m.followUps.length + 1 }, (_, part) => part)}>
+        {(part) => (
+          <li class="flex gap-3">
+            <span class="t-mock-15-20 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#5865f2] font-semibold text-white" aria-hidden="true">P</span>
+            <div class="min-w-0 flex-1">
+              <Show when={part > 0}><p class="t-mock-12 text-[#5c5e66]" aria-hidden="true">Replying to PostJr</p></Show>
+              <p class="t-mock-14-18 flex items-center gap-1.5">
+                <span class="font-semibold">PostJr</span>
+                <span class="t-mock-12 rounded-[3px] bg-[#5865f2] px-1 font-semibold text-white">APP</span>
+                <span class="text-[#5c5e66]">now</span>
+              </p>
+              <PostText m={props.m} part={part} size="t-mock-15-20" link="text-[#006ce7]" />
+              <Show when={partMedia(props.m, part).length > 0}><div class="mt-2"><MediaGrid media={partMedia(props.m, part)} network="discord" place={props.m.place} /></div></Show>
+            </div>
+          </li>
+        )}
+      </For>
+    </ol>
+  </div>
+)
+
+/** A channel as Telegram draws it: the chat's header, then the message in a bubble on the chat's tinted ground, with the channel's name above its first line and the time and view count at the corner. Only the first part is sent. */
+const TelegramMock = (props: { readonly m: MockProps }) => (
+  <div class="mock-font text-black">
+    <div class="flex items-center gap-3 border-b border-[#e6e6e6] bg-white px-3 py-2">
+      <Face m={props.m} px={40} />
+      <div class="min-w-0">
+        <div class="t-mock font-semibold truncate" dir="auto">{props.m.name}</div>
+        <div class="t-mock-12 truncate text-[#707579]">{props.m.handle}</div>
+      </div>
+    </div>
+    <div class="bg-[#dbe5cd] p-3">
+      <div class="max-w-[28rem] overflow-hidden rounded-[12px] rounded-bl-[4px] bg-white shadow-[0_1px_1px_#0000001a]">
+        <Show when={props.m.media.length > 0}><MediaGrid media={props.m.media} network="telegram" place={props.m.place} /></Show>
+        <div class="px-2.5 pt-1.5 pb-1">
+          <Show when={props.m.media.length === 0}><div class="t-mock-12 font-semibold text-[#3390ec] truncate" dir="auto">{props.m.name}</div></Show>
+          <PostText m={props.m} part={0} size="t-mock" link="text-[#3390ec]" />
+          <div class="t-mock-12 flex items-center justify-end gap-1 text-[#a0acb6]" aria-hidden="true">
+            <Glyph name="views" class="size-3" />1
+            <span>now</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+)
+
 /** A Pin's closeup: the image or carousel with rounded corners, Save at the top, then the title, the description, the link's site and the account. The title and description are the text's first line and its rest (`pinterestPin`). */
 const PinterestMock = (props: { readonly m: MockProps }) => {
   const pin = () => pinterestPin(props.m.text)
@@ -479,6 +534,8 @@ export const NetworkMock = (props: MockProps) => (
     <Match when={props.channel.network === "instagram"}><InstagramMock m={props} /></Match>
     <Match when={props.channel.network === "tiktok"}><TikTokMock m={props} /></Match>
     <Match when={props.channel.network === "youtube"}><YouTubeMock m={props} /></Match>
+    <Match when={props.channel.network === "discord"}><DiscordMock m={props} /></Match>
+    <Match when={props.channel.network === "telegram"}><TelegramMock m={props} /></Match>
     <Match when={props.channel.network === "pinterest"}><PinterestMock m={props} /></Match>
   </Switch>
 )

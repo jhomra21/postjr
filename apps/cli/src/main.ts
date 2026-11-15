@@ -102,6 +102,8 @@ const typed = (message: string) =>
 const secret = (message: string) => (process.stdin.isTTY ? typed(message) : stdin)
 
 /** The flags that make a schedule repeat; --repeat names the frequency and the rest complete the rule. */
+const endSeriesFlag = Flag.String("end-series").pipe(Flag.optional, Flag.withDescription("A series id (from series list) to end in the same write, only if this schedule lands"))
+
 const repeatFlags = {
   repeat: Flag.String("repeat").pipe(Flag.optional, Flag.withDescription("Repeat daily, weekly or monthly; the time becomes the start")),
   repeatTime: Flag.String("repeat-time").pipe(Flag.optional, Flag.withDescription("Local time of day, HH:MM")),
@@ -141,8 +143,8 @@ const jsonFile = (file: string) => local(`${file} is not JSON`, () => JSON.parse
 const postFile = Flag.String("file").pipe(Flag.optional, Flag.withDescription("A JSON file with the whole post input (variants, TikTok, YouTube and Pinterest settings, canvas, notes, plannedAt, ...), as POST /v1/posts takes it, in place of the text and flags"))
 
 /** A schedule from --channel and --at; --at alone is a mistake, not a draft. */
-const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>, repeat?: RepeatRule): Effect.Effect<typeof ScheduleInput.Type | undefined, BadUsage> =>
-  Arr.isReadonlyArrayNonEmpty(channel) ? Effect.succeed({ channelIds: channel, at: opt(at), repeat }) : Option.isSome(at) ? Effect.fail(new BadUsage({ message: "--at needs at least one --channel." })) : Effect.undefined
+const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>, repeat?: RepeatRule, endSeries?: string): Effect.Effect<typeof ScheduleInput.Type | undefined, BadUsage> =>
+  Arr.isReadonlyArrayNonEmpty(channel) ? Effect.succeed({ channelIds: channel, at: opt(at), repeat, endSeries }) : Option.isSome(at) ? Effect.fail(new BadUsage({ message: "--at needs at least one --channel." })) : Effect.undefined
 
 // ---------------------------------------------------------------- account
 
@@ -429,10 +431,10 @@ const posts = Command.make("posts").pipe(
     ).pipe(Command.withDescription("Create the posts in a JSON file: an array, or { \"posts\": [...] }, as POST /v1/posts/bulk takes")),
     Command.make(
       "update",
-      { id, body: Argument.String("body").pipe(Argument.optional), file: postFile, expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional), channel: channels, at, ...repeatFlags },
-      ({ id, body: text, file, expectedRevision, channel, at, ...repeat }) =>
+      { id, body: Argument.String("body").pipe(Argument.optional), file: postFile, expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional), channel: channels, at, ...repeatFlags, endSeries: endSeriesFlag },
+      ({ id, body: text, file, expectedRevision, channel, at, endSeries, ...repeat }) =>
         Option.isSome(file)
-          ? Option.isSome(text) || channel.length > 0 || Option.isSome(at) || Option.isSome(repeat.repeat)
+          ? Option.isSome(text) || channel.length > 0 || Option.isSome(at) || Option.isSome(repeat.repeat) || Option.isSome(endSeries)
             ? failed(new BadUsage({ message: "--file holds the whole post: leave out the text, --channel and --at (put schedule in the file)." }))
             : jsonFile(file.value).pipe(
                 // The file replaces everything, so nothing is read back; a --expected-revision flag fills in one the file leaves out.
@@ -442,7 +444,7 @@ const posts = Command.make("posts").pipe(
           : Option.isNone(text)
             ? failed(new BadUsage({ message: "Give the new text, or --file with the whole post." }))
             : repeatOf(repeat).pipe(
-          Effect.flatMap((rule) => scheduleOf(channel, at, rule)),
+          Effect.flatMap((rule) => scheduleOf(channel, at, rule, opt(endSeries))),
           // The API replaces media, canvas, variants and the chosen channels with what it is sent, so they are read first and sent back as they are.
           Effect.flatMap((schedule) =>
             out((c) =>
@@ -457,11 +459,11 @@ const posts = Command.make("posts").pipe(
           Effect.catch(failed),
         ),
     ).pipe(Command.withDescription("Change a post's text, keeping its media, canvas, variants and chosen channels; a post edited since --expected-revision (by default, the one just read) is refused. With --file, replace the whole post from JSON")),
-    Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at, ...repeatFlags, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, channel, at, brief, ...repeat }) =>
+    Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at, ...repeatFlags, endSeries: endSeriesFlag, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, channel, at, brief, endSeries, ...repeat }) =>
       // The parser took at least one --channel, which is what the contract wants of a schedule's channels.
       Arr.isReadonlyArrayNonEmpty(channel)
         ? repeatOf(repeat).pipe(
-            Effect.flatMap((rule) => out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channel, at: opt(at), repeat: rule, view: brief ? "brief" : undefined } }))),
+            Effect.flatMap((rule) => out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channel, at: opt(at), repeat: rule, endSeries: opt(endSeries), view: brief ? "brief" : undefined } }))),
             Effect.catch(failed),
           )
         : failed(new BadUsage({ message: "--channel is needed at least once." })),

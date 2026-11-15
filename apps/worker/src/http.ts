@@ -28,6 +28,8 @@ import { ulid } from "ulid"
 import { billingStatus, startCheckout, startPortal } from "./billing.ts"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
 import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, metaLive, pinterestBoards, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
+import { connectDiscordChannels, discordChoices, finishDiscordConnect } from "./discord.ts"
+import { startTelegramConnect } from "./telegram.ts"
 import { connectFailed, finishMastodonConnect, finishOAuthConnect, type Outcome, startMastodonAt, startOAuthFor, wrongAccount } from "./connect.ts"
 import { randomToken, sha256Hex } from "./crypto.ts"
 import { all, first, run } from "./db.ts"
@@ -103,7 +105,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       mail: mailEnabled(),
-      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube"), pinterest: registry.has("pinterest") },
+      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube"), discord: registry.has("discord"), telegram: registry.has("telegram"), pinterest: registry.has("pinterest") },
       metaLive,
       siteUrl,
       testNetwork: registry.has("fake"),
@@ -223,6 +225,19 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         return toChannel(yield* upsertChannel({ workspaceId, network: "bluesky", profile, stored }))
       }),
     )
+    .handle("startTelegram", ({ payload }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+
+        if (payload.channelId) {
+          const row = yield* getChannel(workspaceId, payload.channelId).pipe(Effect.flatMap(orNotFound("Channel")))
+
+          if (row.network !== "telegram") return yield* notFound("Channel")
+        }
+
+        return yield* startTelegramConnect(workspaceId, payload.channelId)
+      }),
+    )
     .handle("startMastodon", ({ payload }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
@@ -257,9 +272,11 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
 
-        return yield* Effect.map(finishOAuthConnect(workspaceId, params.network, query), toAccountsRedirect)
+        return yield* Effect.map(params.network === "discord" ? finishDiscordConnect(workspaceId, query) : finishOAuthConnect(workspaceId, params.network, query), toAccountsRedirect)
       }),
     )
+    .handle("discordChannels", ({ params }) => inWorkspace((workspaceId) => discordChoices(workspaceId, params.pick)))
+    .handle("connectDiscord", ({ params, payload }) => inWorkspace((workspaceId) => connectDiscordChannels(workspaceId, params.pick, payload.channelIds)))
     .handle("check", ({ params }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace

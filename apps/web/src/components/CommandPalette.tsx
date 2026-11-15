@@ -84,6 +84,10 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
   const [posts, setPosts] = createSignal<ReadonlyArray<Post>>([])
   // The query `posts` answers. Until it catches up with what is typed, the list holds the previous search's posts, which cannot match: "No matches" would be wrong.
   const [answered, setAnswered] = createSignal("")
+  const [searchFailed, setSearchFailed] = createSignal(false)
+  /** Enter was pressed before the search for the typed text answered; the highlighted entry opens once it has. */
+  const [enterWaiting, setEnterWaiting] = createSignal(false)
+  const answeredNow = () => answered() === query().trim()
 
   createEffect(
     () => query().trim(),
@@ -96,7 +100,17 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
 
       // A debounce, cleared by the next keystroke and when the palette closes; the opening list needs none.
       const timer = setTimeout(
-        () => void findPosts(text, search.signal).then((found) => !search.signal.aborted && setPosts(found), () => undefined).then(settle),
+        () =>
+          void findPosts(text, search.signal)
+            .then(
+              (found) => {
+                if (search.signal.aborted) return
+                setPosts(found)
+                setSearchFailed(false)
+              },
+              () => !search.signal.aborted && setSearchFailed(true),
+            )
+            .then(settle),
         text ? SEARCH_PAUSE_MS : 0,
       )
 
@@ -204,6 +218,17 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
   )
   onSettled(() => input.focus())
 
+  createEffect(
+    () => enterWaiting() && answeredNow(),
+    (ready) => {
+      if (!ready) return
+      setEnterWaiting(false)
+      const hit = flat()[current()]
+
+      if (hit) run(hit.command)
+    },
+  )
+
   const run = (command: Command) => {
     props.onClose()
     command.run()
@@ -216,10 +241,18 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
       event.preventDefault()
       setActive((current() + (event.key === "ArrowDown" ? 1 : -1) + count) % count)
     } else if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault()
+
+      // The list still holds the previous search's posts, and the answer may rank another first: wait for it.
+      if (!answeredNow()) {
+        setEnterWaiting(true)
+
+        return
+      }
+
       const hit = flat()[current()]
 
       if (!hit) return
-      event.preventDefault()
 
       // A refetch in flight holds the list at its last state, so what the query matches is not on screen yet: Enter would open the wrong item.
       if (isPending(flat)) return
@@ -248,6 +281,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
           onInput={(e) => {
             setQuery(e.currentTarget.value)
             setActive(0)
+            setEnterWaiting(false)
           }}
           onKeyDown={onKeyDown}
         />
@@ -279,7 +313,10 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
             </div>
           )}
         </For>
-        <Show when={flat().length === 0 && answered() === query().trim()}>
+        <Show when={searchFailed()}>
+          <p class="px-3 py-2 t-meta text-rust-ink" role="alert">Could not search posts. Pages and accounts still work.</p>
+        </Show>
+        <Show when={flat().length === 0 && answeredNow() && !searchFailed()}>
           <p class="px-3 py-6 text-center t-meta text-muted-foreground" role="status">No matches</p>
         </Show>
       </div>

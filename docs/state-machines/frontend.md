@@ -42,7 +42,7 @@ Each problem below carries a "Fixed:" (commit subject), "Gone with Composer v2:"
 - Double presses: useAction.run re-entrancy guard; Retry on an upload; Reconnect; the review decision (eview.spec.ts, Approve pressed twice in one tick sends one decision).
 - A copy with a pending deletion reads Deleting (ShownState gained deleting;  published copy whose deletion is pending reads Deleting, not Published).
 - Layout: the send control's quick times stay on one row at 1440 and 1280 with the previews open; version tab labels stay on one line (composer-* and YouTube tab tests; screenshots in e2e/results/state-d/).
-- Not fixed in batch D: cancelSeries before sendPost (needs a server change), G.1 silent load-more failure, L.1, N.2, DeleteAccount, Feeds, CalendarFilter and the shared publication-view module (Q).
+- Batch D finish: every item has a Fixed, Not real, By design or Not fixed line. Not fixed are low items only (N.4, N.5, P.4, P.5).
 
 
 ## A. Composer autosave session (`compose/autosave.ts`)
@@ -131,7 +131,7 @@ Put `attempts` in the state so a max (e.g. 8) turns `Failed` into `Stuck` with a
 1. **HIGH (verified)** `publishing` stuck true. `setPublishing(schedule)` at L279; reset only on early returns (L295, 307, 318, 328). After a failed schedule (catch L362), a `!sent` return, or success the `finally` (L374-377) does not reset it. `PublishButton pending={publishing()}` (Composer.tsx L101) keeps the spinner and `disabled` (button.tsx L54), Save-draft pending is `busy() && !publishing()` (Composer.tsx L111, so Save draft stops showing pending), and the status line says "Publishing…" (L399). Trigger: Schedule with server 422/402/5xx, then try Publish again: button stays disabled until a later `save(false)` resets it (L279). E2E: stub schedule to 500, click Schedule, assert the button is enabled and not aria-busy.
    Gone with Composer v2: one phase signal (idle, saving, publishing) is reset only in inally.
 2. **medium (verified)** `cancelSeries` (L341) runs before `sendPost`, with no rollback. Choosing "Does not repeat" on a repeating post, then a failed schedule (network/422) leaves the series ended and the post not rescheduled. E2E: edit a repeating post, set repeat none, make the schedule call fail, reload, assert the series state.
-   Not fixed: ending the series needs the server to do it in the same write as the schedule (an API change for REST, MCP and the CLI). Left for a server batch.
+   Fixed: ScheduleInput gained optional endSeries; the worker ends the named series in the same D1 batch as the schedule (compare-and-set: the series is active and in the post's workspace), exposed in REST, MCP and the CLI (--end-series). The composer sends one request. Tests: recurring.spec.ts (REST, MCP and the CLI each end a series in the same write...; choosing Never on a repeating post ends the series only when the schedule lands).
 3. **medium (verified)** Shortcut bypasses the passed-time guard. The button disables on `passed()` (PublishButton L170); Ctrl/Cmd+Enter only checks `timeChosen` (session.ts L443), so a past time is sent and the server publishes immediately (Move form, PostAgain both guard this, L27 and L61 respectively). E2E: pick a time, wait until it passes (or set it in the past via `at`), press Ctrl+Enter, assert refusal.
    Fixed: Refuse a passed time in the composer's send, and end a reset's spent link cleanly (the shortcut itself only opens the time panel in Composer v2; the passed time sent from the form is now refused).
 4. **medium (verified)** Reopened draft drops a passed `plannedAt` silently: `planned = requested > Date.now()` (session.ts L65-66, L84), so the time vanishes and `at = ""` ("Choose a time"), no message.
@@ -259,6 +259,7 @@ Invalid but representable: `when:"now"` with stale `at`/`repeat` (repeat is gate
 
 **Problems.**
 1. **medium (verified)** `loadMore` failure is swallowed; the tail re-read failure is `() => undefined` (comment says intentional). The user sees "Load more" again with no error. E2E: fail the second page, click, assert a message.
+   Fixed: Pages gains failed(); LoadMore shows "Could not load more" with Try again (test: a Load more that fails says so and Try again reads the page).
 2. **low** `unchanged` early-return couples `loading` and first load-more (hard to reason about).
 3. Drafts rail and Agenda drafts count only loaded pages (`Count`, DraftsRail L96 shows "+" while `more()`): a draft beyond the loaded pages is invisible; Agenda `empty()` accounts for `more()`.
 
@@ -277,6 +278,7 @@ Invalid but representable: `when:"now"` with stale `at`/`repeat` (repeat is gate
    Fixed: Refuse a passed time in the composer's send, and end a reset's spent link cleanly (the captcha token is cleared in inally).
 3. **medium (suspected)** No 401 handling anywhere in `apps/web/src` (grep found no relevant handler). A server-revoked session leaves the app "signed in" with generic `LoadFailed` until Better Auth refetches (focus refetch assumed, not verified). A session fetch network error with no data reads as signed out -> shows the sign-in form on an offline blip.
 4. **low** `social()` sets `leaving` and clears only on thrown error; with no redirect (popup blocked, result without url) all buttons stay disabled until reload (bfcache restore clears via `onPageRestored`, form.ts L26).
+   Fixed: signInWithProvider throws when the answer has no address, so the buttons are freed (also SignInAgain). No dedicated test.
 5. **low** `AgentConsent`: `busy` cleared in `finally` (L33-35) even after a successful `oauth2.consent` that redirects, so Approve re-enables during the redirect (double-click). Details fetch uses raw `fetch` and treats any non-ok as "changed or expired" (L13-16, L42).
 6. **low** `busy` + `via` two booleans; `PASSKEYS` evaluated at module load.
 
@@ -294,9 +296,13 @@ Invalid but representable: `when:"now"` with stale `at`/`repeat` (repeat is gate
 2. **medium (verified)** Redirect flows that call `run(...)` with `leaving=false` clear `busy` the instant `window.location.href` is assigned: `Accounts.Row.reconnect` (Accounts.tsx L68-73) re-enables Reconnect during navigation (double OAuth start). `MastodonForm` (AddAccount L61-63) and `Billing.useLeave` (L45-49) use `leaving=true` correctly.
    Fixed: Close billing access to one source, and stop a repeated press from sending twice (Reconnect keeps usy while it leaves).
 3. **low** `DeleteAccount.remove` clears `busy` in `finally` (L43-45) after `location.assign("/")`.
+   Fixed: DeleteAccount stays busy after a successful delete while the page leaves (`run(..., leaving)`).
 4. **low** `onPageRestored` does not clear `error`.
+   Fixed: useAction's onPageRestored also clears the error and the refusal.
 5. **low** Duplicated hand-rolled `busy/error` in `PublicationItem.tsx` (`MarkDeleted` L121+, `ResolveUnconfirmed`, `CopyItem.run` to L222); `MarkDeleted.mark` has no `if (busy())` guard.
+   Fixed: MarkDeleted, ResolveUnconfirmed, CopyItem and FailureGroup use useAction (re-entry guarded). No dedicated test; delete-anywhere and kept-deleted still pass.
 6. **low** `ConnectedAgents.revoke` shares one `busy` across every row.
+   Fixed: one revoking id; only that row is pending and the others are disabled. No dedicated test.
 
 **Proposal.** `type Action = Idle | Running | Leaving | Failed(error)` with `run` returning immediately when not `Idle`; make `leaving` a parameter that is required (no default) for redirecting calls. Move `MarkDeleted`/`ResolveUnconfirmed`/`CopyItem` onto `useAction`. Location: `form.ts`.
 
@@ -310,8 +316,11 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
 
 **Problems.**
 1. **medium (suspected)** A closing toast is removed in `onAnimationEnd` (toast.tsx L103); under `prefers-reduced-motion` or no animation it may never be removed (styles.css not read).
+   Not real: styles.css gives toasts a 200 ms fade under reduced motion, so animationend still fires.
 2. **low** Hidden coupling: actions inside a popover must call `closeMenu` (Accounts.tsx L169, L214) before opening a dialog, or the popover stays.
+   By design: a popover cannot know it opened a dialog; closeMenu before opening one is the convention.
 3. **low** A never-ending transition keeps the dialog modal after `open=false` (guarded for `Infinity` only).
+   Not real: transitions are finite in styles.css, and infinite animations are already filtered out (endTime !== Infinity).
 
 **Proposal.** Dialog: one `Presence = Closed | Open | Exiting` signal driving `data-state`, `el.open` derived from it. Location: `ui/presence.ts`.
 
@@ -325,11 +334,17 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
 
 **Problems.**
 1. **medium (verified)** Duplicated lifecycle logic: "scheduled", "in-flight", "settled" are defined in `format.ts` L202-267, Calendar `dragOf` L45-55 + L163-165, `CalendarFilter` `STATE_GROUPS` L13-18, `events.ts` L36-47, `PostActions` L92-93 (`c.state === "scheduled"` without `betweenParts`, unlike `isScheduled`). A new state needs five edits.
+   Fixed: format.ts (the existing shared module) owns isInFlight; events.ts, Calendar dragOf/isGoingOut and CalendarFilter use it, so a new state is one edit there. No new publication-view.ts: shownState, isScheduled and the labels already lived in format.ts.
 2. **medium (verified)** `PostActions.cancel` and `cancelSeries` have no busy guard on re-entry beyond `disabled: cancelling()` on the menu item; the confirm dialog buttons (PostActions L222-224) are not disabled while `cancelling()` (dialog closes first, `setConfirming(false)`, fine), but the Retry `onSelect` (L154-156) uses a single `retrying` id, so two failed copies retried quickly overwrite each other's pending marker (`setRetrying(c.id)` then `finally setRetrying(null)` clears the other's spinner).
+   Fixed: PostActions keeps a Set of retrying copy ids, so two retries each keep their own spinner. No dedicated test.
 3. **low (verified)** `matches` filters on raw `copy.state`, not `shownState`, so a published copy with `deletion==="failed"` (shown as failed) filters under "published".
+   Fixed: CalendarFilter groups by shownState (a published copy whose deletion failed is under Failed; a deleting one under Published). No dedicated test.
 4. **low (verified)** `getPublicationsBetween` uses `CALENDAR_STATES` (no `cancelled`); `readAll` caps at MAX_ROWS=10,000 silently.
+   By design: cancelled copies are not drawn on the calendar; the 10,000-row cap is far above what a window holds.
 5. **low (suspected)** Two tabs: `saveFilter` is not reflected in another tab until reload; stale channel ids persist in storage (`withinAccounts` drops them only in a memo).
+   By design: the filter is a personal preference read on load; a second tab picks it up on reload.
 6. A move whose copy became claimed mid-drag relies on server rejection -> toast (works, no UI state for it).
+   By design: the server refuses and the toast says why.
 
 **Proposal.** One module `publication-view.ts` (see Q) that exports `isScheduled`, `isInFlight`, `isSettled`, `filterGroupOf`, used by all five places. Moves: `Move = Pending(at) | Sending(at) | Failed` in one Map instead of `moves`+`sending`+`target`+`inFlight`.
 
@@ -341,7 +356,9 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
 
 **Problems.**
 1. **medium (suspected)** Enter inside the 150 ms debounce window runs the highlighted entry from the previous search's results: Enter is guarded by `isPending(flat)` (L225), not by `answered === query`. DESIGN.md says "No matches" only after the search answered, but that rule is applied to the label, not to Enter (lines 280-316 not read).
+   Fixed: Enter before the search for the typed text answers waits for it, then opens the highlighted entry (test: Enter in the palette waits for the search of the typed text).
 2. **low** `findPosts` errors are swallowed (`() => undefined`), so results silently stay stale.
+   Fixed: a failed search shows "Could not search posts. Pages and accounts still work." and never "No matches" (same test).
 
 **Proposal.** `Search = Idle | Waiting(query) | Answered(query, posts) | Failed`; Enter acts on posts only when `Answered.query === query`.
 
@@ -353,8 +370,11 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
 
 **Problems.**
 1. **medium (verified)** `ScheduleSelected` partial success: sequential schedule per draft, failures collected, successes stay applied; an empty `when` publishes immediately (comment in code treats this as intended, but a batch "publish now" is irreversible and has no per-item confirmation). E2E: select 3 drafts, fail the second, assert the UI shows 1 scheduled + 1 problem + selection of the rest.
+   Not real: agenda-actions.spec.ts (Shift-click ticks the drafts... a bulk schedule names the draft that failed) already asserts the scheduled ones stay, the failure is named and the selection shrinks; with no time the button reads Publish N.
 2. **low** `justPublished` stale (by design: never on a timer).
+   By design (as written).
 3. **low** `isListedDraft` = `isDraft && no failed copy`: a draft with a failed copy appears only under "Needs attention", and `needing()` may exceed shown (row handles it).
+   By design: the row handles a draft that sits under Needs attention.
 
 **Proposal.** `Selection = Browsing | Selecting(Set) | Running(done, failed)`.
 
@@ -366,10 +386,15 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
 
 **Problems.**
 1. **medium (verified)** `disconnected` has no explicit Accounts row state: `Row` checks only `broken()` = `needs_reconnect`; the composer's `active()` filter drops non-active. `PostAgain` does handle it (L102-104, "No longer connected"). Whether the API returns `disconnected` channels in the list is unverified, so whether the Accounts page can show it is suspected.
+   Not real: listChannels excludes status = 'disconnected' (channels.ts), so the page never receives one; PostAgain already handles a missing channel.
 2. **medium (verified)** URL outcome params are never cleaned (unlike `takeLinkError`, which uses replaceState): reload re-shows the success/error banner; the error param shows a raw string. E2E: complete OAuth with `?error=x`, reload, assert the banner is gone.
+   Fixed: Accounts reads connected, reconnected and error once and strips them with history.replaceState (test: Accounts shows what a connect link brought once).
 3. **medium (verified)** GroupCard: a 409 (edited by a second tab or an agent) rolls back to a stale `before`; later queued edits are built from `before` too. Inputs `disabled={busy()}` while a save is in flight, which can drop focus mid-typing (comment L293-295 acknowledges this).
+   Fixed: updateGroup and updateFeed share mutateRevised: on 409 the list is read again and the refusal says it was edited elsewhere (test: a feed edited elsewhere refuses the save, reloads, and says so; groups share the code, no separate test). The inputs still disable while a save is in flight.
 4. **low** `Row` Check/Disconnect/Reconnect share one `busy`.
+   Not fixed: low; each action already disables the row's buttons while one runs.
 5. **low** Disconnect confirm lists `scheduled()` from `getUpcoming()` whose `readAll` is capped at 10k.
+   Not fixed: low; the 10,000-row cap is above any real workspace.
 
 **Proposal.** `OAuthOutcome` read once on mount into a signal then `history.replaceState` to strip the params. Group: `Group = Synced(g) | Saving(g, pending patch) | Conflict(g, server g)` and show "Edited elsewhere. Reload" on conflict.
 
@@ -381,13 +406,21 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
 
 **Problems.**
 1. **medium (verified)** Billing gate: `Gate.needsPlan` only gates `status === "none"` (Billing.tsx L114). `canceled`, `incomplete`, and `past_due` after grace get full pages and then 402s (`no_plan|past_due|canceled|account_limit`, `packages/domain/src/api.ts` L40-43). The banner for `past_due` shows "You can schedule posts until <date>" even after `graceEndsAt` has passed (no `now >= graceEndsAt` check, L118-126).
+   Fixed: Access union and accessOf in Billing.tsx feed the gate and the banner (billing-machine.spec.ts), batch D.
 2. **medium (verified)** `DeleteAccount.removeLive` loops `api.deletePublication` sequentially; the first failure aborts the rest, shows an error, successes are already applied. `deleting() > 0` is driven only by live events, so a missed event leaves "Posts are still being deleted." (blocked) until another event or reload.
+   Fixed: every copy is tried and the dialog says "N of M posts could not be deleted from the networks" with the first reason (test: account-deletion.spec.ts, Delete them from the networks first tries every post). Not real: `deleting()` already refreshes after each delete (deletePublication runs through mutate(CONTENT)).
 3. **medium (verified)** Feeds `updateFeed` with `expectedRevision`: 409 shows the raw error with no refetch or reload action; the revalidate only happens on success.
+   Fixed: see N.3 (mutateRevised refetches feeds on 409 and says it was edited elsewhere; test in state-d.spec.ts).
 4. **medium (suspected)** Deep link `?section=billing` with billing disabled silently shows Account; `providers` memo (`authClient.listAccounts()`) is fetched once and not refreshed after link/unlink.
+   Not real: an unknown or hidden section falling back to Account is intended; `providers` is read on each visit, linking leaves the page, and there is no unlink.
 5. **low** `VerifyEmail` `sent` is terminal (no resend).
+   Fixed: a Send again button after Sent (test: a verification link that was sent can be sent again).
 6. **low** Webhook `disabled` with null `disabledReason` renders blank (suspected). `tested` result signal never cleared.
+   Fixed: a disabled endpoint with no reason reads "This endpoint is turned off."; the test result clears when a new test starts. No dedicated test.
 7. **low** `SignInAgain.leave` stays `leaving` if social returns without redirect (same as H.4).
+   Fixed: with H.4 (signInWithProvider in session.ts).
 8. **low** ConnectedAgents: `Promise.all` of publicClient lookups; one failure rejects all (suspected).
+   Fixed: a failing client lookup shows "Unnamed agent" instead of rejecting the list. No dedicated test.
 
 **Proposal.** Billing: `type Access = Allowed | NeedsPlan | PastDue(graceEndsAt) | Locked(reason)` computed once from `BillingStatus` + `now` in `packages/domain/src/billing.ts` and used by `Gate` and the banner. DeleteAccount: `Idle | Confirming | Deleting(remaining) | NeedsSignIn | Failed`.
 
@@ -399,10 +432,15 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
 
 **Problems.**
 1. **medium (verified)** The decision form is always rendered regardless of `page().state` (Decision L74-236 has no state check); after `sent()` the buttons stay enabled, so a reviewer can approve then request changes repeatedly. Server idempotency/409 behavior not verified (suspected).
+   Not real: the server lets a reviewer change a decision (capped by REVIEW.decisionsPerPost) and repeating the same one is idempotent.
 2. **medium (verified)** `approveAll`/`requestChanges` post the comment first, then the decision. If the decision fails, the comment is already posted and the body cleared; the retry resubmits only the decision (fine) but the comment appears with no matching decision.
+   By design: the comment posts first so the owner reads why; a retry resends only the decision.
 3. **low** Link `status()` is not re-evaluated as time passes; a created secret URL stays visible after revoking.
+   Fixed: the just-created link address hides once that link reads revoked. No dedicated test; expiry by the clock stays read at render.
 4. **low** `narrow()` flip mid-session changes viewed/unviewed gating (layout coupled to approval semantics).
+   Not fixed: low.
 5. **low** `REFUSALS` handles 404 and 429 only.
+   Not fixed: low; other errors show their own message.
 
 **Proposal.** `Reviewer = Reviewing | Sending | Decided(state)`; hide or disable the form for `Decided`, and let the server's `page().state` return it to `Reviewing` only on a new version.
 
@@ -414,8 +452,11 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
 
 **Problems.**
 1. **medium (verified)** `deletion === "pending"` on a published copy shows plain "Published" (`shownState` ignores `pending`), and `departed()` skips the toast when `deletion !== null`. User asked to delete, sees "Published".
+   Fixed: ShownState gained deleting (batch D; test: a published copy whose deletion is pending reads Deleting, not Published).
 2. **medium (verified)** `claimed`, `publishing`, `processing` all show "Publishing" in the UI (by design) but Calendar's `dragOf`, `PostActions` L92 and `events.ts` treat them separately (see K.1).
+   Fixed: with K.1, every place asks isInFlight.
 3. **low** Compose.tsx L79 heading only knows Draft/Scheduled/Saved/Publishing (B.5).
+   Fixed: the heading of a published or failed post uses worstLabel instead of a fixed Scheduled. No dedicated test.
 
 **Proposal.** `packages/domain/src/publication-view.ts` exporting `shownState`, `isScheduled`, `isInFlight`, `isSettled`, `filterGroup`, and a `Record<ShownState, ...>` for labels, so all web files import them. `ShownState` gains `deleting`.
 

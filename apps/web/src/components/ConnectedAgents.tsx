@@ -5,7 +5,8 @@ import { cardClass } from "../ui/card.tsx"
 
 export const ConnectedAgents = () => {
   const [revision, setRevision] = createSignal(0)
-  const [busy, setBusy] = createSignal(false)
+  /** The app being revoked: its own button waits, and no second revoke starts meanwhile. */
+  const [revoking, setRevoking] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
 
   const apps = createMemo(async () => {
@@ -15,14 +16,16 @@ export const ConnectedAgents = () => {
     if (result.error) throw new Error(result.error.message ?? "Could not load connected agents.")
 
     return Promise.all((result.data ?? []).map(async (consent) => {
-      const client = await authClient.oauth2.publicClient({ query: { client_id: consent.clientId } })
+      // A lookup that cannot answer names its app "Unnamed agent"; it must not take the whole list down with it.
+      const client = await authClient.oauth2.publicClient({ query: { client_id: consent.clientId } }).catch(() => null)
 
-      return { id: consent.id, name: client.data?.client_name || "Unnamed agent" }
+      return { id: consent.id, name: client?.data?.client_name || "Unnamed agent" }
     }))
   })
 
   const revoke = async (id: string) => {
-    setBusy(true)
+    if (revoking() !== null) return
+    setRevoking(id)
     setError(null)
 
     try {
@@ -33,7 +36,7 @@ export const ConnectedAgents = () => {
     } catch {
       setError("Could not revoke access. Check your connection and try again.")
     } finally {
-      setBusy(false)
+      setRevoking(null)
     }
   }
 
@@ -46,7 +49,7 @@ export const ConnectedAgents = () => {
         <For each={apps()} fallback={<li class="text-muted-foreground">No connected agent apps.</li>}>
           {(app) => <li class="flex items-center gap-3 py-2">
             <span class="min-w-0 break-words font-medium">{app.name}</span>
-            <Button variant="destructive" class="ml-auto shrink-0" pending={busy()} aria-label={`Revoke ${app.name}`} onClick={() => revoke(app.id)}>Revoke</Button>
+            <Button variant="destructive" class="ml-auto shrink-0" pending={revoking() === app.id} disabled={revoking() !== null} aria-label={`Revoke ${app.name}`} onClick={() => revoke(app.id)}>Revoke</Button>
           </li>}
         </For>
       </ul>

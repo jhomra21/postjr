@@ -232,9 +232,35 @@ export interface OAuthConnect {
   >
 }
 
+/** A server (Discord's guild) the person added PostJr's bot to, and one of its channels. */
+export interface Server {
+  readonly id: string
+  readonly name: string
+  readonly icon: string | null
+}
+
+export interface ServerChannel {
+  readonly id: string
+  readonly name: string
+}
+
+/**
+ * A network whose accounts are the channels of a server the person added a bot to (Discord). The consent page adds the
+ * bot and sends the browser back with a code that names the server; the owner then chooses channels, and each one
+ * becomes an account. The person's own token is never kept.
+ */
+export interface ServerConnect {
+  readonly authorizeUrl: (o: { readonly state: string; readonly redirectUri: string }) => string
+  readonly join: (o: { readonly code: string; readonly redirectUri: string }) => Effect.Effect<Server, Rejected | RateLimited | Unauthorized | Ambiguous>
+  /** The channels the bot can post in. */
+  readonly channels: (serverId: string) => Effect.Effect<ReadonlyArray<ServerChannel>, Rejected | RateLimited | Unauthorized | Ambiguous>
+  readonly account: (server: Server, channel: ServerChannel) => { readonly stored: StoredCredentials; readonly profile: Profile }
+}
+
 export interface Adapter {
   readonly network: Network
   readonly oauth?: OAuthConnect
+  readonly server?: ServerConnect
   readonly publish: (input: PublishInput) => Effect.Effect<Step, PublishError>
   /** Asks the provider once whether the waiting work finished, and makes the final call if it did. Required when publish can Wait. */
   readonly resume?: (input: ResumeInput) => Effect.Effect<Step, PublishError>

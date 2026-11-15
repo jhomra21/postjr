@@ -14,6 +14,8 @@ interface Copy {
   readonly soon?: string
   /** Who reviews the app while `soon` is set; Meta unless this says otherwise. */
   readonly waitingOn?: string
+  /** The social card's line while `soon` is set, when it is not a review (Telegram has none). */
+  readonly waiting?: string
   readonly counted: string
   readonly does: ReadonlyArray<string>
   readonly know: ReadonlyArray<string>
@@ -211,6 +213,58 @@ const COPY: Record<Id, Copy> = {
       ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
+  discord: {
+    title: "Schedule Discord Posts (Coming Soon) | PostJr",
+    description: "Schedule Discord posts with PostJr: text with images or a video, sent to the server channels you choose. The 2,000-character limit is checked as you write.",
+    headline: "Schedule Discord posts",
+    lede: "Add the PostJr bot to your server, choose its channels, and pick a time. PostJr posts the message when the time comes. The connection is ready and waits for Discord's approval of the app.",
+    soon: "Discord is coming soon. PostJr cannot add its bot to servers other than the owner's until Discord approves the app, and Discord has not yet. Until then you can write and check posts against these limits, but not send them.",
+    waitingOn: "Discord",
+    counted: "Discord counts each character you see as one, up to 2,000.",
+    does: [
+      "Adds a bot to your server and lets you choose the text and announcement channels it may post in. Each channel is its own account.",
+      "Checks a post against Discord's limits as you write: 2,000 characters, up to 10 images or one video.",
+      "Shows a Discord message preview next to your text.",
+      "Deletes a published message from Discord, from the calendar or through the API.",
+    ],
+    know: [
+      "PostJr posts as its bot, not as you. The bot needs only View Channel, Send Messages, Attach Files, Embed Links and Read Message History.",
+      "A file can be up to 20 MB, and a message up to 25 MB in all. PostJr sends images or one video, not both.",
+      "Later parts of a thread are posted as replies to the part before them, in the same channel.",
+      "PostJr never pings @everyone, roles or people from a post, and never reads your server's messages beyond looking for the one it posted.",
+    ],
+    faq: [
+      ["Which Discord channels can PostJr post in?", "Text and announcement channels the bot can see. Forum channels and voice channels are not offered."],
+      ["Do I need to be a server owner?", "You need the Manage Server permission to add a bot to a server."],
+      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+    ],
+  },
+  telegram: {
+    title: "Schedule Telegram Channel Posts (Coming Soon) | PostJr",
+    description: "PostJr's Telegram support is built and waits for its bot to go live. Post text, photos and video to a channel or group, with Telegram's own limits checked first.",
+    headline: "Schedule Telegram channel posts",
+    lede: "Add PostJr's bot to your channel or group, write once, and pick a time. PostJr posts it when the time comes. The connection is built and waits for PostJr's bot to go live.",
+    soon: "Telegram is coming soon. PostJr's bot is built but not switched on yet, so a channel cannot be connected until it is. Until then you can write and check posts against these limits, but not send them.",
+    waiting: "Coming soon, waiting for PostJr's Telegram bot to go live.",
+    counted: "Telegram counts characters after parsing; PostJr sends plain text, so what you type is what shows. With a photo or video the text is a caption of up to 1,024 characters.",
+    does: [
+      "Posts to a channel or a group where you add PostJr's bot as an administrator, one chat per connection.",
+      "Sends text, one photo, an album of up to 10 photos, or one video.",
+      "Shows a Telegram preview with your text and media, so a cut-off caption is visible first.",
+      "Deletes a post from the chat when it is less than 48 hours old, from the calendar or through the API.",
+    ],
+    know: [
+      "Connecting takes a code: PostJr shows it, you add the bot to the chat and send /connect and the code there.",
+      "A bot may send about 20 messages a minute to one group. PostJr waits when Telegram asks it to and sends the post afterwards.",
+      "Telegram offers no way to read a message back, so after a lost answer PostJr may not know whether a post went out. It says so, and does not send the post twice.",
+      "PostJr sends the first part of a thread only.",
+    ],
+    faq: [
+      ["How long can a Telegram post be?", "4,096 characters of text, or 1,024 when it carries a photo or video."],
+      ["Can PostJr post to my private group?", "Yes. Add the bot to the group, then send the connect code there."],
+      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+    ],
+  },
   pinterest: {
     title: "Schedule Pinterest Pins (Coming Soon) | PostJr",
     description: "Schedule Pinterest Pins with PostJr: an image, a carousel or a video, on the board you choose, with a title, description, link and alt text.",
@@ -327,7 +381,7 @@ export const networkPage = (id: Id): Page => {
     body,
     main: "doc",
     crumbs: [["Features", "/features"]],
-    card: [copy.headline, copy.soon ? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published on time."],
+    card: [copy.headline, copy.soon ? copy.waiting ?? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published on time."],
     faq: copy.faq,
     logos: true,
     imageAlt: `${copy.headline} with PostJr`,

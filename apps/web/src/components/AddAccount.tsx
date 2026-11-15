@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { ActionError } from "./Billing.tsx"
 import { Icon } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
+import { TelegramConnect } from "./TelegramConnect.tsx"
 
 /** What a network that asks for something first needs from the person. */
 const NOTES: Partial<Record<Network, string>> = {
@@ -22,7 +23,7 @@ const NOTES: Partial<Record<Network, string>> = {
 
 const note = (network: Network) => [NOTES[network], accountHint(network)].filter(Boolean).join(" ")
 
-const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n === "threads" || n === "instagram" || n === "tiktok" || n === "x" || n === "linkedin" || n === "youtube" || n === "pinterest" ? n : undefined)
+const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n === "threads" || n === "instagram" || n === "tiktok" || n === "x" || n === "linkedin" || n === "youtube" || n === "discord" || n === "pinterest" ? n : undefined)
 
 const BlueskyForm = (props: { done: () => void }) => {
   const { busy, error, refused, run } = useAction()
@@ -126,6 +127,7 @@ const ConnectForm = (props: { network: Network; done: () => void }) => (
   <Switch>
     <Match when={props.network === "bluesky"}><BlueskyForm done={props.done} /></Match>
     <Match when={props.network === "mastodon"}><MastodonForm /></Match>
+    <Match when={props.network === "telegram"}><TelegramConnect done={props.done} /></Match>
     <Match when={props.network === "fake"}><FakeForm done={props.done} /></Match>
   </Switch>
 )
