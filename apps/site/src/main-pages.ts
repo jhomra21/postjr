@@ -44,7 +44,7 @@ const homeBody = () => {
   return `<section class="hero">
         <h1>Your social posts, handled. By you or your AI agent.</h1>
         <div class="wave" aria-hidden="true"></div>
-        <p class="lede">You run a business and post on your own. PostJr schedules and publishes your own posts to your social accounts: write once, pick the accounts, choose a time. It goes out then, with nothing open on your side.</p>
+        <p class="lede">PostJr schedules and publishes your own posts to your social accounts: write once, pick the accounts, choose a time. It goes out then, with nothing open on your side.</p>
         <div class="actions">
           <a class="button" href="${APP}/">Start for $0</a>
           <a class="quiet" href="${APP}/">Sign in</a>
