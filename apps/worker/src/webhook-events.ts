@@ -42,11 +42,13 @@ interface PublicationFacts {
   readonly error_code: string | null
   readonly error_message: string | null
   readonly attempt_count: number
+  /** The attempt this ending belongs to; null on a copy that failed before any attempt. */
+  readonly attempt_id: string | null
   readonly network: string
   readonly handle: string
 }
 
-const FACTS = `p.id, p.workspace_id, p.post_id, p.channel_id, p.state, p.inbox, p.external_url, p.error_code, p.error_message, p.attempt_count, c.network, c.handle`
+const FACTS = `p.id, p.workspace_id, p.post_id, p.channel_id, p.state, p.inbox, p.external_url, p.error_code, p.error_message, p.attempt_count, p.attempt_id, c.network, c.handle`
 
 /**
  * Writes the event for each of the workspace's active endpoints, once: `dedupe` names it, and the same name again
@@ -95,8 +97,9 @@ export const emitPublications = (ids: ReadonlyArray<string>) =>
             emit(
               r.workspace_id,
               `publication.${r.state}`,
-              // A failed or unconfirmed publication that is retried can end that way again: its attempt number tells the endings apart.
-              r.state === "published" ? `published:${r.id}` : `${r.state}:${r.id}:${r.attempt_count}`,
+              // A failed or unconfirmed publication that is retried, or a thread that goes on to its next part, can end that way again.
+              // Its attempt tells the endings apart: the attempt count starts again with each part, so it repeats within a thread.
+              r.state === "published" ? `published:${r.id}` : `${r.state}:${r.id}:${r.attempt_id ?? r.attempt_count}`,
               Effect.succeed({
                 publicationId: r.id,
                 postId: r.post_id,
