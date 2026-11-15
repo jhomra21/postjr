@@ -64,8 +64,6 @@ export const Composer = (props: { composer: ComposerSession }) => {
   /** While the keyboard is up the bar is out of sight: iOS keeps fixed elements in the layout viewport, so a bar docked to the keyboard floats mid-screen over the editor. It returns on blur. */
   const typing = () => textFocused() || keyboard() > 0
   const [reviewing, setReviewing] = createSignal(false)
-  /** How many accounts were chosen when the phone's menu opened, while it is open: the link above the To card keeps to it so the card does not move under the menu. */
-  const [pickedCount, setPickedCount] = createSignal<number | null>(null)
 
   /** The switch shows once any text of the post holds a link, so it is not on show while it can do nothing. */
   const holdsLink = () => hasLinks(draft.body) || draft.thread.some((part) => hasLinks(part.body)) || Object.values(draft.overrides).some(hasLinks)
@@ -128,22 +126,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     <div class="space-y-3 md:pointer-events-auto">
       <Show when={narrow()}>
         {/* Always present, so the card does not move down when the first account is chosen. */}
-        <div class="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
-          <Show when={(pickedCount() ?? selectedChannels().length) > 0}>
-            <a
-              class="link t-meta inline-flex min-h-11 items-center"
-              href="#phone-previews"
-              onClick={(e) => {
-                e.preventDefault()
-                setPreviewsOpen(true)
-                queueMicrotask(() => document.getElementById("phone-previews")?.scrollIntoView({ block: "start" }))
-              }}
-            >
-              Preview {selectedChannels().length} {selectedChannels().length === 1 ? "version" : "versions"}
-            </a>
-          </Show>
-          <span class="ml-auto">{saveState()}</span>
-        </div>
+        <div class="flex min-h-11 items-center justify-end">{saveState()}</div>
       </Show>
 
       <div
@@ -172,7 +155,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       >
         {/* Who gets it: the card's first row, on the text's 16px inset. */}
         <div class="px-4 pt-3 pb-1.5">
-          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} onPicking={(picking) => setPickedCount(picking ? selectedChannels().length : null)} />
+          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
           {/* The group's text never lands on words already typed; with text in the draft it waits here as a choice. */}
           <Show when={offered()}>
             {(group) => (
@@ -357,8 +340,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
           </div>
         </Show>
 
-        {/* The message's last line, with no divider: attach, add a part, the link switch (only where there is a link), and what the networks have room for at the right. The left padding puts the icon button's glyph on the text's 16px inset. */}
-        <div class="flex flex-wrap items-center gap-x-1 gap-y-1 py-1.5 pr-4 pl-[7px] max-md:pl-0.5">
+        {/* The message's last line, with no divider and never wrapped: attach, add a part, the link switch (only where there is a link), and what the networks have room for at the right. As the card narrows the counter drops its words first, then the labels of the left controls (still their accessible names). The left padding puts the icon button's glyph on the text's 16px inset. */}
+        <div class="@container">
+        <div class="flex items-center gap-x-1 py-1.5 pr-4 pl-[7px] max-md:pl-0.5">
           <Tooltip>
             <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon", class: "[@media(pointer:coarse)]:size-11" })} type="button" aria-label="Attach media" onClick={openFilePicker}>
               <Icon name="paperclip" />
@@ -366,18 +350,19 @@ export const Composer = (props: { composer: ComposerSession }) => {
             <TooltipContent>Attach media</TooltipContent>
           </Tooltip>
           <Show when={draft.thread.length < LIMITS.threadParts}>
-            <Button variant="ghost" class="gap-1.5 px-3" type="button" onClick={addPart}>
+            <Button variant="ghost" class="shrink-0 gap-1.5 px-3" type="button" onClick={addPart}>
               <Icon name="plus" />
-              Add to thread
+              <span class={draft.shortenLinks || holdsLink() ? "@max-[26rem]:sr-only" : undefined}>Add to thread</span>
             </Button>
           </Show>
           <Show when={draft.shortenLinks || holdsLink()}>
-            <label class="t-control ml-2 flex min-h-8 cursor-pointer items-center gap-2 whitespace-nowrap max-md:order-last max-md:ml-3.5 max-md:basis-full [@media(hover:none)]:min-h-11">
+            <label class="t-control ml-1 flex min-h-8 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap [@media(hover:none)]:min-h-11">
               <Switch aria-label="Shorten links" checked={draft.shortenLinks} onChange={(e) => setDraft((d) => void (d.shortenLinks = e.currentTarget.checked))} />
-              Shorten links
+              <span class="@max-[21rem]:sr-only">Shorten links</span>
             </label>
           </Show>
-          <div class="ml-auto"><Counter channels={selectedChannels()} draft={draft} /></div>
+          <div class="ml-auto min-w-0"><Counter channels={selectedChannels()} draft={draft} /></div>
+        </div>
         </div>
 
         {/* What each short link in the sent text has drawn, once a copy has gone out. */}
@@ -455,7 +440,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
       {/* A phone's send bar stays in reach at the foot of the screen, and steps aside while the keyboard is up: one row, Save draft and the primary action; the time is the field above the previews. The spacer takes the bar's measured height. */}
       <Show when={narrow()}>
-        <div style={{ height: `${barHeight()}px` }} aria-hidden="true" />
+        <div style={{ height: `calc(${barHeight()}px + 1.5rem)` }} aria-hidden="true" />
         <div
           ref={(bar) => {
             const observer = new ResizeObserver(() => setBarHeight(bar.offsetHeight))

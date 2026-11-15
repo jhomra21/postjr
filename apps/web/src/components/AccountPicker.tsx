@@ -29,8 +29,6 @@ export const AccountPicker = (props: {
   groups: ReadonlyArray<{ group: Group; members: ReadonlyArray<string> }>
   onToggle: (id: string) => void
   onToggleGroup: (group: Group, members: ReadonlyArray<string>) => void
-  /** A phone's menu opened or closed; what sits above the row holds still while it is open. */
-  onPicking?: (picking: boolean) => void
 }) => {
   const narrow = useNarrow()
   const chosen = (id: string) => props.selected.some((c) => c.id === id)
@@ -114,12 +112,7 @@ export const AccountPicker = (props: {
   const shown = () => frozen() ?? props.selected
 
   const phoneRow = () => (
-    <Popover
-      onOpenChange={(open) => {
-        setFrozen(open ? props.selected : null)
-        props.onPicking?.(open)
-      }}
-    >
+    <Popover onOpenChange={(open) => void setFrozen(open ? props.selected : null)}>
       <PopoverTrigger class="grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 py-1.5 text-left">
         <span class="t-meta inline-flex h-8 items-center text-muted-foreground">To</span>
         <span class="flex min-w-0 flex-wrap items-center gap-2">
