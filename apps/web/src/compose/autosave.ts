@@ -268,8 +268,10 @@ export const openSession = (id: string, options: Options): Session => {
       if (state() === "conflict") return
       clearTimer()
       quiet = false
+
       // Typing after the tries ran out is a new attempt.
       if (state() === "stuck") failures = 0
+
       setState("saving")
       // Timer justified: the pause that ends a burst of typing; cleared when a save starts and when the composer leaves.
       timer = setTimeout(flushOwed, IDLE_MS)

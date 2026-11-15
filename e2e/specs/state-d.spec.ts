@@ -12,8 +12,10 @@
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import type { Browser, Page } from "@playwright/test"
+import { SQUARE_JPG } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
-import { addAccounts, connectFake, expect, fakePosts, ownerState, scheduleAt, test, unique } from "../support.ts"
+import { Post } from "../../packages/domain/src/api.ts"
+import { addAccounts, connectFake, expect, fakePosts, json, ownerState, scheduleAt, test, unique, untilState } from "../support.ts"
 
 const RESULTS = new URL("../results/state-d/", import.meta.url)
 
@@ -85,6 +87,91 @@ test("Ctrl+Enter does not send a time that passed after it was chosen", async ({
   await expect(page.getByRole("alert")).toContainText("That time has already passed")
   expect(sends, "no schedule was sent").toEqual([])
   expect(await fakePosts(request, handle)).toHaveLength(0)
+})
+
+test("Retry pressed twice in one tick uploads the file once more, not twice", async ({ page }) => {
+  await page.goto("/compose")
+  let attempts = 0
+
+  await page.route(
+    (url) => url.pathname === "/v1/media",
+    async (route) => {
+      if (route.request().method() !== "POST") return route.continue()
+      attempts += 1
+
+      return attempts === 1 ? route.abort("failed") : route.continue()
+    },
+  )
+
+  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
+  await expect(page.getByTestId("media-work")).toHaveAttribute("data-state", "failed")
+  // Two clicks in one task: the second arrives before the tile has redrawn without its button.
+  await page.getByRole("button", { name: "Retry image 1" }).evaluate((el) => {
+    if (!(el instanceof HTMLElement)) return
+    el.click()
+    el.click()
+  })
+
+  await expect(page.getByTestId("media-work")).toHaveCount(0)
+  expect(attempts, "one failed upload, one retry").toBe(2)
+})
+
+test("Reconnect starts one consent flow however often it is pressed, and stays busy while the page leaves", async ({ page, request }) => {
+  const handle = unique("reconnect")
+  const id = await connectVia(request, "linkedin", handle)
+  let starts = 0
+
+  await page.route("**/v1/channels", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback()
+    const response = await route.fetch()
+    const channels: Array<{ id: string }> = await response.json()
+
+    return route.fulfill({ response, json: channels.map((c) => (c.id === id ? { ...c, status: "needs_reconnect" } : c)) })
+  })
+
+  // The consent URL is only a hash, so the page stays to be inspected as it would be while the browser leaves.
+  await page.route(`**/v1/channels/${id}/reconnect`, (route) => {
+    starts += 1
+
+    return route.fulfill({ json: { url: "#consent" } })
+  })
+
+  await page.goto("/accounts")
+  const button = page.getByTestId("channel").filter({ hasText: handle }).getByRole("button", { name: "Reconnect account" }).first()
+  await expect(button).toBeVisible()
+  await button.evaluate((el) => {
+    if (!(el instanceof HTMLElement)) return
+    el.click()
+    el.click()
+  })
+
+  await expect(page).toHaveURL(/#consent$/)
+  // Negative: a late second flow would start within the next moments.
+  await page.waitForTimeout(500)
+  expect(starts, "one consent flow started").toBe(1)
+  await expect(button).toHaveAttribute("aria-busy", "true")
+})
+
+test("a published copy whose deletion is pending reads Deleting, not Published", async ({ page, request }) => {
+  const handle = unique("deleting")
+  const channel = await connectFake(request, handle)
+  const body = `Going away ${handle}`
+  const created = await request.post("/v1/posts", { data: { body, media: [], schedule: { channelIds: [channel.id] } } })
+  const { publications } = await json(created, Post)
+  await untilState(request, publications[0]!.id, ["published"])
+
+  // The copy is published; the owner has asked for it to be removed and the network has not answered yet.
+  await page.route("**/v1/publications**", async (route) => {
+    const response = await route.fetch()
+
+    return route.fulfill({ response, body: (await response.text()).replaceAll('"deletion":null', '"deletion":"pending"') })
+  })
+
+  await page.goto("/history")
+  await page.getByPlaceholder("Search text or account").fill(handle)
+  await expect(page.getByText("Deleting", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText("Published", { exact: true })).toHaveCount(0)
+  await shot(page, "history-deleting.png")
 })
 
 test("the composer at 390, empty and filled", async ({ browser, baseURL, request }) => {

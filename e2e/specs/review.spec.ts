@@ -776,6 +776,27 @@ test("F16 the page at 1440 shows each network's preview, handles a changed post 
   await wide.context.close()
 })
 
+test("F16 Approve pressed twice in one tick sends one decision", async ({ request, browser, baseURL }) => {
+  const handle = unique("twice")
+  const { post } = await draft(request, handle, `Twice ${handle}`)
+  const { url } = await share(request, post.id)
+  const wide = await reviewer(browser, baseURL!, { width: 1440, height: 900 })
+  let sent = 0
+  wide.page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/decision")) sent += 1
+  })
+  await wide.page.goto(url)
+  await wide.page.getByLabel("Your name").fill("Ben")
+  await wide.page.getByRole("button", { name: "Approve" }).evaluate((el) => {
+    if (!(el instanceof HTMLElement)) return
+    el.click()
+    el.click()
+  })
+  await expect(wide.page.getByTestId("review-sent")).toBeVisible()
+  expect(sent).toBe(1)
+  await wide.context.close()
+})
+
 test("F16 three accounts with two versions sit in two columns at 1440, and on a phone one can open them all or step to the next unread", async ({ request, browser, baseURL }) => {
   const handles = [unique("c1"), unique("c2"), unique("c3")]
   const channels = await Promise.all(handles.map((h) => connectFake(request, h)))

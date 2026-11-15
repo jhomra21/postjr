@@ -43,10 +43,18 @@ export const useAction = () => {
   const [error, setError] = createSignal<string | null>(null)
   /** The refusal was the plan's (402): the message is shown with a link to Billing. */
   const [refused, setRefused] = createSignal(false)
-  onPageRestored(() => setBusy(false))
+  /** A plain flag beside `busy`: a signal write is read back only after it flushes, so a second call in the same task would still see "idle". */
+  let running = false
+
+  onPageRestored(() => {
+    running = false
+    setBusy(false)
+  })
 
   const run = async <A>(action: () => Promise<A>, leaving = false) => {
+    if (running) return false
     let ok = false
+    running = true
     setBusy(true)
     setError(null)
     setRefused(false)
@@ -62,7 +70,10 @@ export const useAction = () => {
 
       return false
     } finally {
-      if (!(leaving && ok)) setBusy(false)
+      if (!(leaving && ok)) {
+        running = false
+        setBusy(false)
+      }
     }
   }
 
