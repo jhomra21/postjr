@@ -333,6 +333,13 @@ export const createComposer = (props: ComposerProps) => {
       return
     }
 
+    // The button is off for a time that has passed; a keystroke must not send what the button refuses, or the server publishes at once.
+    if (mode === "schedule" && dueAt! < Date.now()) {
+      setError("That time has already passed. Choose another or post now.")
+
+      return
+    }
+
     // Only accounts that can publish now are scheduled; one that needs reconnecting stays chosen on the draft.
     const channelIds = selectedChannels().map((c) => c.id)
 

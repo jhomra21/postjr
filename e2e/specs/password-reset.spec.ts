@@ -87,6 +87,36 @@ test("a forgotten password is reset from an emailed link, once, and signs out ev
   for (const c of [account.api, fresh]) await c.dispose()
 })
 
+test("a reset whose sign-in fails afterwards leaves a plain sign-in form, not a reset form with a spent link", async ({ browser, playwright, baseURL, request }) => {
+  const account = await signUp(playwright, baseURL!, "192.0.2.80")
+  expect((await account.api.post("/api/auth/request-password-reset", { data: { email: account.email } })).ok()).toBe(true)
+  const link = await linkFrom(request, account.email, /password/i)
+  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.81" } })
+  const page = await context.newPage()
+  let down = true
+
+  await page.route("**/api/auth/sign-in/email", (route) => {
+    if (!down) return route.fallback()
+    down = false
+
+    return route.fulfill({ status: 500, json: { message: "Sign-in is down." } })
+  })
+
+  await page.goto(link.pathname + link.search)
+  await page.getByLabel("New password").fill("the password after the reset")
+  await page.getByRole("button", { name: "Save and sign in" }).click()
+  // The password changed; the link is spent. Saying "expired" on a second press would be wrong, so the form is a sign-in.
+  await expect(page.getByRole("status")).toContainText("Your password is changed")
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible()
+  await expect(page.getByLabel("Email")).toHaveValue(account.email)
+  await page.screenshot({ path: test.info().outputPath("reset-then-sign-in.png"), fullPage: true })
+  await page.getByLabel("Password").fill("the password after the reset")
+  await page.getByRole("button", { name: "Sign in", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
+  await context.close()
+  await account.api.dispose()
+})
+
 test("a reset answers the same for unknown addresses and refuses a raw password", async ({ playwright, baseURL, request }) => {
   const account = await signUp(playwright, baseURL!, "192.0.2.74")
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.75" } })

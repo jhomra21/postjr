@@ -108,18 +108,55 @@ export const BillingGate = (props: { children?: JSX.Element }) => (
   </Errored>
 )
 
+/** What a workspace's plan lets it do, read once from the billing status: every gate, banner and button below asks this and not the status. */
+export type Access =
+  | { readonly kind: "Open" }
+  /** No plan yet: the trial step stands in for the pages. */
+  | { readonly kind: "NeedsPlan" }
+  /** A failed payment still inside its grace. */
+  | { readonly kind: "Grace"; readonly until: number }
+  /** Scheduling and connecting are closed: the grace is over, or the plan ended. */
+  | { readonly kind: "Paused"; readonly reason: "past_due" | "canceled" }
+
+export const accessOf = (b: Billing): Access => {
+  if (!b.enabled || b.exempt) return { kind: "Open" }
+
+  switch (b.status) {
+    case "none":
+      return { kind: "NeedsPlan" }
+    case "past_due":
+      return b.lapsed ? { kind: "Paused", reason: "past_due" } : { kind: "Grace", until: b.graceEndsAt ?? Date.now() }
+    case "canceled":
+      return { kind: "Paused", reason: "canceled" }
+    case "trialing":
+    case "active":
+    case "incomplete":
+      return { kind: "Open" }
+  }
+}
+
+/** The banner's words up to its link to Billing, or null while nothing is closed or about to be. */
+const bannerOf = (a: Access) => {
+  if (a.kind === "Grace") return `Your last payment failed. You can schedule posts until ${formatDayShort(a.until)}; update your card in `
+
+  if (a.kind !== "Paused") return null
+
+  return a.reason === "past_due" ? "Your last payment failed, so scheduling and connecting are paused. Update your card in " : "Your plan has ended, so scheduling and connecting are paused. Restart it in "
+}
+
 const Gate = (props: { children?: JSX.Element }) => {
   const billing = createMemo(() => getBilling())
   const location = useLocation()
-  const needsPlan = () => billing().enabled && !billing().exempt && billing().status === "none" && location.pathname !== "/settings"
+  const access = () => accessOf(billing())
+  const needsPlan = () => access().kind === "NeedsPlan" && location.pathname !== "/settings"
 
   return (
     <Show when={!needsPlan()} fallback={<TrialStep billing={billing()} />}>
-      <Show when={billing().status === "past_due" && billing().graceEndsAt}>
-        {(day) => (
+      <Show when={bannerOf(access())}>
+        {(words) => (
           <div class="border-b border-rust-ink/30 bg-rust-soft page-x py-3 text-rust-ink" role="status">
             <p class="t-body">
-              {billing().lapsed ? "Your last payment failed, so scheduling and connecting are paused. Update your card in " : `Your last payment failed. You can schedule posts until ${formatDayShort(day())}; update your card in `}
+              {words()}
               <a class="underline underline-offset-3" href={BILLING_HREF}>Billing</a>.
             </p>
           </div>

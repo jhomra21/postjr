@@ -143,13 +143,81 @@ test("a post edited elsewhere stops the autosave with a message, and typing afte
   const sent = writes(page)
   await page.getByLabel("Text", { exact: true }).fill("Mine, revised")
   await expect(page.getByRole("alert")).toHaveText("This post was edited elsewhere. Reload it to keep editing.")
-  await expect(state(page)).toHaveText("Not saved")
+  await expect(state(page)).toHaveText("Edited elsewhere")
   await page.getByLabel("Text", { exact: true }).fill("Mine, revised again")
   // Negative: no PATCH fires in the 1.2 s after the edit, which outlasts the 800 ms autosave debounce (IDLE_MS).
   await page.waitForTimeout(1200)
   expect(sent).toEqual([`PATCH /v1/posts/${post.id}`])
   expect((await saved(request, post.id)).body).toBe("Theirs")
   await page.screenshot({ path: test.info().outputPath("autosave-conflict.png") })
+  // The way out: the page loads the post as the other edit left it, and saving works again.
+  await page.getByRole("button", { name: "Reload latest" }).click()
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Theirs")
+  await page.getByLabel("Text", { exact: true }).fill("Theirs, then mine")
+  await expect(state(page)).toHaveText("All changes saved")
+})
+
+test("a save the server keeps failing stops retrying, says so, and Try again sends it once more", async ({ page, request }) => {
+  const draft = await createPost(request, unique("Stuck"))
+  await page.clock.install()
+  await page.goto(`/posts/${draft.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await expect(text).toHaveValue(draft.body)
+  let attempts = 0
+  let failing = true
+
+  await page.route(`**/v1/posts/${draft.id}`, (route) => {
+    if (route.request().method() !== "PATCH" || !failing) return route.fallback()
+    attempts += 1
+
+    return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Broken." }) })
+  })
+
+  await text.fill("Never lands")
+
+  // The pause before the first send, then every back-off up to the cap.
+  // Each answer arrives over the real network, so the page's clock is advanced until the state settles.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(30_000)
+
+      return state(page).getAttribute("data-state")
+    })
+    .toBe("stuck")
+  const tried = attempts
+  expect(tried, "the tries are bounded").toBeLessThanOrEqual(6)
+  // Negative: another ten minutes of the page's clock sends nothing.
+  await page.clock.runFor(600_000)
+  expect(attempts).toBe(tried)
+  await page.screenshot({ path: test.info().outputPath("autosave-stuck.png") })
+  failing = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(state(page)).toHaveText("All changes saved")
+  expect((await saved(request, draft.id)).body).toBe("Never lands")
+})
+
+test("leaving the composer while a save is failing keeps retrying it until it lands", async ({ page, request }) => {
+  const draft = await createPost(request, unique("Leave"))
+  await page.goto(`/posts/${draft.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await expect(text).toHaveValue(draft.body)
+  let failing = 1
+
+  await page.route(`**/v1/posts/${draft.id}`, (route) => {
+    if (route.request().method() === "PATCH" && failing > 0) {
+      failing -= 1
+
+      return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Unavailable." }) })
+    }
+
+    return route.fallback()
+  })
+
+  await text.fill("Sent after leaving")
+  await expect(state(page)).toHaveText("Not saved")
+  await page.getByRole("link", { name: "History" }).click()
+  await page.waitForURL("**/history")
+  await expect.poll(async () => (await saved(request, draft.id)).body, { timeout: 10_000 }).toBe("Sent after leaving")
 })
 
 test("leaving a draft with an edit pending and coming straight back keeps saving", async ({ page, request }) => {

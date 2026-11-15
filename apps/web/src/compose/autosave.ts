@@ -11,12 +11,19 @@ const IDLE_MS = 800
 const RETRY_MS = 2_000
 const RETRY_CAP_MS = 30_000
 
+/** This many failed sends in a row end the retrying: the draft is "stuck" until the person asks again, edits, or the browser comes back online. */
+const GIVE_UP_AFTER = 6
+
 /** Worth sending again: no answer came back, or the server failed. A refusal of the content itself would be refused again. */
 const retriable = (cause: unknown) => cause instanceof NetworkError || (cause instanceof ApiError && cause.status >= 500)
 
-export type Autosave = "idle" | "saving" | "saved" | "failed" | "conflict"
+/**
+ * `failed` is a send that will be tried again on its own; `stuck` has used up its tries and waits for the person; `conflict`
+ * means the server holds a newer revision and only a reload can continue.
+ */
+export type Autosave = "idle" | "saving" | "saved" | "failed" | "stuck" | "conflict"
 
-export const AUTOSAVE_LABELS: Record<Autosave, string> = { idle: "", saving: "Saving…", saved: "All changes saved", failed: "Not saved", conflict: "Not saved" }
+export const AUTOSAVE_LABELS: Record<Autosave, string> = { idle: "", saving: "Saving…", saved: "All changes saved", failed: "Not saved", stuck: "Not saved", conflict: "Edited elsewhere" }
 
 const EDITED_ELSEWHERE = "This post was edited elsewhere. Reload it to keep editing."
 
@@ -40,6 +47,10 @@ export interface Session {
    * same pause without saying "Saving…". A failure still shows, and a content edit owed at the same time is reported as usual.
    */
   readonly arrange: () => void
+  /** Sends the draft again after the tries ran out (`stuck`). */
+  readonly retry: () => void
+  /** Stops this session without sending; a composer reopened on the same post replaces it. */
+  readonly abandon: () => void
   /** Sends what is owed and answers once the session is idle; false when the last save failed or the post was edited elsewhere. */
   readonly settle: () => Promise<boolean>
   /** Waits for the autosave in flight, which carries the revision an explicit save edits; none starts until the returned function is called. */
@@ -83,6 +94,9 @@ export const pendingSave = (id: string) => sessions.get(id)?.settle()
  * decides when to ask).
  */
 export const openSession = (id: string, options: Options): Session => {
+  // A closed composer's session may still be retrying a failed save; the reopened composer owns the post now.
+  sessions.get(id)?.abandon()
+
   /** The signal feeds the UI; a signal write can stay pending while a route change settles, so the next save reads this. */
   let current = options.revision
   const [revision, setRevision] = createSignal(options.revision)
@@ -116,7 +130,7 @@ export const openSession = (id: string, options: Options): Session => {
     current = next
     setRevision(next)
 
-    if (!silent || state() === "saving" || state() === "failed") setState(owed() && !quiet ? "saving" : "saved")
+    if (!silent || state() === "saving" || state() === "failed" || state() === "stuck") setState(owed() && !quiet ? "saving" : "saved")
   }
 
   /** Nothing is left to send: the session ends, and a cached copy of the post from before its saves is stale. */
@@ -130,10 +144,13 @@ export const openSession = (id: string, options: Options): Session => {
     if (wrote) refresh(["post"])
   }
 
+  /** A closed composer's session lives on while its last save is failing and being retried, so an edit the server never got is not dropped on leaving. */
+  const finished = () => !attached && jobs === 0 && state() !== "failed"
+
   const finish = () => {
     jobs -= 1
 
-    if (!attached && jobs === 0) end()
+    if (finished()) end()
   }
 
   const enqueue = <T>(job: () => Promise<T>) => {
@@ -163,14 +180,16 @@ export const openSession = (id: string, options: Options): Session => {
 
   const fail = (cause: unknown) => {
     const conflict = cause instanceof ApiError && cause.status === 409
-    setState(conflict ? "conflict" : "failed")
     setProblem(conflict ? EDITED_ELSEWHERE : messageOf(cause))
 
-    if (!retriable(cause)) return
+    if (conflict || !retriable(cause)) return setState(conflict ? "conflict" : "stuck")
     clearTimeout(retry)
-    // Timer justified: back-off before a failed save is sent again; cleared when any save starts and when the session ends.
-    retry = setTimeout(now, Math.min(RETRY_MS * 2 ** failures, RETRY_CAP_MS))
     failures += 1
+
+    if (failures >= GIVE_UP_AFTER) return setState("stuck")
+    setState("failed")
+    // Timer justified: back-off before a failed save is sent again; cleared when any save starts and when the session ends.
+    retry = setTimeout(now, Math.min(RETRY_MS * 2 ** (failures - 1), RETRY_CAP_MS))
   }
 
   const sendTicket = async (ticket: number, silent: boolean) => {
@@ -217,7 +236,13 @@ export const openSession = (id: string, options: Options): Session => {
 
   /** The network is back: a save that failed goes out now instead of waiting out its back-off. */
   const resend = () => {
-    if (state() === "failed") now()
+    if (state() === "failed" || state() === "stuck") again()
+  }
+
+  /** The person asked again, or the network is back: the tries start over. */
+  const again = () => {
+    failures = 0
+    now()
   }
 
   /** The page is going away (reload, closed tab, app switched away): what is owed goes out now, and survives the page. */
@@ -243,6 +268,10 @@ export const openSession = (id: string, options: Options): Session => {
       if (state() === "conflict") return
       clearTimer()
       quiet = false
+
+      // Typing after the tries ran out is a new attempt.
+      if (state() === "stuck") failures = 0
+
       setState("saving")
       // Timer justified: the pause that ends a burst of typing; cleared when a save starts and when the composer leaves.
       timer = setTimeout(flushOwed, IDLE_MS)
@@ -264,11 +293,13 @@ export const openSession = (id: string, options: Options): Session => {
       quiet = false
     },
     now,
+    retry: again,
+    abandon: end,
     settle: async () => {
       if (timer !== undefined) flushOwed()
       await idle()
 
-      return state() !== "failed" && state() !== "conflict"
+      return state() !== "failed" && state() !== "stuck" && state() !== "conflict"
     },
     lock: () => {
       // The explicit save carries the draft as it stands now; an edit after this point is owed a save after it.
@@ -287,7 +318,7 @@ export const openSession = (id: string, options: Options): Session => {
 
       if (timer !== undefined) flushOwed()
 
-      if (jobs === 0) end()
+      if (finished()) end()
     },
   }
 

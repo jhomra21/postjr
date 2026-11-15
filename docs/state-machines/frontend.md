@@ -31,6 +31,20 @@ Counts are my tally of the problems listed in each section; sections with unread
 
 ---
 
+## Decisions taken (batch D)
+
+Each problem below carries a "Fixed:" (commit subject), "Gone with Composer v2:" or "Not fixed:" line where batch D checked it. Tests are in e2e/specs/state-d.spec.ts unless named.
+
+- Autosave retries, conflict, stale-bundle flake: a state stuck after six failed sends, Edited elsewhere with Reload latest, a failing save outlives the composer. Tests in compose-autosave.spec.ts and stale-build.spec.ts.
+- Passed time: send refuses a past time (Ctrl+Enter does not send a time that passed after it was chosen).
+- Reset spent link / captcha: password-reset.spec.ts ( reset whose sign-in fails afterwards...).
+- Billing: Access union and ccessOf in Billing.tsx feed the gate and the banner (illing-machine.spec.ts,  cancelled plan shows the same banner as a lapsed one). Billing card still reads the status directly.
+- Double presses: useAction.run re-entrancy guard; Retry on an upload; Reconnect; the review decision (eview.spec.ts, Approve pressed twice in one tick sends one decision).
+- A copy with a pending deletion reads Deleting (ShownState gained deleting;  published copy whose deletion is pending reads Deleting, not Published).
+- Layout: the send control's quick times stay on one row at 1440 and 1280 with the previews open; version tab labels stay on one line (composer-* and YouTube tab tests; screenshots in e2e/results/state-d/).
+- Not fixed in batch D: cancelSeries before sendPost (needs a server change), G.1 silent load-more failure, L.1, N.2, DeleteAccount, Feeds, CalendarFilter and the shared publication-view module (Q).
+
+
 ## A. Composer autosave session (`compose/autosave.ts`)
 
 **Purpose.** Persist the composer draft to the server without a save button, one writer at a time, surviving tab hide and page leave.
@@ -68,10 +82,14 @@ Representable but invalid / hidden:
 
 **Problems.**
 1. **medium** Retry with no terminal state. `fail` (L172) reschedules forever at 30 s. A permanently failing post (e.g. 5xx from a poisoned payload) shows "Not saved" and sends every 30 s until the tab closes. Trigger: server returns 500 for the post body. E2E: mock 500 on `PUT /v1/posts/:id`, assert request count stays bounded, assert the UI offers a reload/copy.
+   Fixed: Bound autosave retries, give a conflict its way out, keep a failing save alive after leaving (six failed sends, then "Try again").
 2. **medium** `conflict` has no exit action. The text says "edited elsewhere. Reload it" (L21) and session.ts L222 copies it to `error`, but no button reloads or merges. Trigger: edit the same draft in two tabs. E2E: two pages, type in both, assert tab B shows a recover control.
+   Fixed: Bound autosave retries, give a conflict its way out, keep a failing save alive after leaving ("Reload latest").
 3. **medium (suspected)** Leaving save dropped. `fitsKeepalive` L66 skips keepalive for 60 KB or more; the page then closes with the last edit unsent and no `beforeunload` prompt (grep shows no `beforeunload` handler anywhere in `apps/web/src`). E2E: paste 70 KB, close the tab right after typing, reopen the post.
 4. **low** `failed` and `conflict` share the label "Not saved" (L19), so the user cannot tell retrying from stuck.
+   Fixed: Bound autosave retries, give a conflict its way out, keep a failing save alive after leaving (conflict now reads "Edited elsewhere").
 5. **low** `hasUnsavedEdits` (L72) counts `failed` as unsaved, which blocks the stale-bundle reload forever during an endless retry (see F).
+   Fixed: Bound autosave retries, give a conflict its way out, keep a failing save alive after leaving (also closes item 5).
 
 **Proposal.** One discriminated union:
 ```ts
@@ -111,8 +129,11 @@ Put `attempts` in the state so a max (e.g. 8) turns `Failed` into `Stuck` with a
 
 **Problems.**
 1. **HIGH (verified)** `publishing` stuck true. `setPublishing(schedule)` at L279; reset only on early returns (L295, 307, 318, 328). After a failed schedule (catch L362), a `!sent` return, or success the `finally` (L374-377) does not reset it. `PublishButton pending={publishing()}` (Composer.tsx L101) keeps the spinner and `disabled` (button.tsx L54), Save-draft pending is `busy() && !publishing()` (Composer.tsx L111, so Save draft stops showing pending), and the status line says "Publishing…" (L399). Trigger: Schedule with server 422/402/5xx, then try Publish again: button stays disabled until a later `save(false)` resets it (L279). E2E: stub schedule to 500, click Schedule, assert the button is enabled and not aria-busy.
+   Gone with Composer v2: one phase signal (idle, saving, publishing) is reset only in inally.
 2. **medium (verified)** `cancelSeries` (L341) runs before `sendPost`, with no rollback. Choosing "Does not repeat" on a repeating post, then a failed schedule (network/422) leaves the series ended and the post not rescheduled. E2E: edit a repeating post, set repeat none, make the schedule call fail, reload, assert the series state.
+   Not fixed: ending the series needs the server to do it in the same write as the schedule (an API change for REST, MCP and the CLI). Left for a server batch.
 3. **medium (verified)** Shortcut bypasses the passed-time guard. The button disables on `passed()` (PublishButton L170); Ctrl/Cmd+Enter only checks `timeChosen` (session.ts L443), so a past time is sent and the server publishes immediately (Move form, PostAgain both guard this, L27 and L61 respectively). E2E: pick a time, wait until it passes (or set it in the past via `at`), press Ctrl+Enter, assert refusal.
+   Fixed: Refuse a passed time in the composer's send, and end a reset's spent link cleanly (the shortcut itself only opens the time panel in Composer v2; the passed time sent from the form is now refused).
 4. **medium (verified)** Reopened draft drops a passed `plannedAt` silently: `planned = requested > Date.now()` (session.ts L65-66, L84), so the time vanishes and `at = ""` ("Choose a time"), no message.
 5. **medium (verified)** The composer heading cannot show published, failed, in-flight or deleted: Compose.tsx L79 only says Publishing (partial thread), Scheduled (`everywhere()` = non-draft), Saved, Draft; `isDraft` (DeletePost.tsx L22) = no series and all copies failed/cancelled with `deletion` null, so a published post and a deleted post both read "Scheduled".
 6. **medium (verified)** The composer loads the post once (Compose.tsx L187-229, comment L181-186) and ignores live events. Another tab or the publisher moving a copy to publishing while the composer is open leaves `props.post.publications` stale and the user can edit and re-schedule (E2E: open post, let the publisher claim it, assert the composer shows a lock).
@@ -159,6 +180,7 @@ Invalid but representable: `describing && describeFailed`; `work.state === "fail
 
 **Problems.**
 1. **medium (verified by reading)** Double Retry creates two concurrent jobs for one asset; the second `finish` finds no placeholder (`swapped` false) after uploading, leaving an orphan asset. Retry is only visible on failed tiles, but there is a window between click and the state flip (L241); whether Solid batching closes it is suspected. E2E: slow upload route, click Retry twice quickly, count asset uploads.
+   Fixed: Close billing access to one source, and stop a repeated press from sending twice (etry ignores a second press while its job runs).
 2. **medium (verified)** `finish` for a removed item (`!swapped`) leaves the uploaded asset orphaned server-side, no delete call.
 3. **medium (verified)** `describe` swallows failure (`catch { alt = null }`, L337) into a flag; `addToPost` (L368) sets `describing:true` and relies on `describe` to clear it. If `describe` never runs (item removed between), the flag is left.
 4. **low** `refusal()` checks `full()` without counting concurrent additions (a `flush()` workaround covers a batch).
@@ -198,6 +220,7 @@ Invalid but representable: `when:"now"` with stale `at`/`repeat` (repeat is gate
 
 **Problems.**
 1. **medium** See B.3 (shortcut bypass) and B.4.
+   Fixed: Refuse a passed time in the composer's send, and end a reset's spent link cleanly (B.3).
 2. **low** `withFrequency` copies weekday/monthDay from `at` once; later changing `at` does not update them, so the schedule day and repeat weekday can disagree.
 3. **low** `passed(at)` is computed at render, not on a timer: a composer left open past the time keeps an enabled button until some other signal changes.
 
@@ -249,7 +272,9 @@ Invalid but representable: `when:"now"` with stale `at`/`repeat` (repeat is gate
 
 **Problems.**
 1. **medium (verified)** Reset then sign-in: after `authClient.resetPassword` succeeds (L101) the code calls `signIn.email` (L110). If that fails, the token is spent, the page stays in `reset` mode with an error; retrying re-submits the spent token: "expired or already used". E2E: stub sign-in to fail after reset, resubmit.
+   Fixed: Refuse a passed time in the composer's send, and end a reset's spent link cleanly (a failed sign-in after the reset returns to sign-in with a notice).
 2. **medium (verified)** Captcha token spent on a thrown network error: `setCaptchaToken(null); resetCaptcha()` only runs for `result.error` (L113-116), not `catch`; the next submit sends a spent token -> verification failure.
+   Fixed: Refuse a passed time in the composer's send, and end a reset's spent link cleanly (the captcha token is cleared in inally).
 3. **medium (suspected)** No 401 handling anywhere in `apps/web/src` (grep found no relevant handler). A server-revoked session leaves the app "signed in" with generic `LoadFailed` until Better Auth refetches (focus refetch assumed, not verified). A session fetch network error with no data reads as signed out -> shows the sign-in form on an offline blip.
 4. **low** `social()` sets `leaving` and clears only on thrown error; with no redirect (popup blocked, result without url) all buttons stay disabled until reload (bfcache restore clears via `onPageRestored`, form.ts L26).
 5. **low** `AgentConsent`: `busy` cleared in `finally` (L33-35) even after a successful `oauth2.consent` that redirects, so Approve re-enables during the redirect (double-click). Details fetch uses raw `fetch` and treats any non-ok as "changed or expired" (L13-16, L42).
@@ -265,7 +290,9 @@ Invalid but representable: `when:"now"` with stale `at`/`repeat` (repeat is gate
 
 **Problems.**
 1. **medium (verified)** `useAction.run` has no re-entrancy guard; it relies on every caller's button being `pending`. Programmatic and Enter-key paths are not guarded.
+   Fixed: Close billing access to one source, and stop a repeated press from sending twice (un returns while an action runs).
 2. **medium (verified)** Redirect flows that call `run(...)` with `leaving=false` clear `busy` the instant `window.location.href` is assigned: `Accounts.Row.reconnect` (Accounts.tsx L68-73) re-enables Reconnect during navigation (double OAuth start). `MastodonForm` (AddAccount L61-63) and `Billing.useLeave` (L45-49) use `leaving=true` correctly.
+   Fixed: Close billing access to one source, and stop a repeated press from sending twice (Reconnect keeps usy while it leaves).
 3. **low** `DeleteAccount.remove` clears `busy` in `finally` (L43-45) after `location.assign("/")`.
 4. **low** `onPageRestored` does not clear `error`.
 5. **low** Duplicated hand-rolled `busy/error` in `PublicationItem.tsx` (`MarkDeleted` L121+, `ResolveUnconfirmed`, `CopyItem.run` to L222); `MarkDeleted.mark` has no `if (busy())` guard.

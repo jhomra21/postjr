@@ -71,6 +71,9 @@ test("a stale tab holding an unsaved composer edit never reloads", async ({ page
   expect(await marked(page), "return from the background left the page alone").toBe(true)
   await page.getByRole("link", { name: "History" }).click()
   await page.waitForURL("**/history")
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible()
+  // Negative: the History page's own answers name the new build; a reload they cause starts within a frame of arriving, and the composer is gone by then.
+  await page.waitForTimeout(500)
   expect(await marked(page), "navigation stayed in the page").toBe(true)
 })
 

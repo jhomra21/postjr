@@ -68,6 +68,8 @@ export const createComposerMedia = (deps: {
   /** What each attachment still to be made is asked to be: new files go up as the networks take them, an edit is what the person chose. */
   const wanted = new Map<string, Edits>()
   const stops = new Map<string, AbortController>()
+  /** Assets whose Retry is running: a second press while one runs does nothing. */
+  const retrying = new Set<string>()
   const jobs = new Set<Promise<void>>()
   /** Every attachment the draft holds, the post's and each account's own. */
   const everyMedia = (d: Draft) => lists(d).flat()
@@ -240,10 +242,12 @@ export const createComposerMedia = (deps: {
 
   /** Runs a failed attachment again, from its file, with the edits it was asked for. */
   const retry = (assetId: string) => {
-    if (!held.has(assetId)) return
+    // A store write is read back only after it flushes, so a second press in the same task still sees "failed": the set of retrying assets is the guard.
+    if (!held.has(assetId) || retrying.has(assetId)) return
+    retrying.add(assetId)
     setError(null)
     patch(assetId, (item) => void (item.work = { state: "processing", progress: 0, fresh: item.work?.fresh ?? false }))
-    void run(assetId)
+    void run(assetId).finally(() => retrying.delete(assetId))
   }
 
   /** Stops the work on an attachment that is being removed and lets go of its file. */

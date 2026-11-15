@@ -202,10 +202,20 @@ export const distinctName = (c: { readonly displayName: string | null; readonly 
 }
 
 /** What a copy reads as: its state, except that a published copy removed from its network is "deleted", not still "published", and one the network refused to delete is "failed". */
-export type ShownState = Publication["state"] | "deleted"
+export type ShownState = Publication["state"] | "deleted" | "deleting"
 
-export const shownState = (p: Pick<Publication, "state" | "deletion" | "betweenParts">): ShownState =>
-  p.state === "published" && p.deletion === "deleted" ? "deleted" : p.state === "published" && p.deletion === "failed" ? "failed" : p.betweenParts ? "publishing" : p.state
+export const shownState = (p: Pick<Publication, "state" | "deletion" | "betweenParts">): ShownState => {
+  if (p.state === "published") {
+    if (p.deletion === "deleted") return "deleted"
+
+    if (p.deletion === "failed") return "failed"
+
+    // Asked to be removed and not yet: it is no longer simply "Published".
+    if (p.deletion === "pending") return "deleting"
+  }
+
+  return p.betweenParts ? "publishing" : p.state
+}
 
 /** Still to go out whole: scheduled, with no part on the network yet. A thread waiting to send its next part is publishing. */
 export const isScheduled = (p: Pick<Publication, "state" | "betweenParts">) => p.state === "scheduled" && !p.betweenParts
@@ -255,6 +265,7 @@ export const STATE_LABELS: Record<ShownState, string> = {
   unconfirmed: "Unconfirmed",
   cancelled: "Cancelled",
   deleted: "Deleted",
+  deleting: "Deleting",
 }
 
 export const INBOX_LABEL = "Sent to TikTok inbox"
@@ -296,6 +307,7 @@ export const STATE_BADGES: Record<ShownState, BadgeVariant> = {
   unconfirmed: "destructive",
   cancelled: "outline",
   deleted: "outline",
+  deleting: "outline",
 }
 
 type ReviewState = Post["review"]["state"]
@@ -309,7 +321,7 @@ export const REVIEW_BADGES: Record<ReviewState, BadgeVariant> = { none: "outline
 export const HELD_LABEL = REVIEW_LABELS.waiting
 
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
-const STATE_RANK: Record<ShownState, number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, deleted: 4, cancelled: 5 }
+const STATE_RANK: Record<ShownState, number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, deleting: 3, deleted: 4, cancelled: 5 }
 
 export const worstState = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion" | "betweenParts">>) =>
   copies.map(shownState).reduce<ShownState>((worst, state) => (STATE_RANK[state] < STATE_RANK[worst] ? state : worst), "cancelled")

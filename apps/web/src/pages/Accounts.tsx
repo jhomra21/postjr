@@ -70,7 +70,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
       ? setBluesky(true)
       : void run(async () => {
           window.location.href = (await api.reconnect(c().id)).url
-        })
+        }, true)
 
   // Beside the menu from md up, under the account's words on a phone, where the name row has no room for it.
   const reconnectButton = (cls: string) => (

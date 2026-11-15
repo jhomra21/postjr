@@ -8,6 +8,7 @@
  * - a second Checkout can be opened while the first is paid and its webhooks are late, so one person pays twice; or two open Checkouts become two sessions
  * - a second subscription for a workspace that has a live one is dropped silently and keeps charging, or takes the row over
  * - after the grace the API and the web app still say "you can schedule posts until <a past day>"
+ * - a cancelled plan shows the pages as if it could schedule, with no word that it cannot
  * - a subscription cancelled at Stripe whose webhook never arrived stays entitled for ever; a row compared a minute ago is read again
  * - an old event for a refused-trial subscription brings it back to trialing (the refusal wrote event time 0)
  *
@@ -197,6 +198,23 @@ test.describe.serial("the subscription machine", () => {
       await page.screenshot({ path: "results/billing-machine/billing-lapsed.png", animations: "disabled" })
     } finally {
       await setStripe(request, { clockBehindMs: 0 })
+      await context.close()
+    }
+  })
+
+  test("a cancelled plan shows the same banner as a lapsed one, on every page", async ({ browser, request }) => {
+    const { context, page, request: api } = await freshUser(browser, inst.base)
+
+    try {
+      await startsTrial(api, request)
+      const me = await json(await api.get("/v1/me"), Me)
+      await change(request, me.workspaceId, { status: "canceled" }, "subscription.deleted")
+      expect(await billing(api, "web access", "cancelled")).toMatchObject({ status: "canceled", canSchedule: false })
+
+      await page.goto("/agenda")
+      await expect(page.getByRole("status").filter({ hasText: "Your plan has ended" })).toContainText("scheduling and connecting are paused")
+      await page.screenshot({ path: "results/billing-machine/billing-cancelled.png", animations: "disabled" })
+    } finally {
       await context.close()
     }
   })

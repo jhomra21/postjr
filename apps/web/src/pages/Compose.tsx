@@ -17,8 +17,8 @@ import { toDraft } from "../compose/draft.ts"
 import { partsStatus } from "../format.ts"
 import { useNarrow } from "../viewport.ts"
 
-/** The previews column beside the editor: a third of the stage, between 240 and 360px. */
-const PREVIEWS_WIDTH = "clamp(240px, 34cqw, 360px)"
+/** The previews column beside the editor: what the stage leaves after the editor's full 680px, between 240 and 360px, so the editor keeps the room its send row needs. */
+const PREVIEWS_WIDTH = "clamp(240px, calc(100cqw - 680px - 4rem), 360px)"
 
 /** The gutter between the editor, the previews and the canvas items (24px). */
 const DOCK_GAP = 24

@@ -80,6 +80,7 @@ export const SignIn = () => {
     if (!(event.currentTarget instanceof HTMLFormElement)) return
     const form = new FormData(event.currentTarget)
     const email = reset && mode() === "reset" ? reset.email : field(form, "email").trim().toLowerCase()
+    const checked = mode() === "sign-up" && captchaOn()
     setBusy(true)
     setVia("form")
     setError(null)
@@ -103,24 +104,28 @@ export const SignIn = () => {
         if (result.error) return setError(result.error.code === "INVALID_TOKEN" ? "This link has expired or was already used. Ask for a new one." : (result.error.message ?? "That did not work."))
       }
 
-      const checked = mode() === "sign-up" && captchaOn()
+      const resetting = mode() === "reset"
 
       const result = mode() === "sign-up"
         ? await authClient.signUp.email({ email, password, name: field(form, "name") || email, ...(checked && { fetchOptions: { headers: { "x-captcha-response": captchaToken() ?? "" } } }) })
         : await authClient.signIn.email({ email, password })
 
-      // A token is good for one check, so a refused attempt asks for the next.
-      if (checked && result.error) {
+      if (result.error && resetting) {
+        // The reset link is spent: the form goes back to a plain sign-in, which the new password opens.
+        setMode("sign-in")
+        setNotice("Your password is changed. Sign in with the new one.")
+      } else if (result.error) setError(refusal(mode(), result.error))
+      // The reset page has no route of its own once signed in; leave its token out of the history too.
+      else if (reset) location.replace("/")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That did not work.")
+    } finally {
+      // A captcha token is good for one check, whatever became of the attempt (a refusal, or a request that never answered).
+      if (checked) {
         setCaptchaToken(null)
         resetCaptcha()
       }
 
-      if (result.error) setError(refusal(mode(), result.error))
-      // The reset page has no route of its own once signed in; leave its token out of the history too.
-      else if (mode() === "reset") location.replace("/")
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "That did not work.")
-    } finally {
       setBusy(false)
     }
   }
@@ -171,7 +176,7 @@ export const SignIn = () => {
         <Show when={mode() === "reset"} fallback={
           <div>
             <label class="label" for="email">Email</label>
-            <Input id="email" name="email" type="email" autocomplete="email" required />
+            <Input id="email" name="email" type="email" autocomplete="email" value={reset?.email ?? ""} required />
           </div>
         }>
           <p class="t-meta">For <span class="font-medium">{reset?.email}</span></p>
