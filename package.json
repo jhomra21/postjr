@@ -64,6 +64,7 @@
     "e2e": "bun run --cwd e2e test",
     "cost": "bun e2e/cost/run.ts",
     "live": "bun run --cwd e2e live",
-    "cli": "bun apps/cli/src/main.ts"
+    "cli": "bun apps/cli/src/main.ts",
+    "plugin:chatgpt": "bun tools/pack-chatgpt-plugin.ts"
   }
 }
