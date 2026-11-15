@@ -68,13 +68,12 @@ export interface Draft {
   selected: Array<string>
   /** Links in the text are sent as short links; the counters and previews read the shortened text. */
   shortenLinks: boolean
-  when: "now" | "later"
   at: string
   repeat: RepeatDraft
 }
 
-/** A new post starts on "later" with an empty time: nothing is sent until "Now" or a valid time is chosen. */
-export const timeChosen = (when: Draft["when"], at: string) => when === "now" || !Number.isNaN(Date.parse(at))
+/** A post has a time or has none: it starts with none, and nothing is scheduled until a valid one is chosen. */
+export const timeChosen = (at: string) => !Number.isNaN(Date.parse(at))
 
 export const toDraft = (media: Media, alt: string): DraftMedia => ({
   assetId: media.id,
@@ -93,7 +92,7 @@ export const toMedia = (m: DraftMedia): Media => ({ id: m.assetId, kind: m.kind,
 
 /** What a save carries: the draft's content and the time chosen for it, without the rest of the choices around sending it. */
 export const toContent = (draft: Draft): Content => ({
-  plannedAt: draft.when === "later" && Number.isFinite(Date.parse(draft.at)) ? Date.parse(draft.at) : null,
+  plannedAt: timeChosen(draft.at) ? Date.parse(draft.at) : null,
   body: draft.body,
   media: settled(draft.media).map(({ assetId, alt }) => ({ assetId, alt })),
   canvas: draft.canvas.map((item) => ({ ...item })),
@@ -149,13 +148,14 @@ export const followUpsOf = (draft: Draft, channel: Channel) => (sendsParts(chann
 /** The texts an account posts, one per part. */
 export const partsOf = (draft: Draft, channel: Channel) => [copyOf(draft, channel.id), ...followUpsOf(draft, channel).map((part) => received(draft, part.body))]
 
-/** Characters the account's fullest part has left; negative when a part is over. */
-export const roomOf = (draft: Draft, channel: Channel) => {
+/** Characters the account's fullest part has left, or one part's when `part` is given (0 is the post, 1 its first reply); negative when over. */
+export const roomOf = (draft: Draft, channel: Channel, part?: number) => {
   const rules = rulesOf(channel)
 
   const limit = charLimit(rules, isPhotoPost(draft, channel.id))
+  const texts = partsOf(draft, channel)
 
-  return Math.min(...partsOf(draft, channel).map((text) => limit - rules.length(text)))
+  return Math.min(...(part === undefined ? texts : texts.slice(part, part + 1)).map((text) => limit - rules.length(text)))
 }
 
 /** A comment is words only: it needs no media, and the network's text limit still applies. */
@@ -173,7 +173,7 @@ export const issuesOf = (channel: Channel, draft: Draft) => {
   // A file still going up is not yet media to check, but it is not a missing one either.
   const first = validateVariant(rules, copyOf(draft, channel.id), mediaOf(draft, channel.id)).filter((issue) => own.length === 0 || issue !== EMPTY_POST)
   const failed = own.some((m) => m.work?.fresh && m.work.state === "failed") ? ["A file did not upload. Retry it or remove it."] : []
-  const named = (index: number, issues: ReadonlyArray<string>) => (follow.length > 0 ? issues.map((issue) => `Part ${index + 1}: ${issue}`) : issues)
+  const named = (index: number, issues: ReadonlyArray<string>) => (follow.length > 0 ? issues.map((issue) => `${index === 0 ? "Post" : `Reply ${index}`}: ${issue}`) : issues)
 
   return [
     ...named(0, [...first, ...failed]),

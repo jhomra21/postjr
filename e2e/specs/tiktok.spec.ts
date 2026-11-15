@@ -23,7 +23,7 @@
  * - posts TikTok refuses (text only, a photo title over 90, a video with a photo, no settings, branded and private, over 2200 characters, under 360 px) are accepted
  * (photo posts and the inbox are in tiktok-photo-inbox.spec.ts)
  */
-import { postNow, addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -163,8 +163,7 @@ test("the composer shows TikTok's settings with nothing chosen and publishes onl
   await expect(panel.getByRole("link", { name: "Music Usage Confirmation" })).toBeVisible()
   await expect(panel.getByText("every post is Only me")).toBeVisible()
   await expect(panel.getByText("may take a few minutes")).toBeVisible()
-  await postNow(page)
-  const publish = page.getByRole("button", { name: "Publish" })
+  const publish = page.getByRole("button", { name: "Post now", exact: true })
   await expect(page.getByTestId("issues").getByText("Choose who can see this TikTok post.")).toBeVisible()
   await expect(publish).toBeDisabled()
   // The choices TikTok requires are one marked card, named on the tab and on the button, until privacy is picked.

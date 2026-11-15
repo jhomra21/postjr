@@ -267,7 +267,7 @@ export const api = {
     mutate(revalidates, () => run((c) => fullPost(c.posts.create({ payload: input })), keepalive && fitsKeepalive(input))),
   updatePost: (id: string, input: typeof UpdatePostInput.Type, revalidates = CONTENT, keepalive = !!input.schedule) =>
     mutate(revalidates, () => run((c) => c.posts.update({ params: { id }, payload: input }), keepalive && fitsKeepalive(input))),
-  // PublishButton enables Schedule only with a channel chosen; an empty list is refused here, in words, before any call.
+  // The send control enables Post now and Schedule only with a channel chosen; an empty list is refused here, in words, before any call.
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
     Arr.isReadonlyArrayNonEmpty(channelIds)
       ? mutate(CONTENT, () => run((c) => fullPost(c.posts.schedule({ params: { id }, payload: { channelIds, dueAt } }))))

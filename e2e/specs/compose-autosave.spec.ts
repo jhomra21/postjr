@@ -31,7 +31,7 @@
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, createPost, expect, freshUser, json, ownerState, pause, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, customizeFor, connectFake, createPost, expect, freshUser, json, ownerState, pause, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 const saved = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
@@ -95,9 +95,8 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
   await page.screenshot({ path: test.info().outputPath("autosave-saved.png") })
 
   // A per-account copy.
-  await page.getByRole("button", { name: "Customize per account" }).click()
-  await page.getByRole("menuitem", { name: new RegExp(b) }).click()
-  await page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`).fill("Only for the second")
+  await customizeFor(page, new RegExp(b))
+  await page.getByRole("tabpanel").getByLabel(`Text for ${b} on Test network`).fill("Only for the second")
   await expect(state(page)).toHaveText("Saving…")
   await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, id)).variants).toEqual([{ channelId: second.id, body: "Only for the second" }])

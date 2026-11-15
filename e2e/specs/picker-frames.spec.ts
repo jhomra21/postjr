@@ -1,5 +1,5 @@
 /**
- * The phone's "Choose a time" panel, sampled on every frame in WebKit at 390x844, from the tap to settled and through its exit.
+ * The phone's "Pick a time" panel, sampled on every frame in WebKit at 390x844, from the tap to settled and through its exit.
  *
  * Failure modes guarded against:
  * - the panel is placed from a measure taken while it is scaled down for its entrance, so it settles a few pixels off its place (and past the screen's right edge)
@@ -45,7 +45,7 @@ const record = (page: Page) =>
   page.evaluate(() => {
     window.pickerSamples = []
     window.pickerPhase = "idle"
-    const anchor = document.querySelector("[data-testid=send-time]")
+    const anchor = document.querySelector("[data-testid=time-trigger]")
 
     const tick = () => {
       const panel = document.querySelector("[data-slot=popover-content][aria-label='When to post']")
@@ -66,7 +66,7 @@ const mark = (page: Page, phase: string) => page.evaluate((p) => void (window.pi
 for (const keyboardUp of [false, true]) {
   const name = keyboardUp ? "placed by hand (the visual viewport is shorter than the layout one)" : "anchored"
 
-  test(`the phone's Choose a time panel, ${name}, opens once in its final place, grows from the button, and leaves without moving the page`, async ({ baseURL, request }) => {
+  test(`the phone's Pick a time panel, ${name}, opens once in its final place, grows from the button, and leaves without moving the page`, async ({ baseURL, request }) => {
     const handle = unique("pick")
     await connectFake(request, handle)
     const browser = await webkit.launch()
@@ -89,7 +89,7 @@ for (const keyboardUp of [false, true]) {
       // The first save moves the route to the new draft, which resets the scroll; sample after it.
       await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-      const choose = page.getByRole("button", { name: "Choose a time", exact: true })
+      const choose = page.getByTestId("time-trigger")
       await expect(choose).toBeVisible()
       mkdirSync(out, { recursive: true })
       await record(page)
@@ -103,11 +103,6 @@ for (const keyboardUp of [false, true]) {
       await mark(page, "open")
       const tag = `${label}-${keyboardUp ? "hand" : "anchored"}`
       await page.screenshot({ path: `${out}${tag}-open.png` })
-      // A choice inside the panel makes it taller; the panel keeps its place against the button.
-      await page.getByRole("radio", { name: "Schedule…" }).tap()
-      await expect(page.getByLabel("Publish at")).toBeVisible()
-      await page.waitForTimeout(300)
-      await page.screenshot({ path: `${out}${tag}-scheduled.png` })
       await mark(page, "exit")
       await choose.tap()
       await expect(panel).toBeHidden()
@@ -133,8 +128,8 @@ for (const keyboardUp of [false, true]) {
       expect(Math.min(...leaving.map((s) => s.opacity)), "it fades out").toBeLessThan(1)
       expect(new Set(samples.map((s) => s.scrollY)).size, "the page never scrolls").toBe(1)
       expect(new Set(samples.map((s) => s.anchorY)).size, "nothing behind it ever moves").toBe(1)
-      // The bottom edge stays level with the button through the choice that grows the panel and through the exit.
-      expect(new Set(samples.map((s) => s.bottom)).size, "the panel keeps its place when it grows and when it leaves").toBe(1)
+      // The bottom edge stays level with the button while the panel is open and through the exit.
+      expect(new Set(samples.map((s) => s.bottom)).size, "the panel keeps its place while it is open and when it leaves").toBe(1)
     } finally {
       await browser.close()
     }

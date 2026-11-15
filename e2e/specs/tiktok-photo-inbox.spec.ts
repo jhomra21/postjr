@@ -28,7 +28,7 @@ import { Channel, Post, TikTokCreator } from "../../packages/domain/src/api.ts"
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { CLIP_MP4, fixture, LANDSCAPE_PNG, LOCATION_JPG, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
-import { addAccounts, createPost, expect, fakeFor, fakePostsOf, json, jsonLine, postNow, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext } from "../support.ts"
+import { addAccounts, createPost, expect, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const SHOTS = fileURLToPath(new URL("../results/tiktok-modes/", import.meta.url))
 
@@ -123,8 +123,7 @@ test("a photo carousel is chosen as photos, publishes with TikTok pulling PostJr
   await expect(panel.getByRole("checkbox", { name: "Add music" })).not.toBeChecked()
   await expect(panel.getByText("TikTok picks a track for the photos.")).toBeVisible()
   await expect(panel.getByText("This account can post videos up to")).toHaveCount(0)
-  await postNow(page)
-  const publish = page.getByRole("button", { name: "Publish" })
+  const publish = page.getByRole("button", { name: "Post now", exact: true })
   await expect(page.getByTestId("issues").getByText("Choose who can see this TikTok post.")).toBeVisible()
   await expect(publish).toBeDisabled()
   await expect(panel.getByRole("group", { name: "TikTok choices" })).toHaveAttribute("data-state", "needed")
@@ -235,8 +234,7 @@ test("a draft sent to the TikTok inbox ends sent to the inbox, never published, 
   await expect(panel.getByRole("group", { name: "TikTok choices" })).toHaveCount(0)
   await expect(panel.getByRole("combobox")).toHaveCount(0)
   await expect(page.getByRole("combobox", { name: "Who can see this TikTok post" })).toHaveCount(0)
-  await postNow(page)
-  const publish = page.getByRole("button", { name: "Publish" })
+  const publish = page.getByRole("button", { name: "Post now", exact: true })
   await expect(publish).toBeEnabled()
   await expect(page.getByTestId("issues")).toHaveCount(0)
   await panel.screenshot({ path: `${SHOTS}inbox.png` })

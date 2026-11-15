@@ -13,7 +13,7 @@
  * Screenshots: results/media-bg/.
  */
 import { Schema } from "effect"
-import { fakePosts, fakePostsOf, addAccounts, connectFake, expect, postNow, test, unique, type Page } from "../support.ts"
+import { fakePosts, fakePostsOf, addAccounts, connectFake, expect, test, unique, type Page } from "../support.ts"
 import { CLIP_MP4, LANDSCAPE_PNG, SQUARE_JPG } from "../fixtures.ts"
 
 const SHOTS = "results/media-bg"
@@ -61,8 +61,7 @@ test("a video is attached at once, shows its progress, and its tools open from t
   // The person keeps working: text, accounts and a time while the file goes up.
   await page.getByLabel("Text", { exact: true }).fill("Written while the clip uploads")
   await addAccounts(page, handle)
-  await postNow(page)
-  await expect(page.getByRole("button", { name: "Publish" })).toBeEnabled()
+  await expect(page.getByRole("button", { name: "Post now", exact: true })).toBeEnabled()
 
   // Tapping the thumbnail opens the video's own tools; what needs the stored file waits for it.
   await tile.click()
@@ -102,7 +101,6 @@ test("Schedule waits for a file still going up and then publishes it; Save draft
   const gate = await gateUploads(page)
   await page.getByLabel("Text", { exact: true }).fill("Goes out with its picture")
   await addAccounts(page, handle)
-  await postNow(page)
   await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
   await expect(page.getByTestId("media-work")).toBeVisible()
 
@@ -111,7 +109,7 @@ test("Schedule waits for a file still going up and then publishes it; Save draft
   await expect(page.getByText("Draft saved")).toBeVisible()
   await expect(page.getByTestId("media-work")).toBeVisible()
 
-  await page.getByRole("button", { name: "Publish" }).click()
+  await page.getByRole("button", { name: "Post now", exact: true }).click()
   await expect(page.getByTestId("waiting-for-media")).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/schedule-waiting-${page.viewportSize()!.width}.png` })
   // Nothing went out without the picture.
@@ -142,18 +140,17 @@ test("a failed upload shows Retry on the thumbnail, keeps the post from going ou
 
   await page.getByLabel("Text", { exact: true }).fill("A picture that fails once")
   await addAccounts(page, handle)
-  await postNow(page)
   await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: LANDSCAPE_PNG })
   await expect(page.getByTestId("media-work")).toHaveAttribute("data-state", "failed")
   const retry = page.getByRole("button", { name: "Retry image 1" })
   await expect(retry).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/failed-${page.viewportSize()!.width}.png` })
-  await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Post now", exact: true })).toBeDisabled()
 
   await retry.click()
   await expect(page.getByTestId("media-work")).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Publish" })).toBeEnabled()
-  await page.getByRole("button", { name: "Publish" }).click()
+  await expect(page.getByRole("button", { name: "Post now", exact: true })).toBeEnabled()
+  await page.getByRole("button", { name: "Post now", exact: true }).click()
   await expect.poll(async () => (await fakePosts(request, handle)).length, { timeout: 30_000 }).toBe(1)
 })
 

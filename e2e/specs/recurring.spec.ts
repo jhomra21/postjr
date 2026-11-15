@@ -409,7 +409,7 @@ test.describe("in the web app", () => {
     await page.getByLabel("Text", { exact: true }).fill(`Every Monday and Thursday ${handle}`)
     await addAccounts(page, handle)
     await scheduleAt(page, "2030-06-03T09:00")
-    await page.getByRole("button", { name: "Choose when to post" }).click()
+    await page.getByTestId("time-trigger").click()
     const popover = page.getByRole("dialog", { name: "When to post" })
     await popover.getByRole("button", { name: "Weekly" }).click()
     await expect(popover.getByRole("button", { name: "Monday", exact: true })).toHaveAttribute("aria-pressed", "true")
@@ -418,9 +418,9 @@ test.describe("in the web app", () => {
     await popover.getByLabel("Repeat until").fill("2030-12-31")
     await expect(popover.getByTestId("repeat-summary")).toHaveText("Every Mon and Thu at 09:00, until Dec 31, 2030")
     await designShot(page, "recurring", "repeat-popover-1440.png")
-    // The phone moves the time control into its send bar, which closes a popover open on the window's footer; the rule stays in the draft.
+    // The phone puts the send control in a bar, which closes a popover open on the window's footer; the rule stays in the draft.
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole("button", { name: "Choose when to post" }).click()
+    await page.getByTestId("time-trigger").click()
     await expect(popover.getByTestId("repeat-summary")).toBeVisible()
     await designShot(page, "recurring", "repeat-popover-390.png")
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

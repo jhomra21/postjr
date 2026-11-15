@@ -39,7 +39,6 @@ const draftOf = (page: Page): Draft => ({
   xCommunity: {},
   selected: [],
   shortenLinks: false,
-  when: "now",
   at: "",
   repeat: noRepeat(),
 })

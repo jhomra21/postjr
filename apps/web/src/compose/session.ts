@@ -29,6 +29,8 @@ export interface ComposerHandle {
   readonly settle: () => Promise<boolean>
 }
 
+export type SaveMode = "draft" | "schedule" | "now"
+
 export interface ComposerProps {
   post?: Post
   media?: ReadonlyArray<DraftMedia>
@@ -80,7 +82,6 @@ export const createComposer = (props: ComposerProps) => {
     // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
     selected: [...new Set([...scheduled.map((p) => p.channelId), ...(props.post?.channelIds ?? [])])],
     shortenLinks: props.post?.shortenLinks ?? false,
-    when: "later",
     at: scheduled[0] || planned ? toLocalInput(scheduled[0]?.dueAt ?? requested) : "",
     repeat: activeSeries ? fromRule(activeSeries.rule) : noRepeat(),
   })
@@ -94,8 +95,10 @@ export const createComposer = (props: ComposerProps) => {
   /** The error is the plan's refusal (402), shown with a link to Billing. */
   const [refused, setRefused] = createSignal(false)
   const [problems, setProblems] = createSignal<Record<string, ReadonlyArray<string>>>({})
-  const [busy, setBusy] = createSignal(false)
-  const [publishing, setPublishing] = createSignal(false)
+  /** What a save is doing now. Set when `save` starts and reset only by its `finally`, so no way out of a save can leave the send control spinning. */
+  const [phase, setPhase] = createSignal<"idle" | "saving" | "publishing">("idle")
+  const busy = () => phase() !== "idle"
+  const publishing = () => phase() === "publishing"
   /** Save or Schedule is waiting for files still going up. */
   const [waitingForMedia, setWaitingForMedia] = createSignal(false)
   /** The copy tab showing: a channel id, or "all" for the shared text. */
@@ -103,7 +106,6 @@ export const createComposer = (props: ComposerProps) => {
   /** The attachment whose alt text is open for editing. */
   const [altOpen, setAltOpen] = createSignal<string | null>(null)
   const [noteOpen, setNoteOpen] = createSignal<string | null>(null)
-  const [dragging, setDragging] = createSignal(false)
   /** The surface a drag from the other one is over: the media row for a canvas item, the stage for a thumbnail. */
   const [dropping, setDropping] = createSignal<"post" | "canvas" | null>(null)
   /** The thumbnail being dragged towards the stage, drawn under the pointer. */
@@ -273,10 +275,21 @@ export const createComposer = (props: ComposerProps) => {
     setDraft((d) => void listOf(d).splice(index, 1))
   }
 
-  const save = async (schedule: boolean) => {
+  /** "draft" keeps the post; "schedule" sends it at the chosen time (and repeat); "now" sends it at once, whatever time is chosen. */
+  const save = async (mode: SaveMode) => {
     if (busy()) return
-    setBusy(true)
-    setPublishing(schedule)
+    setPhase(mode === "draft" ? "saving" : "publishing")
+
+    try {
+      await send(mode)
+    } finally {
+      setPhase("idle")
+    }
+  }
+
+  const send = async (mode: SaveMode) => {
+    const schedule = mode !== "draft"
+
     setError(null)
     setRefused(false)
     setProblems({})
@@ -291,20 +304,16 @@ export const createComposer = (props: ComposerProps) => {
 
       if (!stored) {
         setError("A file did not upload. Retry it or remove it, then schedule again.")
-        setBusy(false)
-        setPublishing(false)
 
         return
       }
     }
 
-    const dueAt = draft.when === "now" ? undefined : new Date(draft.at).getTime()
+    const dueAt = mode === "now" ? undefined : new Date(draft.at).getTime()
 
     // The client checks a save against the contract before sending it, so an empty date is caught here, in words.
     if (schedule && dueAt !== undefined && !Number.isFinite(dueAt)) {
       setError("Choose a date and time to publish.")
-      setBusy(false)
-      setPublishing(false)
 
       return
     }
@@ -314,23 +323,19 @@ export const createComposer = (props: ComposerProps) => {
 
     if (schedule && !Arr.isReadonlyArrayNonEmpty(channelIds)) {
       setError("Choose an account to publish to.")
-      setBusy(false)
-      setPublishing(false)
 
       return
     }
 
     const { rule, problem } = repeat()
 
-    if (schedule && draft.when === "later" && problem) {
+    if (mode === "schedule" && problem) {
       setError(problem)
-      setBusy(false)
-      setPublishing(false)
 
       return
     }
 
-    const repeats = draft.when === "later" ? rule : null
+    const repeats = mode === "schedule" ? rule : null
     const payload = { ...input(), ...(schedule && Arr.isReadonlyArrayNonEmpty(channelIds) && { schedule: { channelIds, dueAt, ...(repeats && { repeat: repeats }) } }) }
 
     // An autosave in flight carries the revision this save edits; none starts until this save is done.
@@ -373,7 +378,6 @@ export const createComposer = (props: ComposerProps) => {
       } else setError(String(e))
     } finally {
       unlock()
-      setBusy(false)
     }
   }
 
@@ -403,7 +407,13 @@ export const createComposer = (props: ComposerProps) => {
     })
 
   const slashMenu = createSlashMenu({
-    channels, targets, selectedChannels, draft: () => draft, setDraft, setTab, save,
+    channels, targets, selectedChannels, draft: () => draft, setDraft, setTab, addPart: () => addPart(),
+    // "/now" posts under the same checks as the Post now button.
+    save: async (mode) => {
+      if (mode === "now" && (blocked() || selectedChannels().length === 0)) return
+
+      await save(mode)
+    },
     openFilePicker: () => fileInput.click(),
     addNote: (note) => {
       if (draft.notes.length >= MAX_NOTES) {
@@ -437,10 +447,19 @@ export const createComposer = (props: ComposerProps) => {
     { defer: true },
   )
 
+  /** The send control's way to open its time panel, registered by it; a keystroke without a time asks for the panel and sends nothing. */
+  let openTime: (() => void) | undefined
+  const onOpenTime = (open: () => void) => { openTime = open }
+
   const shortcut = (e: KeyboardEvent) => {
     if (e.currentTarget === bodyInput && slashMenu.onKeyDown(e)) return
 
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && selectedChannels().length > 0 && timeChosen(draft.when, draft.at)) void save(true)
+    if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return
+    e.preventDefault()
+
+    if (!timeChosen(draft.at)) return openTime?.()
+
+    if (!blocked() && selectedChannels().length > 0) void save("schedule")
   }
 
   /** Everything that keeps an account's version from being sent, with the account it is about. */
@@ -466,8 +485,6 @@ export const createComposer = (props: ComposerProps) => {
 
     return first ? `${first.channel.handle}: ${first.issue}` : undefined
   }
-
-  const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
 
   /** A post with copies on networks, not a draft. */
   const everywhere = () => props.post !== undefined && !isDraft(props.post)
@@ -543,9 +560,9 @@ export const createComposer = (props: ComposerProps) => {
   return {
     editNote, attachNote, toggleNote, removeNote, moveNote,
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, waitingForMedia, tab, setTab, altOpen, setAltOpen, noteOpen,
-    setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
+    setNoteOpen, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
-    addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, copies, markable, shortLinks, deleting, setDeleting,
+    addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, onOpenTime, issues, holdup, everywhere, copies, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),

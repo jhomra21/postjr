@@ -203,17 +203,19 @@ test("the composer adds parts to a thread, lists them numbered, previews the cha
   for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
     const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport })
     const page = await context.newPage()
-    const part = (n: number) => page.getByRole("textbox", { name: `Part ${n}`, exact: true })
+    const reply = (n: number) => page.getByRole("textbox", { name: `Reply ${n}`, exact: true })
 
     try {
       await page.goto("/compose")
       await addAccounts(page, x.handle, mastodon.handle)
       await page.getByLabel("Text", { exact: true }).fill(`The launch, in three parts ${tag} ${name}`)
-      await page.getByRole("button", { name: "Add to thread" }).click()
-      await expect(part(2)).toBeFocused()
-      await part(2).fill("First, the calendar now shows a week at a glance.")
-      await page.getByRole("button", { name: "Add to thread" }).click()
-      await part(3).fill("Last, every part posts as a reply, in order.")
+      await page.getByRole("button", { name: "Add reply" }).click()
+      await expect(reply(1)).toBeFocused()
+      await reply(1).fill("First, the calendar now shows a week at a glance.")
+      // The phone's send bar is out of sight while a field has focus, and covers the button once it blurs mid-click.
+      await page.locator(":focus").blur()
+      await page.getByRole("button", { name: "Add reply" }).click()
+      await reply(2).fill("Last, every part posts as a reply, in order.")
 
       const parts = page.getByTestId("thread-part")
       await expect(parts).toHaveCount(2)
@@ -232,9 +234,9 @@ test("the composer adds parts to a thread, lists them numbered, previews the cha
       await page.screenshot({ path: `${dir}/composer-${name}.png`, fullPage: name === "390" })
 
       // A part can be taken out again; the numbers close up.
-      await page.getByRole("button", { name: "Remove part 2" }).click()
+      await page.getByRole("button", { name: "Remove reply 1" }).click()
       await expect(parts).toHaveCount(1)
-      await expect(part(2)).toHaveValue("Last, every part posts as a reply, in order.")
+      await expect(reply(1)).toHaveValue("Last, every part posts as a reply, in order.")
       // Lists show the first part and a quiet count.
       const scheduled = await createThread(request, `Scheduled thread ${tag} ${name}`, ["Two", "Three"])
       expect((await request.post(`/v1/posts/${scheduled.id}/schedule`, { data: { channelIds: [x.channelId], dueAt: later() } })).ok()).toBe(true)

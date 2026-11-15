@@ -25,7 +25,7 @@ import { Channel, Health } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4 as CLIP, fixture, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectVia, consentAs, startUrl } from "../oauth.ts"
 import {
-  addAccounts, attachReceipts, chooseNetwork, createPost, expect, fakeFor, fakePostsOf, json, jsonLine, postNow, publication, Receipt, receiptsFile, schedule, test, unique, untilState,
+  addAccounts, attachReceipts, chooseNetwork, createPost, expect, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, receiptsFile, schedule, test, unique, untilState,
   type APIRequestContext,
 } from "../support.ts"
 
@@ -142,8 +142,7 @@ test("the composer counts the escaped text against LinkedIn's 3,000 characters",
   await expect(page.getByTestId("counter")).toHaveText("0 left")
   await page.getByLabel("Text", { exact: true }).fill(`${exact}(`)
   await expect(page.getByTestId("counter")).toHaveText("2 over")
-  await postNow(page)
-  await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Post now", exact: true })).toBeDisabled()
 
   const refused = await createPost(request, `${exact}(`)
   const response = await request.post(`/v1/posts/${refused.id}/schedule`, { data: { channelIds: [channelId] } })

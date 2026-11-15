@@ -126,8 +126,8 @@ test("on a phone one preview is whole and the others are rows; a row opens to ed
   await expect(text).toHaveValue("Shared on the phone")
   await expect(text).toHaveAttribute("readonly", "")
   await card(second.id).getByRole("button", { name: "Edit this version" }).tap()
-  await page.getByRole("button", { name: "Customize", exact: true }).tap()
-  await page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`).fill("Only for the second account")
+  await page.getByRole("button", { name: "Customize text" }).tap()
+  await page.getByRole("tabpanel").getByLabel(`Text for ${b} on Test network`).fill("Only for the second account")
   await page.getByRole("tab", { name: "Shared" }).tap()
   // The longer copy is the tightest, so it leads; the first account is a row again.
   await expect(card(second.id)).toHaveAttribute("data-edited", "true")
@@ -178,7 +178,7 @@ test("with the keyboard open the focused text box stays above it and the send ba
   // The focused text box scrolled up above the keyboard.
   await expect.poll(fieldRoom).toBeGreaterThanOrEqual(0)
   // The send bar would float mid-screen on iOS, so it is out of sight while typing.
-  await expect(page.getByTestId("send-bar")).toBeHidden()
+  await expect(page.getByTestId("send-control")).toBeHidden()
   await page.screenshot({ path: test.info().outputPath("phone-keyboard.png") })
 
   // Keyboard closed: the extra room goes away.
@@ -205,10 +205,10 @@ test("with the keyboard open a popover is placed inside the visible area, not be
     viewport.dispatchEvent(new Event("resize"))
   }, 520)
 
-  // The time field follows the words, so it is brought into the part the keyboard leaves visible.
-  await page.getByRole("button", { name: "Choose when to post" }).evaluate((node) => node.scrollIntoView({ block: "start" }))
-  await page.getByRole("button", { name: "Choose when to post" }).click()
-  const menu = page.getByRole("dialog", { name: "When to post" })
+  // The send bar steps aside while the keyboard is up, so the popover that can open then is the accounts menu; it is brought into the part the keyboard leaves visible.
+  await page.getByRole("button", { name: "Add recipient" }).evaluate((node) => node.scrollIntoView({ block: "start" }))
+  await page.getByRole("button", { name: "Add recipient" }).click()
+  const menu = page.getByRole("dialog", { name: "Accounts and groups" })
   await expect(menu).toBeVisible()
   await settled(menu)
   const box = (await menu.boundingBox())!
@@ -293,12 +293,13 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
   const controls = [
     page.getByRole("button", { name: "Edit image 1" }),
     strip.getByRole("button", { name: "Remove image 1 from the canvas" }),
-    page.getByRole("button", { name: "Customize per account" }),
+    page.getByRole("button", { name: "Add reply" }),
     page.getByRole("button", { name: "Show drafts" }),
     page.getByRole("button", { name: "Post actions" }),
     page.getByRole("button", { name: "Remove image 1", exact: true }),
     page.getByRole("button", { name: "Save draft" }),
-    page.getByRole("button", { name: "Choose a time", exact: true }),
+    page.getByRole("button", { name: "Tomorrow 9:00" }),
+    page.getByRole("button", { name: "Post now", exact: true }),
   ]
 
   // A 44 px square around the control's centre belongs to the control: its edge midpoints hit it, not what lies under it.
@@ -306,8 +307,9 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
   const missed: Array<Array<string | null>> = []
 
   for (const control of controls) {
-    await control.scrollIntoViewIfNeeded()
     missed.push(await control.evaluate((el) => {
+      // Centred, so the fixed send bar at the screen's foot does not cover a control that was only scrolled to the edge.
+      el.scrollIntoView({ block: "center" })
       const box = el.getBoundingClientRect()
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
 

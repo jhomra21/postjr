@@ -173,16 +173,11 @@ test("record the real-app footage for the Classic video", async ({ browser, base
   }
 
   // A time, chosen from the fixed clock: tomorrow at 9.
-  const choose = page.getByRole("button", { name: "Choose a time", exact: true })
-  await glide(page, choose)
-  await choose.click()
   const tomorrow = page.getByRole("button", { name: "Tomorrow 9:00" })
   await glide(page, tomorrow)
   await pause(400)
   await tomorrow.click()
   await pause(1100)
-  await page.keyboard.press("Escape")
-  await pause(500)
   const send = page.getByRole("button", { name: /^Schedule · / })
   await expect(send).toBeEnabled()
   await glide(page, send)

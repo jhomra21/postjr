@@ -21,13 +21,17 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **Settings shows one section per tab (`/settings?section=`); from 1024px the tabs are a left rail beside the section, on a phone one selector. Destructive actions sit in a Danger zone row at the bottom of the Account section and open a confirmation dialog; they are never a tab. Sign-in methods stay in the Account section, and each one has its own action on its row ("Link Google", "Add passkey"). An account signs in with at most one of GitHub or Google: once one is linked the other is not offered, and the server refuses it.**
   Why: tabs keep each section short; a delete action does not belong beside routine settings.
   <!-- 2026-11-12: "Keep tabs, add Danger zone"; round 12: owner kept sign-in methods in Account with per-row actions; 2026-11-13: "Settings: section tabs become a left rail on desktop." -->
-- **The composer is one page: on desktop the canvas with the editor docked over it; on a phone the editor in flow. There is no Write/Canvas switch. The canvas shows a clear dot grid and names itself beside its zoom controls ("Canvas · drop images, videos or notes here…").**
+- **The composer is one page: on desktop the canvas with the editor docked over it; on a phone the editor in flow. The tray docks over the canvas; on a phone it is the page. There is no Write/Canvas switch. The canvas shows a clear dot grid and names itself beside its zoom controls ("Canvas · drop images, videos or notes here…").**
   Why: two views of one composer made people choose a layout before writing, and every feature had to be built twice. A faint, unnamed canvas read as page background, not a place to keep files.
   <!-- 2026-11-14: "It's also hard to tell that it's a canvas, so maybe we should have some text showing that it is a canvas" -->
   <!-- 2026-11-12: "For new post I don't want Write and Canvas, I just want Canvas. If there are any features exclusive to Write, put them in Canvas. We shouldn't have two options." / "If phones can't use canvas then they use just the composer, but desktop shouldn't see two options." -->
-- **The composer card is at most five rows at rest: To, the copy heading, the message, the message bar, the send footer (a phone's send footer is its fixed bar). It has one divider, above the send footer. The message bar is the message's last line, with no divider above it: Attach media, "Add to thread", "Shorten links" (only while the text holds a link), and the counter at the right. Help text and rarely used actions ("Ask a client to approve…", Delete) live in the "…" menu, not in a row of their own. The time pill carries its zone.**
-  Why: three divided rows of controls under the text (attach and limits, delivery details, send) took as much room as the message and gave the eye three left edges and four right edges to scan.
+- **The composer is a tray of five zones in one order at every width: the title row with the post's own actions (Save draft with its save icon, the "…" menu, Drafts), the recipients ("To", then one tab per version), the thread, notices, and the send zone. A writing card holds only content: the text, its media, and a message bar with Attach media at the left and the counter at the right. It has no divider. The tray has one, above the send zone. Nothing in the composer changes place by window width; controls wrap or shorten their labels by the room their container has. Help text and rarely used actions ("Ask a client to approve…", Delete) live in the "…" menu.**
+  Why: recipients, versions and send controls inside the card made it a form with a text field in it, and a second layout under 768px moved the time away from the button that uses it.
+  <!-- 2026-11-15: "it looks like we have two different designs, one for smaller screens and one for normal screens" / "The composer is for the text ... for the media ... I think account selections should move out of it. Also, stuff like shared copy, customize per account" / "save draft can also move out of the composer because it's for the post itself and maybe we add an icon like a floppy disk" -->
   <!-- 2026-11-14: "our composer doesn't look balanced ... all the rows on the bottom are kind of doing too much and could be combined" -->
+- **A reply is its own writing card under the post it answers, joined by a line that carries its timing ("Right away", "After 30 minutes"). Each card takes its own media, and a dropped file goes to the card under the pointer. The control is "Add reply"; cards are "Reply 1", "Reply 2".**
+  Why: parts drawn as rows of one card did not read as posts, and "Add to thread" named a container, not the act.
+  <!-- 2026-11-15: "when we press add to thread, it should add another composer ... with some visual like line or something connecting them ... the reply can also include its own media" -->
 - **Anything that shows a post (a row, a calendar card, a popover) also shows where it goes, at least as network marks, at every width. It is never screen-reader-only at common widths.**
   Why: "which network is this going to?" is the first question about a scheduled post. Hiding the accounts at 1440px to fit a state word made every reviewer rank the calendar last.
   <!-- 2026-11-12: round 11 reviews, all four -->
@@ -37,7 +41,7 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **A set (a post's recipients, a group's members) appears in one control. Recipients are chips that wrap to more lines, collapsing to "+N" only past 6; there is no extra text line listing the networks.**
   Why: each chip already carries its network badge; repeating the set as chips, a text line and a list makes the reader compare three copies.
   <!-- 2026-11-12: owner agreed with the recommendation (Opus r11: recipients shown three times) -->
-  In the composer "To", the chips and the add control are one left-aligned group at every width: the label in its own column, the chips wrapping beside it, the add control straight after the last chip. A wrapped line starts under the first chip.
+  In the composer "To", the chips and the add control are one left-aligned group at every width, and each chip has its remove button at every width: the label in its own column, the chips wrapping beside it, the add control straight after the last chip. A wrapped line starts under the first chip.
   Why: on a phone the label sat at the left edge and "Add recipient" at the right, 250px apart, with the chips on a line below both, so the three parts of one control looked unrelated.
   <!-- 2026-11-14: "On mobile, the 'To' label and the dotted 'Add recipient' button are super separate ... things look randomly placed" -->
 - **The calendar's view switch holds only calendar views (Month, Week). The Agenda is its own page, reached from the sidebar, with no view switch; its Drafts column starts level with the title. Today keeps the current view and marks today with a short ring; the week's hours fill the frame to its bottom on any screen.**
@@ -79,7 +83,7 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **Recipient chips in the composer are the network logo and the handle at every width, never a photo.**
   Why: the compact-summary rule above; a photo with a 14px badge hides the network.
   <!-- 2026-11-13: round 19 reviews (chips differed between desktop and phone) -->
-- **Text fields start at 160–220px and grow with their content (`field-sizing: content`); attached media sits 12px under the text it belongs to, inside the message: before the thread's later parts and before any control. A field never stretches to fill the screen.**
+- **Text fields start at 160–220px and grow with their content (`field-sizing: content`); attached media sits 12px under the text it belongs to, inside its own card, before the message bar. A field never stretches to fill the screen.**
   Why: a full-height editor left 330px of empty space between two lines of text and their image; with "Add to thread" between them the tiles sat 54px under the text and read as a separate section.
   <!-- 2026-11-12: round 11 reviews; 2026-11-14: "Move attachments to be where the text is so it feels like it's part of the message" -->
 
@@ -97,9 +101,10 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **On a phone, New post is a 44px icon button in the top bar beside Search. Nothing floats over the content.**
   Why: a floating button covers row menus and states while the list scrolls.
   <!-- 2026-11-12: "Yes, move it to the top bar"; why confirmed by the owner -->
-- **The composer never fills in a send time. Schedule stays disabled, saying "Choose a time", until one is chosen.**
-  Why: a default time publishes at a moment the person never chose.
+- **The composer never fills in a send time, and a keystroke never publishes. With no time chosen the send control shows Post now and the quick times (In 1 hour, Tomorrow 9:00, Next Monday 9:00, Pick a time…); a quick time sets the time and sends nothing. With a time chosen the control is one split button, "Schedule · Tomorrow 9:00" with the zone, and the time is shown nowhere else.**
+  Why: a default time publishes at a moment the person never chose; a time shown in a pill and again in the button wrapped the footer and read as two settings.
   <!-- 2026-11-12: owner decision; why confirmed by the owner -->
+  <!-- 2026-11-15: "We schedule the time on the left button, and then the right button repeats the same thing. Why not just make it one button?" / "a quick option to post it now" and "the preset times ... as easily accessible as post now" / "Choosing a time and the schedule button should be one, not two separate interactions or buttons." -->
 - **When a network refuses the content, the fix leads ("Fix image", "Fix video", "Edit post") and Retry comes second or goes in the menu. The reason is shown in full. Identical failures do not each get a solid primary button.**
   Why: sending the same image again fails the same way; several solid buttons leave the eye nowhere to land.
   <!-- 2026-11-12: rounds 8 to 11 -->

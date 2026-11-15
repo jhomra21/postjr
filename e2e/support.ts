@@ -349,21 +349,26 @@ export const addAccounts = async (page: Page, ...handles: Array<string>) => {
   }
 
   await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
 }
 
-/** Schedules the composer for a local date and time ("2030-06-01T09:30"; "" clears the field) through the split button's menu. */
+/** Sets the composer's time to a local date and time ("2030-06-01T09:30"; "" clears the field) in the time panel, then closes it. The send control then reads "Schedule · …". */
 export const scheduleAt = async (page: Page, at: string) => {
-  await page.getByRole("button", { name: "Choose when to post" }).click()
-  await page.getByRole("radio", { name: "Schedule…" }).check()
+  await page.getByTestId("time-trigger").click()
   await page.getByLabel("Publish at").fill(at)
   await page.keyboard.press("Escape")
 }
 
-/** Chooses "Post now" in the composer's When control: a new post starts with no time chosen, and its button only asks for one. */
-export const postNow = async (page: Page) => {
-  await page.getByRole("button", { name: "Choose when to post" }).click()
-  await page.getByRole("radio", { name: "Post now" }).check()
-  await page.keyboard.press("Escape")
+/** The composer's "Post now": the primary action while no time is chosen. */
+export const postNowButton = (page: Page) => page.getByRole("button", { name: "Post now", exact: true })
+
+/** Publishes the composer's post at once: one press of "Post now". */
+export const postNow = (page: Page) => postNowButton(page).click()
+
+/** Gives one account its own text: opens its version tab and presses "Customize text". */
+export const customizeFor = async (page: Page, handle: string | RegExp) => {
+  await page.getByRole("tab", { name: handle }).click()
+  await page.getByRole("button", { name: "Customize text" }).click()
 }
 
 /** Opens the sidebar's account menu, which holds Sign out. */
