@@ -194,7 +194,7 @@ const COPY: Record<Id, Copy> = {
     lede: "Upload a vertical or square video, choose who can see it, and pick a time. PostJr sends it to your channel when the time comes. The connection is ready and waits for Google's app verification.",
     soon: "YouTube Shorts is coming soon. PostJr cannot connect to YouTube until Google verifies the app, and Google has not yet. Until then you can write and check posts against these limits, but not send them.",
     waitingOn: "Google",
-    counted: "The first line is the title, cut to 100 characters; the whole text is the description, up to 5,000 bytes.",
+    counted: "The title is yours to edit, up to 100 characters (the first line until you change it); the whole text is the description, up to 5,000 bytes.",
     does: [
       "Asks for the choices YouTube requires on every upload: who can see it, and whether it is made for kids.",
       "Refuses a video that is wider than tall or longer than 3 minutes, and says how to fix it.",

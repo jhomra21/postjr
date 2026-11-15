@@ -298,8 +298,8 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
     .handle("disconnect", ({ params }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
-        yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
-        yield* announce(yield* disconnectChannel(params.id))
+        const row = yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
+        yield* announce(yield* disconnectChannel(row))
       }),
     ),
 )

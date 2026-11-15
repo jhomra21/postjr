@@ -2,6 +2,7 @@ import type { Channel } from "@postjr/domain/api"
 import type { JSX } from "@solidjs/web"
 import { createSignal, For, Show } from "solid-js"
 import { channelName, NETWORK_COLORS } from "../format.ts"
+import { YouTubeIcon } from "./Marks.tsx"
 import { NETWORK_LOGOS } from "./network-logos.ts"
 
 /** What is shown of an account; a `Channel` fits. */
@@ -16,6 +17,9 @@ const SIZES = {
 
 export type AccountSize = keyof typeof SIZES
 
+/** The YouTube icon in a calendar card's 20px mark: the widest that fits the disc. */
+const YOUTUBE_ICON_PX = 16
+
 const initialOf = (c: AccountChannel) => (Array.from(c.displayName?.trim() || c.handle.replace(/^@/, ""))[0] ?? "?").toUpperCase()
 
 /**
@@ -29,6 +33,8 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
   // The address that failed, so a new one gets a fresh try.
   const [failed, setFailed] = createSignal<string | null>(null)
   const colour = () => NETWORK_COLORS[props.channel.network]
+  // YouTube's icon keeps its own colours on a plain ground (youtube.com/yt/brand), so it never takes the network tint.
+  const youtube = () => props.channel.network === "youtube"
   const picture = () => (props.channel.avatarUrl !== failed() ? props.channel.avatarUrl : null)
 
   // `xs` has no photo and no badge: the logo is the whole mark, on a disc tinted with the network colour.
@@ -47,12 +53,14 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
         fallback={
           <span
             class="flex size-full items-center justify-center rounded-full ring-1 ring-foreground/10 ring-inset"
-            style={{ background: `color-mix(in srgb, ${colour()} 14%, var(--color-card))`, color: colour() }}
+            style={{ background: youtube() ? "var(--color-card)" : `color-mix(in srgb, ${colour()} 14%, var(--color-card))`, color: colour() }}
             aria-hidden="true"
           >
-            <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
-              <path d={NETWORK_LOGOS[props.channel.network]} />
-            </svg>
+            <Show when={!youtube()} fallback={<YouTubeIcon width={YOUTUBE_ICON_PX} />}>
+              <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
+                <path d={NETWORK_LOGOS[props.channel.network]} />
+              </svg>
+            </Show>
           </span>
         }
       >
@@ -73,12 +81,14 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
         </Show>
         <span
           class="absolute right-0 bottom-0 flex items-center justify-center rounded-full text-white ring-2 ring-card"
-          style={{ width: `${size().badge}px`, height: `${size().badge}px`, background: colour() }}
+          style={{ width: `${size().badge}px`, height: `${size().badge}px`, background: youtube() ? "var(--color-card)" : colour() }}
           aria-hidden="true"
         >
-          <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
-            <path d={NETWORK_LOGOS[props.channel.network]} />
-          </svg>
+          <Show when={!youtube()} fallback={<YouTubeIcon width={size().badge - 2} />}>
+            <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
+              <path d={NETWORK_LOGOS[props.channel.network]} />
+            </svg>
+          </Show>
         </span>
       </Show>
     </span>

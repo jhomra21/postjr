@@ -7,6 +7,7 @@ import type { CopyGroup } from "../copies.ts"
 import { useAction } from "../form.ts"
 import { channelName, excerpt, fixLabel, formatDateTime, inInbox, NETWORK_LABELS, partsStatus, partStates, type ShownState, shownState, STATE_BADGES, STATE_LABELS, stageLabel, worstLabel, worstState } from "../format.ts"
 import { type AccountChannel, Account, AccountSet } from "./Account.tsx"
+import { YouTubeIcon } from "./Marks.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
 import { Badge } from "../ui/badge.tsx"
@@ -233,6 +234,15 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
       <Show when={p().deletion === "pending"}><p class="t-meta mt-1 text-muted-foreground">Deleting from {network()}…</p></Show>
       <Show when={p().deletion === "deleted"}>
         <p class="t-meta mt-1 text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Deleted in PostJr only" : `Deleted from ${network()}`}</p>
+      </Show>
+      {/* YouTube's branding rules: its icon, where a YouTube video is shown, links to that video. */}
+      <Show when={p().network === "youtube" && p().state === "published" && p().deletion !== "deleted" ? p().externalUrl : null}>
+        {(url) => (
+          <a class="t-meta relative z-10 mt-1 inline-flex items-center gap-1.5 text-primary underline underline-offset-[3px]" href={url()} target="_blank" rel="noopener noreferrer" data-testid="youtube-attribution">
+            <YouTubeIcon width={18} />
+            Watch on YouTube
+          </a>
+        )}
       </Show>
       <Show when={isMarkable(p())}><MarkDeleted publication={p()} /></Show>
       <Show when={deletable() && confirming()}>

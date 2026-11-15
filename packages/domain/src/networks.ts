@@ -225,20 +225,24 @@ export interface YouTubeSettings {
   readonly privacy?: YouTubePrivacy | undefined
   /** status.selfDeclaredMadeForKids: true when the Short is made for children. */
   readonly madeForKids?: boolean | undefined
+  /** The video's title as the person set it; absent, the text's first line (`youtubeTitle`). */
+  readonly title?: string | undefined
 }
 
 export const YOUTUBE_TITLE_MAX = 100
 export const YOUTUBE_DESCRIPTION_BYTES = 5000
 export const YOUTUBE_SHORT_MAX_MS = 3 * 60_000
 
-const lineSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
-
-/** A Short's title: the post's first line, cut after at most YOUTUBE_TITLE_MAX characters without splitting a character. */
+/**
+ * A Short's suggested title: the post's first line, cut to YOUTUBE_TITLE_MAX UTF-16 units, the length the API checks (the
+ * same unit as the description counter, so it never undercounts). A cut never leaves half a surrogate pair. An
+ * accent written as a base letter and a combining mark counts as two characters, as it does for YouTube.
+ */
 export const youtubeTitle = (text: string): string => {
   const first = text.trim().split(/\r?\n/, 1)[0]!.trim()
-  const chars = Array.from(lineSegmenter.segment(first), (s) => s.segment)
+  const cut = first.slice(0, YOUTUBE_TITLE_MAX)
 
-  return chars.slice(0, YOUTUBE_TITLE_MAX).join("").trimEnd()
+  return (/[\uD800-\uDBFF]$/.test(cut) && first.length > cut.length ? cut.slice(0, -1) : cut).trimEnd()
 }
 
 const pacificClock = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric" })
@@ -270,10 +274,26 @@ export const TELEGRAM_VIDEO_BYTES = 50_000_000
 /** A bot may delete its own message only within 48 hours of sending it (deleteMessage). */
 export const TELEGRAM_DELETE_WINDOW_MS = 48 * 60 * 60_000
 
-/** What the API refuses in a post's YouTube choices, as messages. */
-export const youtubeProblems = (settings: YouTubeSettings | undefined): ReadonlyArray<string> => [
+/** The two choices PostJr requires of every Short, though the API itself treats both as optional. */
+export const youtubeChoiceProblems = (settings: YouTubeSettings | undefined): ReadonlyArray<string> => [
   ...(settings?.privacy ? [] : ["Choose who can see this YouTube Short."]),
   ...(settings?.madeForKids === undefined ? ["Say whether this YouTube Short is made for kids."] : []),
+]
+
+/** What YouTube refuses in a title: nothing, more than 100 characters, or < and >. A title is refused, never cut. */
+export const youtubeTitleProblems = (title: string): ReadonlyArray<string> => [
+  ...(title.trim() === "" ? ["Give this YouTube Short a title."] : []),
+  ...(title.length > YOUTUBE_TITLE_MAX ? [`A YouTube title takes up to ${YOUTUBE_TITLE_MAX} characters; this has ${title.length}.`] : []),
+  ...(/[<>]/.test(title) ? ["A YouTube title cannot contain < or >."] : []),
+]
+
+/** The title a Short goes up with: the person's, or the first line of its text when they set none. */
+export const youtubeTitleOf = (settings: YouTubeSettings | undefined, text: string): string => settings?.title ?? youtubeTitle(text)
+
+/** What the API refuses in a post's YouTube choices and title, as messages. `text` is the copy's text, which the title falls back to. */
+export const youtubeProblems = (settings: YouTubeSettings | undefined, text: string): ReadonlyArray<string> => [
+  ...youtubeChoiceProblems(settings),
+  ...youtubeTitleProblems(youtubeTitleOf(settings, text)),
 ]
 
 /**
@@ -658,7 +678,6 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         extra: (text) =>
           /[<>]/.test(text) ? "YouTube does not allow < or > in a title or description."
           : utf8Bytes(text) > YOUTUBE_DESCRIPTION_BYTES ? `YouTube allows descriptions up to ${YOUTUBE_DESCRIPTION_BYTES} bytes; this has ${utf8Bytes(text)}.`
-          : youtubeTitle(text) === "" ? "A YouTube Short needs a title: start the text with it."
           : undefined,
         maxImages: 0,
         requiresMedia: true,

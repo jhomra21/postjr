@@ -10,10 +10,10 @@ import { AccountMark } from "../Marks.tsx"
 import { MOCKED, NetworkMock } from "./NetworkMock.tsx"
 import { MediaGrid } from "./PreviewMedia.tsx"
 import { tiktokDraft, TikTokPrivacyInline, type TikTokDraft } from "../TikTokSettings.tsx"
-import { pinterestProblems, redditProblems, redditSubredditOf, tiktokProblems, youtubeProblems } from "@postjr/domain/networks"
+import { pinterestProblems, redditProblems, redditSubredditOf, tiktokProblems, youtubeChoiceProblems, youtubeTitle, youtubeTitleProblems } from "@postjr/domain/networks"
 import { pinterestDraft, PinterestBoardsInline, type PinterestDraft } from "../PinterestSettings.tsx"
 import { redditDraft, RedditFlairInline, RedditMarksInline, type RedditDraft, RedditSubredditInline } from "../RedditSettings.tsx"
-import { youtubeDraft, YouTubeKidsInline, YouTubePrivacyInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
+import { youtubeDraft, YouTubeKidsInline, YouTubePrivacyInline, YouTubeTitleInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
 import { Button } from "../../ui/button.tsx"
 
 /**
@@ -69,7 +69,11 @@ export const Preview = (props: {
   const youtubeHere = () => props.onYouTube !== undefined && network() === "youtube"
   const pinterestHere = () => props.onPinterest !== undefined && network() === "pinterest"
   const redditHere = () => props.onReddit !== undefined && network() === "reddit"
-  const chosenHere = (): ReadonlyArray<string> => (tiktokHere() ? tiktokProblems(undefined).slice(0, 1) : youtubeHere() ? youtubeProblems(undefined) : pinterestHere() ? pinterestProblems(undefined) : redditHere() ? redditProblems(undefined) : [])
+  const chosenHere = (): ReadonlyArray<string> => (tiktokHere() ? tiktokProblems(undefined).slice(0, 1) : youtubeHere() ? youtubeChoiceProblems(undefined) : pinterestHere() ? pinterestProblems(undefined) : redditHere() ? redditProblems(undefined) : [])
+  const youtubeSettingsOf = () => props.draft.youtube[props.channel.id] ?? youtubeDraft()
+  /** The title YouTube shows: the person's, or the text's first line. */
+  const youtubeTitleShown = () => youtubeSettingsOf().title ?? youtubeTitle(shown())
+  const youtubeTitleInvalid = () => youtubeTitleProblems(youtubeTitleShown()).length > 0
   const issues = () => (props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft).filter((issue) => !chosenHere().includes(issue)) : [])
   /** What is wrong, said once in the header; numbers live in the editor's footer. A reviewer's card has none. */
   const status = () => (props.onText ? statusOf(props.channel, props.draft) : null)
@@ -214,6 +218,7 @@ export const Preview = (props: {
               media={media()}
               place={place()}
               reddit={{ subreddit: redditSubredditOf(props.draft.reddit[props.channel.id]?.subreddit ?? "") ?? "", flair: props.draft.reddit[props.channel.id]?.flairText ?? "" }}
+              youtubeTitle={props.draft.youtube[props.channel.id]?.title ?? undefined}
             />
           </div>
         </Show>
@@ -260,13 +265,22 @@ export const Preview = (props: {
             </label>
           </Show>
           <Show when={youtubeHere()}>
+            <label class="flex w-full items-center gap-1.5">
+              Title
+              <YouTubeTitleInline draft={youtubeSettingsOf()} suggestion={youtubeTitle(shown())} invalid={youtubeTitleInvalid()} onChange={(patch) => props.onYouTube?.(patch)} />
+              <Show when={youtubeSettingsOf().title !== null}>
+                <button class="rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => props.onYouTube?.({ title: null })}>
+                  Use first line
+                </button>
+              </Show>
+            </label>
             <label class="inline-flex items-center gap-1.5">
               Who can see it
-              <YouTubePrivacyInline draft={props.draft.youtube[props.channel.id] ?? youtubeDraft()} onChange={(patch) => props.onYouTube?.(patch)} />
+              <YouTubePrivacyInline draft={youtubeSettingsOf()} onChange={(patch) => props.onYouTube?.(patch)} />
             </label>
             <label class="inline-flex items-center gap-1.5">
               Made for kids
-              <YouTubeKidsInline draft={props.draft.youtube[props.channel.id] ?? youtubeDraft()} onChange={(patch) => props.onYouTube?.(patch)} />
+              <YouTubeKidsInline draft={youtubeSettingsOf()} onChange={(patch) => props.onYouTube?.(patch)} />
             </label>
           </Show>
           <Show when={pinterestHere()}>

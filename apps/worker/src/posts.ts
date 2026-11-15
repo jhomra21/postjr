@@ -540,7 +540,7 @@ const validateTarget = (
   const problems = [
     ...parts.flatMap(named),
     ...(target.network === "tiktok" ? tiktokProblems(variant?.tiktok, mainFacts.some((m) => m.kind === "image")) : []),
-    ...(target.network === "youtube" ? youtubeProblems(variant?.youtube) : []),
+    ...(target.network === "youtube" ? youtubeProblems(variant?.youtube, text) : []),
     ...(target.network === "pinterest" ? pinterestProblems(variant?.pinterest) : []),
     ...(target.network === "reddit" ? [...redditProblems(variant?.reddit), ...redditMediaProblems(text, mainFacts.some((m) => m.kind === "image"))] : []),
     ...(variant?.xCommunityId

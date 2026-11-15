@@ -42,6 +42,8 @@
  *
  * POST /__reddit/revoke?handle= ends the handle's Reddit grant the same way.
  *
+ * POST /__youtube/knobs?handle= { refuse, retryAfterS, accept, loseAnswerOfChunk, expireAfter } sets what only YouTube's fake has (e2e/fake/youtube.ts).
+ *
  * GET /__tiktok/refresh-token?handle= and /__x/refresh-token?handle= answer
  * the handle's newest TikTok or X refresh token, so a test can use it up as
  * a lost refresh answer would.
@@ -75,7 +77,7 @@ import { xFake } from "./fake/x.ts"
 import { telegramFake } from "./fake/telegram.ts"
 import { slackFake } from "./fake/slack.ts"
 import { redditFake } from "./fake/reddit.ts"
-import { youtubeFake } from "./fake/youtube.ts"
+import { youtubeFake, type YouTubeKnobs } from "./fake/youtube.ts"
 import { discordFake } from "./fake/discord.ts"
 import { pinterestFake } from "./fake/pinterest.ts"
 
@@ -384,6 +386,13 @@ const server = Bun.serve({
 
     if (route === "POST /__reddit/revoke") {
       reddit.revoke(url.searchParams.get("handle") ?? "")
+
+      return Response.json({ ok: true })
+    }
+
+    if (route === "POST /__youtube/knobs") {
+      // SAFETY: only e2e/specs/youtube.spec.ts's youtubeKnobs() calls this, with a YouTubeKnobs.
+      youtube.configure(url.searchParams.get("handle") ?? "", (await req.json()) as YouTubeKnobs)
 
       return Response.json({ ok: true })
     }

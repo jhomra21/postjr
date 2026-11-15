@@ -6,7 +6,7 @@ import { Avatar } from "../Account.tsx"
 import { tiktokIssues } from "../TikTokSettings.tsx"
 import { pinterestIssues } from "../PinterestSettings.tsx"
 import { redditIssues } from "../RedditSettings.tsx"
-import { youtubeIssues } from "../YouTubeSettings.tsx"
+import { youtubeChoicesMissing } from "../YouTubeSettings.tsx"
 
 const tabClass = (on: boolean) =>
   `t-meta relative inline-flex h-8 [@media(hover:none)]:h-11 max-w-[280px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-field px-2.5 font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
@@ -127,7 +127,7 @@ const VersionTabs = (props: {
                 <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
                 <span class="font-normal text-rust-ink">needs choices</span>
               </Show>
-              <Show when={(c.network === "youtube" && youtubeIssues(props.youtube[c.id]).length > 0) || (c.network === "pinterest" && pinterestIssues(props.pinterest[c.id]).length > 0)}>
+              <Show when={(c.network === "youtube" && youtubeChoicesMissing(props.youtube[c.id]).length > 0) || (c.network === "pinterest" && pinterestIssues(props.pinterest[c.id]).length > 0)}>
                 <span class="sr-only"> · </span>
                 <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
                 <span class="font-normal text-rust-ink">needs choices</span>

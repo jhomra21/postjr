@@ -246,6 +246,26 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await page.screenshot({ path: join(OUT, `legal${path.replace("/", "-")}.png`), fullPage: true, animations: "disabled" })
     }
 
+    // YouTube API Services review: the policy names the API, links Google's policy, says what is stored and why, how to revoke, when it goes, and who to ask.
+    await page.goto(`${origin}/privacy`)
+    const privacy = page.locator("main")
+    await expect(privacy.getByRole("heading", { level: 2, name: "YouTube" })).toBeVisible()
+    await expect(privacy).toContainText("YouTube API Services")
+    await expect(privacy.getByRole("link", { name: "Google Privacy Policy" })).toHaveAttribute("href", "https://policies.google.com/privacy")
+    await expect(privacy.getByRole("link", { name: "YouTube Terms of Service" })).toHaveAttribute("href", "https://www.youtube.com/t/terms")
+    await expect(privacy.getByRole("link", { name: "your Google Account's permissions page" })).toHaveAttribute("href", "https://security.google.com/settings/security/permissions")
+
+    for (const stored of ["channel's id, handle, name and picture", "ids of the videos PostJr uploaded", "Disconnect", "revokes PostJr's access at Google", "within 30 days", "at least every 30 days"]) await expect(privacy).toContainText(stored)
+    await expect(privacy.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
+    await expect(privacy).not.toContainText("whoever runs this PostJr")
+
+    await page.goto(`${origin}/terms`)
+    await expect(page.locator("main").getByRole("link", { name: "YouTube Terms of Service" })).toHaveAttribute("href", "https://www.youtube.com/t/terms")
+    await expect(page.locator("main")).toContainText("When you use PostJr's YouTube features you agree to be bound by the")
+
+    await page.goto(`${origin}/data-deletion`)
+    await expect(page.locator("main")).toContainText("revokes PostJr's access at Google")
+
     await page.close()
   } finally {
     await close(server)

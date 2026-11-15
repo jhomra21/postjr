@@ -28,6 +28,8 @@ export interface MockProps {
   readonly place: MediaPlace
   /** Reddit only: where the post goes and the flair chosen for it, as the person set them. */
   readonly reddit?: { readonly subreddit: string; readonly flair: string }
+  /** YouTube: the title the person set, which the Shorts card shows in place of the text's first line. */
+  readonly youtubeTitle?: string | undefined
 }
 
 /** The media a part shows: the post's (part 0) or the reply's own. */
@@ -402,8 +404,8 @@ const YouTubeMock = (props: { readonly m: MockProps }) => {
   const small = () => props.m.place === "canvas"
   const icon = () => (small() ? "size-6" : "size-[30px]")
   const rail = "drop-shadow-[0_1px_2px_rgba(0,0,0,.45)]"
-  /** Shorts shows the title, the text's first line cut to 100 characters, never the description. */
-  const title = (): MockProps => ({ ...props.m, text: youtubeTitle(props.m.text), split: null })
+  /** Shorts shows the title (the person's, or the text's first line cut to 100 characters), never the description. */
+  const title = (): MockProps => ({ ...props.m, text: props.m.youtubeTitle ?? youtubeTitle(props.m.text), split: null })
 
   return (
     <div class="mock-font px-3 py-3">
