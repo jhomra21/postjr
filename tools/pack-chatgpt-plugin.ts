@@ -24,9 +24,11 @@ const files = (dir: string): Array<string> =>
 
 const u16 = (n: number) => new Uint8Array([n & 255, (n >> 8) & 255])
 const u32 = (n: number) => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255])
+
 // A fixed date keeps the bytes the same for the same files.
 const time = u16(0)
 const date = u16(((2026 - 1980) << 9) | (1 << 5) | 1)
+
 
 const locals: Array<Uint8Array> = []
 const centrals: Array<Uint8Array> = []
@@ -50,5 +52,7 @@ const size = centrals.reduce((sum, c) => sum + c.length, 0)
 const end = [u32(0x06054b50), u16(0), u16(0), u16(centrals.length), u16(centrals.length), u32(size), u32(offset), u16(0)]
 
 mkdirSync(join(root, "dist"), { recursive: true })
+
 await Bun.write(out, new Blob([...locals, ...centrals, ...end]))
+
 console.log(`${out}: ${centrals.length} files`)

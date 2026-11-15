@@ -56,15 +56,19 @@ for (const mode of ["legacy", "auto"] as const) {
       "describe_media", "disconnect_channel", "get_billing", "get_media", "get_post", "get_publication", "get_reddit_options", "get_tiktok_options", "list_channels", "list_feeds", "list_groups", "list_pinterest_boards", "list_posts", "list_publications", "list_review", "list_series", "list_webhooks",
       "mark_publication_deleted", "preview_feed", "remove_feed", "resolve_comment", "resolve_publication", "revoke_review_link", "schedule_post", "set_review_requirement", "test_webhook", "update_feed", "update_group", "update_post", "upload_media_from_url", "wait_for_publications", "whoami",
     ])
+
     // Claude's and ChatGPT's directories reject a tool with no title or with a missing hint.
     for (const t of tools) {
       expect(t.title, t.name).toBeTruthy()
       expect(t.name.length, t.name).toBeLessThanOrEqual(64)
       expect(t.description, t.name).toBeTruthy()
       expect(t.annotations, t.name).toEqual({ title: t.title, readOnlyHint: expect.any(Boolean), destructiveHint: expect.any(Boolean), idempotentHint: expect.any(Boolean), openWorldHint: expect.any(Boolean) })
+
       // A read changes nothing, so it is neither destructive nor repeated for effect.
       if (t.annotations!.readOnlyHint) expect(t.annotations, t.name).toMatchObject({ destructiveHint: false, idempotentHint: true })
+
       if (/^(list|get|check_post|preview|wait)/.test(t.name)) expect(t.annotations!.readOnlyHint, t.name).toBe(true)
+
       if (/^(delete|cancel|disconnect|remove|revoke)/.test(t.name)) expect(t.annotations, t.name).toMatchObject({ readOnlyHint: false, destructiveHint: true })
     }
 
