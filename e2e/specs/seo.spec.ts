@@ -108,7 +108,7 @@ test("every page of the public site is ready for search", async ({ browser }) =>
         expect(app?.offers?.price, path).toBe("29.00")
       }
 
-      // Every local link and asset the page uses answers 200 (a redirect to the app is allowed for the legal links).
+      // Every local link and asset the page uses answers 200 (a 301 is allowed for the short redirects in _redirects).
       const refs = [...html.matchAll(/(?:href|src)="(\/[^"#]*)"/g)].map((m) => m[1] ?? "")
 
       for (const ref of refs.filter((r) => !r.startsWith("//") && !checked.has(r))) {
@@ -122,8 +122,8 @@ test("every page of the public site is ready for search", async ({ browser }) =>
     expect(notFound.status).toBe(404)
     expect(await notFound.text()).toContain('content="noindex')
 
-    // The legal links on postjr.com keep redirecting to the app.
-    expect((await get("/privacy")).status).toBe(301)
+    // The legal pages are built pages in the sitemap.
+    for (const path of ["/privacy", "/terms", "/data-deletion"]) expect(listed, path).toContain(`${SITE}${path}`)
 
     // Nothing the sitemap omits is indexable: every built page is listed, and the 404 page is not.
     expect(sitemap).not.toContain("404")

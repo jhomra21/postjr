@@ -75,7 +75,7 @@ export default Alchemy.Stack(
       assets: {
         directory: path.join(root, "apps/web/dist"),
         notFoundHandling: "single-page-application",
-        runWorkerFirst: ["/api/*", "/v1/*", "/mcp", "/.well-known/*", "/l/*"],
+        runWorkerFirst: ["/api/*", "/v1/*", "/mcp", "/.well-known/*", "/l/*", "/privacy", "/terms", "/data-deletion"],
       },
       crons: [MAINTENANCE_CRON],
       // The e2e suite runs its own instance on another port.
@@ -88,6 +88,7 @@ export default Alchemy.Stack(
         AI: Cloudflare.Workers.AI(),
         EVENTS: Cloudflare.DurableObject("WorkspaceEvents"),
         APP_URL: Config.String("APP_URL"),
+        SITE_URL: optional("SITE_URL"),
         BUILD_ID: buildId,
         BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
         J_POST_MASTER_KEY: Config.Redacted("J_POST_MASTER_KEY"),

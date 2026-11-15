@@ -1,4 +1,5 @@
 import { alternativesPage, bufferPage, postBridgePage, postizPage } from "./compare-pages.ts"
+import { dataDeletionPage, privacyPage, termsPage } from "./legal-pages.ts"
 import { agentsPage, featuresPage, homePage, pricingPage } from "./main-pages.ts"
 import { networkPage } from "./network-pages.ts"
 import { NETWORK_PAGES } from "./networks.ts"
@@ -17,4 +18,7 @@ export const pages = (): ReadonlyArray<Page> => [
   bufferPage(),
   postizPage(),
   postBridgePage(),
+  privacyPage(),
+  termsPage(),
+  dataDeletionPage(),
 ]

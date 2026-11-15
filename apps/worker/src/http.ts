@@ -47,6 +47,7 @@ import { addComment, createReviewLink, decide, getReview, openReview, resolveCom
 import { withChannelLease } from "./publisher/lease.ts"
 import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion, waitForPublications } from "./publications.ts"
 import { cancelSeries, listSeries } from "./series-api.ts"
+import { siteUrl } from "./site.ts"
 import { sendSupportRequest } from "./support.ts"
 import { createWebhook, deleteWebhook, listWebhooks, testWebhook } from "./webhooks.ts"
 
@@ -88,6 +89,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       mail: mailEnabled(),
       networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin") },
       metaLive,
+      siteUrl,
       testNetwork: registry.has("fake"),
     }),
   ),

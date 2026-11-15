@@ -10,8 +10,12 @@ export interface Env {
   readonly IMAGES: ImagesBinding
   readonly AI: Ai
   readonly EVENTS: DurableObjectNamespace<WorkspaceEvents>
+  /** The built web app. The Worker runs first for the legal paths (alchemy.run.ts) and serves the deletion status page from here. */
+  readonly ASSETS: Fetcher
   /** Public origin of this instance, e.g. http://localhost:1337. Better Auth and OAuth callbacks use it. */
   readonly APP_URL: string
+  /** Origin of the public site that holds the privacy, terms and data-deletion pages; https://postjr.com when empty. A self-hosted instance sets its own. */
+  readonly SITE_URL?: string
   readonly BETTER_AUTH_SECRET: string
   /** 32 random bytes, base64. Encrypts provider credentials. */
   readonly J_POST_MASTER_KEY: string

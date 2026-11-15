@@ -1,29 +1,38 @@
 /**
- * The public pages' links: Privacy, Terms and Deleting your data link to each other, and PostJr goes home.
+ * The legal pages live on the public site (apps/site/src/legal-pages.ts); the app only redirects to them.
  *
  * Failure modes guarded against:
- * - a link changes the address but the page stays the same (the app read the address only once, at load)
- * - signed in or not, a link from a public page leaves the person on the old page
- * - the PostJr link on a public page does not reach the app
+ * - /privacy or /terms on the app (the URLs in the TikTok, Meta and Google portals) stop answering 301 to the site
+ * - /data-deletion without a code stops redirecting, or with a code redirects instead of showing the status page
+ * - the redirect drops the path, or leaves the app's own origin in the address
+ * - the sign-in page links to a copy of the pages on the app instead of the site
+ * - the app keeps a client-side copy that shows legal text under its own address
  */
-import { expect, ownerState, test } from "../support.ts"
+import { expect, SIGNED_OUT, test } from "../support.ts"
 
-for (const signedIn of [false, true]) {
-  test(`the links on the public pages open each page, ${signedIn ? "signed in" : "signed out"}`, async ({ browser, baseURL }) => {
-    const context = signedIn ? await browser.newContext({ baseURL, storageState: ownerState() }) : await browser.newContext({ baseURL })
-    const page = await context.newPage()
-    await page.goto("/terms")
-    await expect(page.getByRole("heading", { level: 1, name: "Terms" })).toBeVisible()
+const SITE = "https://site.postjr.test"
 
-    for (const [link, title, path] of [["Privacy", "Privacy", "/privacy"], ["Deleting your data", "Deleting your data", "/data-deletion"], ["Terms", "Terms", "/terms"]] as const) {
-      await page.getByRole("link", { name: link, exact: true }).last().click()
-      await expect(page).toHaveURL(new RegExp(`${path}$`))
-      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible()
-    }
-
-    await page.getByRole("link", { name: "PostJr", exact: true }).click()
-    await expect(page.getByRole("heading", { level: 1, name: "Terms" })).toHaveCount(0)
-    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible()
-    await context.close()
+for (const path of ["/privacy", "/terms", "/data-deletion"]) {
+  test(`the app's ${path} answers 301 to the site`, async ({ playwright, baseURL }) => {
+    const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+    const moved = await anonymous.get(path, { maxRedirects: 0 })
+    expect(moved.status()).toBe(301)
+    expect(moved.headers().location).toBe(`${SITE}${path}`)
+    await anonymous.dispose()
   })
 }
+
+test("a deletion address with a code is not redirected, and the sign-in page links to the site", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
+  const page = await context.newPage()
+  const response = await page.request.get("/data-deletion?code=never-issued", { maxRedirects: 0 })
+  expect(response.status()).toBe(200)
+
+  await page.goto("/")
+
+  for (const [name, path] of [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"]] as const) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `${SITE}${path}`)
+  }
+
+  await context.close()
+})

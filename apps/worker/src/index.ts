@@ -12,6 +12,7 @@ import { agentConsentDetails } from "./mcp-consent.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
 import { followShortLink, SHORT_LINK_PATH } from "./short-links.ts"
+import { legalRedirect } from "./site.ts"
 import { handleTikTokWebhook } from "./tiktok-webhook.ts"
 import { MAINTENANCE_CRON } from "@postjr/domain/publication"
 import { tick } from "./publisher/cron.ts"
@@ -60,7 +61,13 @@ const testMail = async (request: Request) => {
 const handlers = {
   /** API, auth discovery, and MCP reach the Worker; static assets serve the SPA. */
   fetch(request: Request): Promise<Response> | Response {
-    const { pathname } = new URL(request.url)
+    const url = new URL(request.url)
+    const { pathname } = url
+    const moved = legalRedirect(url)
+
+    if (moved) return moved
+
+    if (pathname === "/data-deletion") return env.ASSETS.fetch(request)
 
     if (pathname.startsWith("/api/auth/")) return auth.handler(request)
 

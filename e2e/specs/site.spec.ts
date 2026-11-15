@@ -7,7 +7,7 @@
  * - the sign-up button or "Sign in" points anywhere but https://app.postjr.com/
  * - the footer loses Privacy (Google's brand review looks for it on the homepage), Terms, Deleting your data or the support address
  * - the page stops saying in visible text what PostJr is for, or what a Google or GitHub sign-in is used for (Google rejected a homepage that did not explain the app)
- * - /privacy, /terms or /data-deletion on postjr.com stop answering 301 to the same path on app.postjr.com (they are listed in Google's branding settings)
+ * - /privacy, /terms or /data-deletion on postjr.com stop being real pages (they are listed in Google's branding settings), or the footer links to another origin
  * - the app name "PostJr" is not visible, or the title, description, Open Graph image or favicon is missing or does not load
  * - the page scrolls sideways at 390
  * - a console error: a blocked font, a missing image, a CSP violation
@@ -84,9 +84,9 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "TikTok"])
       await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["Threads", "Instagram", "Facebook", "Coming soon"])
       await expect(page.locator("body")).not.toContainText("web app")
-      await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", `${APP}/privacy`)
-      await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", `${APP}/terms`)
-      await expect(page.getByRole("link", { name: "Deleting your data" })).toHaveAttribute("href", `${APP}/data-deletion`)
+      await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy")
+      await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms")
+      await expect(page.getByRole("link", { name: "Deleting your data" })).toHaveAttribute("href", "/data-deletion")
       await expect(page.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
 
       // Google's brand review reads the page for what the app is for and what a Google sign-in is used for.
@@ -230,11 +230,20 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
 
     await motion.close()
 
-    // Google's branding settings list postjr.com/privacy and /terms; the Site Worker sends them to the app.
-    for (const path of ["/privacy", "/terms", "/data-deletion"]) {
-      const moved = await page.request.get(`${origin}${path}`, { maxRedirects: 0 })
-      expect(moved.status(), path).toBe(301)
-      expect(moved.headers().location, path).toBe(`${APP}${path}`)
+    // Google's branding settings list postjr.com/privacy and /terms: they are pages here, not redirects, and the footer reaches each one on the same origin.
+    for (const [path, heading, text] of [["/privacy", "Privacy", "What PostJr keeps"], ["/terms", "Terms", "provided as is, without warranty"], ["/data-deletion", "Deleting your data", "One connected account:"]] as const) {
+      const response = await page.goto(`${origin}${path}`)
+      expect(response?.status(), path).toBe(200)
+      await expect(page.getByRole("heading", { level: 1, name: heading }), path).toBeVisible()
+      await expect(page.locator("main"), path).toContainText(text)
+
+      for (const [name, href] of [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"]] as const) {
+        const link = page.locator("footer").getByRole("link", { name, exact: true })
+        await expect(link, path).toHaveAttribute("href", href)
+        expect(new URL((await link.evaluate((a: HTMLAnchorElement) => a.href)), origin).origin, `${path} footer ${name}`).toBe(origin)
+      }
+
+      await page.screenshot({ path: join(OUT, `legal${path.replace("/", "-")}.png`), fullPage: true, animations: "disabled" })
     }
 
     await page.close()
