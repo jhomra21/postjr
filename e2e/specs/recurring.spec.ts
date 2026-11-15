@@ -442,8 +442,11 @@ test.describe("in the web app", () => {
     await page.goto("/agenda")
     await expect(agendaRow(page, post.id).getByTestId("repeat-mark")).toHaveText(words)
     await designShot(page, "recurring", "agenda-mark-1440.png")
-    // The week view: a post other specs scheduled just before this one folds it into that card's "+N more" list, which carries the same mark.
-    await page.goto("/calendar/week")
+    // The week view of the occurrence's own week: on a Sunday evening it falls in the next one. A post other specs scheduled
+    // just before this one folds it into that card's "+N more" list, which carries the same mark.
+    const firstAt = (await seriesOf(request, seriesId)).nextAt ?? Date.now()
+    const day = await page.evaluate((at) => new Date(at).toLocaleDateString("en-CA"), firstAt)
+    await page.goto(`/calendar/week?at=${day}`)
     const block = page.locator(`[data-testid=calendar-post][data-post="${post.id}"]`)
     const folded = page.locator(`[data-testid=calendar-lane-more][data-posts~="${post.id}"]`)
     await expect(block.or(folded).first()).toBeVisible()
