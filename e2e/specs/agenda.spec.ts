@@ -132,7 +132,6 @@ test("on a phone a long handle and a long link stay inside the screen, and the u
   const post = await createPost(request, `Read https://example.com/${"a".repeat(280)}`)
   const { publications } = await schedule(request, post.id, [channel.id])
   await untilState(request, publications[0]!.id, ["unconfirmed"])
-  await fake(request, "ok")
   const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
 
@@ -151,6 +150,8 @@ test("on a phone a long handle and a long link stay inside the screen, and the u
   }
 
   await page.screenshot({ path: test.info().outputPath("agenda-phone-unconfirmed.png"), fullPage: true })
+  // The network stays unreadable until here: once it answers, PostJr's own check finds the post and the form goes away.
+  await fake(request, "ok")
   await row.getByPlaceholder("Paste the live post URL").fill("https://example.com/p/1")
   await row.getByRole("button", { name: "It was published" }).tap()
   await untilState(request, publications[0]!.id, ["published"])
