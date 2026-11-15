@@ -5,7 +5,7 @@ import { Array as Arr } from "effect"
 import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
-import { api, ApiError, getChannels, getGroups } from "../api.ts"
+import { ApiError, getChannels, getGroups } from "../api.ts"
 import { dropTargetAt } from "../canvas/gestures.ts"
 import { type StageHandle } from "../components/canvas/Stage.tsx"
 import { isDraft, isMarkable } from "../components/DeletePost.tsx"
@@ -358,14 +358,14 @@ export const createComposer = (props: ComposerProps) => {
     }
 
     const repeats = mode === "schedule" ? rule : null
-    const payload = { ...input(), ...(schedule && Arr.isReadonlyArrayNonEmpty(channelIds) && { schedule: { channelIds, dueAt, ...(repeats && { repeat: repeats }) } }) }
+    // Choosing "Does not repeat" on a repeating post ends its series in the same write as the schedule, so a send that fails leaves the series running; a plain schedule would only move this departure.
+    const endSeries = !repeats && activeSeries ? { endSeries: activeSeries.id } : {}
+    const payload = { ...input(), ...(schedule && Arr.isReadonlyArrayNonEmpty(channelIds) && { schedule: { channelIds, dueAt, ...(repeats && { repeat: repeats }), ...endSeries } }) }
 
     // An autosave in flight carries the revision this save edits; none starts until this save is done.
     const unlock = await session.lock()
 
     try {
-      // Choosing "Does not repeat" on a repeating post ends its series first; a plain schedule would only move this departure.
-      if (schedule && !repeats && activeSeries) await api.cancelSeries(activeSeries.id)
       const sent = await sendPost({ id, payload, session, signal: controller.signal })
 
       if (!sent) return

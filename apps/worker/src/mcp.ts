@@ -230,7 +230,7 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({
     name: "schedule_post", group: "posts", endpoint: "schedule", schema: Schema.Struct({ postId: Schema.String, ...ScheduleInput.fields, view: View }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
-    summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Optional repeat makes a series: frequency daily|weekly (weekdays mon..sun)|monthly (monthDay 1–31), time HH:MM, timeZone (IANA, required), until (YYYY-MM-DD) or count; the time is then the start. Missing media alt text must be resolvable. Use view: brief to omit content and media.",
+    summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Optional repeat makes a series: frequency daily|weekly (weekdays mon..sun)|monthly (monthDay 1–31), time HH:MM, timeZone (IANA, required), until (YYYY-MM-DD) or count; the time is then the start. endSeries (a series id from list_series) ends that series in the same write, only if this schedule lands. Missing media alt text must be resolvable. Use view: brief to omit content and media.",
   }),
   tool({ name: "cancel_post", group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId }, query: {} }), summary: "Cancel scheduled publications. Required: postId. For a repeating post this skips that occurrence only; use cancel_series to end it." }),
   tool({

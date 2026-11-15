@@ -44,7 +44,7 @@ export const whenVisible = (signal: AbortSignal): Promise<void> =>
  */
 export const sendPost = async (o: {
   readonly id: string
-  readonly payload: Content & { readonly schedule?: { readonly channelIds: NonEmptyReadonlyArray<string>; readonly dueAt?: number; readonly repeat?: RepeatRule } }
+  readonly payload: Content & { readonly schedule?: { readonly channelIds: NonEmptyReadonlyArray<string>; readonly dueAt?: number; readonly repeat?: RepeatRule; readonly endSeries?: string } }
   readonly session: Pick<Session, "revision" | "adopt">
   readonly signal: AbortSignal
 }): Promise<{ readonly post: Post; readonly created: boolean } | undefined> => {

@@ -129,10 +129,11 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
     return created
   })
 
-/** Ends a series and cancels the copies it still has scheduled. `guard` makes it a no-op unless that post's save still holds its token. */
-export const endSeries = (seriesId: string, now: number, guard?: { readonly postId: string; readonly token: string }) => {
-  const fence = guard ? " AND EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?4)" : ""
-  const args = guard ? [guard.postId, guard.token] : []
+/** Ends a series and cancels the copies it still has scheduled. `guard` makes it a no-op unless that post's save still holds its token, and, with `workspaceId`, unless the series belongs to that workspace. */
+export const endSeries = (seriesId: string, now: number, guard?: { readonly postId: string; readonly token: string; readonly workspaceId?: string }) => {
+  const owner = guard?.workspaceId ? " AND EXISTS (SELECT 1 FROM series WHERE id = ?1 AND workspace_id = ?5)" : ""
+  const fence = (guard ? " AND EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?4)" : "") + owner
+  const args = guard ? [guard.postId, guard.token, ...(guard.workspaceId ? [guard.workspaceId] : [])] : []
 
   return [
     stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE state = 'scheduled' AND post_id IN (SELECT id FROM post WHERE series_id = ?1)${fence}`, seriesId, now, ...args),
