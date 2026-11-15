@@ -43,8 +43,8 @@ The 49 tools of `https://app.postjr.com/mcp`, as `tools/list` returns them. Both
 | `update_post` | Edit a post | no | yes | yes | yes |
 | `schedule_post` | Schedule or publish a post | no | yes | no | yes |
 | `cancel_post` | Cancel a scheduled post | no | yes | yes | no |
-| `create_review_link` | Create a client review link | no | no | no | no |
-| `set_review_requirement` | Turn the approval hold on or off | no | yes | yes | no |
+| `create_review_link` | Create a client review link | no | no | no | yes |
+| `set_review_requirement` | Turn the approval hold on or off | no | yes | yes | yes |
 | `revoke_review_link` | Revoke a client review link | no | yes | yes | no |
 | `list_review` | Get a post's review | yes | no | yes | no |
 | `resolve_comment` | Resolve or reopen a review comment | no | no | yes | no |

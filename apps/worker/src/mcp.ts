@@ -272,12 +272,12 @@ const TOOLS: ReadonlyArray<Tool> = [
   }),
   tool({ name: "cancel_post", annotations: changes("Cancel a scheduled post", { idempotent: true }), group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId }, query: {} }), summary: "Cancel scheduled publications. Required: postId. For a repeating post this skips that occurrence only; cancel_series ends it." }),
   tool({
-    name: "create_review_link", annotations: adds("Create a client review link"), group: "reviews", endpoint: "createLink", schema: Schema.Struct({ postId: Schema.String, ...CreateReviewLinkInput.fields }),
+    name: "create_review_link", annotations: adds("Create a client review link", { openWorld: true }), group: "reviews", endpoint: "createLink", schema: Schema.Struct({ postId: Schema.String, ...CreateReviewLinkInput.fields }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
     summary: "Share a post with a client for sign-off. Returns a url anyone can open without an account to see the previews and leave comments, Approve or Request changes; the secret is in the url and shown only now. Required: postId. Optional expiresInDays (1–90, default 14); needsApproval true holds the post's scheduled copies until approved, false lifts the hold.",
   }),
   tool({
-    name: "set_review_requirement", annotations: changes("Turn the approval hold on or off", { idempotent: true }), group: "reviews", endpoint: "settings", schema: Schema.Struct({ postId: Schema.String, needsApproval: Schema.Boolean }),
+    name: "set_review_requirement", annotations: changes("Turn the approval hold on or off", { openWorld: true, idempotent: true }), group: "reviews", endpoint: "settings", schema: Schema.Struct({ postId: Schema.String, needsApproval: Schema.Boolean }),
     request: ({ postId, needsApproval }) => ({ params: { id: postId }, payload: { needsApproval } }),
     summary: "Turn the approval hold on or off for a post. While on and the review is not approved, its scheduled copies stay scheduled and publish the moment it is approved; off releases them. A copy already publishing is not recalled. Required: postId, needsApproval.",
   }),
