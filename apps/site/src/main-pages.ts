@@ -32,7 +32,7 @@ const HOME_FAQ: Faq = [
   ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes at that time."],
   ["How much does PostJr cost?", "$29 a month for up to 6 connected accounts. You start with 7 days free. A card is required, and it is charged on day 7."],
   ["Which networks does PostJr publish to?", "X, Bluesky, Mastodon, LinkedIn (personal profiles) and TikTok. Threads, Instagram, Facebook, YouTube Shorts, Discord, Telegram, Pinterest and Reddit are coming soon, once Meta, Google, Discord, Pinterest and Reddit approve the apps."],
-  ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude Code, Codex or ChatGPT, sign in once, and ask. The same API is open to scripts through API keys."],
+  ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude, Claude Code, Codex or ChatGPT, sign in once, and ask. The same API is open to scripts through API keys."],
   ["Does PostJr post when my computer is off?", "Yes. Publishing runs on Cloudflare, so no tab or laptop has to be open at the time."],
 ]
 
@@ -229,7 +229,7 @@ export const featuresPage = (): Page => ({
 
       <section aria-labelledby="api">
         <h2 id="api">One API for the app, the command line and your agent</h2>
-        <p>The web app, the command line and the MCP server all call the same REST API, so an agent can do what you do. It can check a post against each network's limits before saving it, retry a create safely, wait for a post to publish, and delete a published post from the network where the network allows it. Webhooks tell your tools when a post changes state. <a href="/agents">Connect Claude Code, Codex or ChatGPT</a>.</p>
+        <p>The web app, the command line and the MCP server all call the same REST API, so an agent can do what you do. It can check a post against each network's limits before saving it, retry a create safely, wait for a post to publish, and delete a published post from the network where the network allows it. Webhooks tell your tools when a post changes state. <a href="/agents">Connect Claude, Codex or ChatGPT</a>.</p>
       </section>
 
       <section aria-labelledby="not">
@@ -252,11 +252,11 @@ export const agentsPage = (): Page => {
 
   return {
     path: "/agents",
-    title: "Connect Your AI Agent to PostJr: Claude Code, Codex, ChatGPT",
+    title: "Connect Your AI Agent to PostJr: Claude, Codex, ChatGPT",
     description: "Let Claude, Codex or ChatGPT schedule and publish your social posts. Add PostJr's MCP server at https://app.postjr.com/mcp, sign in once, and ask.",
     main: "doc",
     crumbs: [],
-    card: ["Connect your AI agent", "Claude Code, Codex and ChatGPT. One MCP address."],
+    card: ["Connect your AI agent", "Claude, Codex and ChatGPT. One MCP address."],
     nav: "/agents",
     imageAlt: "Connect your AI agent to PostJr",
     body: source,
