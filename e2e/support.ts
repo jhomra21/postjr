@@ -160,6 +160,8 @@ export interface FakeBehavior {
   readonly publish?: PublishMode
   readonly readback?: "ok" | "down"
   readonly retryInMs?: number
+  /** timeout-after: record the post this long after the request, once the client has given up, instead of at once. */
+  readonly lateMs?: number
   /** Hold each publish and delete response this long. */
   readonly delayMs?: number
   /** Hold each health check (GET /me) this long; the verdict is decided when it arrives. */

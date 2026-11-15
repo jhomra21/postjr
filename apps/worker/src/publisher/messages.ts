@@ -20,6 +20,6 @@ export type Message =
 export const QUEUE_BATCH = 100
 
 /** Queues accept a delay of up to 12 hours; PostJr keeps it short and lets the sweep cover longer waits. */
-const MAX_DELAY_SECONDS = 900
+export const MAX_DELAY_SECONDS = 900
 
 export const delaySeconds = (ms: number) => Math.min(MAX_DELAY_SECONDS, Math.max(0, Math.ceil(ms / 1000)))

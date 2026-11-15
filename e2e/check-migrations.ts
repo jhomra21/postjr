@@ -132,7 +132,7 @@ db.exec("UPDATE publication SET state = 'cancelled' WHERE id = 'pub4'")
 
 const afterCancel = tokenOf()
 
-db.exec("UPDATE publication SET state = 'scheduled' WHERE id = 'pub4'; UPDATE publication SET state = 'claimed' WHERE id = 'pub4'")
+db.exec("UPDATE publication SET state = 'scheduled' WHERE id = 'pub4'; UPDATE publication SET state = 'claimed', claim_token = 'c', lease_until = 1 WHERE id = 'pub4'")
 
 const afterClaim = tokenOf()
 
@@ -142,6 +142,31 @@ if (afterCancel !== "before" || afterClaim === "before") {
 }
 
 console.log("a claim fences its post")
+
+// A row must hold what its state needs: a claimed one its token, a publishing one its attempt, an unconfirmed one its next look.
+const refused = (sql: string) => {
+  try {
+    db.exec(sql)
+
+    return false
+  } catch {
+    return true
+  }
+}
+
+const rows = [
+  "UPDATE publication SET state = 'claimed', claim_token = NULL, lease_until = 1 WHERE id = 'pub4'",
+  "UPDATE publication SET state = 'publishing', claim_token = NULL, lease_until = 1, attempt_id = NULL WHERE id = 'pub4'",
+  "UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, next_check_at = NULL WHERE id = 'pub4'",
+  "UPDATE publication SET deletion = 'pending', deletion_requested_at = NULL WHERE id = 'pub4'",
+]
+
+if (!rows.every(refused)) {
+  console.error("the publication table accepted a row that does not hold what its state needs")
+  process.exit(1)
+}
+
+console.log("a publication row holds what its state needs")
 
 // Channels that existed before the credential version start at 0, and a new one cannot omit it.
 const versions = db.query<{ v: number }, []>("SELECT credential_version AS v FROM channel ORDER BY id").all().map((r) => r.v)

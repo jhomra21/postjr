@@ -11,6 +11,7 @@ import { decrypt, encrypt } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { withChannelLease } from "./publisher/lease.ts"
+import { transition } from "./publisher/transitions.ts"
 
 /** The one switch for Meta's networks: the owner sets META_APPS_LIVE=true after app review. e2e/start-worker.ts sets it for local runs. */
 export const metaLive = env.META_APPS_LIVE === "true"
@@ -317,11 +318,31 @@ export const disconnectStatements = (channelId: string, now: number, forget = fa
     stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", channelId, now),
     stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
     // Parked work with nothing public yet stops too; a later reconnect must not publish it.
+    stmt(`UPDATE publish_attempt SET finished_at = ?2, outcome = 'rejected', provider_code = 'channel_disconnected' WHERE finished_at IS NULL AND id IN (${MEDIA_PHASE_ATTEMPTS})`, channelId, now),
     stmt(
-      `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.', content_rejected = 0,
-             next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
+      `${transition("fail").set}, error_code = 'channel_disconnected', error_message = 'The channel was disconnected.', content_rejected = 0,
+         next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
       channelId, now,
+    ),
+    // A copy the network may already hold has no account left to look at, so it ends here, saying so; it is never posted again on its own.
+    stmt(`UPDATE publish_attempt SET finished_at = ?2, outcome = 'ambiguous', provider_code = 'channel_disconnected' WHERE finished_at IS NULL AND id IN (${MAYBE_LIVE_ATTEMPTS})`, channelId, now),
+    stmt(
+      `${transition("fail").set}, error_code = 'channel_disconnected', error_message = ?3, content_rejected = 0, next_check_at = NULL, updated_at = ?2
+       WHERE channel_id = ?1 AND ${MAYBE_LIVE}`,
+      channelId, now, "The channel was disconnected before PostJr could confirm this post. It may be live on the network: check there before posting it again.",
     ),
   ]
 
-export const disconnectChannel = (channelId: string) => batch(disconnectStatements(channelId, Date.now()))
+/** A copy whose post the network may hold without PostJr knowing: unconfirmed, or parked after the network committed the post. */
+const MAYBE_LIVE = "(state = 'unconfirmed' OR (state = 'processing' AND processing_phase = 'post'))"
+const MAYBE_LIVE_ATTEMPTS = `SELECT attempt_id FROM publication WHERE channel_id = ?1 AND ${MAYBE_LIVE}`
+const MEDIA_PHASE_ATTEMPTS = "SELECT attempt_id FROM publication WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'"
+
+/** Disconnects the channel and returns the publications that ended with it, for the caller to announce. */
+export const disconnectChannel = (channelId: string) =>
+  Effect.gen(function* () {
+    const now = Date.now()
+    yield* batch(disconnectStatements(channelId, now))
+
+    return (yield* all<{ id: string }>("SELECT id FROM publication WHERE channel_id = ?1 AND state IN ('failed', 'cancelled') AND updated_at = ?2", channelId, now)).map((r) => r.id)
+  })

@@ -28,7 +28,11 @@ export interface PublicationRow {
   readonly state: Publication["state"]
   readonly claim_token: string | null
   readonly lease_until: number | null
+  /** The attempt that holds the row, or held it last: every write after the claim is fenced on it. */
+  readonly attempt_id: string | null
   readonly attempt_count: number
+  /** When the copy became unconfirmed; its looks stop UNCONFIRMED_PATIENCE_MS after. */
+  readonly unconfirmed_since: number | null
   readonly check_count: number
   /** Attempts that ended in a rate limit (not spent from the attempt budget), and the total wait those set. */
   readonly rate_limit_attempts: number
@@ -326,10 +330,11 @@ export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyAr
     // A deletion whose message is lost fails after the grace period; arm that wake-up before committing.
     yield* armBefore(workspaceId, now + DELETION_GRACE_MS)
 
-    // A thread waiting to send its next part sends no more: only the parts already out are deleted.
+    // A thread waiting to send its next part sends no more: only the parts already out are deleted. On a network that cannot delete
+    // nothing would be, so the thread is left to go on.
     yield* run(
       `UPDATE publication SET state = 'cancelled', error_message = 'Cancelled before every part was sent.', updated_at = ?3
-       WHERE id IN (SELECT value FROM json_each(?2)) AND workspace_id = ?1 AND state = 'scheduled' AND ${HAS_SENT_PARTS}`,
+       WHERE id IN (SELECT value FROM json_each(?2)) AND workspace_id = ?1 AND state = 'scheduled' AND ${HAS_SENT_PARTS} AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`,
       workspaceId, JSON.stringify(publicationIds), now,
     )
 

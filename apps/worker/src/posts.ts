@@ -661,14 +661,15 @@ const sameContent = (a: SnapshotPart | undefined, b: SnapshotPart | undefined) =
  * Where a retry of a thread that stopped part way picks up: the latest failed, cancelled or waiting (scheduled) copy of
  * this post on this channel that has parts on the network, and how many of them (from the first) the new copy sends unchanged. An edited
  * part and everything after it is sent again, so the parts before it are never. `readyAt` is the earliest the next part
- * may go: the last kept part's sent time plus that part's delay.
+ * may go: the last kept part's sent time plus that part's delay. A copy anyone has asked to delete is never resumed, whether the
+ * deletion is under way, done, or failed part way: some of its parts may already be gone from the network.
  */
 const sentBefore = (postId: string, channelId: string, snapshot: Snapshot) =>
   Effect.gen(function* () {
     if (!snapshot.thread) return null
 
     const failed = yield* first<{ id: string; snapshot_json: string }>(
-      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('failed', 'cancelled', 'scheduled') AND (deletion IS NULL OR deletion <> 'deleted')
+      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('failed', 'cancelled', 'scheduled') AND deletion IS NULL
          AND ${HAS_SENT_PARTS} ORDER BY created_at DESC, id DESC LIMIT 1`,
       postId, channelId,
     )

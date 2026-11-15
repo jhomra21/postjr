@@ -41,9 +41,13 @@ test("an attempt cut off by a restart is reconciled, then published once", async
     // expires on the real clock (15 s here), so the reconcile may wait for it
     // before finding no post and scheduling a retry.
     await tick(api, Date.now() + 16 * 60_000)
+    await untilState(api, id, ["unconfirmed"])
+    // The look waits for the network to settle, then finds no post.
+    await tick(api, Date.now() + 30 * 60_000)
     const retry = await untilState(api, id, ["scheduled"], 60_000)
-    // The cut-off attempt never recorded an outcome: the worker died mid-call.
-    expect(retry.attempts.map((a) => a.outcome)).toEqual([null])
+    // The cut-off attempt never recorded an outcome: the worker died mid-call, so the sweep closed it as ambiguous.
+    expect(retry.attempts.map((a) => a.outcome)).toEqual(["ambiguous"])
+    expect(retry.attempts.every((a) => a.finishedAt !== null)).toBe(true)
     await fake(request, "ok")
     await tick(api, retry.dueAt + 1000)
     await untilState(api, id, ["published"])
