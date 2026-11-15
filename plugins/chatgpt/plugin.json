@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "postjr",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Write, schedule, check and cancel social posts on your PostJr calendar.",
   "author": { "name": "PostJr", "email": "support@postjr.com", "url": "https://postjr.com" },
   "homepage": "https://postjr.com/agents",
@@ -11,9 +11,9 @@
       "interface": {
         "displayName": "PostJr",
         "shortDescription": "Schedule social posts",
-        "longDescription": "PostJr is a social media scheduler. Connect it to write posts, check them against each network's limits, schedule them for a time and zone you choose, follow whether they published, and cancel or delete them. Your agent works on the same calendar you see in PostJr. It never schedules or publishes without you asking, and it cannot create or remove API keys. You need a PostJr account with at least one connected social account.",
+        "longDescription": "PostJr schedules and publishes social media posts for businesses and creators. Connect it to write posts, check them against each network's limits, schedule them for a time and zone you choose, follow whether they published, and cancel or delete them. Your agent works on the same calendar you see in PostJr. It never schedules or publishes without you asking, and it cannot create or remove API keys. You need a PostJr account with at least one connected social account.",
         "developerName": "PostJr",
-        "category": "Productivity",
+        "category": "Business & Operations",
         "capabilities": ["Read", "Write"],
         "websiteURL": "https://postjr.com",
         "supportURL": "https://postjr.com/terms",
