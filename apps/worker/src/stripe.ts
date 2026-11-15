@@ -11,11 +11,11 @@ import { outboundSignal } from "./outbound.ts"
 
 const apiBase = () => (env.FAKE_PROVIDER_URL ? `${env.FAKE_PROVIDER_URL}/stripe` : "https://api.stripe.com")
 
-const Session = Schema.Struct({ url: Schema.String })
+const Session = Schema.Struct({ id: Schema.String, url: Schema.String })
 
 const unavailable = new BadGateway({ message: "Stripe did not answer. Try again in a moment." })
 
-/** POST /v1/<path> with a form body; answers the `url` of the session it creates. */
+/** POST /v1/<path> with a form body; answers the `id` and `url` of the session it creates. */
 const createSession = (path: string, form: ReadonlyArray<readonly [string, string]>) =>
   Effect.tryPromise({
     try: async () => {
@@ -58,28 +58,15 @@ export const cancelSubscription = (subscriptionId: string) =>
     },
   })
 
-const TrialCard = Schema.Struct({
-  trial_end: Schema.optional(Schema.NullOr(Schema.Finite)),
-  default_payment_method: Schema.optional(Schema.NullOr(Schema.Struct({ card: Schema.optional(Schema.NullOr(Schema.Struct({ fingerprint: Schema.optional(Schema.NullOr(Schema.String)) }))) }))),
-})
-
-/**
- * https://docs.stripe.com/api/subscriptions/retrieve : whether the subscription began with a trial, and the Stripe
- * fingerprint of its card (the same for one card number across customers). Checkout makes the card the subscription's
- * default payment method. A failed read (other than a missing subscription) fails the call, so the webhook that asked answers an error and Stripe sends it again.
- */
-export const trialCardOf = (subscriptionId: string) =>
+/** GET /v1/<path>: the JSON Stripe answers, or undefined when it has no such object (404). Any other failure fails the call, so a webhook or run that asked can be tried again. */
+const read = (path: string) =>
   Effect.tryPromise({
     try: async () => {
-      const response = await fetch(`${apiBase()}/v1/subscriptions/${encodeURIComponent(subscriptionId)}?expand[]=default_payment_method`, {
-        headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
-        signal: outboundSignal(),
-      })
+      const response = await fetch(`${apiBase()}/v1/${path}`, { headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` }, signal: outboundSignal() })
 
-      // A subscription Stripe no longer has leaves nothing to compare.
-      if (response.status === 404) return {}
+      if (response.status === 404) return undefined
 
-      if (!response.ok) throw new Error(`Stripe refused to read ${subscriptionId}: ${response.status} ${await response.text()}`)
+      if (!response.ok) throw new Error(`Stripe refused to read ${path}: ${response.status} ${await response.text()}`)
 
       return await response.json()
     },
@@ -88,10 +75,63 @@ export const trialCardOf = (subscriptionId: string) =>
 
       return unavailable
     },
-  }).pipe(
-    Effect.flatMap((body) => Schema.decodeUnknownEffect(TrialCard)(body)),
+  })
+
+const TrialCard = Schema.Struct({
+  trial_end: Schema.optional(Schema.NullOr(Schema.Finite)),
+  default_payment_method: Schema.optional(Schema.NullOr(Schema.Struct({ card: Schema.optional(Schema.NullOr(Schema.Struct({ fingerprint: Schema.optional(Schema.NullOr(Schema.String)) }))) }))),
+})
+
+/**
+ * https://docs.stripe.com/api/subscriptions/retrieve : whether the subscription began with a trial, and the Stripe
+ * fingerprint of its card (the same for one card number across customers). Checkout makes the card the subscription's
+ * default payment method. A subscription Stripe no longer has leaves nothing to compare.
+ */
+export const trialCardOf = (subscriptionId: string) =>
+  read(`subscriptions/${encodeURIComponent(subscriptionId)}?expand[]=default_payment_method`).pipe(
+    Effect.flatMap((body) => (body === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(TrialCard)(body))),
     Effect.mapError(() => unavailable),
-    Effect.map((sub) => ({ trial: Boolean(sub.trial_end), fingerprint: sub.default_payment_method?.card?.fingerprint ?? null })),
+    Effect.map((sub) => ({ trial: Boolean(sub?.trial_end), fingerprint: sub?.default_payment_method?.card?.fingerprint ?? null })),
+  )
+
+const Seconds = Schema.optional(Schema.NullOr(Schema.Finite))
+
+/** A Stripe subscription as far as PostJr reads it: the same object a webhook carries and a retrieve answers. */
+export const Subscription = Schema.Struct({
+  id: Schema.String,
+  customer: Schema.String,
+  status: Schema.String,
+  trial_end: Seconds,
+  // Older API versions put the period on the subscription, newer ones on its items.
+  current_period_end: Seconds,
+  items: Schema.optional(Schema.Struct({ data: Schema.Array(Schema.Struct({ current_period_end: Seconds })) })),
+  cancel_at_period_end: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
+})
+
+export type Subscription = typeof Subscription.Type
+
+/** https://docs.stripe.com/api/subscriptions/retrieve : the subscription as Stripe has it now, or null when Stripe has none. */
+export const readSubscription = (subscriptionId: string) =>
+  read(`subscriptions/${encodeURIComponent(subscriptionId)}`).pipe(
+    Effect.flatMap((body) => (body === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(Subscription)(body))),
+    Effect.mapError(() => unavailable),
+  )
+
+const CheckoutStatus = Schema.Struct({ status: Schema.String, url: Schema.optional(Schema.NullOr(Schema.String)) })
+
+export type Checkout = { readonly state: "open"; readonly url: string } | { readonly state: "complete" } | { readonly state: "expired" }
+
+/**
+ * https://docs.stripe.com/api/checkout/sessions/retrieve : where a Checkout PostJr opened stands. `open` can still be
+ * paid (its `url` goes back to the person), `complete` was paid and its webhooks are on the way, and `expired` is over
+ * (Stripe also has none).
+ */
+export const readCheckout = (sessionId: string): Effect.Effect<Checkout, BadGateway> =>
+  read(`checkout/sessions/${encodeURIComponent(sessionId)}`).pipe(
+    Effect.flatMap((body) => (body === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(CheckoutStatus)(body))),
+    Effect.mapError(() => unavailable),
+    Effect.map((session): Checkout => (session?.status === "complete" ? { state: "complete" } : session?.status === "open" && session.url ? { state: "open", url: session.url } : { state: "expired" })),
   )
 
 /**
