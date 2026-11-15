@@ -60,18 +60,28 @@ export const Composer = (props: { composer: ComposerSession }) => {
     selectedChannels().some((c) => ["x", "tiktok"].includes(c.network) || [draft.overrides, draft.mediaOverrides, draft.xCommunity, draft.later].some((own) => own[c.id] !== undefined))
 
   const sendControl = () => (
-    <SendControl
-      at={draft.at}
-      repeat={draft.repeat}
-      pending={publishing()}
-      disabled={busy() || blocked() || selectedChannels().length === 0}
-      reason={holdup()}
-      onAt={(at) => setDraft((d) => void (d.at = at))}
-      onRepeat={(next) => setDraft((d) => void (d.repeat = next))}
-      onPost={() => void save("now")}
-      onSchedule={() => void save("schedule")}
-      registerOpen={onOpenTime}
-    />
+    <>
+      {/* YouTube's API Services terms ask that the person is told, before they send, what posting to YouTube confirms. */}
+      <Show when={selectedChannels().some((c) => c.network === "youtube")}>
+        <p class="t-meta mb-2 text-muted-foreground" data-testid="youtube-certification">
+          By posting to YouTube you confirm you have the rights to this video and it follows{" "}
+          <a class="link" href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube's Terms of Service</a> and{" "}
+          <a class="link" href="https://www.youtube.com/howyoutubeworks/policies/community-guidelines/" target="_blank" rel="noopener noreferrer">Community Guidelines</a>.
+        </p>
+      </Show>
+      <SendControl
+        at={draft.at}
+        repeat={draft.repeat}
+        pending={publishing()}
+        disabled={busy() || blocked() || selectedChannels().length === 0}
+        reason={holdup()}
+        onAt={(at) => setDraft((d) => void (d.at = at))}
+        onRepeat={(next) => setDraft((d) => void (d.repeat = next))}
+        onPost={() => void save("now")}
+        onSchedule={() => void save("schedule")}
+        registerOpen={onOpenTime}
+      />
+    </>
   )
 
   return (

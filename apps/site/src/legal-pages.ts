@@ -1,4 +1,4 @@
-import type { Page } from "./page.ts"
+import { type Page, SUPPORT } from "./page.ts"
 
 /**
  * The only copy of PostJr's legal text. The networks' developer apps and Google's branding settings link to these pages, and the app
@@ -38,9 +38,21 @@ export const privacyPage = (): Page =>
         <li>If this PostJr sends email (password reset, verification), the address goes to its mail provider.</li>
       </ul>
       <p>PostJr shows no ads, sells nothing about you, and does not track you.</p>
+      <h2 id="youtube">YouTube</h2>
+      <p>PostJr uses YouTube API Services to upload the videos you choose to your own YouTube channel. By connecting a YouTube channel you agree to be bound by the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and Google's use of your data is covered by the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
+      <p>What PostJr stores from YouTube, and why:</p>
+      <ul>
+        <li>Your channel's id, handle, name and picture, so PostJr can show which channel is connected and tell two channels apart.</li>
+        <li>The ids of the videos PostJr uploaded for you, so it can link to them, show their state and delete one when you ask.</li>
+        <li>The tokens Google gives PostJr to act for you, encrypted, so it can upload at the time you scheduled. PostJr asks for the one YouTube permission (manage your YouTube account) that covers uploading, reading your channel and deleting a video you ask it to delete, and uses it for nothing else.</li>
+      </ul>
+      <p>PostJr does not read your other videos, your viewers, comments or analytics, does not share YouTube data with anyone, and does not use it for advertising.</p>
+      <p><strong>Revoking access.</strong> Choose Disconnect on the account in PostJr, which revokes PostJr's access at Google and erases the channel's name, handle, picture and tokens at once. You can also remove PostJr yourself at <a href="https://security.google.com/settings/security/permissions">your Google Account's permissions page</a>.</p>
+      <p><strong>How long.</strong> A disconnected channel's data is erased at once. If Google ends the access first (you removed PostJr there, or the grant expired), PostJr erases the channel's name, handle, picture and tokens within 30 days unless you reconnect, and checks or refreshes them at least every 30 days while the channel is connected. Your own posts stay, with the ids of their videos, until you delete them or your PostJr account.</p>
       <h2>How long</h2>
       <p>Until you delete it. Deleting your account removes everything above at once; see <a href="/data-deletion">Deleting your data</a>. Posts already published stay on the networks unless you delete them there or through PostJr first.</p>
-      <p>Questions go to whoever runs this PostJr.</p>`,
+      <h2>Contact</h2>
+      <p>Questions about your data go to <a href="mailto:${SUPPORT}">${SUPPORT}</a>.</p>`,
   )
 
 export const termsPage = (): Page =>
@@ -60,7 +72,9 @@ export const termsPage = (): Page =>
         <li>Connect only accounts you are allowed to post for.</li>
         <li>PostJr is provided as is, without warranty. A network can refuse, delay or remove a post, and PostJr reports what it was told.</li>
         <li>Whoever runs this PostJr may suspend accounts that abuse it or the networks.</li>
-      </ul>`,
+        <li>When you use PostJr's YouTube features you agree to be bound by the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. By posting a video to YouTube you confirm you have the rights to it and that it follows YouTube's Terms of Service and <a href="https://www.youtube.com/howyoutubeworks/policies/community-guidelines/">Community Guidelines</a>. Google's use of your data is covered by the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</li>
+      </ul>
+      <p>Questions go to <a href="mailto:${SUPPORT}">${SUPPORT}</a>.</p>`,
   )
 
 export const dataDeletionPage = (): Page =>
@@ -76,7 +90,7 @@ export const dataDeletionPage = (): Page =>
       <div class="wave" aria-hidden="true"></div>
       <ul>
         <li><strong>Everything:</strong> sign in, open Settings, and use Delete account. It removes your account, connected accounts and their tokens, posts, media and API keys at once.</li>
-        <li><strong>One connected account:</strong> on Accounts, disconnect it. PostJr deletes its tokens.</li>
+        <li><strong>One connected account:</strong> on Accounts, disconnect it. PostJr deletes its tokens. For a YouTube channel it also revokes PostJr's access at Google and erases the channel's name, handle and picture at once.</li>
         <li><strong>Posts on a network:</strong> delete them from PostJr before deleting your account, or on the network itself. Some networks do not let apps delete posts; PostJr says so where that applies.</li>
         <li><strong>PostJr's access on the network:</strong> you can also remove it there, in the network's settings for connected apps. Removing PostJr from Threads, Facebook or Instagram tells PostJr to ask for a reconnect and drop the tokens; asking the network to delete your data there makes PostJr erase the account's tokens, name and picture, and gives you a code that opens a status page.</li>
       </ul>`,

@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { reconcileBilling } from "../billing-reconcile.ts"
+import { purgeStaleChannels } from "../channels.ts"
 import { all, run } from "../db.ts"
 import { announce, arm } from "../events.ts"
 import { sweepOrphanMedia } from "../media.ts"
@@ -108,6 +109,8 @@ const maintenance = (now: number) =>
       }),
     )
 
+    // YouTube's developer policies give 30 days to erase a channel's data once Google refuses its grant; posts stay.
+    yield* step("erase YouTube accounts not reconnected in 30 days", Effect.flatMap(purgeStaleChannels(now), (ended) => announce(ended)))
     yield* step("delete expired OAuth states", run("DELETE FROM oauth_state WHERE expires_at < ?1", now))
     yield* step("delete old review rate-limit slots", run("DELETE FROM review_hit WHERE slot < ?1", now - HOUR))
     // A delivery's last answer is shown on its endpoint; the row itself is only kept long enough to dedupe a repeated announcement.

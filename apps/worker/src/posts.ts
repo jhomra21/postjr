@@ -531,7 +531,7 @@ const validateTarget = (
   const problems = [
     ...parts.flatMap(named),
     ...(target.network === "tiktok" ? tiktokProblems(variant?.tiktok, mainFacts.some((m) => m.kind === "image")) : []),
-    ...(target.network === "youtube" ? youtubeProblems(variant?.youtube) : []),
+    ...(target.network === "youtube" ? youtubeProblems(variant?.youtube, text) : []),
     ...(variant?.xCommunityId
       ? target.network !== "x" ? ["X Communities are only for X accounts."] : xCommunityIdOf(variant.xCommunityId) === null ? [X_COMMUNITY_PROBLEM] : []
       : []),

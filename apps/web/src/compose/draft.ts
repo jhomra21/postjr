@@ -184,7 +184,7 @@ export const issuesOf = (channel: Channel, draft: Draft) => {
     // Media on a follow-up is checked by the server, which has the files' sizes.
     ...follow.flatMap((part, i) => named(i + 1, COMMENTS.has(channel.network) ? commentIssues(rules, received(draft, part.body), part.media.length) : part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, received(draft, part.body), []))),
     ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id], isPhotoPost(draft, channel.id)) : []),
-    ...(channel.network === "youtube" ? youtubeIssues(draft.youtube[channel.id]) : []),
+    ...(channel.network === "youtube" ? youtubeIssues(draft.youtube[channel.id], copyOf(draft, channel.id)) : []),
     ...(channel.network === "x" && draft.xCommunity[channel.id] && xCommunityIdOf(draft.xCommunity[channel.id]!) === null ? [X_COMMUNITY_PROBLEM] : []),
   ]
 }

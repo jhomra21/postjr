@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { billingOn } from "./billing.ts"
+import { revokeGrantsIn } from "./channels.ts"
 import { env } from "./env.ts"
 import { cancelSubscription } from "./stripe.ts"
 
@@ -55,6 +56,8 @@ export const deleteAccount = (userId: string) =>
         yield* Effect.forEach(live, (row) => cancelSubscription(row.stripe_subscription_id), { discard: true })
       }
 
+      // The credentials go with the rows below, so a network that can end the grant (YouTube) is asked to first.
+      yield* revokeGrantsIn(workspaces)
       const assets = yield* all<{ id: string; r2_key: string }>(`SELECT id, r2_key FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids)
       yield* batch([
         stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),

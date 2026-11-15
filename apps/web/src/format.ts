@@ -170,7 +170,8 @@ export const NETWORK_COLORS: Record<Network, string> = {
   tiktok: "#1f2a37",
   x: "#1f2a37",
   linkedin: "#0a66c2",
-  youtube: "#cc0000",
+  // YouTube's own red (youtube.com/yt/brand/color); its icon is drawn in it unchanged.
+  youtube: "#ff0000",
 }
 
 /** Networks this instance can connect, most used first. */

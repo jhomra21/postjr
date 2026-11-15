@@ -247,6 +247,8 @@ export interface Adapter {
   readonly countsMany?: (input: CountsManyInput) => Effect.Effect<ReadonlyMap<string, Counts>, PublishError>
   /** How many ids one `countsMany` request takes; 100 when absent. */
   readonly countsManyLimit?: number
+  /** Ends the owner's grant at the network when they disconnect the account (YouTube). Best effort: it never fails the disconnect. */
+  readonly revoke?: (credentials: Credentials) => Effect.Effect<void>
   readonly refresh?: (credentials: Credentials) => Effect.Effect<StoredCredentials, Unauthorized | Ambiguous | RateLimited>
   readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>
   /** TikTok only: the account's posting options, which the composer shows before each post. */

@@ -125,7 +125,7 @@ const saveCredentials = (row: ChannelRow, stored: StoredCredentials, lease: stri
     const ct = yield* encrypt(JSON.stringify(stored.data), credentialsScope(row))
 
     const changed = yield* run(
-      `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = ?7, last_error = NULL, updated_at = ?3, credential_version = credential_version + 1
+      `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = ?7, last_error = NULL, purge_after = NULL, updated_at = ?3, credential_version = credential_version + 1
        WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected' AND credential_version = ?6`,
       ct, stored.accessExpiresAt, Date.now(), row.id, lease, row.credential_version, channelStep(row.status, "refreshed"),
     )
@@ -163,9 +163,11 @@ export const applyChannelEvent = (channel: Pick<ChannelRow, "id" | "status">, ev
   }
 
   return run(
-    `UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3, credential_version = credential_version + 1
+    // A YouTube account that needs reconnecting starts its 30 days, kept from the first refusal; the daily cleanup erases it after them.
+    `UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3, credential_version = credential_version + 1,
+       purge_after = CASE WHEN network = 'youtube' AND ?1 = 'needs_reconnect' THEN coalesce(purge_after, ?3 + ?6) ELSE purge_after END
      WHERE id = ?4 AND status != 'disconnected' AND credential_version = ?5`,
-    next, reason, Date.now(), channel.id, readVersion,
+    next, reason, Date.now(), channel.id, readVersion, RECONNECT_GRACE_MS,
   )
 }
 
@@ -210,7 +212,7 @@ export const upsertChannel = (o: {
          credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at, meta_user_id)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?14, ?11, ?11, ?11, ?13 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
        ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
-         access_expires_at = ?10, status = ?14, last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
+         access_expires_at = ?10, status = ?14, last_error = NULL, purge_after = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
          meta_user_id = coalesce(?13, meta_user_id)`,
       id, o.workspaceId, o.network, profile.externalId, profile.handle, profile.displayName, profile.avatarUrl,
       o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, profile.metaUserId ?? null, channelStep(existing?.status ?? null, "connected"),
@@ -230,7 +232,7 @@ const checkChannel = (row: ChannelRow) =>
       const profile = storable(result.profile)
 
       yield* run(
-        `UPDATE channel SET status = ?7, last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4,
+        `UPDATE channel SET status = ?7, last_error = NULL, purge_after = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4,
            credential_version = credential_version + 1
          WHERE id = ?5 AND status != 'disconnected' AND credential_version = ?6`,
         profile.handle, profile.displayName, profile.avatarUrl, Date.now(), row.id, row.credential_version, channelStep(row.status, "healthy"),
@@ -346,11 +348,46 @@ const MAYBE_LIVE = "(state = 'unconfirmed' OR (state = 'processing' AND processi
 const MAYBE_LIVE_ATTEMPTS = `SELECT attempt_id FROM publication WHERE channel_id = ?1 AND ${MAYBE_LIVE}`
 const MEDIA_PHASE_ATTEMPTS = "SELECT attempt_id FROM publication WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'"
 
-/** Disconnects the channel and returns the publications that ended with it, for the caller to announce. */
-export const disconnectChannel = (channelId: string) =>
+/** Ends the channel and returns the publications that ended with it, for the caller to announce. */
+const endChannel = (channelId: string, forget: boolean) =>
   Effect.gen(function* () {
     const now = Date.now()
-    yield* batch(disconnectStatements(channelId, now))
+    yield* batch(disconnectStatements(channelId, now, forget))
 
     return (yield* all<{ id: string }>("SELECT id FROM publication WHERE channel_id = ?1 AND state IN ('failed', 'cancelled') AND updated_at = ?2", channelId, now)).map((r) => r.id)
+  })
+
+/**
+ * Networks whose API terms ask PostJr to erase what the API told it about an account when the owner disconnects it (YouTube:
+ * developers.google.com/youtube/terms/developer-policies, III.E.4.b, within 7 days; PostJr does it at once).
+ */
+const FORGET_ON_DISCONNECT: ReadonlySet<Network> = new Set(["youtube"])
+
+/** How long a YouTube account may wait to be reconnected before its stored channel data goes (the policy allows 30 days after Google refuses the grant: III.E.4.c). */
+export const RECONNECT_GRACE_MS = 30 * 24 * 60 * 60 * 1000
+
+/** Ends the owner's grant at the network, when it has a way to, from credentials the caller is about to erase. A failure changes nothing. */
+const revokeGrant = (row: ChannelRow) => {
+  const revoke = registry.get(row.network)?.revoke
+
+  return revoke && row.status !== "disconnected" ? credentialsOf(row).pipe(Effect.flatMap(revoke), Effect.ignore) : Effect.void
+}
+
+/** Revokes every grant the workspaces hold, before an account's deletion erases the credentials. */
+export const revokeGrantsIn = (workspaceIds: ReadonlyArray<string>) =>
+  all<ChannelRow>(`${SELECT} WHERE c.workspace_id IN (SELECT value FROM json_each(?1)) AND c.status != 'disconnected'`, JSON.stringify(workspaceIds)).pipe(
+    Effect.flatMap((rows) => Effect.forEach(rows, revokeGrant, { concurrency: 4, discard: true })),
+  )
+
+/** Disconnects the channel, revoking its grant and forgetting what the network said about it where the network's terms ask; returns the publications that ended with it. */
+export const disconnectChannel = (row: ChannelRow) =>
+  Effect.andThen(revokeGrant(row), endChannel(row.id, FORGET_ON_DISCONNECT.has(row.network)))
+
+/** The daily cleanup: YouTube accounts that have needed reconnecting for 30 days lose their stored channel data, and their posts stay. Returns the publications that ended. */
+export const purgeStaleChannels = (now: number) =>
+  Effect.gen(function* () {
+    const stale = yield* all<{ id: string }>("SELECT id FROM channel WHERE network = 'youtube' AND status = 'needs_reconnect' AND purge_after IS NOT NULL AND purge_after <= ?1", now)
+
+    // Google already refused the grant, so there is nothing left to revoke.
+    return (yield* Effect.forEach(stale, (row) => endChannel(row.id, true))).flat()
   })
