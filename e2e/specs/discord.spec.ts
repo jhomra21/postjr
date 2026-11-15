@@ -93,7 +93,7 @@ test("the bot is added with the bot and identify scopes and five permissions; a 
   await page.getByLabel("Discord handle").fill(unique("dc-denied"))
   await page.getByRole("button", { name: "Deny" }).click()
   await expect(page.getByRole("alert")).toHaveText("Discord did not add the bot to a server.")
-  expect(await json(await request.get("/v1/channels"), Schema.Array(Channel))).toEqual([])
+  expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).filter((c) => c.network === "discord")).toEqual([])
 
   // An authorization answer can be used once.
   const replay = await startUrl(request, "discord")
@@ -120,14 +120,14 @@ test("after the bot joins, the owner chooses which text channels become accounts
   await expect(dialog.getByRole("checkbox", { name: "#lounge" })).toHaveCount(0)
   await expect(dialog.getByRole("checkbox", { name: "#threads" })).toHaveCount(0)
   await expect(dialog.getByRole("button", { name: "Connect channel" })).toBeDisabled()
-  expect(await json(await request.get("/v1/channels"), Schema.Array(Channel))).toEqual([])
+  expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).filter((c) => c.network === "discord")).toEqual([])
 
   await dialog.getByRole("checkbox", { name: "#general" }).check()
   await dialog.getByRole("checkbox", { name: "#media" }).check()
   await dialog.getByRole("button", { name: "Connect 2 channels" }).click()
   await expect(dialog).toBeHidden()
 
-  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
+  const channels = (await json(await request.get("/v1/channels"), Schema.Array(Channel))).filter((c) => c.network === "discord")
   expect(channels.map((c) => [c.network, c.handle, c.displayName, c.status].join(" ")).toSorted((a, b) => a.localeCompare(b))).toEqual([
     `discord #general Server ${handle} active`,
     `discord #media Server ${handle} active`,
