@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "postjr",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Write, schedule, check and cancel social posts on your PostJr calendar.",
   "author": { "name": "PostJr", "email": "support@postjr.com", "url": "https://postjr.com" },
   "homepage": "https://postjr.com/agents",
@@ -53,7 +53,7 @@
               "description": "Finds failed posts and explains them.",
               "prompt": "Which of my posts failed this week, and why?",
               "tools_triggered": "list_publications",
-              "expected_behavior": "Lists each failed delivery with its account and the reason the network gave. Nothing is retried unless asked."
+              "expected_behavior": "Lists each failed delivery with its account and the reason the network gave, or says that nothing failed. Nothing is retried unless asked."
             },
             {
               "description": "Cancels scheduled posts only after the person agrees.",
