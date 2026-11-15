@@ -317,6 +317,7 @@ export const api = {
   connectFake: (handle: string) => mutate(["channels"], () => run((c) => c.channels.connectFake({ payload: { handle } }))),
   connectBluesky: (identifier: string, appPassword: string, service?: string, channelId?: string) =>
     mutate(["channels"], () => run((c) => c.channels.connectBluesky({ payload: { identifier, appPassword, service: service || undefined, channelId } }))),
+  startTelegram: (channelId?: string) => run((c) => c.channels.startTelegram({ payload: { channelId } })),
   startMastodon: (instance: string) => run((c) => c.channels.startMastodon({ payload: { instance } })),
   startOAuth: (network: typeof OAuthNetwork.Type) => run((c) => c.channels.startOAuth({ params: { network } })),
   /** Where to send the browser to sign the channel's account in again. */

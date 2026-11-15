@@ -28,6 +28,7 @@ import { ulid } from "ulid"
 import { billingStatus, startCheckout, startPortal } from "./billing.ts"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
 import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, metaLive, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
+import { startTelegramConnect } from "./telegram.ts"
 import { connectFailed, finishMastodonConnect, finishOAuthConnect, type Outcome, startMastodonAt, startOAuthFor, wrongAccount } from "./connect.ts"
 import { randomToken, sha256Hex } from "./crypto.ts"
 import { all, first, run } from "./db.ts"
@@ -103,7 +104,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       mail: mailEnabled(),
-      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube") },
+      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube"), telegram: registry.has("telegram") },
       metaLive,
       siteUrl,
       testNetwork: registry.has("fake"),
@@ -221,6 +222,19 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         if (wrong) return yield* new ConnectFailed({ message: wrong })
 
         return toChannel(yield* upsertChannel({ workspaceId, network: "bluesky", profile, stored }))
+      }),
+    )
+    .handle("startTelegram", ({ payload }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+
+        if (payload.channelId) {
+          const row = yield* getChannel(workspaceId, payload.channelId).pipe(Effect.flatMap(orNotFound("Channel")))
+
+          if (row.network !== "telegram") return yield* notFound("Channel")
+        }
+
+        return yield* startTelegramConnect(workspaceId, payload.channelId)
       }),
     )
     .handle("startMastodon", ({ payload }) =>

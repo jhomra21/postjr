@@ -11,6 +11,7 @@
  * - a long text is not cut where LinkedIn and Instagram cut it, or "see more" does not open it
  * - the video network shows no video, or shows no cover for a photo post; a text-only post leaves TikTok without its empty frame
  * - a YouTube Short's mock loses the Shorts mark or the channel handle, draws an image, or asks for "who can see it" as an error line instead of in the card
+ * - a Telegram channel's mock loses the channel's name or handle, or the post part 1 only note a thread needs
  * - the text becomes editable inside a mock, or loses its name for assistive tech ("Text for <account>")
  */
 import { Schema } from "effect"
@@ -19,6 +20,7 @@ import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
+import { connectTelegram } from "../telegram.ts"
 import { addAccounts, expect, FAKE, json, test, unique, type APIRequestContext } from "../support.ts"
 
 const OUT = fileURLToPath(new URL(`../results/previews-v4/${process.env.PREVIEWS_LABEL ?? "after"}/`, import.meta.url))
@@ -61,6 +63,12 @@ const connectOAuth = async (request: APIRequestContext, network: "x" | "threads"
   return { network, handle, channelId: await connectVia(request, network, handle) }
 }
 
+const connectTelegramAccount = async (request: APIRequestContext): Promise<Account> => {
+  const handle = unique("pv-telegram")
+
+  return { network: "telegram", handle, channelId: await connectTelegram(request, handle) }
+}
+
 const LONG = "We rebuilt the scheduler this quarter and learned three things the hard way: queues forget, clocks drift, and every retry needs a name. Read the write-up at https://example.com/scheduler and tell us what you would have done. #buildinpublic @sam"
 
 const SCENARIOS = {
@@ -96,6 +104,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
       await connectOAuth(request, "linkedin"),
       await connectOAuth(request, "tiktok"),
       await connectOAuth(request, "youtube"),
+      await connectTelegramAccount(request),
     ]
 
     const created = await request.post("/v1/posts", { data: await SCENARIOS[scenario](request) })

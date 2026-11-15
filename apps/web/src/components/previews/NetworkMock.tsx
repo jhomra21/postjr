@@ -32,7 +32,7 @@ export interface MockProps {
 const partMedia = (m: MockProps, part: number) => (part === 0 ? m.media : (m.followUps[part - 1]?.media ?? []))
 
 /** Networks with a mock; any other (the test network) keeps the plain card. */
-export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube"])
+export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube", "telegram"])
 
 // Line icons on a 24 grid, drawn after Lucide's (ISC) shapes, which match the networks' own.
 const GLYPHS = {
@@ -434,6 +434,32 @@ const YouTubeMock = (props: { readonly m: MockProps }) => {
   )
 }
 
+/** A channel as Telegram draws it: the chat's header, then the message in a bubble on the chat's tinted ground, with the channel's name above its first line and the time and view count at the corner. Only the first part is sent. */
+const TelegramMock = (props: { readonly m: MockProps }) => (
+  <div class="mock-font text-black">
+    <div class="flex items-center gap-3 border-b border-[#e6e6e6] bg-white px-3 py-2">
+      <Face m={props.m} px={40} />
+      <div class="min-w-0">
+        <div class="t-mock font-semibold truncate" dir="auto">{props.m.name}</div>
+        <div class="t-mock-12 truncate text-[#707579]">{props.m.handle}</div>
+      </div>
+    </div>
+    <div class="bg-[#dbe5cd] p-3">
+      <div class="max-w-[28rem] overflow-hidden rounded-[12px] rounded-bl-[4px] bg-white shadow-[0_1px_1px_#0000001a]">
+        <Show when={props.m.media.length > 0}><MediaGrid media={props.m.media} network="telegram" place={props.m.place} /></Show>
+        <div class="px-2.5 pt-1.5 pb-1">
+          <Show when={props.m.media.length === 0}><div class="t-mock-12 font-semibold text-[#3390ec] truncate" dir="auto">{props.m.name}</div></Show>
+          <PostText m={props.m} part={0} size="t-mock" link="text-[#3390ec]" />
+          <div class="t-mock-12 flex items-center justify-end gap-1 text-[#a0acb6]" aria-hidden="true">
+            <Glyph name="views" class="size-3" />1
+            <span>now</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+)
+
 /** The post as the account's network draws it. Only a network in `MOCKED` has one. */
 export const NetworkMock = (props: MockProps) => (
   <Switch>
@@ -445,5 +471,6 @@ export const NetworkMock = (props: MockProps) => (
     <Match when={props.channel.network === "instagram"}><InstagramMock m={props} /></Match>
     <Match when={props.channel.network === "tiktok"}><TikTokMock m={props} /></Match>
     <Match when={props.channel.network === "youtube"}><YouTubeMock m={props} /></Match>
+    <Match when={props.channel.network === "telegram"}><TelegramMock m={props} /></Match>
   </Switch>
 )

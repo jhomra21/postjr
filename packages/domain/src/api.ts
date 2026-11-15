@@ -965,7 +965,7 @@ export const Health = Schema.Struct({
   /** This instance can send mail, so it offers password reset and email verification. */
   mail: Schema.Boolean,
   /** Networks that need the owner's developer app, and whether this instance has it. */
-  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean }),
+  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean, telegram: Schema.Boolean }),
   /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Coming soon". */
   metaLive: Schema.Boolean,
   /** Origin of the public site that holds the privacy, terms and data-deletion pages. */
@@ -1002,6 +1002,19 @@ export class Account extends HttpApiGroup.make("account")
   )
   .middleware(Authenticated) {}
 
+/** What a person needs to connect a Telegram chat: the code to send, the bot to add, and a link that opens the admin picker for channels. */
+export const TelegramConnect = Schema.Struct({
+  code: Schema.String,
+  botUsername: Schema.String,
+  /** https://t.me/<bot>?startchannel&admin=post_messages+edit_messages+delete_messages: Telegram's "add as admin" dialog for channels. */
+  channelLink: Schema.String,
+  /** The same for groups, with the code as the start parameter so Telegram sends it by itself. */
+  groupLink: Schema.String,
+  expiresAt: Schema.Finite,
+})
+
+export const TELEGRAM_CODE_MINUTES = 30
+
 /** Where a consent page sends the browser back. */
 const CALLBACK = "Redirects to /accounts with `connected` (a new channel), `reconnected` (the same channel again) or `error`."
 
@@ -1032,6 +1045,19 @@ export class Channels extends HttpApiGroup.make("channels")
     }).annotateMerge(doc(
       "Connect Bluesky",
       `Signs in with a handle and an app password, never the main password. With \`channelId\`, reconnects that channel on its own server and refuses a different account. ${PLAN_GATE}`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("startTelegram", "/channels/telegram/connect", {
+      payload: Schema.Struct({
+        /** Reconnects this channel: refused unless the code is sent in the same chat. */
+        channelId: Schema.optional(Schema.String),
+      }),
+      success: TelegramConnect,
+      error: [NotFound, ConnectFailed, PlanRequired],
+    }).annotateMerge(doc(
+      "Start connecting a Telegram channel or group",
+      `Answers a one-time code (valid ${TELEGRAM_CODE_MINUTES} minutes) and PostJr's bot. Add the bot to the channel or group as an administrator who can post messages, then send \`/connect <code>\` there. PostJr learns the chat from Telegram's webhook and adds it as a channel, and open tabs refetch; poll GET /v1/channels to see it. One code connects one chat. With \`channelId\`, the code reconnects that channel and refuses a different chat. ${PLAN_GATE}`,
     )),
   )
   .add(
@@ -1187,7 +1213,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images or one video on its own (X, Bluesky); each network sets its own cap: Instagram takes a carousel of up to 20 images and videos mixed (one video alone is a Reel), Threads and LinkedIn 20 images, TikTok 35 photos. A TikTok channel takes one video or images (a photo carousel), and its variant needs \`tiktok\` settings: \`mode\` direct with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default), or \`mode\` inbox to send a draft to the creator's TikTok inbox (needs \`canInbox\`; the copy ends \`published\` with \`inbox: true\` and is not posted until the creator finishes it in TikTok); scheduling a direct post records their agreement to TikTok's Music Usage Confirmation. A YouTube channel takes one vertical or square video of up to 3 minutes and nothing else (a Short): the first line of the text is the title (cut to 100 characters), the whole text the description, and its variant needs \`youtube\` settings: \`privacy\` (public, unlisted or private) and \`madeForKids\`, both chosen by the person, with no default. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky, Mastodon and Threads send them as replies, in order; Instagram sends them as comments on the post (text only; its login configuration needs instagram_manage_comments); each is checked against that network's limits; TikTok, LinkedIn and YouTube send part 1 only. A part goes right away, \`delayMinutes\` after the part before it (the first part goes at the post's time), or, with \`minLikes\` and/or \`minReplies\`, once the first post has that many likes (readable on ${readableOn("likes")}) or comments from other people (readable on ${readableOn("replies")}; your own earlier parts are not counted); a network that cannot be read, such as LinkedIn, sends its part right away. PostJr looks after 2 minutes, 5, 15, 30, 1 hour, then hourly up to 6 hours, then every 6 hours, and gives up after 7 days: the copy is then \`published\` with \`partsNote\` ("Did not reach 50 likes in 7 days"), never failed. \`variants[].later\` (\`delayMinutes\`, \`minLikes\`, \`minReplies\`) sets one timing for every later part on that channel in place of the parts' own. A thread waiting for a part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at its next time (\`partPlan\` lists each part's timing, \`gateChecks\` the looks so far), and is \`published\` only when every part is out or the wait ended; a failed part retries itself and the parts after it, never the ones sent, except an Instagram comment Instagram refuses, which ends the thread with \`partsNote\` while the post stays published. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images or one video on its own (X, Bluesky); each network sets its own cap: Instagram takes a carousel of up to 20 images and videos mixed (one video alone is a Reel), Threads and LinkedIn 20 images, TikTok 35 photos. A TikTok channel takes one video or images (a photo carousel), and its variant needs \`tiktok\` settings: \`mode\` direct with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default), or \`mode\` inbox to send a draft to the creator's TikTok inbox (needs \`canInbox\`; the copy ends \`published\` with \`inbox: true\` and is not posted until the creator finishes it in TikTok); scheduling a direct post records their agreement to TikTok's Music Usage Confirmation. A YouTube channel takes one vertical or square video of up to 3 minutes and nothing else (a Short): the first line of the text is the title (cut to 100 characters), the whole text the description, and its variant needs \`youtube\` settings: \`privacy\` (public, unlisted or private) and \`madeForKids\`, both chosen by the person, with no default. A Telegram channel takes text of up to 4,096 characters, or an album of up to 10 images, or one video of up to 50 MB, with the text as its caption (up to 1,024 characters); it has no settings of its own. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky, Mastodon and Threads send them as replies, in order; Instagram sends them as comments on the post (text only; its login configuration needs instagram_manage_comments); each is checked against that network's limits; TikTok, LinkedIn, YouTube and Telegram send part 1 only. A part goes right away, \`delayMinutes\` after the part before it (the first part goes at the post's time), or, with \`minLikes\` and/or \`minReplies\`, once the first post has that many likes (readable on ${readableOn("likes")}) or comments from other people (readable on ${readableOn("replies")}; your own earlier parts are not counted); a network that cannot be read, such as LinkedIn, sends its part right away. PostJr looks after 2 minutes, 5, 15, 30, 1 hour, then hourly up to 6 hours, then every 6 hours, and gives up after 7 days: the copy is then \`published\` with \`partsNote\` ("Did not reach 50 likes in 7 days"), never failed. \`variants[].later\` (\`delayMinutes\`, \`minLikes\`, \`minReplies\`) sets one timing for every later part on that channel in place of the parts' own. A thread waiting for a part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at its next time (\`partPlan\` lists each part's timing, \`gateChecks\` the looks so far), and is \`published\` only when every part is out or the wait ended; a failed part retries itself and the parts after it, never the ones sent, except an Instagram comment Instagram refuses, which ends the thread with \`partsNote\` while the post stays published. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(

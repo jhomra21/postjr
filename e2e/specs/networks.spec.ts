@@ -39,11 +39,11 @@ test.describe.serial("networks that are not live yet", () => {
   test("the main stack has Meta live and this one does not", async ({ request }) => {
     const main = await json(await request.get("/v1/health"), Health)
     expect(main.metaLive).toBe(true)
-    expect(main.networks).toEqual({ threads: true, instagram: true, tiktok: true, x: true, linkedin: true, youtube: true })
+    expect(main.networks).toEqual({ threads: true, instagram: true, tiktok: true, x: true, linkedin: true, youtube: true, telegram: true })
 
     const here = await json(await request.get(`${inst.base}/v1/health`), Health)
     expect(here.metaLive).toBe(false)
-    expect(here.networks).toEqual({ threads: false, instagram: false, tiktok: true, x: true, linkedin: true, youtube: true })
+    expect(here.networks).toEqual({ threads: false, instagram: false, tiktok: true, x: true, linkedin: true, youtube: true, telegram: true })
   })
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -99,6 +99,9 @@ test.describe.serial("networks that are not live yet", () => {
       expect(response.ok(), await response.text()).toBe(true)
     }
 
+    // Telegram has no sign-in page: its connect answers a code and the bot to add it to.
+    const telegram = await request.post("/v1/channels/telegram/connect", { data: {} })
+    expect(telegram.ok(), await telegram.text()).toBe(true)
     await context.close()
   })
 })

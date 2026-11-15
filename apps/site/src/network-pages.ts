@@ -14,6 +14,8 @@ interface Copy {
   readonly soon?: string
   /** Who reviews the app while `soon` is set; Meta unless this says otherwise. */
   readonly waitingOn?: string
+  /** The social card's line while `soon` is set, when it is not a review (Telegram has none). */
+  readonly waiting?: string
   readonly counted: string
   readonly does: ReadonlyArray<string>
   readonly know: ReadonlyArray<string>
@@ -211,6 +213,32 @@ const COPY: Record<Id, Copy> = {
       ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
+  telegram: {
+    title: "Schedule Telegram Channel Posts (Coming Soon) | PostJr",
+    description: "PostJr's Telegram support is built and waits for its bot to go live. Post text, photos and video to a channel or group, with Telegram's own limits checked first.",
+    headline: "Schedule Telegram channel posts",
+    lede: "Add PostJr's bot to your channel or group, write once, and pick a time. PostJr posts it when the time comes. The connection is built and waits for PostJr's bot to go live.",
+    soon: "Telegram is coming soon. PostJr's bot is built but not switched on yet, so a channel cannot be connected until it is. Until then you can write and check posts against these limits, but not send them.",
+    waiting: "Coming soon, waiting for PostJr's Telegram bot to go live.",
+    counted: "Telegram counts characters after parsing; PostJr sends plain text, so what you type is what shows. With a photo or video the text is a caption of up to 1,024 characters.",
+    does: [
+      "Posts to a channel or a group where you add PostJr's bot as an administrator, one chat per connection.",
+      "Sends text, one photo, an album of up to 10 photos, or one video.",
+      "Shows a Telegram preview with your text and media, so a cut-off caption is visible first.",
+      "Deletes a post from the chat when it is less than 48 hours old, from the calendar or through the API.",
+    ],
+    know: [
+      "Connecting takes a code: PostJr shows it, you add the bot to the chat and send /connect and the code there.",
+      "A bot may send about 20 messages a minute to one group. PostJr waits when Telegram asks it to and sends the post afterwards.",
+      "Telegram offers no way to read a message back, so after a lost answer PostJr may not know whether a post went out. It says so, and does not send the post twice.",
+      "PostJr sends the first part of a thread only.",
+    ],
+    faq: [
+      ["How long can a Telegram post be?", "4,096 characters of text, or 1,024 when it carries a photo or video."],
+      ["Can PostJr post to my private group?", "Yes. Add the bot to the group, then send the connect code there."],
+      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+    ],
+  },
   threads: {
     title: "Schedule Threads Posts (Coming Soon) | PostJr",
     description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",
@@ -303,7 +331,7 @@ export const networkPage = (id: Id): Page => {
     body,
     main: "doc",
     crumbs: [["Features", "/features"]],
-    card: [copy.headline, copy.soon ? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published on time."],
+    card: [copy.headline, copy.soon ? copy.waiting ?? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published on time."],
     faq: copy.faq,
     logos: true,
     imageAlt: `${copy.headline} with PostJr`,

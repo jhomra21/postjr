@@ -6,6 +6,7 @@ import { announce, arm } from "../events.ts"
 import { sweepOrphanMedia } from "../media.ts"
 import { reseal } from "../rotation.ts"
 import { advanceSeries } from "../series.ts"
+import { ensureTelegramWebhook } from "../telegram.ts"
 import { catchUp, claimStatement, feedDeadlines, publicationDeadlines, send, webhookDeadlines } from "./due.ts"
 import type { Message } from "./messages.ts"
 
@@ -112,6 +113,9 @@ const maintenance = (now: number) =>
     yield* step("delete old review rate-limit slots", run("DELETE FROM review_hit WHERE slot < ?1", now - HOUR))
     // A delivery's last answer is shown on its endpoint; the row itself is only kept long enough to dedupe a repeated announcement.
     yield* step("delete old webhook deliveries", run("DELETE FROM webhook_delivery WHERE created_at < ?1", now - WEBHOOK_KEEP_MS))
+    // The webhook's messages are only for finding a post whose answer was lost, minutes to hours later; a week is plenty.
+    yield* step("delete old Telegram messages", run("DELETE FROM telegram_post WHERE posted_at < ?1", now - 7 * 24 * HOUR))
+    yield* step("point Telegram's webhook at this instance", ensureTelegramWebhook)
     yield* step("orphan media sweep", sweepIfDue(now))
     yield* step("billing reconcile", reconcileBilling(now))
     // Last, so a failed re-seal never costs the rest.
