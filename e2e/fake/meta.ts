@@ -18,6 +18,9 @@ export interface Fetched {
   readonly sha256: string
   readonly mime: string
   readonly hasLocation: boolean
+  /** Pixels of a JPEG image; 0 for anything else. */
+  readonly width: number
+  readonly height: number
   readonly alt: string
 }
 
@@ -147,7 +150,25 @@ export const consent = (o: {
   }
 }
 
-/** Fetches media from a public link as Meta does, and records what arrived (sha256, bytes, whether it carried GPS). */
+/** A JPEG's pixel size from its start-of-frame marker; zeros for anything else. */
+const jpegSize = (bytes: Uint8Array) => {
+  let at = 2
+
+  while (bytes[0] === 0xff && bytes[1] === 0xd8 && at + 9 < bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1]!
+
+    // SOF0 to SOF15 except DHT (c4), JPG (c8) and DAC (cc) carry the size.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: (bytes[at + 5]! << 8) | bytes[at + 6]!, width: (bytes[at + 7]! << 8) | bytes[at + 8]! }
+    }
+
+    at += 2 + ((bytes[at + 2]! << 8) | bytes[at + 3]!)
+  }
+
+  return { width: 0, height: 0 }
+}
+
+/** Fetches media from a public link as Meta does, and records what arrived (sha256, bytes, pixel size of a JPEG, whether it carried GPS). */
 export const mediaFetcher = (receipt: (entry: ReceiptEntry) => void, path: string) =>
   async (kind: "image" | "video", url: string, alt: string): Promise<Fetched> => {
     const response = await fetch(url)
@@ -158,6 +179,7 @@ export const mediaFetcher = (receipt: (entry: ReceiptEntry) => void, path: strin
       kind, status: response.status, bytes: bytes.length, mime, alt,
       sha256: createHash("sha256").update(bytes).digest("hex"),
       hasLocation: response.ok && kind === "image" ? hasLocation(bytes, mime) : false,
+      ...(kind === "image" ? jpegSize(bytes) : { width: 0, height: 0 }),
     }
 
     receipt({ method: "GET", path, kind, status: response.status, bytes: bytes.length, sha256: fetched.sha256, hasLocation: fetched.hasLocation })

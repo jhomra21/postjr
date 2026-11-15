@@ -78,6 +78,12 @@ interface Ref {
   readonly container: string
 }
 
+/** A carousel with videos: its items' containers, made first. The carousel container waits until every video in `videos` is processed. */
+interface ItemsRef {
+  readonly items: ReadonlyArray<string>
+  readonly videos: ReadonlyArray<string>
+}
+
 /** What Instagram answers, as far as this adapter reads it. */
 const IgUser = Schema.Struct({ id: Schema.String, username: Schema.String, name: Schema.optional(Schema.String), profile_picture_url: Schema.optional(Schema.String) })
 const Id = Schema.Struct({ id: Schema.String })
@@ -166,6 +172,34 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
       }
     })
 
+  /**
+   * Instagram makes a carousel only from items it has finished, so the carousel container comes after the videos are
+   * processed. Checks the videos once; when all are FINISHED it makes the carousel container and waits for it, and
+   * publishing is left to the next check so the stored ref always names the container a publish call may reach.
+   */
+  const carouselWhenReady = (c: InstagramCredentials, ref: ItemsRef, caption: string | undefined, giveUpAt: number, checks: number): Effect.Effect<Step, PublishError> =>
+    Effect.gen(function* () {
+      const states = yield* Effect.forEach(ref.videos, (id) =>
+        call(Schema.Struct({ status_code: Schema.optional(Schema.String), status: Schema.optional(Schema.String) }), withQuery(`${api}/${id}`, { fields: "status_code,status", access_token: c.token })),
+      )
+
+      for (const state of states) {
+        if (state.status_code === "ERROR") {
+          return yield* new Rejected({ code: "processing_failed", message: `Instagram could not process a video: ${withoutLinks(state.status ?? "no reason given")}.` })
+        }
+
+        if (state.status_code === "EXPIRED") return yield* new Rejected({ code: "container_expired", message: "Instagram discarded the post before it was published. Schedule it again." })
+      }
+
+      if (states.some((state) => state.status_code !== "FINISHED")) {
+        return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkDelayMs(checks, checkMs), giveUpAt })
+      }
+
+      const carousel: Ref = { container: yield* container(c, { media_type: "CAROUSEL", children: ref.items.join(","), caption }) }
+
+      return wait({ ref: JSON.stringify(carousel), phase: "media", checkAfterMs: checkDelayMs(0, checkMs), giveUpAt })
+    })
+
   return {
     network: "instagram",
 
@@ -223,6 +257,20 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
         const caption = input.text || undefined
         let id: string
 
+        if (input.mixed && input.mixed.length > 0) {
+          // Images and videos in one carousel: a video item is a VIDEO container (a Reel cannot join a carousel) and takes no alt text.
+          const items = yield* Effect.forEach(input.mixed, (item) =>
+            item.kind === "image"
+              ? Effect.flatMap(item.image.publicUrl, (url) => container(c, { image_url: url, alt_text: item.image.alt || undefined, is_carousel_item: true }))
+              : Effect.flatMap(item.video.publicUrl, (url) => container(c, { media_type: "VIDEO", video_url: url, is_carousel_item: true })),
+          )
+
+          const pending: ItemsRef = { items, videos: input.mixed.flatMap((item, i) => (item.kind === "video" ? [items[i]!] : [])) }
+          yield* input.saveProviderRef(JSON.stringify(pending))
+
+          return wait({ ref: JSON.stringify(pending), phase: "media", checkAfterMs: checkDelayMs(0, checkMs), giveUpAt: Date.now() + VIDEO_GIVE_UP_MS })
+        }
+
         if (input.video) {
           // A Reel, shown in the feed too. Instagram takes no alt text for Reels.
           id = yield* container(c, { media_type: "REELS", video_url: yield* input.video.publicUrl, caption, share_to_feed: true })
@@ -250,8 +298,15 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
       }),
 
     // The give-up time is set by the first Wait; later ones only need a value.
-    // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
-    resume: (input) => publishWhenReady(credentialsOf(input.credentials), JSON.parse(input.ref) as Ref, Date.now() + VIDEO_GIVE_UP_MS, input.checkCount),
+    resume: (input) => {
+      const c = credentialsOf(input.credentials)
+      // SAFETY: the ref is what publish or an earlier resume wrote for this attempt with JSON.stringify.
+      const ref = JSON.parse(input.ref) as Ref | ItemsRef
+
+      return "items" in ref
+        ? carouselWhenReady(c, ref, input.text || undefined, Date.now() + VIDEO_GIVE_UP_MS, input.checkCount)
+        : publishWhenReady(c, ref, Date.now() + VIDEO_GIVE_UP_MS, input.checkCount)
+    },
 
     reconcile: (input) =>
       Effect.gen(function* () {
@@ -275,7 +330,10 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
 
         if (!input.providerRef) return ABSENT
         // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
-        const ref = JSON.parse(input.providerRef) as Ref
+        const ref = JSON.parse(input.providerRef) as Ref | ItemsRef
+
+        // A carousel container that was never made published nothing.
+        if ("items" in ref) return ABSENT
         const status = yield* call(Schema.Struct({ status_code: Schema.optional(Schema.String) }), withQuery(`${api}/${ref.container}`, { fields: "status_code", access_token: c.token }))
 
         // Only a published container went public.

@@ -31,11 +31,16 @@ export interface Profile {
 export interface Image {
   readonly read: Effect.Effect<Uint8Array<ArrayBuffer>>
   readonly publicUrl: Effect.Effect<string>
+  /** Like `publicUrl`, but the link serves a JPEG scaled down to fit `fit` (either way round, never enlarged) when the image is larger. */
+  readonly fittedUrl: (fit: { readonly long: number; readonly short: number }) => Effect.Effect<string>
   readonly mime: string
   readonly alt: string
   readonly width: number
   readonly height: number
 }
+
+/** One item of a post that mixes images and videos (an Instagram carousel), in the order the person set. */
+export type MixedItem = { readonly kind: "image"; readonly image: Image } | { readonly kind: "video"; readonly video: Video }
 
 /**
  * A video, read from storage on demand. Each run of `open` is a fresh stream, so a
@@ -71,8 +76,10 @@ export interface PublishInput {
   readonly text: string
   readonly replyTo: ReplyTo | null
   readonly images: ReadonlyArray<Image>
-  /** A post carries images or one video, never both. */
+  /** A post carries images or one video, unless a network takes both (`mixed`). */
   readonly video: Video | null
+  /** The post's media in order when it mixes images and videos, which only networks with `mixedMedia` accept; then `images` is empty and `video` null. */
+  readonly mixed?: ReadonlyArray<MixedItem> | undefined
   /** The post's per-network settings, as scheduled. */
   readonly settings: PostSettings
   readonly credentials: Credentials

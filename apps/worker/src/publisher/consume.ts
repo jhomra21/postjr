@@ -7,7 +7,7 @@ import { adapterFor, channelById, type ChannelRow, checkWithFreshCredentials, ty
 import { all, batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce, armBefore } from "../events.ts"
-import { hasObject, imagesOf, videoOf } from "../media.ts"
+import { hasObject, imagesOf, mixedOf, videoOf } from "../media.ts"
 import { removeWhenDeleted } from "../post-deletion.ts"
 import { PUBLICATION_SELECT, partsOf, type PublicationRow, snapshotOf } from "../publications.ts"
 import { sentText } from "../short-links.ts"
@@ -424,8 +424,9 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     const part = partOf(row)
     const text = yield* sentText(row, snapshot, part)
     const images = yield* imagesOf(part.images)
+    const mixed = part.items ? yield* mixedOf(part.items) : undefined
 
-    if (images === null || (part.video && !(yield* hasObject(part.video.key)))) {
+    if (images === null || mixed === null || (part.video && !(yield* hasObject(part.video.key)))) {
       const message = "An attached file is missing from storage. Attach it again and schedule a new post."
       yield* batch([finishAttempt(attemptId, "rejected", { code: "media_missing" }), failPublication(row.id, "publishing", "media_missing", labeled(row, message), true)])
 
@@ -441,6 +442,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
           replyTo,
           images,
           video: part.video ? videoOf(part.video) : null,
+          mixed,
           settings: snapshot.settings ?? {},
           credentials,
           idempotencyKey: key,

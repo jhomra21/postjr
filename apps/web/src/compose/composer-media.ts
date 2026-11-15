@@ -45,6 +45,8 @@ export const createComposerMedia = (deps: {
   setError: (message: string | null) => string | null
   full: () => boolean
   maxMedia: () => number
+  /** Every network this list goes to takes images and videos together. */
+  mixedMedia: () => boolean
   /** The attachments an attach, move or removal works on now: an account's own media while its tab has some, else the post's. */
   listOf: (draft: Draft) => Array<DraftMedia>
   signal: AbortSignal
@@ -53,7 +55,7 @@ export const createComposerMedia = (deps: {
   altOpen: () => string | null
   setAltOpen: (assetId: string | null) => void
 }) => {
-  const { draft, setDraft, files, setFiles, setError, full, maxMedia, listOf, signal, saveCanvas, altOpen, setAltOpen } = deps
+  const { draft, setDraft, files, setFiles, setError, full, maxMedia, mixedMedia, listOf, signal, saveCanvas, altOpen, setAltOpen } = deps
   /** The file each attachment came from, by its asset (or its placeholder until it is stored), so an edit starts from the whole file and not from an earlier edit. */
   const held = new Map<string, { readonly file: File; source?: Source }>()
   /** Object URLs of the placeholders' pictures, let go once the stored asset is shown. */
@@ -80,7 +82,7 @@ export const createComposerMedia = (deps: {
   const refusal = (video: boolean) => {
     if (full()) return `This post takes at most ${maxMedia()} attachments.`
 
-    if (video ? listOf(draft).length > 0 : listOf(draft).some((m) => m.kind === "video")) return "Every supported network takes one video on its own. Remove the attached media to add this file."
+    if (!mixedMedia() && (video ? listOf(draft).length > 0 : listOf(draft).some((m) => m.kind === "video"))) return "Every supported network takes one video on its own. Remove the attached media to add this file."
 
     return null
   }

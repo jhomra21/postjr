@@ -108,6 +108,11 @@ export const instagramFake = (deps: Deps) => {
       return graphError(100, "A carousel needs 2 to 20 carousel items.", 400, 2207028)
     }
 
+    // Meta makes a carousel only from items it has finished; a video takes time, an image does not.
+    if (type === "CAROUSEL" && children.some((id) => containers.get(id)!.media.some((m) => m.kind === "video") && statusOf(containers.get(id)!) !== "FINISHED")) {
+      return graphError(9007, "Media ID is not available", 400, 2207027)
+    }
+
     const media: Array<Fetched> = []
     const imageUrl = params.get("image_url")
     const videoUrl = params.get("video_url")

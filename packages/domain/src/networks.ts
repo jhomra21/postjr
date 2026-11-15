@@ -172,6 +172,8 @@ export interface TikTokSettings {
   /** The post promotes a third party ("Paid partnership"). */
   readonly brandedContent?: boolean | undefined
   readonly aiGenerated?: boolean | undefined
+  /** A direct photo post only: TikTok picks a track for the photos (post_info.auto_add_music). Off by default; a draft in the inbox lets the creator choose music. */
+  readonly autoAddMusic?: boolean | undefined
 }
 
 /** A photo post's title, in UTF-16 units (TikTok counts runes; units never undercount). A photo's description takes 4000, a video's title 2200. */
@@ -281,8 +283,8 @@ export interface NetworkRules {
   readonly gifPixels: number | null
   /** Width over height the network takes, when it limits the shape. */
   readonly imageAspect?: { readonly min: number; readonly max: number; readonly label: string }
-  /** The frame an image must fit in, either way round: its long side up to `long` and its short side up to `short`. */
-  readonly imageFit?: { readonly long: number; readonly short: number; readonly label: string }
+  /** Images and videos may share one post, as a carousel of up to `maxImages` items (Instagram). One video alone stays a video post. */
+  readonly mixedMedia?: boolean
   /** The text limit of a post with images, when it differs from `maxChars` (TikTok's photo description). */
   readonly photoMaxChars?: number
   /** Null when PostJr cannot post video to the network. Every supported network takes one video, alone. */
@@ -295,6 +297,19 @@ export interface NetworkRules {
  * (Bluesky's 976 KB). Media is processed in the browser, never in the Worker.
  */
 export const IMAGE_TARGET = { maxSide: 2048, maxBytes: 976 * 1024, mime: "image/jpeg" } as const
+
+/**
+ * The frame TikTok takes a photo in, either way round: the long side up to `long`, the short side up to `short`.
+ * The composer's images are larger, so PostJr serves TikTok a JPEG scaled to fit (never enlarged) instead of refusing them.
+ */
+export const TIKTOK_PHOTO_FIT = { long: 1920, short: 1080 } as const
+
+/** The size an image is scaled down to so it fits `fit` either way round with its aspect kept, or null when it already fits. */
+export const fitSizeFor = (fit: { readonly long: number; readonly short: number }, width: number, height: number) => {
+  const scale = Math.min(1, fit.long / Math.max(width, height), fit.short / Math.min(width, height))
+
+  return scale < 1 ? { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) } : null
+}
 
 /** The longest side, in pixels, of the JPEG the description model sees. The composer makes one this size; the server resizes any larger one. */
 export const DESCRIBE_MAX_SIDE = 1024
@@ -369,8 +384,8 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         maxChars: 500,
         length: graphemes,
         extra: (text) => (linkCount(text) > 5 ? "Threads allows at most 5 links in a post." : undefined),
-        // Threads takes 20 in a carousel; PostJr's composer attaches up to 4.
-        maxImages: 4,
+        // A carousel takes 2 to 20 images, videos or a mix of both.
+        maxImages: 20,
         requiresMedia: false,
         imageMimes: new Set(["image/jpeg", "image/png"]),
         imageBytes: 8 * 1024 * 1024,
@@ -387,8 +402,9 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         length: (text) => text.length,
         extra: (text) =>
           hashtagCount(text) > 30 ? "Instagram allows at most 30 hashtags." : instagramMentionCount(text) > 20 ? "Instagram allows at most 20 @mentions." : undefined,
-        // Instagram takes 20 in a carousel; PostJr's composer attaches up to 4.
-        maxImages: 4,
+        // A carousel takes up to 20 images, videos or a mix of both; reels cannot join one.
+        maxImages: 20,
+        mixedMedia: true,
         requiresMedia: true,
         imageMimes: new Set(["image/jpeg"]),
         imageBytes: 8 * 1024 * 1024,
@@ -396,7 +412,7 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         imagePixels: null,
         gifPixels: null,
         imageAspect: { min: 4 / 5, max: 1.91, label: "4:5 to 1.91:1" },
-        // Posted as a Reel.
+        // One video alone is posted as a Reel; with other media it is a carousel item.
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 15 * 60_000, minDurationMs: 3000, maxPixels: null },
       }
     case "tiktok":
@@ -407,14 +423,13 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         maxChars: 2200,
         photoMaxChars: 4000,
         length: (text) => text.length,
-        // A photo post takes 35; the API's post holds LIMITS.media and the composer attaches 4.
+        // A photo post takes 35; a post holds LIMITS.media.
         maxImages: 35,
         requiresMedia: true,
         imageMimes: new Set(["image/jpeg", "image/webp"]),
         imageBytes: 20 * 1024 * 1024,
         imagePixels: null,
         gifPixels: null,
-        imageFit: { long: 1920, short: 1080, label: "1080p" },
         // Every creator may post 3 minutes, some up to 10; the publisher checks the account's own limit.
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 10 * 60_000, minSide: 360, maxPixels: null },
       }
@@ -442,7 +457,7 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         label: "LinkedIn",
         maxChars: 3000,
         length: linkedinLength,
-        // multiImage takes 2 to 20; the composer attaches up to 4.
+        // multiImage takes 2 to 20.
         maxImages: 20,
         requiresMedia: false,
         imageMimes: new Set(["image/jpeg", "image/png", "image/gif"]),
@@ -498,10 +513,6 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
   })
 
   if (tooBig) problems.push(`${rules.label} does not take a ${tooBig.width}×${tooBig.height} ${tooBig.mime === "image/gif" ? "GIF" : "image"}; make it smaller.`)
-  const fit = rules.imageFit
-  const oversize = fit && imageChecks.find((i) => Math.max(i.width, i.height) > fit.long || Math.min(i.width, i.height) > fit.short)
-
-  if (fit && oversize) problems.push(`${rules.label} takes images up to ${fit.label} (${fit.long}×${fit.short}); one is ${oversize.width}×${oversize.height}.`)
   const aspect = rules.imageAspect
   const outsideAspect = aspect && imageChecks.find((i) => i.width / i.height < aspect.min || i.width / i.height > aspect.max)
 
@@ -512,7 +523,9 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
 
     if (!v) problems.push(`PostJr cannot post video to ${rules.label} yet.`)
     else {
-      if (videos.length > 1 || images.length > 0) problems.push(`${rules.label} takes one video on its own, without other media.`)
+      if (rules.mixedMedia) {
+        if (media.length > rules.maxImages) problems.push(`${rules.label} allows ${rules.maxImages} images and videos in one post.`)
+      } else if (videos.length > 1 || images.length > 0) problems.push(`${rules.label} takes one video on its own, without other media.`)
 
       for (const video of videos) {
         if (video.bytes > v.maxBytes) problems.push(`${rules.label} allows videos up to ${size(v.maxBytes)}; this one is ${size(video.bytes)}.`)

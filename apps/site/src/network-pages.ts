@@ -37,7 +37,7 @@ const videoRows = (rules: NetworkRules): ReadonlyArray<readonly [string, string]
   const length = v.maxDurationMs === null ? "no length limit that PostJr checks" : `${v.minDurationMs ? `${minutes(v.minDurationMs)} to ` : "up to "}${minutes(v.maxDurationMs)}`
 
   return [
-    ["Video", `One video, alone in the post, ${length}`],
+    ["Video", rules.mixedMedia ? `One video as a reel, or mixed with images in a carousel, ${length}` : `One video, alone in the post, ${length}`],
     ["Video file size", `Up to ${size(Math.min(v.maxBytes, VIDEO_TARGET.maxBytes))} (PostJr's upload limit)`],
     ...(v.minSide ? [["Video size", `At least ${v.minSide} pixels on each side`] as const] : []),
   ]
@@ -47,8 +47,7 @@ const imageRows = (rules: NetworkRules): ReadonlyArray<readonly [string, string]
   rules.maxImages === 0
     ? [["Images", `Not accepted. ${rules.label} takes video only.`]]
     : [
-        // Composer pages show a post's first four; TikTok's photo carousel takes more.
-        ["Images", `Up to ${rules.photoMaxChars ? rules.maxImages : Math.min(rules.maxImages, 4)} per post${rules.requiresMedia ? ", and the post needs an image or a video" : ""}`],
+        ["Images", `Up to ${rules.maxImages} per post${rules.requiresMedia ? ", and the post needs an image or a video" : ""}`],
         ["Image types", imageTypes(rules)],
         ["Image file size", `Up to ${size(rules.imageBytes)}`],
         ...(rules.imageAspect ? [["Image shape", `${rules.imageAspect.label} (width to height)`] as const] : []),
@@ -172,7 +171,7 @@ const COPY: Record<Id, Copy> = {
       "Trims, crops and compresses video in your browser, so the file that goes up is within TikTok's limits.",
     ],
     know: [
-      "A post is one video or a photo carousel of up to 35 JPEG or WebP photos, not both. TikTok takes photos up to 1080p and 20 MB each.",
+      "A post is one video or a photo carousel of up to 35 JPEG or WebP photos, not both. PostJr scales larger photos to 1080p, and TikTok takes 20 MB each.",
       "You can also send a draft to your TikTok inbox. PostJr shows it as sent to the inbox, not published: you finish the post in the TikTok app. Sending drafts needs one more permission when you connect.",
       "TikTok does not let apps delete a post. Deleting it in PostJr marks it Deleted in PostJr and gives you the link to delete it in TikTok.",
       "TikTok shows posts made through an app it has not audited to you alone. PostJr's TikTok app is waiting for that audit, so posts stay private for now.",

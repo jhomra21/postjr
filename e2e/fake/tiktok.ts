@@ -103,6 +103,7 @@ const PostInfo = Schema.Struct({
   brand_organic_toggle: Schema.optional(Schema.Boolean),
   brand_content_toggle: Schema.optional(Schema.Boolean),
   is_aigc: Schema.optional(Schema.Boolean),
+  auto_add_music: Schema.optional(Schema.Boolean),
 })
 
 type PostInfo = typeof PostInfo.Type

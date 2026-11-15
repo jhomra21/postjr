@@ -27,6 +27,8 @@ export interface TikTokDraft {
   readonly yourBrand: boolean
   readonly brandedContent: boolean
   readonly aiGenerated: boolean
+  /** A direct photo post only: TikTok picks a track. */
+  readonly autoAddMusic: boolean
 }
 
 export const tiktokDraft = (s?: TikTokSettings): TikTokDraft => ({
@@ -40,11 +42,12 @@ export const tiktokDraft = (s?: TikTokSettings): TikTokDraft => ({
   yourBrand: s?.yourBrand === true,
   brandedContent: s?.brandedContent === true,
   aiGenerated: s?.aiGenerated === true,
+  autoAddMusic: s?.autoAddMusic === true,
 })
 
 /**
  * The settings to send; undefined until a privacy is chosen, except for the inbox, which needs none. A photo post takes
- * a title and only comments: Duet and Stitch are sent off.
+ * a title and only comments: Duet and Stitch are sent off. Music is asked for only on a direct photo post.
  */
 export const tiktokSettings = (d: TikTokDraft | undefined, photo: boolean): TikTokSettings | undefined => {
   const title = photo && d?.title.trim() ? { title: d.title.trim() } : {}
@@ -54,7 +57,7 @@ export const tiktokSettings = (d: TikTokDraft | undefined, photo: boolean): TikT
   return d?.privacy
     ? {
         privacy: d.privacy, allowComment: d.allowComment, allowDuet: !photo && d.allowDuet, allowStitch: !photo && d.allowStitch,
-        yourBrand: d.disclose && d.yourBrand, brandedContent: d.disclose && d.brandedContent, aiGenerated: d.aiGenerated, ...title,
+        yourBrand: d.disclose && d.yourBrand, brandedContent: d.disclose && d.brandedContent, aiGenerated: d.aiGenerated, ...(photo && d.autoAddMusic && { autoAddMusic: true }), ...title,
       }
     : undefined
 }
@@ -161,7 +164,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                       />
                     </label>
                     <p class={d().title.length > TIKTOK_TITLE_MAX ? "text-rust-ink" : "text-muted-foreground"}>{d().title.length} of {TIKTOK_TITLE_MAX} characters. The post's text is the description, up to 4,000 characters. The first photo is the cover.</p>
-                    <p class="text-muted-foreground">TikTok takes up to 35 photos, JPEG or WebP, at most 1080p and 20 MB each.</p>
+                    <p class="text-muted-foreground">TikTok takes up to 35 photos, JPEG or WebP, 20 MB each. PostJr scales them to 1080p.</p>
                   </div>
                 </Show>
                 <Show
@@ -215,6 +218,12 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                   </Show>
                 </div>
                 <Toggle label="AI-generated content" checked={d().aiGenerated} onChange={(v) => props.onChange({ aiGenerated: v })} />
+                <Show when={props.photo}>
+                  <div class="space-y-0.5">
+                    <Toggle label="Add music" checked={d().autoAddMusic} onChange={(v) => props.onChange({ autoAddMusic: v })} />
+                    <p class="text-muted-foreground">TikTok picks a track for the photos.</p>
+                  </div>
+                </Show>
                 <Show when={!props.photo}>
                   <p class={props.videoMs !== null && props.videoMs > c.maxDurationSec * 1000 ? "text-rust-ink" : "text-muted-foreground"}>
                     This account can post videos up to {Math.floor(c.maxDurationSec / 60)} minutes{c.maxDurationSec % 60 ? ` ${c.maxDurationSec % 60} seconds` : ""}.
