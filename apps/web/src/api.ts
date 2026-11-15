@@ -246,6 +246,18 @@ const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => 
   return result
 }
 
+/**
+ * A save that carries the revision it was made from. When the thing was edited elsewhere since (409), its list is read
+ * again, so the form shows the latest and the next save carries the new revision, and the refusal says so in words.
+ */
+const mutateRevised = <T>(keys: ReadonlyArray<string>, what: string, run: () => Promise<T>) =>
+  mutate(keys, run).catch((cause) => {
+    if (!(cause instanceof ApiError && cause.status === 409)) throw cause
+    refresh(keys)
+
+    throw new ApiError(409, `This ${what} was edited elsewhere. It is reloaded with the latest settings; check them and save again.`)
+  })
+
 const CONTENT = ["publications", "post", "posts"]
 const LISTS = ["publications", "posts"]
 
@@ -324,7 +336,7 @@ export const api = {
   checkChannel: (id: string) => mutate(["channels"], () => run((c) => c.channels.check({ params: { id } }))),
   disconnect: (id: string) => mutate(["channels", "groups", ...CONTENT], () => run((c) => c.channels.disconnect({ params: { id } }))),
   createGroup: (input: typeof CreateGroupInput.Type) => mutate(["groups"], () => run((c) => c.groups.create({ payload: input }))),
-  updateGroup: (id: string, input: typeof UpdateGroupInput.Type) => mutate(["groups"], () => run((c) => c.groups.update({ params: { id }, payload: input }))),
+  updateGroup: (id: string, input: typeof UpdateGroupInput.Type) => mutateRevised(["groups"], "group", () => run((c) => c.groups.update({ params: { id }, payload: input }))),
   deleteGroup: (id: string) => mutate(["groups"], () => run((c) => c.groups.delete({ params: { id } }))),
   createKey: (name: string) => mutate(["api-keys"], () => run((c) => c.account.createKey({ payload: { name } }))),
   revokeKey: (id: string) => mutate(["api-keys"], () => run((c) => c.account.revokeKey({ params: { id } }))),
@@ -334,7 +346,7 @@ export const api = {
   previewFeed: (url: string) => run((c) => c.feeds.preview({ payload: { url } })),
   // A new feed's first item and a manual check make drafts, which the drafts rail lists.
   createFeed: (input: Omit<typeof CreateFeedInput.Type, "view">) => mutate(["feeds", ...LISTS], () => run((c) => fullFeed(c.feeds.create({ payload: input })))),
-  updateFeed: (id: string, input: typeof UpdateFeedInput.Type) => mutate(["feeds"], () => run((c) => c.feeds.update({ params: { id }, payload: input }))),
+  updateFeed: (id: string, input: typeof UpdateFeedInput.Type) => mutateRevised(["feeds"], "feed", () => run((c) => c.feeds.update({ params: { id }, payload: input }))),
   checkFeed: (id: string) => mutate(["feeds", ...LISTS], () => run((c) => c.feeds.check({ params: { id } }))),
   removeFeed: (id: string) => mutate(["feeds"], () => run((c) => c.feeds.remove({ params: { id } }))),
 }

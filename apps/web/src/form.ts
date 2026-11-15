@@ -46,9 +46,12 @@ export const useAction = () => {
   /** A plain flag beside `busy`: a signal write is read back only after it flushes, so a second call in the same task would still see "idle". */
   let running = false
 
+  // A page shown again from the cache starts the control over: not busy, and without the refusal it showed when it was left.
   onPageRestored(() => {
     running = false
     setBusy(false)
+    setError(null)
+    setRefused(false)
   })
 
   const run = async <A>(action: () => Promise<A>, leaving = false) => {

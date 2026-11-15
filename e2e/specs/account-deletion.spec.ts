@@ -173,3 +173,36 @@ test("without the password only a recent sign-in can delete, and a raw or wrong 
 
   for (const c of [account.api, fresh]) await c.dispose()
 })
+
+test("Delete them from the networks first tries every post, and says how many a network refused", async ({ browser, playwright, baseURL }) => {
+  test.setTimeout(120_000)
+  const account = await signUp(playwright, baseURL!, "192.0.2.67")
+  const handle = unique("gone")
+  const channel = await connectFake(account.api, handle)
+
+  for (const n of [1, 2, 3]) {
+    const post = await createPost(account.api, `Published ${n}, then the network refuses one delete`)
+    const { publications } = await schedule(account.api, post.id, [channel.id])
+    await untilState(account.api, publications[0]!.id, ["published"])
+  }
+
+  const { context, page } = await signInPage(browser, baseURL!, account, "192.0.2.68")
+  let calls = 0
+
+  // The first delete gets no answer; the other two must still go.
+  await page.route("**/v1/publications/*/delete", (route) => ((calls += 1) === 1 ? route.abort("failed") : route.fallback()))
+  await page.getByRole("link", { name: "Settings" }).click()
+  await page.getByRole("region", { name: "Delete account" }).getByRole("button", { name: "Delete account" }).click()
+  const dialog = page.getByRole("alertdialog", { name: "Delete your account?" })
+  await expect(dialog.getByText("3 posts you published are still on the networks")).toBeVisible()
+  await dialog.getByRole("button", { name: "Delete them from the networks first" }).click()
+  await expect(dialog.getByRole("alert")).toContainText("1 of 3 posts could not be deleted from the networks")
+  await expect.poll(async () => (await fakePosts(account.api, handle)).length).toBe(1)
+  expect(calls).toBe(3)
+  await expect(dialog.getByText("1 post you published is still on the networks")).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath("partial-delete.png"), fullPage: true })
+
+  // The account is gone with the dialog's last step; the refused post is not what this test is about.
+  await context.close()
+  await account.api.dispose()
+})

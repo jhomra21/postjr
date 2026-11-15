@@ -18,7 +18,7 @@ import { PartCount } from "../components/PartCount.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, calendarAnchor, calendarCells, calendarView, dayLabel, formatDayHeading, isoDay, isScheduled, formatDayMonth, formatDayRange, formatDayRangeShort, formatMonth, formatMonthShort, formatTime, formatWeekday, isWeekend, sameDay, startOfDay, type ShownState, worstState, zoneLabel, zoneName } from "../format.ts"
+import { addDays, calendarAnchor, calendarCells, calendarView, dayLabel, formatDayHeading, isInFlight, isoDay, isScheduled, formatDayMonth, formatDayRange, formatDayRangeShort, formatMonth, formatMonthShort, formatTime, formatWeekday, isWeekend, sameDay, startOfDay, type ShownState, worstState, zoneLabel, zoneName } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -45,7 +45,7 @@ interface Block extends CopyGroup {
 const dragOf = (copies: ReadonlyArray<Publication>): Pick<Block, "drag" | "why"> => {
   if (copies.some((c) => c.betweenParts)) return { drag: null, why: "Another part of this thread is still waiting, it can't be moved" }
 
-  if (copies.some((c) => c.state === "claimed" || c.state === "publishing" || c.state === "processing")) return { drag: null, why: "Publishing now, it can't be moved" }
+  if (copies.some((c) => isInFlight(c.state))) return { drag: null, why: "Publishing now, it can't be moved" }
 
   if (copies.every(isScheduled)) return { drag: "move" }
 
@@ -162,7 +162,7 @@ const LANE = 24
 const WRAPPED_STATE = 24
 
 const isFailing = (b: Block) => b.state === "failed" || b.state === "unconfirmed"
-const isGoingOut = (b: Block) => b.state === "claimed" || b.state === "publishing" || b.state === "processing"
+const isGoingOut = (b: Block) => isInFlight(b.state)
 const isAwaiting = (b: Block) => !isFailing(b) && !isGoingOut(b) && inReview(b.visible)
 
 /** The posts a fold must not hide first: failed, then going out, then waiting on a reviewer, then the rest. */

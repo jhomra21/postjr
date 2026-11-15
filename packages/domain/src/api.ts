@@ -586,6 +586,8 @@ export const ScheduleInput = Schema.Struct({
   at: Schema.optional(Schema.String),
   /** Repeats the post. Then `dueAt`/`at` is the start: the first occurrence is the first match of the rule at or after it (none means now). */
   repeat: Schema.optional(RepeatRule),
+  /** The id of an active series of this workspace (from list_series) to end in the same write as this schedule. If the schedule does not land, the series is untouched. */
+  endSeries: Schema.optional(Schema.String),
 })
 
 /** One repeating post: the next occurrence is always scheduled, and the one after it is created when that one departs. */

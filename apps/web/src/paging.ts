@@ -11,6 +11,8 @@ export interface Pages<T> {
   /** Rows follow the ones loaded. */
   readonly more: () => boolean
   readonly loadMore: () => void
+  /** The last read of more rows failed; the next `loadMore` tries again and clears it. */
+  readonly failed: () => boolean
 }
 
 /**
@@ -24,6 +26,7 @@ export const usePages = <T extends { readonly id: string }>(first: () => Promise
   // Called without the memo's previous value, which would become part of the cache key.
   const head = createMemo(() => first())
   const [tail, setTail] = createSignal<ReadonlyArray<Page<T>>>([])
+  const [failed, setFailed] = createSignal(false)
   // A read that finishes after a head refresh started is dropped. Every refresh starts one, even with no pages loaded.
   let generation = 0
   let loading = false
@@ -61,11 +64,13 @@ export const usePages = <T extends { readonly id: string }>(first: () => Promise
 
     if (pages === 0) return
 
-    // On failure the pages already loaded stay until the next revalidation.
+    // On failure the pages already loaded stay, and the list says the rows after them could not be read.
     void readAfter(page.next, pages)
       .then((read) => {
-        if (mine === generation) setTail(read)
-      }, () => undefined)
+        if (mine !== generation) return
+        setTail(read)
+        setFailed(false)
+      }, () => mine === generation && setFailed(true))
       .finally(() => {
         if (mine === generation) loading = false
       })
@@ -92,14 +97,16 @@ export const usePages = <T extends { readonly id: string }>(first: () => Promise
     const mine = generation
     loading = true
 
-    // A failed read leaves the button, so a click tries again.
+    setFailed(false)
+
+    // A failed read leaves the button with a message, so a click tries again.
     void next(from)
       .then((page) => mine === generation && setTail((pages) => [...pages, page]))
-      .catch(() => undefined)
+      .catch(() => mine === generation && setFailed(true))
       .finally(() => {
         if (mine === generation) loading = false
       })
   }
 
-  return { items, more: () => cursor() !== null, loadMore }
+  return { items, more: () => cursor() !== null, loadMore, failed }
 }

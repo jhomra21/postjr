@@ -125,6 +125,7 @@ const VerifyEmail = (props: { email: string }) => {
         <Button variant="secondary" size="sm" type="button" pending={state() === "sending"} onClick={send}>Send a verification link</Button>
       }>
         <span class="t-meta" role="status">Sent. Open the link in this browser within the hour.</span>
+        <Button variant="ghost" size="sm" type="button" onClick={send}>Send again</Button>
       </Show>
       <Show when={error()}>{(m) => <span class="t-meta text-rust-ink" role="alert">{m()}</span>}</Show>
     </div>

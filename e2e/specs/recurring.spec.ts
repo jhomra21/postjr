@@ -326,9 +326,10 @@ const runCli = (args: ReadonlyArray<string>, env: Record<string, string>) =>
     child.stdin?.end("")
   })
 
-test("REST, MCP and the CLI each create, list and cancel a series, and agree on what it is", async ({ request, baseURL }) => {
+/** The typed REST client, an MCP session and the CLI, each signed in with one new API key. */
+const surfaces = async (request: APIRequestContext, baseURL: string | undefined) => {
   const key = await json(await request.post("/v1/api-keys", { data: { name: unique("recurring parity") } }), CreatedKey)
-  const rest = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: key.key }))
+  const rest = await Effect.runPromise(makeClient({ baseUrl: baseURL!, apiKey: key.key }))
   const mcp = new McpClient({ name: "recurring-parity", version: "1" })
   await mcp.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key.key}` } } }))
   const env = { JPOST_URL: baseURL!, JPOST_API_KEY: key.key, JPOST_CONFIG: `${test.info().outputDir}/absent-recurring.json` }
@@ -345,6 +346,50 @@ test("REST, MCP and the CLI each create, list and cancel a series, and agree on 
 
     return JSON.parse(stdout)
   }
+
+  return { rest, mcp, env, mcpCall, cliCall }
+}
+
+test("REST, MCP and the CLI each end a series in the same write as a schedule, and a schedule that does not land leaves it running", async ({ request, baseURL, browser }) => {
+  const { rest, mcp, mcpCall, cliCall } = await surfaces(request, baseURL)
+  const { channel, seriesId: viaRest } = await startSeries(request, daily("09:00", "UTC"), "2031-02-03T09:00:00Z")
+  const viaMcp = (await startSeries(request, daily("09:00", "UTC"), "2031-02-03T09:00:00Z")).seriesId
+  const viaCli = (await startSeries(request, daily("09:00", "UTC"), "2031-02-03T09:00:00Z")).seriesId
+  const draft = async () => (await json(await request.post("/v1/posts", { data: { body: `Ends a series ${unique("end")}` } }), Post)).id
+  const at = "2031-03-03T09:00:00Z"
+  const other = await freshUser(browser, baseURL!)
+
+  try {
+    // A time in the past is refused before anything is written: every series stays active.
+    const refused = await request.post(`/v1/posts/${await draft()}/schedule`, { data: { channelIds: [channel.id], at: "2020-01-01T00:00:00Z", endSeries: viaRest } })
+    expect(refused.status()).toBe(422)
+
+    // Another workspace's schedule lands, and the series it names is not its own: untouched.
+    const foreign = await connectFake(other.request, unique("rec-foreign"))
+    const foreignPost = await json(await other.request.post("/v1/posts", { data: { body: "Foreign" } }), Post)
+    const foreignSchedule = await other.request.post(`/v1/posts/${foreignPost.id}/schedule`, { data: { channelIds: [foreign.id], at, endSeries: viaRest } })
+    expect(foreignSchedule.status(), await foreignSchedule.text()).toBe(200)
+
+    for (const id of [viaRest, viaMcp, viaCli]) expect((await seriesOf(request, id)).state).toBe("active")
+    expect(await channelPublications(request, channel.id, "scheduled")).toBe(1)
+
+    await Effect.runPromise(rest.posts.schedule({ params: { id: await draft() }, payload: { channelIds: [channel.id], at, endSeries: viaRest } }))
+    await mcpCall("schedule_post", { postId: await draft(), channelIds: [channel.id], at, endSeries: viaMcp })
+    await cliCall("posts", "schedule", await draft(), "--channel", channel.id, "--at", at, "--end-series", viaCli)
+
+    for (const id of [viaRest, viaMcp, viaCli]) expect((await seriesOf(request, id)).state).toBe("cancelled")
+    // The first series' next departure is cancelled and the three new schedules remain.
+    expect(await channelPublications(request, channel.id, "scheduled")).toBe(3)
+  } finally {
+    await mcp.close()
+    await other.context.close()
+
+    for (const id of [viaRest, viaMcp, viaCli]) await cancelSeries(request, id)
+  }
+})
+
+test("REST, MCP and the CLI each create, list and cancel a series, and agree on what it is", async ({ request, baseURL }) => {
+  const { rest, mcp, env, mcpCall, cliCall } = await surfaces(request, baseURL)
 
   const channel = await connectFake(request, unique("rec-parity"))
   const at = "2031-01-06T09:00:00+01:00"
@@ -432,6 +477,39 @@ test.describe("in the web app", () => {
     expect(series.rule).toEqual({ frequency: "weekly", weekdays: ["mon", "thu"], time: "09:00", timeZone: MADRID, until: "2030-12-31" })
     expect(iso(series.nextAt)).toBe("2030-06-03T07:00:00.000Z")
     await cancelSeries(request, series.id)
+  })
+
+  test("choosing Never on a repeating post ends the series only when the schedule lands", async ({ page, request }) => {
+    const { handle, post, seriesId } = await startSeries(request, daily("09:00", "UTC"), "2031-04-01T09:00:00Z")
+    const edits: Array<string> = []
+    let offline = true
+
+    await page.route(`**/v1/posts/${post.id}`, (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback()
+      edits.push(route.request().postData() ?? "")
+
+      return offline ? route.abort("failed") : route.fallback()
+    })
+
+    await page.goto(`/posts/${post.id}`)
+    await expect(page.getByLabel("Text", { exact: true })).toHaveValue(new RegExp(handle))
+    await scheduleAt(page, "2031-05-05T09:00")
+    await page.getByTestId("time-trigger").click()
+    await page.getByRole("dialog", { name: "When to post" }).getByRole("button", { name: "Never", exact: true }).first().click()
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: /^Schedule · / }).click()
+    await expect(page.getByText("Failed to fetch")).toBeVisible()
+
+    // Every send was one request that carried the series' end, and the series is still running.
+    expect(edits.length).toBeGreaterThan(0)
+    expect(edits.every((body) => body.includes(`"endSeries":"${seriesId}"`))).toBe(true)
+    expect((await seriesOf(request, seriesId)).state).toBe("active")
+    expect(await channelPublications(request, post.publications[0]!.channelId, "scheduled")).toBe(1)
+
+    offline = false
+    await page.getByRole("button", { name: /^Schedule · / }).click()
+    await expect.poll(async () => (await seriesOf(request, seriesId)).state).toBe("cancelled")
+    expect(await channelPublications(request, post.publications[0]!.channelId, "scheduled")).toBe(1)
   })
 
   test("Agenda, Calendar and History mark repeating occurrences, and Cancel offers this occurrence or the whole series", async ({ page, request }) => {

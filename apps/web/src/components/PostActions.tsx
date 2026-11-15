@@ -84,7 +84,9 @@ export const PostActions = (props: {
   const [moving, setMoving] = createSignal(false)
   const [confirming, setConfirming] = createSignal(false)
   const [cancelling, setCancelling] = createSignal(false)
-  const [retrying, setRetrying] = createSignal<string | null>(null)
+  // Each failed copy keeps its own pending mark: retrying one never clears another's.
+  const [retrying, setRetrying] = createSignal<ReadonlySet<string>>(new Set())
+  const markRetrying = (id: string, on: boolean) => setRetrying((ids) => new Set(on ? [...ids, id] : [...ids].filter((other) => other !== id)))
   const [duplicating, setDuplicating] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
   const navigate = useNavigate()
@@ -150,10 +152,10 @@ export const PostActions = (props: {
           label: many ? `Retry ${c.handle}` : "Retry",
           quick: !c.contentRejected,
           primary: !c.contentRejected,
-          pending: retrying() === c.id,
+          pending: retrying().has(c.id),
           onSelect: () => {
-            setRetrying(c.id)
-            void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")).finally(() => setRetrying(null))
+            markRetrying(c.id, true)
+            void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")).finally(() => markRetrying(c.id, false))
           },
         }
 

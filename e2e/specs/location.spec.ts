@@ -196,9 +196,11 @@ for (const [extension, mime] of [fixtures[0], fixtures[3], fixtures[4]]) {
     expect(hasLocation(bytes, captured.mime)).toBe(false)
     const asset = await json(sent, Media)
     expect(hasLocation(await (await request.get(asset.url)).body(), captured.mime)).toBe(false)
-    await expect(page.locator(mime.startsWith("video/") ? "li video" : "li img")).toHaveCount(1)
+    // Only the post's own media row: the drafts rail beside it lists other drafts, whose thumbnails are also li img.
+    const row = page.getByRole("list", { name: "Media in the post" })
+    await expect(row.locator(mime.startsWith("video/") ? "li video" : "li img")).toHaveCount(1)
 
-    if (extension === "jpg") expect(await page.locator("li img").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([64, 96])
+    if (extension === "jpg") expect(await row.locator("li img").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([64, 96])
     await test.info().attach(`browser-${extension}.json`, { body: JSON.stringify({ bytes: bytes.length, location: false }), contentType: "application/json" })
   })
 }

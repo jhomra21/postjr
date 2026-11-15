@@ -4,7 +4,7 @@ import { getHealth } from "../api.ts"
 import { Captcha, resetCaptcha } from "../components/Captcha.tsx"
 import { Icon, type IconName } from "../components/Icons.tsx"
 import { FerryMark, ProviderMark } from "../components/Marks.tsx"
-import { authClient, takeLinkError } from "../session.ts"
+import { authClient, signInWithProvider, takeLinkError } from "../session.ts"
 import { field, useLeaving } from "../form.ts"
 import { Button } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
@@ -150,9 +150,7 @@ export const SignIn = () => {
     setLeaving(provider)
 
     try {
-      const result = await authClient.signIn.social({ provider, callbackURL: "/" })
-
-      if (result?.error) throw new Error(result.error.message ?? "That did not work.")
+      await signInWithProvider(provider, "/")
     } catch (err) {
       setLeaving(null)
       setError(err instanceof Error ? err.message : "That did not work.")

@@ -2,7 +2,7 @@ import { derivePasswordKey } from "@postjr/domain/password"
 import { createSignal, For, Show } from "solid-js"
 import { messageOf } from "../api.ts"
 import { field, useLeaving } from "../form.ts"
-import { authClient } from "../session.ts"
+import { authClient, signInWithProvider } from "../session.ts"
 import { Button } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 
@@ -25,9 +25,7 @@ export const SignInAgain = (props: { email: string; providers: ReadonlySet<strin
     setLeaving(provider)
 
     try {
-      const result = await authClient.signIn.social({ provider, callbackURL: props.returnTo })
-
-      if (result?.error) throw new Error(result.error.message ?? "That did not work. Try again.")
+      await signInWithProvider(provider, props.returnTo)
     } catch (e) {
       setLeaving(null)
       setError(messageOf(e))

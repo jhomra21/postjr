@@ -2,6 +2,7 @@ import { Option, Schema } from "effect"
 import { onCleanup } from "solid-js"
 import { api, IN_FLIGHT_LISTS } from "./api.ts"
 import { noteBuild } from "./build.ts"
+import { isInFlight } from "./format.ts"
 import { refresh, setLive } from "./freshness.ts"
 import { departed, toast } from "./ui/toast.tsx"
 
@@ -33,8 +34,6 @@ const isChanged = Schema.is(Changed)
 const Build = Schema.Struct({ type: Schema.Literal("build"), id: Schema.String })
 const isBuild = Schema.is(Build)
 
-const IN_FLIGHT = new Set(["claimed", "publishing", "processing"])
-
 /** The views a copy's new state can change. Copies move to an in-flight state from scheduled, never from failed, unconfirmed or published, so only the lists that draw in-flight copies, the posts and the open post or review can differ. */
 const IN_FLIGHT_KEYS = [...IN_FLIGHT_LISTS, "post", "posts", "review"]
 
@@ -44,7 +43,7 @@ const SETTLED_KEYS = ["publications", "post", "posts", "review"]
 /** A copy that failed, went unconfirmed or published may have turned its channel to needing a reconnect (a failed deletion does so on a published one). */
 const CHANNEL_KEYS = [...SETTLED_KEYS, "channels"]
 
-const keysFor = (state: string) => (IN_FLIGHT.has(state) ? IN_FLIGHT_KEYS : ["failed", "unconfirmed", "published"].includes(state) ? CHANNEL_KEYS : SETTLED_KEYS)
+const keysFor = (state: string) => (isInFlight(state) ? IN_FLIGHT_KEYS : ["failed", "unconfirmed", "published"].includes(state) ? CHANNEL_KEYS : SETTLED_KEYS)
 
 /** A reviewer commented on a post or decided on it. */
 const Reviewed = Schema.Struct({ type: Schema.Literal("review"), postId: Schema.String, kind: Schema.Literals(["comment", "approved", "changes_requested"]), author: Schema.String })
