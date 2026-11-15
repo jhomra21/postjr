@@ -29,7 +29,7 @@ const SOFTWARE = {
 const networkChips = () => `<ul class="chips">${NETWORK_PAGES.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("")}</ul>`
 
 const HOME_FAQ: Faq = [
-  ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes then, with nothing open on your side."],
+  ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes at that time."],
   ["How much does PostJr cost?", "$29 a month for up to 6 connected accounts. You start with 7 days free. A card is required, and it is charged on day 7."],
   ["Which networks does PostJr publish to?", "X, Bluesky, Mastodon, LinkedIn (personal profiles) and TikTok. Threads, Instagram and Facebook are coming soon, once Meta approves the app."],
   ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude Code, Codex or ChatGPT, sign in once, and ask. The same API is open to scripts through API keys."],
@@ -44,7 +44,7 @@ const homeBody = () => {
   return `<section class="hero">
         <h1>Your social posts, handled. By you or your AI agent.</h1>
         <div class="wave" aria-hidden="true"></div>
-        <p class="lede">PostJr schedules and publishes your own posts to your social accounts: write once, pick the accounts, choose a time. It goes out then, with nothing open on your side.</p>
+        <p class="lede">PostJr schedules and publishes your own posts to your social accounts: write once, pick the accounts, choose a time.</p>
         <div class="actions">
           <a class="button" href="${APP}/">Start for $0</a>
           <a class="quiet" href="${APP}/">Sign in</a>
@@ -102,7 +102,7 @@ const homeBody = () => {
         <ul>
           <li>
             <h3>Schedule once. It goes out on time.</h3>
-            <p>Write the post, pick your accounts, choose a time. PostJr publishes then, with your laptop shut and no tab open.</p>
+            <p>Write the post, pick your accounts, choose a time. PostJr publishes it at that time.</p>
           </li>
           <li>
             <h3>See each network's version.</h3>
@@ -202,7 +202,7 @@ export const featuresPage = (): Page => ({
 
       <section aria-labelledby="schedule">
         <h2 id="schedule">Schedule once, published on time</h2>
-        <p>Write a post, pick the accounts, choose a time. PostJr publishes then, from Cloudflare, with your laptop shut and no tab open. The calendar shows scheduled, publishing, published and failed posts for every account. You can drag a post to a new time, duplicate it, or keep it as a draft.</p>
+        <p>Write a post, pick the accounts, choose a time. PostJr publishes it at that time. The calendar shows scheduled, publishing, published and failed posts for every account. You can drag a post to a new time, duplicate it, or keep it as a draft.</p>
         <p>PostJr never fills in a time for you. Schedule stays disabled until you choose one.</p>
       </section>
 

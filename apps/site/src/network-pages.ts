@@ -70,9 +70,9 @@ const limitsTable = (id: Id, copy: Copy) => {
 const COPY: Record<Id, Copy> = {
   x: {
     title: "Schedule X (Twitter) Posts and Threads | PostJr",
-    description: "Schedule X posts and threads from one calendar. PostJr counts characters the way X does, checks images, and publishes with nothing open. 7 days free.",
+    description: "Schedule X posts and threads from one calendar. PostJr counts characters the way X does, checks images, and publishes on time. 7 days free.",
     headline: "Schedule X posts and threads",
-    lede: "Write the post, pick your X account, choose a time. PostJr counts it the way X counts it and publishes it on time, with your laptop shut.",
+    lede: "Write the post, pick your X account, choose a time. PostJr counts it the way X counts it and publishes it on time.",
     counted: "A link counts as 23 characters, and characters such as Chinese, Japanese and Korean count double, as X counts them.",
     does: [
       "Shows the X preview next to your text, so a cut-off line or a wrong image is visible before it goes out.",
@@ -94,7 +94,7 @@ const COPY: Record<Id, Copy> = {
   },
   bluesky: {
     title: "Schedule Bluesky Posts and Threads | PostJr",
-    description: "Schedule Bluesky posts and threads from one calendar. PostJr counts the 300-character limit as Bluesky does and publishes with nothing open. 7 days free.",
+    description: "Schedule Bluesky posts and threads from one calendar. PostJr counts the 300-character limit as Bluesky does and publishes on time. 7 days free.",
     headline: "Schedule Bluesky posts and threads",
     lede: "Connect Bluesky with an app password, write once, and choose a time. PostJr checks the post against Bluesky's limits and publishes it when the time comes.",
     counted: "Bluesky counts what you see as one character each (graphemes), so an emoji is one, and caps the post at 3,000 bytes as well.",
@@ -117,7 +117,7 @@ const COPY: Record<Id, Copy> = {
   },
   mastodon: {
     title: "Schedule Mastodon Posts on Any Server | PostJr",
-    description: "Schedule Mastodon posts and threads on any server. PostJr reads your server's own limits, counts links the way Mastodon does, and publishes with nothing open.",
+    description: "Schedule Mastodon posts and threads on any server. PostJr reads your server's own limits, counts links the way Mastodon does, and publishes on time.",
     headline: "Schedule Mastodon posts and threads",
     lede: "Enter your server, sign in on it, and schedule posts from one calendar. PostJr reads the limits your server sets and checks each post against them.",
     counted: "The limit is your server's. The figures here are Mastodon's defaults, and every link counts as 23 characters.",
@@ -139,9 +139,9 @@ const COPY: Record<Id, Copy> = {
   },
   linkedin: {
     title: "Schedule LinkedIn Posts to Your Profile | PostJr",
-    description: "Schedule LinkedIn posts to your personal profile with text, images or video. PostJr checks the 3,000-character limit and publishes with nothing open.",
+    description: "Schedule LinkedIn posts to your personal profile with text, images or video. PostJr checks the 3,000-character limit and publishes on time.",
     headline: "Schedule LinkedIn posts to your profile",
-    lede: "Write once, choose a time, and PostJr publishes to your LinkedIn profile with nothing open on your side. Company Pages are not supported yet.",
+    lede: "Write once, choose a time, and PostJr publishes to your LinkedIn profile at that time. Company Pages are not supported yet.",
     counted: "LinkedIn counts the text after escaping its reserved characters, so PostJr counts it that way too.",
     does: [
       "Counts the post the way LinkedIn's API receives it, so the count is not a surprise at publish time.",
@@ -162,7 +162,7 @@ const COPY: Record<Id, Copy> = {
   },
   tiktok: {
     title: "Schedule TikTok Videos | PostJr",
-    description: "Schedule TikTok videos from one calendar. PostJr sets the privacy and interaction choices TikTok requires and publishes with nothing open. 7 days free.",
+    description: "Schedule TikTok videos from one calendar. PostJr sets the privacy and interaction choices TikTok requires and publishes on time. 7 days free.",
     headline: "Schedule TikTok videos and photos",
     lede: "Upload a video or photos, choose who can see it, and pick a time. PostJr trims and compresses the file in your browser and sends it to TikTok when the time comes.",
     counted: "The caption is TikTok's title field.",
@@ -188,7 +188,7 @@ const COPY: Record<Id, Copy> = {
     title: "Schedule Threads Posts (Coming Soon) | PostJr",
     description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",
     headline: "Schedule Threads posts",
-    lede: "Write once, choose a time, and PostJr publishes to Threads with nothing open on your side. The connection is ready and waits for Meta's app review.",
+    lede: "Write once, choose a time, and PostJr publishes to Threads at that time. The connection is ready and waits for Meta's app review.",
     soon: "Threads is coming soon. PostJr cannot connect to Threads until Meta approves the app, and Meta has not yet. Until then you can write and check posts against these limits, but not send them.",
     counted: "Threads counts what you see as one character each.",
     does: [
@@ -276,7 +276,7 @@ export const networkPage = (id: Id): Page => {
     body,
     main: "doc",
     crumbs: [["Features", "/features"]],
-    card: [copy.headline, copy.soon ? "Coming soon, waiting on Meta's app review." : "One calendar. Published with nothing open."],
+    card: [copy.headline, copy.soon ? "Coming soon, waiting on Meta's app review." : "One calendar. Published on time."],
     faq: copy.faq,
     logos: true,
     imageAlt: `${copy.headline} with PostJr`,
