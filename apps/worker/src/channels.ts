@@ -39,6 +39,7 @@ export const registry = adapters({
   youtube: env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET ? { id: env.YOUTUBE_CLIENT_ID, secret: env.YOUTUBE_CLIENT_SECRET } : undefined,
   discord: env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET && env.DISCORD_BOT_TOKEN ? { id: env.DISCORD_CLIENT_ID, secret: env.DISCORD_CLIENT_SECRET, botToken: env.DISCORD_BOT_TOKEN } : undefined,
   telegram: env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET ? { botToken: env.TELEGRAM_BOT_TOKEN, seen: telegramSeen } : undefined,
+  pinterest: env.PINTEREST_CLIENT_ID && env.PINTEREST_CLIENT_SECRET ? { id: env.PINTEREST_CLIENT_ID, secret: env.PINTEREST_CLIENT_SECRET } : undefined,
 })
 
 export const adapterFor = (network: Network) => {
@@ -305,10 +306,21 @@ export const checkWithFreshCredentials = (channelId: string, lease: string) =>
   })
 
 /**
- * A TikTok channel's posting options, read from TikTok now. A TikTok token
- * lasts 2 hours, and refreshing it needs the lease; while the publisher holds
- * the lease, the token it uses is current.
+ * The credentials to read a channel's options from the network now. A short-lived token is refreshed under the
+ * lease; while the publisher holds the lease, the token it uses is current.
  */
+const optionsCredentials = (row: ChannelRow, adapter: Adapter) =>
+  Effect.gen(function* () {
+    const credentials = yield* withChannelLease(row.id, (lease) => Effect.flatMap(channelById(row.id), (current) => freshCredentials(adapter, current!, lease))).pipe(
+      Effect.catchTag("ChannelBusy", () => Effect.map(credentialsOf(row), (current) => Result.succeed<Fresh>({ credentials: current, version: row.credential_version }))),
+    )
+
+    if (Result.isFailure(credentials)) return yield* new ConnectFailed({ message: credentials.failure.message })
+
+    return credentials.success.credentials
+  })
+
+/** A TikTok channel's posting options, read from TikTok now (a TikTok token lasts 2 hours). */
 export const tiktokCreator = (workspaceId: string, channelId: string) =>
   Effect.gen(function* () {
     const row = yield* getChannel(workspaceId, channelId)
@@ -317,13 +329,19 @@ export const tiktokCreator = (workspaceId: string, channelId: string) =>
 
     if (!row || !adapter || !creatorInfo) return yield* new NotFound({ message: "TikTok channel not found." })
 
-    const credentials = yield* withChannelLease(row.id, (lease) => Effect.flatMap(channelById(row.id), (current) => freshCredentials(adapter, current!, lease))).pipe(
-      Effect.catchTag("ChannelBusy", () => Effect.map(credentialsOf(row), (current) => Result.succeed<Fresh>({ credentials: current, version: row.credential_version }))),
-    )
+    return yield* creatorInfo(yield* optionsCredentials(row, adapter)).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
+  })
 
-    if (Result.isFailure(credentials)) return yield* new ConnectFailed({ message: credentials.failure.message })
+/** A Pinterest account's boards, and the sections of one of them, read from Pinterest now: its guidelines forbid keeping them. */
+export const pinterestBoards = (workspaceId: string, channelId: string, boardId: string | undefined) =>
+  Effect.gen(function* () {
+    const row = yield* getChannel(workspaceId, channelId)
+    const adapter = row ? registry.get(row.network) : undefined
+    const boards = row?.network === "pinterest" ? adapter?.boards : undefined
 
-    return yield* creatorInfo(credentials.success.credentials).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
+    if (!row || !adapter || !boards) return yield* new NotFound({ message: "Pinterest channel not found." })
+
+    return yield* boards(yield* optionsCredentials(row, adapter), boardId).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
   })
 
 /** What a data-deletion request also takes from the row: the account's name, picture and ids from the network. */

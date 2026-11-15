@@ -129,6 +129,8 @@ export default Alchemy.Stack(
         DISCORD_BOT_TOKEN: optionalSecret("DISCORD_BOT_TOKEN"),
         TELEGRAM_BOT_TOKEN: optionalSecret("TELEGRAM_BOT_TOKEN"),
         TELEGRAM_WEBHOOK_SECRET: optionalSecret("TELEGRAM_WEBHOOK_SECRET"),
+        PINTEREST_CLIENT_ID: optional("PINTEREST_CLIENT_ID"),
+        PINTEREST_CLIENT_SECRET: optional("PINTEREST_CLIENT_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
         SUPPORT_EMAIL: optional("SUPPORT_EMAIL"),
         // Billing is off while STRIPE_SECRET_KEY is empty (apps/worker/src/billing.ts).

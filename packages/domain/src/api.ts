@@ -32,7 +32,7 @@ export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { messa
 export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()("TooManyRequests", { message: Schema.String, retryAfter: Schema.Finite }, { httpApiStatus: 429 }) {}
 
 /** Networks whose accounts connect through the network's own consent page. */
-export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord"])
+export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "pinterest"])
 
 /** The network refused a request made for the owner: a connect attempt (bad password, unknown instance), or reading an account's options. */
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
@@ -209,6 +209,15 @@ export const YouTubeSettings = Schema.Struct({
     + "The title is the post's first line (cut to 100 characters) and the description is the whole text (up to 5,000 bytes); neither may contain < or >. PostJr adds no #Shorts tag.",
 })
 
+export const PinterestSettings = Schema.Struct({
+  boardId: Schema.optional(Schema.String.check(Schema.isPattern(/^\d{1,30}$/))),
+  boardSectionId: Schema.optional(Nullable(Schema.String.check(Schema.isPattern(/^\d{1,30}$/)))),
+}).annotate({
+  description: "Required for a Pinterest account, which posts one Pin: an image, a carousel of 2 to 5 images, or one video (4 seconds to 15 minutes; no thread, later parts are left out). "
+    + "`boardId` has no default: choose one of the account's boards (GET /v1/channels/:id/pinterest/boards); `boardSectionId` optionally names one of that board's sections. "
+    + "The title is the post's first line (cut to 100 characters). The description (up to 800) is the lines after the first line when it fits the title, otherwise the whole text. The Pin's link is the first http(s) address in the text. The alt text is the image's.",
+})
+
 /** What a TikTok account may post: read from TikTok before each post, as TikTok requires. */
 export const TikTokCreator = Schema.Struct({
   nickname: Schema.String,
@@ -236,6 +245,7 @@ export const Variant = Schema.Struct({
   media: Schema.optional(Nullable(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media)))),
   tiktok: Schema.optional(TikTokSettings),
   youtube: Schema.optional(YouTubeSettings),
+  pinterest: Schema.optional(PinterestSettings),
   /** An X channel only: the X Community every post of this account goes to. The community's link (https://x.com/i/communities/<id>) or its number; saved as the number. Omitted or null: no community. */
   xCommunityId: Schema.optional(Nullable(Schema.String.check(Schema.isMaxLength(200)))),
   /** When this account's later parts go; replaces every part's own timing for this account. Omitted or null: each part's own. */
@@ -973,7 +983,7 @@ export const Health = Schema.Struct({
   /** This instance can send mail, so it offers password reset and email verification. */
   mail: Schema.Boolean,
   /** Networks that need the owner's developer app, and whether this instance has it. */
-  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean, discord: Schema.Boolean, telegram: Schema.Boolean }),
+  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean, discord: Schema.Boolean, telegram: Schema.Boolean, pinterest: Schema.Boolean }),
   /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Coming soon". */
   metaLive: Schema.Boolean,
   /** Origin of the public site that holds the privacy, terms and data-deletion pages. */
@@ -1090,7 +1100,7 @@ export class Channels extends HttpApiGroup.make("channels")
       success: Schema.Struct({ url: Schema.String }),
       error: [ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
-      "Start connecting Threads, Instagram, TikTok, X, LinkedIn, YouTube or Discord",
+      "Start connecting Threads, Instagram, TikTok, X, LinkedIn, YouTube, Discord or Pinterest",
       `Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there. Threads and Instagram are refused with a "coming soon" message until the instance's Meta apps are live (/health \`metaLive\`). ${PLAN_GATE}`,
     )),
   )
@@ -1131,6 +1141,20 @@ export class Channels extends HttpApiGroup.make("channels")
     HttpApiEndpoint.get("tiktok", "/channels/:id/tiktok", { params: Id, success: TikTokCreator, error: [NotFound, ConnectFailed] }).annotateMerge(doc(
       "Read a TikTok channel's posting options",
       "Read from TikTok now: the account's nickname, the privacy levels it offers, interactions it turned off, its longest video in seconds, and `canInbox` (whether PostJr holds the video.upload permission that sending a draft to its TikTok inbox needs; false for a channel connected before PostJr asked for it, which must reconnect). Show them to the person and let them choose before scheduling a TikTok post, as TikTok requires.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.get("pinterestBoards", "/channels/:id/pinterest/boards", {
+      params: Id,
+      query: { boardId: Schema.optional(Schema.String) },
+      success: Schema.Struct({
+        boards: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, privacy: Schema.String })),
+        sections: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+      }),
+      error: [NotFound, ConnectFailed],
+    }).annotateMerge(doc(
+      "Read a Pinterest account's boards",
+      "Read from Pinterest now (PostJr does not keep them): the boards the account can pin to, with their privacy (PUBLIC, PROTECTED or SECRET), and, when `boardId` is given, that board's sections. Choose one board per Pinterest copy before scheduling; there is no default.",
     )),
   )
   .add(
@@ -1233,7 +1257,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images or one video on its own (X, Bluesky); each network sets its own cap: Instagram takes a carousel of up to 20 images and videos mixed (one video alone is a Reel), Threads and LinkedIn 20 images, TikTok 35 photos. A TikTok channel takes one video or images (a photo carousel), and its variant needs \`tiktok\` settings: \`mode\` direct with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default), or \`mode\` inbox to send a draft to the creator's TikTok inbox (needs \`canInbox\`; the copy ends \`published\` with \`inbox: true\` and is not posted until the creator finishes it in TikTok); scheduling a direct post records their agreement to TikTok's Music Usage Confirmation. A YouTube channel takes one vertical or square video of up to 3 minutes and nothing else (a Short): the first line of the text is the title (cut to 100 characters), the whole text the description, and its variant needs \`youtube\` settings: \`privacy\` (public, unlisted or private) and \`madeForKids\`, both chosen by the person, with no default. A Telegram channel takes text of up to 4,096 characters, or an album of up to 10 images, or one video of up to 50 MB, with the text as its caption (up to 1,024 characters); it has no settings of its own. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky, Mastodon, Threads and Discord send them as replies, in order; Instagram sends them as comments on the post (text only; its login configuration needs instagram_manage_comments); each is checked against that network's limits; TikTok, LinkedIn and YouTube send part 1 only. A part goes right away, \`delayMinutes\` after the part before it (the first part goes at the post's time), or, with \`minLikes\` and/or \`minReplies\`, once the first post has that many likes (readable on ${readableOn("likes")}) or comments from other people (readable on ${readableOn("replies")}; your own earlier parts are not counted); a network that cannot be read, such as LinkedIn, sends its part right away. PostJr looks after 2 minutes, 5, 15, 30, 1 hour, then hourly up to 6 hours, then every 6 hours, and gives up after 7 days: the copy is then \`published\` with \`partsNote\` ("Did not reach 50 likes in 7 days"), never failed. \`variants[].later\` (\`delayMinutes\`, \`minLikes\`, \`minReplies\`) sets one timing for every later part on that channel in place of the parts' own. A thread waiting for a part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at its next time (\`partPlan\` lists each part's timing, \`gateChecks\` the looks so far), and is \`published\` only when every part is out or the wait ended; a failed part retries itself and the parts after it, never the ones sent, except an Instagram comment Instagram refuses, which ends the thread with \`partsNote\` while the post stays published. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images or one video on its own (X, Bluesky); each network sets its own cap: Instagram takes a carousel of up to 20 images and videos mixed (one video alone is a Reel), Threads and LinkedIn 20 images, TikTok 35 photos. A TikTok channel takes one video or images (a photo carousel), and its variant needs \`tiktok\` settings: \`mode\` direct with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default), or \`mode\` inbox to send a draft to the creator's TikTok inbox (needs \`canInbox\`; the copy ends \`published\` with \`inbox: true\` and is not posted until the creator finishes it in TikTok); scheduling a direct post records their agreement to TikTok's Music Usage Confirmation. A YouTube channel takes one vertical or square video of up to 3 minutes and nothing else (a Short): the first line of the text is the title (cut to 100 characters), the whole text the description, and its variant needs \`youtube\` settings: \`privacy\` (public, unlisted or private) and \`madeForKids\`, both chosen by the person, with no default. A Telegram channel takes text of up to 4,096 characters, or an album of up to 10 images, or one video of up to 50 MB, with the text as its caption (up to 1,024 characters); it has no settings of its own.A Pinterest account makes one Pin: an image, 2 to 5 images as a carousel, or one video (4 seconds to 15 minutes); a text-only copy is refused. The title is the first line (cut to 100 characters), the description (up to 800) the lines after it when the first line fits the title and otherwise the whole text, the Pin's link the first http(s) address in the text, and the alt text the image's. Its variant needs \`pinterest.boardId\`, chosen from GET /v1/channels/:id/pinterest/boards with no default, and may add \`boardSectionId\`.  Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky, Mastodon, Threads and Discord send them as replies, in order; Instagram sends them as comments on the post (text only; its login configuration needs instagram_manage_comments); each is checked against that network's limits; TikTok, LinkedIn, YouTube and Pinterest send part 1 only. A part goes right away, \`delayMinutes\` after the part before it (the first part goes at the post's time), or, with \`minLikes\` and/or \`minReplies\`, once the first post has that many likes (readable on ${readableOn("likes")}) or comments from other people (readable on ${readableOn("replies")}; your own earlier parts are not counted); a network that cannot be read, such as LinkedIn, sends its part right away. PostJr looks after 2 minutes, 5, 15, 30, 1 hour, then hourly up to 6 hours, then every 6 hours, and gives up after 7 days: the copy is then \`published\` with \`partsNote\` ("Did not reach 50 likes in 7 days"), never failed. \`variants[].later\` (\`delayMinutes\`, \`minLikes\`, \`minReplies\`) sets one timing for every later part on that channel in place of the parts' own. A thread waiting for a part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at its next time (\`partPlan\` lists each part's timing, \`gateChecks\` the looks so far), and is \`published\` only when every part is out or the wait ended; a failed part retries itself and the parts after it, never the ones sent, except an Instagram comment Instagram refuses, which ends the thread with \`partsNote\` while the post stays published. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(

@@ -12,6 +12,7 @@
  * - the video network shows no video, or shows no cover for a photo post; a text-only post leaves TikTok without its empty frame
  * - a YouTube Short's mock loses the Shorts mark or the channel handle, draws an image, or asks for "who can see it" as an error line instead of in the card
  * - a Telegram channel's mock loses the channel's name or handle, or the post part 1 only note a thread needs
+ * - a Pin's mock loses its title, the account's handle or the board select, or asks for the board as an error line instead of in the card
  * - the text becomes editable inside a mock, or loses its name for assistive tech ("Text for <account>")
  */
 import { Schema } from "effect"
@@ -59,7 +60,7 @@ const connectMastodon = async (request: APIRequestContext): Promise<Account> => 
   return { network: "mastodon", handle, channelId: channels.find((c) => c.network === "mastodon" && c.handle === `@${handle}@${domain}`)!.id }
 }
 
-const connectOAuth = async (request: APIRequestContext, network: "x" | "threads" | "instagram" | "linkedin" | "tiktok" | "youtube"): Promise<Account> => {
+const connectOAuth = async (request: APIRequestContext, network: "x" | "threads" | "instagram" | "linkedin" | "tiktok" | "youtube" | "pinterest"): Promise<Account> => {
   const handle = unique(`pv-${network}`)
 
   return { network, handle, channelId: await connectVia(request, network, handle) }
@@ -117,6 +118,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
       await connectOAuth(request, "youtube"),
       await connectDiscordChannel(request),
       await connectTelegramAccount(request),
+      await connectOAuth(request, "pinterest"),
     ]
 
     const created = await request.post("/v1/posts", { data: await SCENARIOS[scenario](request) })
@@ -140,7 +142,8 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
         const preview = page.getByTestId(`preview-${account.channelId}`)
         await preview.scrollIntoViewIfNeeded()
         await expect(preview.getByText(account.handle).first()).toBeVisible()
-        const textbox = preview.getByRole("textbox", { name: /^Text for / })
+        // A Pin draws its title and its description as two texts; the title comes first.
+        const textbox = preview.getByRole("textbox", { name: /^Text for / }).first()
         await expect(textbox).toBeVisible()
         await expect(textbox).not.toHaveAttribute("contenteditable", /.*/)
 
@@ -160,7 +163,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
 
         if (scenario === "long") {
           const more = preview.getByRole("button", { name: account.network === "linkedin" ? "…more" : "… more" })
-          const cuts = account.network === "linkedin" || account.network === "instagram" || account.network === "tiktok"
+          const cuts = account.network === "linkedin" || account.network === "instagram" || account.network === "tiktok" || account.network === "pinterest"
           await expect(more).toHaveCount(cuts ? 1 : 0)
 
           if (account.network === "linkedin") {
@@ -205,6 +208,14 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
           await expect(preview.getByText("Choose who can see this YouTube Short.")).toHaveCount(0)
 
           if (scenario === "text-only") await expect(preview.getByText("No video or photos yet")).toBeVisible()
+        }
+
+        // A Pin has the board chosen in its card (no error line for it), and the text's first line as its title.
+        if (account.network === "pinterest") {
+          await expect(preview.getByTestId("pin-handle")).toContainText(account.handle)
+          await expect(preview.getByRole("combobox", { name: "Board for this Pin" })).toBeVisible()
+          await expect(preview.getByText("Choose a board for this Pin.")).toHaveCount(0)
+          await expect(preview.getByTestId("pin-title")).toContainText(scenario === "text-image" ? "Harbour walk, first light." : /\S/)
         }
 
         // TikTok draws the cover of a photo post; a post with no image draws none.

@@ -27,7 +27,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
   const {
     toggleNote, draft, setDraft, files, error, refused, busy, publishing, setTab, mediaFull, blocked, toggle, toggleGroup, pickInput, save, onOpenTime,
     narrow, selectedChannels, copyId, removeItem, addToStrip, inPost, togglePost, setOverride, slashMenu, issues, holdup, markable, shortLinks,
-    active, targets, setFileInput, keyboard, useOwnMedia, shareOwnMedia, setTikTok, setYouTube, timeLater, addMediaFor, offered, setOffered, useStarting,
+    active, targets, setFileInput, keyboard, useOwnMedia, shareOwnMedia, setTikTok, setYouTube, setPinterest, timeLater, addMediaFor, offered, setOffered, useStarting,
   } = props.composer
 
   /** The Thread's panel; a phone scrolls back up to it from a preview. */
@@ -215,6 +215,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
                 onShareMedia={shareOwnMedia}
                 onTikTok={setTikTok}
                 onYouTube={setYouTube}
+                onPinterest={setPinterest}
               />
             </Show>
           </div>

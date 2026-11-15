@@ -1,5 +1,5 @@
 import type { Channel } from "@postjr/domain/api"
-import { type Network, youtubeTitle } from "@postjr/domain/networks"
+import { type Network, pinterestPin, youtubeTitle } from "@postjr/domain/networks"
 import type { JSX } from "@solidjs/web"
 import { createSignal, For, Match, Show, Switch } from "solid-js"
 import type { DraftMedia } from "../../compose/draft.ts"
@@ -32,7 +32,7 @@ export interface MockProps {
 const partMedia = (m: MockProps, part: number) => (part === 0 ? m.media : (m.followUps[part - 1]?.media ?? []))
 
 /** Networks with a mock; any other (the test network) keeps the plain card. */
-export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube", "discord", "telegram"])
+export const MOCKED: ReadonlySet<Network> = new Set(["x", "threads", "instagram", "linkedin", "bluesky", "mastodon", "tiktok", "youtube", "discord", "telegram", "pinterest"])
 
 // Line icons on a 24 grid, drawn after Lucide's (ISC) shapes, which match the networks' own.
 const GLYPHS = {
@@ -489,6 +489,40 @@ const TelegramMock = (props: { readonly m: MockProps }) => (
   </div>
 )
 
+/** A Pin's closeup: the image or carousel with rounded corners, Save at the top, then the title, the description, the link's site and the account. The title and description are the text's first line and its rest (`pinterestPin`). */
+const PinterestMock = (props: { readonly m: MockProps }) => {
+  const pin = () => pinterestPin(props.m.text)
+  const title = (): MockProps => ({ ...props.m, text: pin().title, split: null })
+  const description = (): MockProps => ({ ...props.m, text: pin().description, split: pin().description === props.m.text ? props.m.split : null })
+
+  const site = () => {
+    try {
+      return new URL(pin().link ?? "").host.replace(/^www\./, "")
+    } catch {
+      return null
+    }
+  }
+
+  return (
+    <div class="mock-font px-3 py-3 text-[#111]">
+      <div class="mb-2 flex items-center" aria-hidden="true">
+        <Actions icons={["heart", "share", "more"]} class="gap-4 text-[#111]" size="size-6" />
+        <span class="t-mock-14-18 ml-auto rounded-full bg-[#e60023] px-4 py-2.5 font-semibold text-white">Save</span>
+      </div>
+      <div class="overflow-hidden rounded-2xl"><InstagramFrame media={props.m.media} place={props.m.place} /></div>
+      <div class="mt-3 space-y-1.5">
+        <Show when={site()}>{(host) => <p class="t-mock-12 truncate text-[#5f5f5f] underline" data-testid="pin-site">{host()}</p>}</Show>
+        <div data-testid="pin-title" class="font-semibold"><PostText m={title()} part={0} size="t-mock-15-20" link="text-[#111] underline" /></div>
+        <PostText m={description()} part={0} size="t-mock-14-18" link="text-[#111] underline" clip={{ lines: 4, chars: 160, more: "… more" }} />
+        <p class="flex items-center gap-2 pt-1" aria-hidden="true">
+          <Face m={props.m} px={32} />
+          <span class="t-mock-14-18 min-w-0 truncate font-semibold" dir="auto" data-testid="pin-handle">{props.m.handle}</span>
+        </p>
+      </div>
+    </div>
+  )
+}
+
 /** The post as the account's network draws it. Only a network in `MOCKED` has one. */
 export const NetworkMock = (props: MockProps) => (
   <Switch>
@@ -502,5 +536,6 @@ export const NetworkMock = (props: MockProps) => (
     <Match when={props.channel.network === "youtube"}><YouTubeMock m={props} /></Match>
     <Match when={props.channel.network === "discord"}><DiscordMock m={props} /></Match>
     <Match when={props.channel.network === "telegram"}><TelegramMock m={props} /></Match>
+    <Match when={props.channel.network === "pinterest"}><PinterestMock m={props} /></Match>
   </Switch>
 )

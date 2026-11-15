@@ -139,7 +139,7 @@ const finishAttempt = (id: string, outcome: string, fields: { status?: number | 
 const CONTENT_STATUSES = new Set([400, 413, 415, 422])
 
 /** Refusals an adapter makes itself (no HTTP status) about the post's media or settings, and Instagram's spam block (400, but about the account, not the post). */
-const CONTENT_CODES = new Set(["media_required", "video_required", "video_too_long", "settings_required", "privacy_not_offered", "processing_failed", "video_failed"])
+const CONTENT_CODES = new Set(["media_required", "video_required", "video_too_long", "settings_required", "privacy_not_offered", "processing_failed", "video_failed", "board_not_found"])
 const SPAM_CODE = "2207051"
 
 /** Would editing the post change this refusal? Retrying it unchanged cannot succeed. */

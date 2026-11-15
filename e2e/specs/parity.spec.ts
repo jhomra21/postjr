@@ -422,6 +422,7 @@ const SURFACES = {
   "channels.reconnect": ["web", "cli"],
   "channels.check": ["web", "mcp", "cli"],
   "channels.tiktok": ["web", "mcp", "cli"],
+  "channels.pinterestBoards": ["web", "mcp", "cli"],
   "channels.disconnect": ["web", "mcp", "cli"],
   "groups.list": ["web", "mcp", "cli"],
   "groups.create": ["web", "mcp", "cli"],

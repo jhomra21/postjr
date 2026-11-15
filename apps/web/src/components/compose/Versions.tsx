@@ -4,6 +4,7 @@ import type { Draft } from "../../compose/draft.ts"
 import { NETWORK_LABELS } from "../../format.ts"
 import { Avatar } from "../Account.tsx"
 import { tiktokIssues } from "../TikTokSettings.tsx"
+import { pinterestIssues } from "../PinterestSettings.tsx"
 import { youtubeIssues } from "../YouTubeSettings.tsx"
 
 const tabClass = (on: boolean) =>
@@ -25,7 +26,7 @@ const action = "link [@media(pointer:coarse)]:min-h-11"
 
 /**
  * One tab per version: "Shared", then each chosen account. A dot and a word mark an account with text or media of
- * its own ("custom") and TikTok or YouTube choices still missing ("needs choices"). The row scrolls rather than wrapping.
+ * its own ("custom") and TikTok, YouTube or Pinterest choices still missing ("needs choices"). The row scrolls rather than wrapping.
  */
 const VersionTabs = (props: {
   channels: ReadonlyArray<Channel>
@@ -36,6 +37,7 @@ const VersionTabs = (props: {
   mediaOverrides: Draft["mediaOverrides"]
   tiktok: Draft["tiktok"]
   youtube: Draft["youtube"]
+  pinterest: Draft["pinterest"]
 }) => {
   const current = () => props.copyId() ?? "all"
 
@@ -123,7 +125,7 @@ const VersionTabs = (props: {
                 <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
                 <span class="font-normal text-rust-ink">needs choices</span>
               </Show>
-              <Show when={c.network === "youtube" && youtubeIssues(props.youtube[c.id]).length > 0}>
+              <Show when={(c.network === "youtube" && youtubeIssues(props.youtube[c.id]).length > 0) || (c.network === "pinterest" && pinterestIssues(props.pinterest[c.id]).length > 0)}>
                 <span class="sr-only"> · </span>
                 <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
                 <span class="font-normal text-rust-ink">needs choices</span>
@@ -193,7 +195,7 @@ export const Versions = (props: {
   onShareMedia: (channelId: string) => void
 }) => (
   <div>
-    <VersionTabs channels={props.channels} copyId={props.copyId} onTab={props.onTab} overrides={props.draft.overrides} mediaOverrides={props.draft.mediaOverrides} tiktok={props.draft.tiktok} youtube={props.draft.youtube} />
+    <VersionTabs channels={props.channels} copyId={props.copyId} onTab={props.onTab} overrides={props.draft.overrides} mediaOverrides={props.draft.mediaOverrides} tiktok={props.draft.tiktok} youtube={props.draft.youtube} pinterest={props.draft.pinterest} />
     <Show when={props.channels.find((c) => c.id === props.copyId())} keyed>
       {(channel) => (
         <VersionLine

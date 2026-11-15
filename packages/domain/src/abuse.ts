@@ -25,4 +25,7 @@ export const ABUSE = {
   /** YouTube Shorts across all of a workspace's YouTube channels in 24 hours, and the same during a trial: PostJr's one Google project has about 100 uploads a day for every workspace. */
   youtubePerDay: 10,
   youtubePerDayTrial: 3,
+  /** Pins across all of a workspace's Pinterest accounts in 24 hours, and the same during a trial: PostJr's one Pinterest app has 300 write calls a day for every workspace until Pinterest approves Standard access. */
+  pinterestPerDay: 20,
+  pinterestPerDayTrial: 5,
 } as const

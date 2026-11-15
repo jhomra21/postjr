@@ -265,6 +265,30 @@ const COPY: Record<Id, Copy> = {
       ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
+  pinterest: {
+    title: "Schedule Pinterest Pins (Coming Soon) | PostJr",
+    description: "Schedule Pinterest Pins with PostJr: an image, a carousel or a video, on the board you choose, with a title, description, link and alt text.",
+    headline: "Schedule Pinterest Pins",
+    lede: "Write once, choose the board, and pick a time. PostJr creates the Pin when the time comes. The connection is ready and waits for Pinterest's approval of the app.",
+    soon: "Pinterest is coming soon. Until Pinterest approves PostJr's app for general use, Pins it creates are visible only to the app's owner. Until then you can write and check posts against these limits, but not send them to others' boards.",
+    waitingOn: "Pinterest",
+    counted: "The first line is the title, cut to 100 characters; the lines after it are the description, up to 800 characters. The first link in the text becomes the Pin's link.",
+    does: [
+      "Asks which board each Pin goes to, and optionally which section of it. There is no default board.",
+      "Takes one image, a carousel of 2 to 5 images, or one video, and refuses a post with none.",
+      "Sends the image's alt text with the Pin and shows a Pin preview before you schedule.",
+      "Deletes a published Pin from Pinterest, from the calendar or through the API.",
+    ],
+    know: [
+      "A post is one Pin. Pinterest has no threads, so PostJr sends the first part only.",
+      "PostJr reads your boards from Pinterest each time you choose one and keeps only the board's number, as Pinterest's developer rules ask.",
+      "A new Pinterest app starts with Trial access, where Pins are visible only to the app's owner, until Pinterest reviews a demo and upgrades it.",
+    ],
+    faq: [
+      ["Can I pin to a group board?", "Yes, when your account can pin to it. PostJr lists every board your account can pin to."],
+      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+    ],
+  },
   threads: {
     title: "Schedule Threads Posts (Coming Soon) | PostJr",
     description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",

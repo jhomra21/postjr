@@ -6,6 +6,7 @@ import { NETWORK_LABELS } from "../../format.ts"
 import { readStored, writeStored } from "../../storage.ts"
 import { Avatar } from "../Account.tsx"
 import type { TikTokDraft } from "../TikTokSettings.tsx"
+import type { PinterestDraft } from "../PinterestSettings.tsx"
 import type { YouTubeDraft } from "../YouTubeSettings.tsx"
 import { Icon } from "../Icons.tsx"
 import { Preview } from "./Preview.tsx"
@@ -46,6 +47,8 @@ export const PreviewColumn = (props: {
   readonly onTikTok: (channelId: string, patch: Partial<TikTokDraft>) => void
   /** Changes that YouTube account's choices (who can see the Short). */
   readonly onYouTube: (channelId: string, patch: Partial<YouTubeDraft>) => void
+  /** Changes that Pinterest account's board and section. */
+  readonly onPinterest: (channelId: string, patch: Partial<PinterestDraft>) => void
   /** "phone": in the page's flow under a disclosure. "column": the heading and cards, for the parent to place beside the docked editor. */
   readonly layout: "phone" | "column"
 }) => {
@@ -158,6 +161,7 @@ export const PreviewColumn = (props: {
                     onShareMedia={() => props.onShareMedia(entry().channel.id)}
                     onTikTok={(patch) => props.onTikTok(entry().channel.id, patch)}
                     onYouTube={(patch) => props.onYouTube(entry().channel.id, patch)}
+                    onPinterest={(patch) => props.onPinterest(entry().channel.id, patch)}
                   />
                 </Show>
               </div>

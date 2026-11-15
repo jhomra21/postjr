@@ -6,6 +6,7 @@ import { fakeAdapter } from "./fake.ts"
 import { instagramAdapter } from "./instagram.ts"
 import { linkedinAdapter } from "./linkedin.ts"
 import { mastodonAdapter, useFakeMastodon } from "./mastodon.ts"
+import { pinterestAdapter } from "./pinterest.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
 import { type TelegramConfig, telegramAdapter } from "./telegram.ts"
@@ -38,6 +39,8 @@ export interface AdapterConfig {
   readonly discord?: (AppCredentials & { readonly botToken: string }) | undefined
   /** PostJr's Telegram bot: its token, and where the webhook's recent messages are read for reconcile. */
   readonly telegram?: { readonly botToken: string; readonly seen?: TelegramConfig["seen"] } | undefined
+  /** The Pinterest app's id and secret. */
+  readonly pinterest?: AppCredentials | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -128,6 +131,16 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       botToken: config.telegram.botToken,
       apiHost: fake ? `${fake}/telegram` : "https://api.telegram.org",
       ...(config.telegram.seen && { seen: config.telegram.seen }),
+      ...quick,
+    }))
+  }
+
+  if (config.pinterest) {
+    all.push(pinterestAdapter({
+      clientId: config.pinterest.id,
+      clientSecret: config.pinterest.secret,
+      apiHost: fake ? `${fake}/pinterest` : "https://api.pinterest.com",
+      authHost: fake ? `${fake}/pinterest` : "https://www.pinterest.com",
       ...quick,
     }))
   }
