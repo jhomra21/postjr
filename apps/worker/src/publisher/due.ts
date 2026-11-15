@@ -29,6 +29,9 @@ const fakeReconcileMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_RECONCILE_MS ? 
 /** How long after an answer was lost the first look waits. */
 export const settleMs = () => fakeReconcileMs() ?? RECONCILE_SETTLE_MS
 
+/** How long an unconfirmed copy is looked at before it ends as failed. */
+export const patienceMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_UNCONFIRMED_PATIENCE_MS ? Number(env.FAKE_UNCONFIRMED_PATIENCE_MS) : UNCONFIRMED_PATIENCE_MS)
+
 /** How long after a look that learned nothing the next one waits. */
 export const lookEveryMs = () => fakeReconcileMs() ?? RECONCILE_EVERY_MS
 
@@ -147,7 +150,7 @@ const sweepStatements = (now: number, workspaceId?: string) => {
     expired: scoped(
       `${expire.set}, updated_at = ?1, error_code = 'unconfirmed_expired', error_message = ?3, content_rejected = 0
        WHERE ${expire.from} AND unconfirmed_since <= ?2 {scope} RETURNING ${RETURNED}`,
-      now, now - UNCONFIRMED_PATIENCE_MS, EXPIRED_MESSAGE,
+      now, now - patienceMs(), EXPIRED_MESSAGE,
     ),
     stalled: scoped(
       `UPDATE publication SET deletion = 'failed', error_code = 'deletion_stalled', error_message = 'Deleting did not finish. Try again.', updated_at = ?1
@@ -157,7 +160,7 @@ const sweepStatements = (now: number, workspaceId?: string) => {
     overdue: scoped(
       `UPDATE publication SET next_check_at = ?1
        WHERE id IN (SELECT id FROM publication WHERE state IN ('processing', 'unconfirmed') AND next_check_at <= ?2 {scope} ORDER BY next_check_at LIMIT 50)
-       RETURNING ${RETURNED}, check_count`,
+       RETURNING ${RETURNED}, check_count, attempt_id`,
       now, now - CHECK_GRACE_MS,
     ),
   }
@@ -226,7 +229,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
 
     // The order is the statements' meaning: the attempts are closed before their rows move, and expiry runs before the overdue looks.
     const results = yield* Effect.promise(() =>
-      env.DB.batch<ChangedRow & { channel_id: string; check_count?: number; attempt_count?: number; at?: number | null }>([
+      env.DB.batch<ChangedRow & { channel_id: string; check_count?: number; attempt_id?: string | null; attempt_count?: number; at?: number | null }>([
         sweep.abandon,
         sweep.release,
         sweep.stuck,
@@ -242,7 +245,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
 
     const [, released, stuck, expired, stalled, overdue, claimed] = results.map((r) => r.results)
     yield* send([
-      ...overdue!.map((r): Message => r.state === "unconfirmed" ? { kind: "reconcile", channelId: r.channel_id, publicationId: r.id } : { kind: "check", channelId: r.channel_id, publicationId: r.id, checkCount: r.check_count! }),
+      ...overdue!.map((r): Message => r.state === "unconfirmed" ? { kind: "reconcile", channelId: r.channel_id, publicationId: r.id, attemptId: r.attempt_id!, at: now } : { kind: "check", channelId: r.channel_id, publicationId: r.id, checkCount: r.check_count! }),
       ...claimed!.map((r): Message => ({ kind: "publish", channelId: r.channel_id, publicationId: r.id, claimToken: token })),
       ...results.at(-1)!.results.map((r): Message => ({ kind: "webhook", deliveryId: r.id, attempt: r.attempt_count! })),
     ])

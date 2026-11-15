@@ -38,6 +38,8 @@ export interface PublicationRow {
   readonly rate_limit_attempts: number
   readonly rate_limit_wait_ms: number
   readonly give_up_at: number | null
+  /** The next check of a parked copy, or the next look at an unconfirmed one. */
+  readonly next_check_at: number | null
   readonly processing_phase: "media" | "post" | null
   /** A part waiting for the first post's counts: when the wait began (null otherwise), and how many looks it has had. */
   readonly gate_since: number | null

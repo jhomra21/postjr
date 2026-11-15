@@ -102,6 +102,55 @@ test("a write that commits after the timeout is found by the later look and neve
   })
 })
 
+test("a look delivered before the copy's deadline does nothing: no provider call, no new attempt", async ({ playwright, request }) => {
+  test.setTimeout(120_000)
+
+  // The deadline is 60 s away; the write commits far later than any look in this test.
+  await withWorker(playwright, { FAKE_RECONCILE_MS: "60000" }, async (api) => {
+    const { handle, channel, post } = await setup(api, "early-look")
+    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 600_000 })
+    const { publications } = await schedule(api, post.id, [channel.id])
+    const id = publications[0]!.id
+    await untilState(api, id, ["unconfirmed"], 30_000)
+    await fakeFor(request, handle, { publish: "ok" })
+    const readsBefore = receiptsFor([handle]).length
+
+    // A duplicate or delayed message arrives inside the settle window; the network would answer "absent" and authorize a retry.
+    for (let i = 0; i < 3; i++) expect((await api.post("/v1/__test/reconcile", { data: { publicationId: id } })).ok()).toBe(true)
+    await pause(8000)
+
+    const held = await publication(api, id)
+    await receipt("early-look", api, [id], handle)
+    expect(held.state).toBe("unconfirmed")
+    expect(held.attempts).toHaveLength(1)
+    expect(receiptsFor([handle]).length).toBe(readsBefore)
+  })
+})
+
+test("a copy the sweep ends as unconfirmed_expired is told to the owner's webhook as publication.failed", async ({ playwright, request }) => {
+  test.setTimeout(240_000)
+
+  // Short waits, so the real clock reaches the expiry from the workspace alarm alone: no cron, no message, no request touches the copy.
+  await withWorker(playwright, { FAKE_RECONCILE_MS: "2000", FAKE_UNCONFIRMED_PATIENCE_MS: "6000" }, async (api) => {
+    const { handle, channel, post } = await setup(api, "expire-hook")
+    const name = unique("expired")
+    const registered = await api.post("/v1/webhooks", { data: { url: `${FAKE()}/__webhook/${name}` } })
+    expect(registered.ok(), await registered.text()).toBe(true)
+    const Hits = Schema.Struct({ hits: Schema.Array(Schema.Struct({ body: Schema.String })) })
+    const Event = Schema.Struct({ type: Schema.String, data: Schema.Struct({ error: Schema.optional(Schema.Struct({ code: Schema.NullOr(Schema.String) })) }) })
+    const events = async () => (await json(await request.get(`${FAKE()}/__webhook-hits/${name}`), Hits)).hits.map((h) => Schema.decodeUnknownSync(Event)(JSON.parse(h.body)))
+
+    await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
+    const { publications } = await schedule(api, post.id, [channel.id])
+    const id = publications[0]!.id
+
+    // Only the endpoint is watched: reading the post through the API announces it, which would emit the event this test is about.
+    await expect.poll(async () => (await events()).filter((e) => e.type === "publication.failed").map((e) => e.data.error?.code), { timeout: 150_000 }).toEqual(["unconfirmed_expired"])
+    expect((await publication(api, id)).errorCode).toBe("unconfirmed_expired")
+    await receipt("expired-webhook", api, [id], handle, { events: (await events()).map((e) => e.type) })
+  })
+})
+
 test("an outcome nobody can confirm is looked at again, then ends as failed with the reason, and the post is free", async ({ request }) => {
   const { handle, channel, post } = await setup(request, "stuck")
   await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
@@ -206,6 +255,46 @@ test("a retry does not take the sent parts of a copy that is being deleted", asy
   const claimed = (await publication(request, retriedId)).parts.map((p) => p.externalId)
   expect(claimed).toHaveLength(2)
   expect(claimed.every((externalId) => onNetwork.has(externalId))).toBe(true)
+})
+
+test("a delete request and a retry made at the same moment never leave the new copy on parts that were deleted", async ({ request }) => {
+  test.setTimeout(240_000)
+  const ids: Array<string> = []
+  let handle = ""
+
+  // Whichever commits first, the new copy either holds the old parts (and nothing deletes them) or starts again and sends its own.
+  // Each round has an account of its own: the fake refuses the Nth call of an account, and counts from its first.
+  for (let round = 0; round < 3; round++) {
+    handle = unique("race-del")
+    const response = await request.post("/v1/channels/bluesky", { data: { identifier: handle, appPassword: "app-password", service: FAKE() } })
+    expect(response.ok(), await response.text()).toBe(true)
+    const channelId = (await json(response, Channel)).id
+    const tag = unique("t")
+    const post = await json(await request.post("/v1/posts", { data: { body: `One ${tag}`, thread: [{ body: `Two ${tag}` }] } }), Post)
+    const scheduleNow = () => request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channelId] } })
+
+    await fakeFor(request, handle, { rejectNth: 2 })
+    const failedId = (await json(await scheduleNow(), Post)).publications.filter((p) => p.channelId === channelId).at(-1)!.id
+    await untilState(request, failedId, ["failed"], 30_000)
+    await fakeFor(request, handle, { rejectNth: 0 })
+
+    const [deleted, retried] = await Promise.all([request.post(`/v1/publications/${failedId}/delete`), scheduleNow()])
+    expect(deleted.ok(), await deleted.text()).toBe(true)
+    expect(retried.ok(), await retried.text()).toBe(true)
+    const retriedId = (await json(retried, Post)).publications.filter((p) => p.channelId === channelId).at(-1)!.id
+    ids.push(failedId, retriedId)
+
+    const done = await untilState(request, retriedId, ["published", "failed"], 60_000)
+    expect(done.state, done.errorMessage ?? "").toBe("published")
+    await expect.poll(async () => (await publication(request, failedId)).deletion, { timeout: 60_000 }).not.toBe("pending")
+
+    const onNetwork = new Set((await fakePostsOf(request, handle, Schema.Struct({ id: Schema.String, handle: Schema.String }))).map((p) => p.id))
+    const claimed = (await publication(request, retriedId)).parts.map((p) => p.externalId)
+    expect(claimed).toHaveLength(2)
+    expect(claimed.every((externalId) => onNetwork.has(externalId))).toBe(true)
+  }
+
+  await receipt("retry-delete-race", request, ids, handle)
 })
 
 test("each time a thread copy needs review, the owner's webhook hears it", async ({ browser, baseURL }) => {

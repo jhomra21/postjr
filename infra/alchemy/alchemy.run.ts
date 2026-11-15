@@ -38,6 +38,7 @@ export default Alchemy.Stack(
       FAKE_PROVIDER_TIMEOUT_MS: optional("FAKE_PROVIDER_TIMEOUT_MS"),
       FAKE_CHANNEL_LEASE_MS: optional("FAKE_CHANNEL_LEASE_MS"),
       FAKE_RECONCILE_MS: optional("FAKE_RECONCILE_MS"),
+      FAKE_UNCONFIRMED_PATIENCE_MS: optional("FAKE_UNCONFIRMED_PATIENCE_MS"),
       FAKE_METER: optional("FAKE_METER"),
       FAKE_LIMITS: optional("FAKE_LIMITS"),
     })

@@ -8,7 +8,11 @@ export type Message =
   | { readonly kind: "publish"; readonly channelId: string; readonly publicationId: string; readonly claimToken: string }
   /** Ask the provider whether waiting work finished. Fenced on check_count, so duplicates do nothing. */
   | { readonly kind: "check"; readonly channelId: string; readonly publicationId: string; readonly checkCount: number }
-  | { readonly kind: "reconcile"; readonly channelId: string; readonly publicationId: string }
+  /**
+   * Look for a post whose answer was lost. Fenced on the attempt it was queued for, and it does nothing before the row's next_check_at.
+   * A sweep names the time it judged the look due (`at`), which is what the deadline is held against when that is later than the clock.
+   */
+  | { readonly kind: "reconcile"; readonly channelId: string; readonly publicationId: string; readonly attemptId: string; readonly at?: number }
   /** Delete a published post from its network. Fenced on deletion = 'pending', and deleting twice is harmless. */
   | { readonly kind: "delete"; readonly channelId: string; readonly publicationId: string }
   /** One attempt to deliver a webhook event. Fenced on attempt_count, so duplicates do nothing. It touches no channel. */
