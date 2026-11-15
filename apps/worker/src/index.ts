@@ -13,6 +13,7 @@ import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
 import { followShortLink, SHORT_LINK_PATH } from "./short-links.ts"
 import { legalRedirect } from "./site.ts"
+import { handleTelegramWebhook } from "./telegram.ts"
 import { handleTikTokWebhook } from "./tiktok-webhook.ts"
 import { MAINTENANCE_CRON } from "@postjr/domain/publication"
 import { tick } from "./publisher/cron.ts"
@@ -122,6 +123,9 @@ const handlers = {
 
     // TikTok's signed publish events; the signature is the authorization, and they only ask the publisher to look again.
     if (pathname === "/v1/tiktok/webhook" && request.method === "POST") return Effect.runPromise(handleTikTokWebhook(request))
+
+    // Telegram's updates; the secret_token header is the authorization (docs/networks/telegram.md).
+    if (pathname === "/v1/channels/telegram/webhook" && request.method === "POST") return Effect.runPromise(handleTelegramWebhook(request))
 
     // Meta's signed callbacks and the public status of a deletion request; the signature is the authorization, so these are not part of the API contract either.
     const metaCallback = request.method === "POST" ? metaCallbackAt(pathname) : undefined

@@ -32,6 +32,9 @@
  * POST /__youtube/revoke?handle= ends the handle's YouTube grant: its access and refresh tokens are refused from then on.
  * POST /__discord/kick?handle= removes the bot from the handle's Discord server: its channels answer 403 Missing Access.
  *
+ * Telegram's Bot API is under /telegram/bot<token>/, and its chats, people and webhook deliveries are driven through /__telegram/
+ * (e2e/fake/telegram.ts). A Telegram chat's handle is its public username; `publish` applies to sends and deletes in that chat.
+ *
  * GET /__tiktok/refresh-token?handle= and /__x/refresh-token?handle= answer
  * the handle's newest TikTok or X refresh token, so a test can use it up as
  * a lost refresh answer would.
@@ -62,6 +65,7 @@ import { smtpFake } from "./fake/smtp.ts"
 import { threadsFake } from "./fake/threads.ts"
 import { tiktokFake } from "./fake/tiktok.ts"
 import { xFake } from "./fake/x.ts"
+import { telegramFake } from "./fake/telegram.ts"
 import { youtubeFake } from "./fake/youtube.ts"
 import { discordFake } from "./fake/discord.ts"
 
@@ -226,6 +230,7 @@ const x = xFake({ behaviorOf, receipt, hang, port, countsOf })
 const linkedin = linkedinFake({ behaviorOf, receipt, hang, port })
 const youtube = youtubeFake({ behaviorOf, receipt, hang, port })
 const discord = discordFake({ behaviorOf, receipt, hang, port })
+const telegram = telegramFake({ behaviorOf, receipt, hang })
 const mastodon = mastodonFake({ behaviorOf, receipt, port, countsOf })
 const bluesky = blueskyFake({ behaviorOf, receipt, countsOf })
 const feeds = feedsFake()
@@ -297,6 +302,7 @@ const server = Bun.serve({
       linkedin.reset()
       youtube.reset()
       discord.reset()
+      telegram.reset()
       mastodon.reset()
       bluesky.reset()
       feeds.reset()
@@ -319,7 +325,7 @@ const server = Bun.serve({
       return Response.json({ id, ...countsOf(id) })
     }
 
-    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...youtube.posts(), ...discord.posts(), ...mastodon.posts(), ...bluesky.posts()] })
+    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...youtube.posts(), ...discord.posts(), ...telegram.posts(), ...mastodon.posts(), ...bluesky.posts()] })
 
     if (route === "POST /__mastodon/down") {
       mastodon.down(url.searchParams.get("domain") ?? "")
@@ -356,6 +362,10 @@ const server = Bun.serve({
     if (url.pathname.startsWith("/youtube/")) return youtube.handle(req, url)
 
     if (url.pathname.startsWith("/discord/")) return discord.handle(req, url)
+
+    if (url.pathname.startsWith("/telegram/")) return telegram.handle(req, url)
+
+    if (url.pathname.startsWith("/__telegram/")) return telegram.control(req, url)
 
     if (url.pathname.startsWith("/mastodon/")) return mastodon.handle(req, url)
 

@@ -10,6 +10,7 @@ import { DiscordChannels } from "../components/DiscordChannels.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
+import { TelegramConnect } from "../components/TelegramConnect.tsx"
 import { byId } from "../components/PublicationItem.tsx"
 import { channelName, excerpt, formatAgo, formatDateTime, formatDayMonth, isScheduled, comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
@@ -60,18 +61,22 @@ const WEEK = 7 * 24 * 60 * 60 * 1000
 const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) => {
   const { busy, error, run } = useAction()
   const [bluesky, setBluesky] = createSignal(false)
+  const [telegram, setTelegram] = createSignal(false)
   const c = () => props.channel
   const upcoming = createMemo(() => getUpcoming())
   const allScheduled = () => upcoming().filter(isScheduled)
   const scheduled = createMemo(() => allScheduled().filter((p) => p.channelId === c().id).toSorted((a, b) => a.dueAt - b.dueAt))
   const broken = () => c().status === "needs_reconnect"
 
-  const reconnect = () =>
-    c().network === "bluesky"
-      ? setBluesky(true)
-      : void run(async () => {
-          window.location.href = (await api.reconnect(c().id)).url
-        }, true)
+  const reconnect = () => {
+    if (c().network === "bluesky") return setBluesky(true)
+
+    if (c().network === "telegram") return setTelegram(true)
+
+    void run(async () => {
+      window.location.href = (await api.reconnect(c().id)).url
+    }, true)
+  }
 
   // Beside the menu from md up, under the account's words on a phone, where the name row has no room for it.
   const reconnectButton = (cls: string) => (
@@ -236,6 +241,9 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
       <Show when={error()}>{(m) => <p class="t-meta basis-full pl-[42px] text-rust-ink">{m()}</p>}</Show>
       <Show when={bluesky()}>
         <BlueskyReconnect channel={c()} done={() => setBluesky(false)} />
+      </Show>
+      <Show when={telegram()}>
+        <div class="basis-full pl-[42px]"><TelegramConnect channelId={c().id} done={() => setTelegram(false)} /></div>
       </Show>
     </li>
   )

@@ -16,6 +16,16 @@ import { transition } from "./publisher/transitions.ts"
 /** The one switch for Meta's networks: the owner sets META_APPS_LIVE=true after app review. e2e/start-worker.ts sets it for local runs. */
 export const metaLive = env.META_APPS_LIVE === "true"
 
+/** Messages the Telegram webhook saw in a chat since `sinceMs`: what a lost answer is looked up in (docs/networks/telegram.md). */
+const telegramSeen = (chatId: string, sinceMs: number) =>
+  Effect.map(
+    all<{ message_id: number; group_id: string | null; text_key: string }>(
+      "SELECT message_id, group_id, text_key FROM telegram_post WHERE chat_id = ?1 AND posted_at >= ?2 ORDER BY message_id",
+      chatId, sinceMs,
+    ),
+    (rows) => rows.map((r) => ({ messageId: r.message_id, groupId: r.group_id, textKey: r.text_key })),
+  )
+
 export const registry = adapters({
   fakeProviderUrl: env.FAKE_PROVIDER_URL,
   fakeTimeoutMs: env.FAKE_PROVIDER_TIMEOUT_MS ? Number(env.FAKE_PROVIDER_TIMEOUT_MS) : undefined,
@@ -28,6 +38,7 @@ export const registry = adapters({
   linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? { id: env.LINKEDIN_CLIENT_ID, secret: env.LINKEDIN_CLIENT_SECRET } : undefined,
   youtube: env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET ? { id: env.YOUTUBE_CLIENT_ID, secret: env.YOUTUBE_CLIENT_SECRET } : undefined,
   discord: env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET && env.DISCORD_BOT_TOKEN ? { id: env.DISCORD_CLIENT_ID, secret: env.DISCORD_CLIENT_SECRET, botToken: env.DISCORD_BOT_TOKEN } : undefined,
+  telegram: env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET ? { botToken: env.TELEGRAM_BOT_TOKEN, seen: telegramSeen } : undefined,
 })
 
 export const adapterFor = (network: Network) => {

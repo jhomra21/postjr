@@ -8,6 +8,7 @@ import { linkedinAdapter } from "./linkedin.ts"
 import { mastodonAdapter, useFakeMastodon } from "./mastodon.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
+import { type TelegramConfig, telegramAdapter } from "./telegram.ts"
 import { youtubeAdapter } from "./youtube.ts"
 import { xAdapter } from "./x.ts"
 
@@ -35,6 +36,8 @@ export interface AdapterConfig {
   readonly youtube?: AppCredentials | undefined
   /** The Discord app's client id and secret, and its bot's token. */
   readonly discord?: (AppCredentials & { readonly botToken: string }) | undefined
+  /** PostJr's Telegram bot: its token, and where the webhook's recent messages are read for reconcile. */
+  readonly telegram?: { readonly botToken: string; readonly seen?: TelegramConfig["seen"] } | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -116,6 +119,15 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       botToken: config.discord.botToken,
       apiHost: fake ? `${fake}/discord/api/v10` : "https://discord.com/api/v10",
       authHost: fake ? `${fake}/discord` : "https://discord.com",
+      ...quick,
+    }))
+  }
+
+  if (config.telegram) {
+    all.push(telegramAdapter({
+      botToken: config.telegram.botToken,
+      apiHost: fake ? `${fake}/telegram` : "https://api.telegram.org",
+      ...(config.telegram.seen && { seen: config.telegram.seen }),
       ...quick,
     }))
   }

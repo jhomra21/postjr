@@ -1,6 +1,6 @@
 import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, linkedinLength, mastodonLength, utf8Bytes, xLength } from "./text.ts"
 
-export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord"] as const
+export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram"] as const
 
 export type Network = (typeof Networks)[number]
 
@@ -9,7 +9,7 @@ export type Network = (typeof Networks)[number]
  * the networks it shares; the test network's is for local runs. YouTube's is PostJr's own: every upload spends one of the
  * project's 100 a day (docs/networks/youtube.md).
  */
-export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6, discord: 100 }
+export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6, discord: 100, telegram: 100 }
 
 /**
  * Networks whose APIs cannot delete a post. The owner deletes such a copy in
@@ -119,6 +119,7 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   linkedin: "LinkedIn connects the account signed in on linkedin.com in this browser. For another account, sign out there first. LinkedIn asks you to connect again every 60 days.",
   youtube: "YouTube connects a channel of the Google account you choose. If the account has several channels, Google asks which one.",
   discord: "Discord adds the PostJr bot to a server you manage, then you choose which channels PostJr may post in. Each channel is its own account.",
+  telegram: "Telegram connects one channel or group at a time. PostJr shows a code: add PostJr's bot as an admin who can post, then send /connect and the code there.",
 }
 
 export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
@@ -255,6 +256,16 @@ export const youtubeQuotaResetAfter = (now: number): number => {
   return late === 0 ? guess : guess + (late < 43_200 ? -late : 86_400 - late) * 1000
 }
 
+/** Telegram's limits (Bot API, sendMessage and the caption of sendPhoto, sendVideo and sendMediaGroup). */
+export const TELEGRAM_TEXT_MAX = 4096
+export const TELEGRAM_CAPTION_MAX = 1024
+
+/** A bot uploads a file of up to 50 MB, a photo of up to 10 MB ("Sending files"). */
+export const TELEGRAM_VIDEO_BYTES = 50_000_000
+
+/** A bot may delete its own message only within 48 hours of sending it (deleteMessage). */
+export const TELEGRAM_DELETE_WINDOW_MS = 48 * 60 * 60_000
+
 /** What the API refuses in a post's YouTube choices, as messages. */
 export const youtubeProblems = (settings: YouTubeSettings | undefined): ReadonlyArray<string> => [
   ...(settings?.privacy ? [] : ["Choose who can see this YouTube Short."]),
@@ -355,6 +366,8 @@ export interface NetworkRules {
   readonly mixedMedia?: boolean
   /** The text limit of a post with images, when it differs from `maxChars` (TikTok's photo description). */
   readonly photoMaxChars?: number
+  /** The text limit of a post with a video, when it differs from `maxChars` (Telegram's caption). */
+  readonly videoMaxChars?: number
   /** Null when PostJr cannot post video to the network. Every supported network takes one video, alone. */
   readonly video: VideoRules | null
 }
@@ -570,6 +583,26 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         gifPixels: null,
         video: { maxBytes: 20_000_000, maxDurationMs: null, maxPixels: null },
       }
+    case "telegram":
+      // Telegram Bot API: sendMessage, sendPhoto, sendVideo, sendMediaGroup and "Sending files" (core.telegram.org/bots/api, 2026-11).
+      return {
+        label: "Telegram",
+        maxChars: TELEGRAM_TEXT_MAX,
+        // The API counts after entity parsing; PostJr sends no parse_mode, so UTF-16 units never undercount.
+        length: (text) => text.length,
+        // An album takes 2 to 10 photos; one photo or one video goes alone.
+        maxImages: 10,
+        requiresMedia: false,
+        photoMaxChars: TELEGRAM_CAPTION_MAX,
+        videoMaxChars: TELEGRAM_CAPTION_MAX,
+        // A photo upload is at most 10 MB, and its width to height ratio at most 20.
+        imageBytes: 10 * 1024 * 1024,
+        imagePixels: null,
+        gifPixels: null,
+        imageAspect: { min: 1 / 20, max: 20, label: "1:20 to 20:1" },
+        // A bot uploads at most 50 MB.
+        video: { maxBytes: TELEGRAM_VIDEO_BYTES, maxDurationMs: null, maxPixels: null },
+      }
   }
 }
 
@@ -592,6 +625,7 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
   const limit = charLimit(rules, images.length > 0)
 
   if (length > limit) problems.push(`${rules.label} allows ${limit} characters; this has ${length}.`)
+  else if (rules.videoMaxChars !== undefined && videos.length > 0 && length > rules.videoMaxChars) problems.push(`${rules.label} allows ${rules.videoMaxChars} characters with a video; this has ${length}.`)
   const extra = rules.extra?.(text)
 
   if (extra) problems.push(extra)

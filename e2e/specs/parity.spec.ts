@@ -418,6 +418,7 @@ const SURFACES = {
   "channels.finishOAuth": [],
   "channels.discordChannels": ["web"],
   "channels.connectDiscord": ["web"],
+  "channels.startTelegram": ["web"],
   "channels.reconnect": ["web", "cli"],
   "channels.check": ["web", "mcp", "cli"],
   "channels.tiktok": ["web", "mcp", "cli"],

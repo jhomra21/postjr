@@ -347,9 +347,12 @@ export const addAccounts = async (page: Page, ...handles: Array<string>) => {
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
 
   for (const handle of handles) {
-    // Other tests share the workspace; a live channels refetch can close the menu between two picks.
-    if (!(await menu.isVisible())) await page.getByRole("button", { name: /Choose accounts|Add recipient/ }).click()
-    await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
+    // Other tests share the workspace; a live channels refetch can close the menu between two picks, even after it was
+    // seen open, so each pick reopens it and tries again rather than waiting on a box in a closed menu.
+    await expect(async () => {
+      if (!(await menu.isVisible())) await page.getByRole("button", { name: /Choose accounts|Add recipient/ }).click()
+      await menu.getByRole("checkbox", { name: new RegExp(handle) }).check({ timeout: 2000 })
+    }).toPass({ timeout: 20_000 })
   }
 
   await page.keyboard.press("Escape")
