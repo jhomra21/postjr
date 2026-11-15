@@ -38,6 +38,7 @@ const draftOf = (page: Page): Draft => ({
   tiktok: {},
   youtube: {},
   pinterest: {},
+  reddit: {},
   xCommunity: {},
   selected: [],
   shortenLinks: false,

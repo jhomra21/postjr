@@ -23,7 +23,7 @@ const NOTES: Partial<Record<Network, string>> = {
 
 const note = (network: Network) => [NOTES[network], accountHint(network)].filter(Boolean).join(" ")
 
-const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n === "threads" || n === "instagram" || n === "tiktok" || n === "x" || n === "linkedin" || n === "youtube" || n === "discord" || n === "pinterest" || n === "slack" ? n : undefined)
+const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n === "threads" || n === "instagram" || n === "tiktok" || n === "x" || n === "linkedin" || n === "youtube" || n === "discord" || n === "pinterest" || n === "slack" || n === "reddit" ? n : undefined)
 
 const BlueskyForm = (props: { done: () => void }) => {
   const { busy, error, refused, run } = useAction()

@@ -142,8 +142,13 @@ const CONTENT_STATUSES = new Set([400, 413, 415, 422])
 const CONTENT_CODES = new Set(["media_required", "video_required", "video_too_long", "settings_required", "privacy_not_offered", "processing_failed", "video_failed", "board_not_found"])
 const SPAM_CODE = "2207051"
 
+/** Reddit refuses in an HTTP 200 answer, so its refusals carry no status: these codes are about the post's subreddit, flair, title or image, which only an edit changes. */
+const REDDIT_CODES = new Set([
+  "subreddit_missing", "image_with_body", "SUBREDDIT_NOEXIST", "SUBREDDIT_NOTALLOWED", "NO_SELFS", "NO_LINKS", "NO_IMAGES", "FLAIR_REQUIRED", "BAD_FLAIR", "TITLE_TOO_LONG", "TOO_LONG",
+])
+
 /** Would editing the post change this refusal? Retrying it unchanged cannot succeed. */
-const rejectsContent = (e: Rejected) => e.code !== SPAM_CODE && (e.status === undefined ? CONTENT_CODES.has(e.code) : CONTENT_STATUSES.has(e.status))
+const rejectsContent = (e: Rejected) => e.code !== SPAM_CODE && (e.status === undefined ? CONTENT_CODES.has(e.code) || REDDIT_CODES.has(e.code) : CONTENT_STATUSES.has(e.status))
 
 const failPublication = (id: string, attemptId: string, code: string, message: string, contentRejected = false) =>
   move("fail", id, { attempt: attemptId }, "error_code = ?4, error_message = ?5, content_rejected = ?6", code, truncate(message), contentRejected ? 1 : 0)

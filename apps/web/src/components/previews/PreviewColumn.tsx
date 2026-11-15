@@ -7,6 +7,7 @@ import { readStored, writeStored } from "../../storage.ts"
 import { Avatar } from "../Account.tsx"
 import type { TikTokDraft } from "../TikTokSettings.tsx"
 import type { PinterestDraft } from "../PinterestSettings.tsx"
+import type { RedditDraft } from "../RedditSettings.tsx"
 import type { YouTubeDraft } from "../YouTubeSettings.tsx"
 import { Icon } from "../Icons.tsx"
 import { Preview } from "./Preview.tsx"
@@ -49,6 +50,8 @@ export const PreviewColumn = (props: {
   readonly onYouTube: (channelId: string, patch: Partial<YouTubeDraft>) => void
   /** Changes that Pinterest account's board and section. */
   readonly onPinterest: (channelId: string, patch: Partial<PinterestDraft>) => void
+  /** Changes that Reddit account's choices (subreddit, flair, NSFW, spoiler). */
+  readonly onReddit: (channelId: string, patch: Partial<RedditDraft>) => void
   /** "phone": in the page's flow under a disclosure. "column": the heading and cards, for the parent to place beside the docked editor. */
   readonly layout: "phone" | "column"
 }) => {
@@ -162,6 +165,7 @@ export const PreviewColumn = (props: {
                     onTikTok={(patch) => props.onTikTok(entry().channel.id, patch)}
                     onYouTube={(patch) => props.onYouTube(entry().channel.id, patch)}
                     onPinterest={(patch) => props.onPinterest(entry().channel.id, patch)}
+                    onReddit={(patch) => props.onReddit(entry().channel.id, patch)}
                   />
                 </Show>
               </div>

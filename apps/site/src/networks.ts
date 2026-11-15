@@ -14,4 +14,5 @@ export const NETWORK_PAGES: ReadonlyArray<{ readonly id: Exclude<Network, "fake"
   { id: "telegram", name: "Telegram", path: "/schedule-telegram-posts" },
   { id: "pinterest", name: "Pinterest", path: "/schedule-pinterest-pins" },
   { id: "slack", name: "Slack", path: "/schedule-slack-posts" },
+  { id: "reddit", name: "Reddit", path: "/schedule-reddit-posts" },
 ]

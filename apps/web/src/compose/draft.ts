@@ -1,6 +1,7 @@
 import { type CanvasItem, type Channel, type Media, Note } from "@postjr/domain/api"
-import { charLimit, COMMENTS, EMPTY_POST, type MediaFacts, rulesFor, sendsParts, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
+import { charLimit, COMMENTS, EMPTY_POST, type MediaFacts, redditMediaProblems, rulesFor, sendsParts, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
+import { type RedditDraft, redditIssues, redditSettings } from "../components/RedditSettings.tsx"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import { type PinterestDraft, pinterestIssues, pinterestSettings } from "../components/PinterestSettings.tsx"
 import { type YouTubeDraft, youtubeIssues, youtubeSettings } from "../components/YouTubeSettings.tsx"
@@ -69,6 +70,8 @@ export interface Draft {
   youtube: Record<string, YouTubeDraft>
   /** Pinterest channel id to the board its Pin goes to. */
   pinterest: Record<string, PinterestDraft>
+  /** Reddit channel id to its settings. */
+  reddit: Record<string, RedditDraft>
   /** X channel id to its X Community, as typed: the link or the number. Absent means no community. */
   xCommunity: Record<string, string>
   selected: Array<string>
@@ -107,16 +110,17 @@ export const toContent = (draft: Draft): Content => ({
   thread: draft.thread.map((part) => ({ body: part.body, media: settled(part.media).map(({ assetId, alt }) => ({ assetId, alt })), delayMinutes: part.delayMinutes, ...wireTiming(part) })),
   channelIds: [...draft.selected],
   shortenLinks: draft.shortenLinks,
-  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok), ...Object.keys(draft.youtube), ...Object.keys(draft.pinterest), ...Object.keys(draft.xCommunity), ...Object.keys(draft.later)])].map((channelId) => {
+  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok), ...Object.keys(draft.youtube), ...Object.keys(draft.pinterest), ...Object.keys(draft.reddit), ...Object.keys(draft.xCommunity), ...Object.keys(draft.later)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId], isPhotoPost(draft, channelId))
     const youtube = youtubeSettings(draft.youtube[channelId])
     const pinterest = pinterestSettings(draft.pinterest[channelId])
+    const reddit = redditSettings(draft.reddit[channelId])
     const own = draft.mediaOverrides[channelId]
     const community = draft.xCommunity[channelId]
     const rest = draft.later[channelId]
 
     // The client's JSON codec would send an explicit undefined as null, so a variant without settings or media of its own has no such key.
-    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: settled(own).map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }), ...(youtube && { youtube }), ...(pinterest && { pinterest }), ...(community && { xCommunityId: community }), ...(rest && { later: wireTiming(rest) }) }
+    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: settled(own).map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }), ...(youtube && { youtube }), ...(pinterest && { pinterest }), ...(reddit && { reddit }), ...(community && { xCommunityId: community }), ...(rest && { later: wireTiming(rest) }) }
   }),
 })
 
@@ -190,6 +194,7 @@ export const issuesOf = (channel: Channel, draft: Draft) => {
     ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id], isPhotoPost(draft, channel.id)) : []),
     ...(channel.network === "youtube" ? youtubeIssues(draft.youtube[channel.id]) : []),
     ...(channel.network === "pinterest" ? pinterestIssues(draft.pinterest[channel.id]) : []),
+    ...(channel.network === "reddit" ? [...redditIssues(draft.reddit[channel.id]), ...redditMediaProblems(copyOf(draft, channel.id), isPhotoPost(draft, channel.id))] : []),
     ...(channel.network === "x" && draft.xCommunity[channel.id] && xCommunityIdOf(draft.xCommunity[channel.id]!) === null ? [X_COMMUNITY_PROBLEM] : []),
   ]
 }

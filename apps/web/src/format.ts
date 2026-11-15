@@ -159,6 +159,7 @@ export const NETWORK_LABELS: Record<Network, string> = {
   telegram: "Telegram",
   pinterest: "Pinterest",
   slack: "Slack",
+  reddit: "Reddit",
 }
 
 /** A network's name where a long one would not fit beside a button ("Connect YouTube"). Every other network is short enough as it is. */
@@ -179,13 +180,14 @@ export const NETWORK_COLORS: Record<Network, string> = {
   telegram: "#1b7fb0",
   pinterest: "#e60023",
   slack: "#4a154b",
+  reddit: "#d93a00",
 }
 
 /** Networks this instance can connect, most used first. */
 export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "testNetwork">): ReadonlyArray<Network> => [
   "bluesky",
   "mastodon",
-  ...(["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram", "pinterest", "slack"] as const).filter((n) => health.networks[n]),
+  ...(["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram", "pinterest", "slack", "reddit"] as const).filter((n) => health.networks[n]),
   ...(health.testNetwork ? (["fake"] as const) : []),
 ]
 

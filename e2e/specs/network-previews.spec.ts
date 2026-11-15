@@ -61,7 +61,7 @@ const connectMastodon = async (request: APIRequestContext): Promise<Account> => 
   return { network: "mastodon", handle, channelId: channels.find((c) => c.network === "mastodon" && c.handle === `@${handle}@${domain}`)!.id }
 }
 
-const connectOAuth = async (request: APIRequestContext, network: "x" | "threads" | "instagram" | "linkedin" | "tiktok" | "youtube" | "pinterest"): Promise<Account> => {
+const connectOAuth = async (request: APIRequestContext, network: "x" | "threads" | "instagram" | "linkedin" | "tiktok" | "youtube" | "pinterest" | "reddit"): Promise<Account> => {
   const handle = unique(`pv-${network}`)
 
   return { network, handle, channelId: await connectVia(request, network, handle) }
@@ -129,6 +129,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
       await connectTelegramAccount(request),
       await connectOAuth(request, "pinterest"),
       await connectSlackAccount(request),
+      await connectOAuth(request, "reddit"),
     ]
 
     const created = await request.post("/v1/posts", { data: await SCENARIOS[scenario](request) })
@@ -164,8 +165,8 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
         // A thread is every part on the networks that chain them; the others say they post part 1 only.
         if (scenario === "thread") {
           if (THREAD_NETWORKS.has(account.network)) await expect(preview.getByRole("list", { name: "Thread" }).getByRole("listitem")).toHaveCount(3)
-          // Instagram's later parts are the first comments under the post.
-          else if (account.network === "instagram") await expect(preview.getByRole("list", { name: "Comments" }).getByRole("listitem")).toHaveCount(2)
+          // Instagram's and Reddit's later parts are the first comments under the post.
+          else if (account.network === "instagram" || account.network === "reddit") await expect(preview.getByRole("list", { name: "Comments" }).getByRole("listitem")).toHaveCount(2)
           // Slack's later parts are replies in the message's thread.
           else if (account.network === "slack") await expect(preview.getByRole("list", { name: "Replies in the thread" }).getByRole("listitem")).toHaveCount(2)
           else await expect(preview.getByText(/posts part 1 only/)).toBeVisible()
@@ -234,6 +235,15 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
         if (account.network === "slack") {
           await expect(preview.getByTestId("slack-channel")).toHaveText(`#${account.handle}`)
           await expect(preview.getByText("APP", { exact: true })).toBeVisible()
+        }
+
+        // A Reddit post names its subreddit (none chosen yet), the account, and asks for the subreddit in the card, not as an error line.
+        if (account.network === "reddit") {
+          await expect(preview.getByTestId("reddit-handle")).toContainText(account.handle)
+          await expect(preview.getByTestId("reddit-subreddit")).toHaveText("Choose a subreddit")
+          await expect(preview.getByRole("combobox", { name: "Subreddit for this Reddit post" })).toBeVisible()
+          await expect(preview.getByTestId("reddit-title")).not.toBeEmpty()
+          await expect(preview.getByText(/Choose a subreddit for this Reddit post/)).toHaveCount(0)
         }
 
         // TikTok draws the cover of a photo post; a post with no image draws none.

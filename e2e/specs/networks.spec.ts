@@ -39,11 +39,11 @@ test.describe.serial("networks that are not live yet", () => {
   test("the main stack has Meta live and this one does not", async ({ request }) => {
     const main = await json(await request.get("/v1/health"), Health)
     expect(main.metaLive).toBe(true)
-    expect(main.networks).toEqual({ threads: true, instagram: true, tiktok: true, x: true, linkedin: true, youtube: true, discord: true, telegram: true, pinterest: true, slack: true })
+    expect(main.networks).toEqual({ threads: true, instagram: true, tiktok: true, x: true, linkedin: true, youtube: true, discord: true, telegram: true, pinterest: true, slack: true, reddit: true })
 
     const here = await json(await request.get(`${inst.base}/v1/health`), Health)
     expect(here.metaLive).toBe(false)
-    expect(here.networks).toEqual({ threads: false, instagram: false, tiktok: true, x: true, linkedin: true, youtube: true, discord: true, telegram: true, pinterest: true, slack: true })
+    expect(here.networks).toEqual({ threads: false, instagram: false, tiktok: true, x: true, linkedin: true, youtube: true, discord: true, telegram: true, pinterest: true, slack: true, reddit: true })
   })
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -85,7 +85,7 @@ test.describe.serial("networks that are not live yet", () => {
     })
   }
 
-  test("the API refuses to start a connect for a Meta network, and still starts X, TikTok, LinkedIn, YouTube, Discord, Pinterest and Slack", async ({ browser }) => {
+  test("the API refuses to start a connect for a Meta network, and still starts X, TikTok, LinkedIn, YouTube, Discord, Pinterest, Slack and Reddit", async ({ browser }) => {
     const { context, request } = await freshUser(browser, inst.base)
 
     for (const network of ["threads", "instagram"]) {
@@ -94,7 +94,7 @@ test.describe.serial("networks that are not live yet", () => {
       expect((await json(response, Refusal)).message).toMatch(/coming soon.*Meta's app review/)
     }
 
-    for (const network of ["x", "tiktok", "linkedin", "youtube", "discord", "pinterest", "slack"]) {
+    for (const network of ["x", "tiktok", "linkedin", "youtube", "discord", "pinterest", "slack", "reddit"]) {
       const response = await request.post(`/v1/channels/oauth/${network}/connect`)
       expect(response.ok(), await response.text()).toBe(true)
     }

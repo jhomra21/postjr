@@ -99,13 +99,13 @@ const frameStyle = (place: MediaPlace, aspect: number, capRem: number) => ({
 /** The shape of the attachment, width over height; 16:9 while a file's size is unknown. */
 const naturalAspect = (m: DraftMedia) => (m.width > 0 && m.height > 0 ? m.width / m.height : 16 / 9)
 
-type GridNetwork = "x" | "bluesky" | "mastodon" | "linkedin" | "telegram" | "slack"
+type GridNetwork = "x" | "bluesky" | "mastodon" | "linkedin" | "telegram" | "slack" | "reddit"
 
 /** The corners each network gives its media: X rounds 16px and Bluesky 8px, both with a 1px hairline; Mastodon 8px; LinkedIn runs the picture to the post's edges. */
-const RADIUS: Record<GridNetwork, string> = { x: "rounded-2xl border border-[#cfd9de]", bluesky: "rounded-lg border border-[#d4dbe2]", mastodon: "rounded-lg", linkedin: "", telegram: "", slack: "rounded-lg border border-[#dddddd]" }
+const RADIUS: Record<GridNetwork, string> = { x: "rounded-2xl border border-[#cfd9de]", bluesky: "rounded-lg border border-[#d4dbe2]", mastodon: "rounded-lg", linkedin: "", telegram: "", slack: "rounded-lg border border-[#dddddd]", reddit: "rounded-2xl" }
 
 /** Networks that mark a described image with "ALT". */
-const ALT_BADGE: Record<GridNetwork, boolean> = { x: true, bluesky: true, mastodon: true, linkedin: false, telegram: false, slack: false }
+const ALT_BADGE: Record<GridNetwork, boolean> = { x: true, bluesky: true, mastodon: true, linkedin: false, telegram: false, slack: false, reddit: false }
 
 /**
  * What each network draws for one image, from its own source or help page:
@@ -126,6 +126,7 @@ const SINGLE_ASPECT: Record<GridNetwork, (natural: number) => number> = {
   telegram: (a) => Math.min(2, Math.max(0.6, a)),
   // Slack draws an image block whole, at its own shape, inside a box of at most 360 by 360.
   slack: (a) => a,
+  reddit: (a) => a,
 }
 
 /** The box of a group of images, width over height: Mastodon's gallery is 3:2, X's is 16:9, Bluesky's is square for two and three, 3:2 cells in a 2×2 for four. */
@@ -136,6 +137,7 @@ const GROUP_ASPECT: Record<GridNetwork, (count: number) => number> = {
   linkedin: () => 1,
   telegram: () => 1,
   slack: () => 1,
+  reddit: () => 1,
 }
 
 /**
@@ -146,7 +148,7 @@ const GROUP_ASPECT: Record<GridNetwork, (count: number) => number> = {
  */
 export const MediaGrid = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly network: string; readonly place: MediaPlace }) => {
   const shown = () => props.media.slice(0, 4)
-  const rules = (): GridNetwork => (props.network === "x" || props.network === "bluesky" || props.network === "linkedin" || props.network === "telegram" || props.network === "slack" ? props.network : "mastodon")
+  const rules = (): GridNetwork => (props.network === "x" || props.network === "bluesky" || props.network === "linkedin" || props.network === "telegram" || props.network === "slack" || props.network === "reddit" ? props.network : "mastodon")
   const narrow = useNarrow()
   const cap = () => capRem(props.place, narrow())
   const badge = () => ALT_BADGE[rules()]

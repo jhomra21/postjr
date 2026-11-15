@@ -133,6 +133,9 @@ export default Alchemy.Stack(
         PINTEREST_CLIENT_SECRET: optional("PINTEREST_CLIENT_SECRET"),
         SLACK_CLIENT_ID: optional("SLACK_CLIENT_ID"),
         SLACK_CLIENT_SECRET: optional("SLACK_CLIENT_SECRET"),
+        REDDIT_CLIENT_ID: optional("REDDIT_CLIENT_ID"),
+        REDDIT_CLIENT_SECRET: optional("REDDIT_CLIENT_SECRET"),
+        REDDIT_USERNAME: optional("REDDIT_USERNAME"),
         MAIL_FROM: optional("MAIL_FROM"),
         SUPPORT_EMAIL: optional("SUPPORT_EMAIL"),
         // Billing is off while STRIPE_SECRET_KEY is empty (apps/worker/src/billing.ts).
