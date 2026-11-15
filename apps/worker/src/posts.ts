@@ -643,7 +643,7 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
   })
 
 const sameContent = (a: SnapshotPart | undefined, b: SnapshotPart | undefined) =>
-  a !== undefined && b !== undefined && JSON.stringify([a.text, a.images, a.video]) === JSON.stringify([b.text, b.images, b.video])
+  a !== undefined && b !== undefined && JSON.stringify([a.text, a.images, a.video, a.items]) === JSON.stringify([b.text, b.images, b.video, b.items])
 
 /**
  * Where a retry of a thread that stopped part way picks up: the latest failed, cancelled or waiting (scheduled) copy of

@@ -1,4 +1,4 @@
-import { type Channel, type Group, MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
+import { type Channel, type Group, LIMITS, MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
 import { type Network } from "@postjr/domain/networks"
 import { useNavigate, useSearchParams } from "@solidjs/router"
 import { Array as Arr } from "effect"
@@ -135,12 +135,18 @@ export const createComposer = (props: ComposerProps) => {
     )
 
   // Every network takes one video, so one attachment is always possible, even where images are not (TikTok).
+  // The cap is the smallest of the selected networks' own, up to what one post may hold.
   // Accounts with media of their own do not hold the shared media to their limits, and an own list holds to its account's.
-  const maxMedia = () => {
+  const holding = () => {
     const own = copyId() !== undefined && draft.mediaOverrides[copyId()!] !== undefined
 
-    return Math.max(1, Math.min(4, ...selectedChannels().filter((c) => (own ? c.id === copyId() : draft.mediaOverrides[c.id] === undefined)).map((c) => rulesOf(c).maxImages)))
+    return selectedChannels().filter((c) => (own ? c.id === copyId() : draft.mediaOverrides[c.id] === undefined))
   }
+
+  // With no account chosen yet, most networks' four.
+  const maxMedia = () => Math.max(1, holding().length === 0 ? 4 : Math.min(LIMITS.media, ...holding().map((c) => rulesOf(c).maxImages)))
+  /** Images and videos may share the list only when every network it goes to takes them together (Instagram's carousel). */
+  const mixedMedia = () => holding().length > 0 && holding().every((c) => rulesOf(c).mixedMedia === true)
 
   const blocked = () => selectedChannels().some((c) => issuesOf(c, draft).length > 0)
 
@@ -221,7 +227,7 @@ export const createComposer = (props: ComposerProps) => {
     editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, edit, retry, discard, settle, addFiles, addToPost, retryDescribe, move,
     moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas,
   } = createComposerMedia({
-    draft, setDraft, files, setFiles, setError, full: mediaFull, maxMedia, listOf, signal: controller.signal, saveCanvas: session.now, altOpen, setAltOpen,
+    draft, setDraft, files, setFiles, setError, full: mediaFull, maxMedia, mixedMedia, listOf, signal: controller.signal, saveCanvas: session.now, altOpen, setAltOpen,
   })
 
   /** An account's own media starts as a copy of the shared media; leaving it returns the account to the shared media. */

@@ -10,6 +10,10 @@
  * - a TikTok that has not verified PostJr's media host (url_ownership_unverified) is retried forever, or the owner is not told what to verify
  * - TikTok failing to pull a photo (photo_pull_failed) ends the post for good, or a retry posts it twice
  * - a lost photo init answer is retried (TikTok may already be posting it)
+ * - Add music is offered for a video or an inbox draft, is on by default, or does not reach TikTok as post_info.auto_add_music on a direct photo post
+ * - a photo over 1080p (fixtures/large-wide.jpg 2400x1600 and large-tall.jpg 1600x2400, solid #2d7991, made with
+ *   `ffmpeg -f lavfi -i color=c=0x2d7991:s=2400x1600 -frames:v 1 -q:v 2 large-wide.jpg`) is refused, or reaches TikTok larger than 1920x1080,
+ *   enlarged, not as a JPEG, or with its aspect changed
  * - a draft for the inbox is called Published anywhere (calendar chip, history row, command palette), or its words are not "Sent to TikTok inbox"
  * - a draft sends a privacy, a title or a disclosure TikTok does not take, or the composer asks for them
  * - a channel without video.upload (connected before PostJr asked for it) can choose the inbox, or the copy fails without saying what to do
@@ -22,7 +26,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Channel, Post, TikTokCreator } from "../../packages/domain/src/api.ts"
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
-import { CLIP_MP4, LANDSCAPE_PNG, LOCATION_JPG, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
+import { CLIP_MP4, fixture, LANDSCAPE_PNG, LOCATION_JPG, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
 import { addAccounts, createPost, expect, fakeFor, fakePostsOf, json, jsonLine, postNow, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext } from "../support.ts"
 
@@ -40,7 +44,7 @@ const Sent = Schema.Struct({
 const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Sent)).filter((r) => r.handle === handle)
 const inits = (handle: string) => receipts(handle).filter((r) => r.path === "/tiktok/init" && r.status === 200)
 
-const Fetched = Schema.Struct({ status: Schema.Finite, bytes: Schema.Finite, mime: Schema.String, sha256: Schema.String, hasLocation: Schema.Boolean })
+const Fetched = Schema.Struct({ status: Schema.Finite, bytes: Schema.Finite, mime: Schema.String, sha256: Schema.String, hasLocation: Schema.Boolean, width: Schema.Finite, height: Schema.Finite })
 
 const TikTokPost = Schema.Struct({
   id: Schema.String,
@@ -107,10 +111,17 @@ test("a photo carousel is chosen as photos, publishes with TikTok pulling PostJr
   await expect(panel.getByRole("checkbox", { name: "Allow Stitch" })).toHaveCount(0)
   await expect(panel.getByRole("checkbox", { name: "Disclose photo content" })).not.toBeChecked()
   await expect(panel.getByRole("link", { name: "Music Usage Confirmation" })).toBeVisible()
-  await expect(panel.getByText("up to 35 photos, JPEG or WebP, at most 1080p and 20 MB each")).toBeVisible()
+  await expect(panel.getByText("up to 35 photos, JPEG or WebP, 20 MB each. PostJr scales them to 1080p.")).toBeVisible()
   await expect(panel.getByText("every post is Only me")).toBeVisible()
   await expect(panel.getByRole("radio", { name: "Post to your profile" })).toBeChecked()
   await expect(panel.getByRole("radio", { name: "Send to your TikTok inbox as a draft" })).toBeEnabled()
+
+  // Music is offered for a direct photo post only: in the inbox the creator picks it in TikTok.
+  await panel.getByRole("radio", { name: "Send to your TikTok inbox as a draft" }).check()
+  await expect(panel.getByRole("checkbox", { name: "Add music" })).toHaveCount(0)
+  await panel.getByRole("radio", { name: "Post to your profile" }).check()
+  await expect(panel.getByRole("checkbox", { name: "Add music" })).not.toBeChecked()
+  await expect(panel.getByText("TikTok picks a track for the photos.")).toBeVisible()
   await expect(panel.getByText("This account can post videos up to")).toHaveCount(0)
   await postNow(page)
   const publish = page.getByRole("button", { name: "Publish" })
@@ -128,6 +139,7 @@ test("a photo carousel is chosen as photos, publishes with TikTok pulling PostJr
   await panel.getByRole("checkbox", { name: /^Your brand/ }).check()
   await expect(panel.getByText('Your photo will be labeled "Promotional content".')).toBeVisible()
   await panel.getByRole("checkbox", { name: "Allow comments" }).check()
+  await panel.getByRole("checkbox", { name: "Add music" }).check()
   await panel.screenshot({ path: `${SHOTS}photo.png` })
   await page.screenshot({ path: test.info().outputPath("tiktok-photo-composer.png"), fullPage: true })
 
@@ -146,7 +158,7 @@ test("a photo carousel is chosen as photos, publishes with TikTok pulling PostJr
   expect(post!.photos.map((p) => [p.status, p.mime, p.hasLocation])).toEqual([[200, "image/jpeg", false], [200, "image/jpeg", false]])
   expect(post!.photos[0]!.sha256).not.toBe(post!.photos[1]!.sha256)
   // Title and description are TikTok's two fields; Duet and Stitch do not exist for a photo.
-  expect(post!.postInfo).toEqual({ title: "Harbour walk", description, privacy_level: "SELF_ONLY", disable_comment: false, brand_organic_toggle: true, brand_content_toggle: false })
+  expect(post!.postInfo).toEqual({ title: "Harbour walk", description, privacy_level: "SELF_ONLY", disable_comment: false, brand_organic_toggle: true, brand_content_toggle: false, auto_add_music: true })
   expect(description.length).toBeGreaterThan(2200)
 
   const [init] = inits(handle)
@@ -163,6 +175,40 @@ test("a photo carousel is chosen as photos, publishes with TikTok pulling PostJr
   expect(done.externalId).toMatch(/^v_pub_url~/)
 })
 
+test("a six-photo slideshow with music posts photos scaled to fit 1080p, and an inbox draft sends no music", async ({ request }) => {
+  const handle = unique("tt-slides")
+  const channelId = await connectVia(request, "tiktok", handle)
+  const wide = await image(request, fixture("large-wide.jpg"))
+  const tall = await image(request, fixture("large-tall.jpg"))
+  const square = await image(request, SQUARE_JPG)
+
+  // 2400×1600 and 1600×2400 are over 1080p either way round; the 96×96 square already fits and is served as stored.
+  const done = await untilState(request, await publishNow(request, channelId, "Slideshow", [wide, tall, square, wide, tall, square], { ...PRIVATE, autoAddMusic: true }), ["published"], 30_000)
+  expect(done.errorCode).toBeNull()
+
+  const [post] = await tiktokPosts(request, handle)
+  expect(post!.postInfo).toEqual({ description: "Slideshow", privacy_level: "SELF_ONLY", disable_comment: true, brand_organic_toggle: false, brand_content_toggle: false, auto_add_music: true })
+  expect(post!.photos.map((p) => [p.status, p.mime, p.width, p.height, p.hasLocation])).toEqual([
+    [200, "image/jpeg", 1620, 1080, false],
+    [200, "image/jpeg", 1080, 1620, false],
+    [200, "image/jpeg", 96, 96, false],
+    [200, "image/jpeg", 1620, 1080, false],
+    [200, "image/jpeg", 1080, 1620, false],
+    [200, "image/jpeg", 96, 96, false],
+  ])
+
+  // The photos TikTok pulled all fit 1920×1080 either way round, and the init body carries the music field.
+  for (const p of post!.photos) expect(Math.max(p.width, p.height) <= 1920 && Math.min(p.width, p.height) <= 1080).toBe(true)
+  expect(inits(handle)[0]!.photoUrls).toHaveLength(6)
+
+  // Without autoAddMusic nothing is sent for it, and an inbox draft never sends it: the creator picks the music in TikTok.
+  await untilState(request, await publishNow(request, channelId, "Quiet", [square], PRIVATE), ["published"], 30_000)
+  await untilState(request, await publishNow(request, channelId, "Draft", [square], { mode: "inbox", autoAddMusic: true }), ["published"], 30_000)
+  const posts = await tiktokPosts(request, handle)
+  expect(posts.find((p) => p.text === "Quiet")!.postInfo).not.toHaveProperty("auto_add_music")
+  expect(posts.find((p) => p.text === "Draft")!.postInfo).not.toHaveProperty("auto_add_music")
+})
+
 test("a draft sent to the TikTok inbox ends sent to the inbox, never published, and the composer asks for no choices", async ({ page, request }) => {
   const handle = unique("tt-inbox")
   await connectVia(request, "tiktok", handle)
@@ -175,6 +221,8 @@ test("a draft sent to the TikTok inbox ends sent to the inbox, never published, 
   await page.getByRole("tab", { name: new RegExp(handle) }).click()
   const panel = page.getByTestId("tiktok-settings")
   await expect(panel.getByText(`Posting to Fake ${handle} on TikTok.`)).toBeVisible()
+  // Music is for photo posts: a video has none to add.
+  await expect(panel.getByRole("checkbox", { name: "Add music" })).toHaveCount(0)
   await panel.screenshot({ path: `${SHOTS}video.png` })
 
   await panel.getByRole("radio", { name: "Send to your TikTok inbox as a draft" }).check()

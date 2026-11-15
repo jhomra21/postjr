@@ -24,14 +24,23 @@ const Item = Schema.Struct({
   t: Schema.Literals(["image", "video"]),
   b: Schema.Finite,
   e: Schema.Finite,
+  /** An image larger than the network takes: the size (width, height, aspect kept) it is scaled down to and served as a JPEG. */
+  f: Schema.optional(Schema.Struct({ w: Schema.Finite, h: Schema.Finite })),
 })
 
 const decodeItem = Schema.decodeUnknownOption(Schema.fromJsonString(Item))
 
 /** A public, expiring link to one stored file. `bytes` is the stored size; images may pass 0. */
-export const publicMediaUrl = (file: { readonly key: string; readonly mime: string; readonly kind: "image" | "video"; readonly bytes: number }) =>
+export const publicMediaUrl = (file: {
+  readonly key: string
+  readonly mime: string
+  readonly kind: "image" | "video"
+  readonly bytes: number
+  /** Serve the image scaled down to this size as a JPEG. */
+  readonly fit?: { readonly width: number; readonly height: number } | undefined
+}) =>
   Effect.map(
-    encrypt(JSON.stringify({ k: file.key, m: file.mime, t: file.kind, b: file.bytes, e: Date.now() + PUBLIC_MEDIA_TTL_MS }), SCOPE),
+    encrypt(JSON.stringify({ k: file.key, m: file.mime, t: file.kind, b: file.bytes, e: Date.now() + PUBLIC_MEDIA_TTL_MS, ...(file.fit && { f: { w: file.fit.width, h: file.fit.height } }) }), SCOPE),
     (sealed) => `${env.APP_URL}${PUBLIC_MEDIA_PATH}${base64url(sealed)}`,
   )
 
@@ -46,14 +55,21 @@ export const servePublicMedia = (request: Request) =>
     const item = Exit.isSuccess(opened) ? decodeItem(opened.value) : undefined
 
     if (!item || Option.isNone(item) || item.value.e < Date.now()) return notFound()
-    const { k: key, m: mime, t: kind, b: bytes } = item.value
+    const { k: key, m: mime, t: kind, b: bytes, f: fit } = item.value
 
     if (kind === "image") {
       const object = yield* Effect.promise(() => env.MEDIA.get(key))
 
       if (!object) return notFound()
-      const clean = stripImageLocation(new Uint8Array(yield* Effect.promise(() => object.arrayBuffer())), mime)
-      const headers = { "content-type": mime, "content-length": String(clean.byteLength), "cache-control": "no-store" }
+
+      // The size already keeps the aspect: the local Images binding stretches to a box where Cloudflare's contains.
+      const original = fit
+        ? yield* Effect.promise(async () => new Uint8Array(await (await env.IMAGES.input(object.body).transform({ width: fit.w, height: fit.h, fit: "scale-down" }).output({ format: "image/jpeg" })).response().arrayBuffer()))
+        : new Uint8Array(yield* Effect.promise(() => object.arrayBuffer()))
+
+      const type = fit ? "image/jpeg" : mime
+      const clean = stripImageLocation(original, type)
+      const headers = { "content-type": type, "content-length": String(clean.byteLength), "cache-control": "no-store" }
 
       return new Response(request.method === "HEAD" ? null : clean, { headers })
     }

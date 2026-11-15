@@ -9,7 +9,7 @@ import { env } from "./env.ts"
 import { ruleOf } from "./series.ts"
 import { DELETION_GRACE_MS, send } from "./publisher/due.ts"
 import { QUEUE_BATCH } from "./publisher/messages.ts"
-import type { SnapshotImage, SnapshotVideo } from "./media.ts"
+import type { SnapshotImage, SnapshotItem, SnapshotVideo } from "./media.ts"
 
 export interface PublicationRow {
   readonly id: string
@@ -68,6 +68,8 @@ export interface SnapshotPart {
   readonly text: string
   readonly images: ReadonlyArray<SnapshotImage>
   readonly video?: SnapshotVideo
+  /** Images and videos together, in order (Instagram's carousel with videos); then `images` is empty and `video` absent. */
+  readonly items?: ReadonlyArray<SnapshotItem>
   /** Minutes to wait after the part before it is on the network. Absent for part 1 and for a part sent right after. */
   readonly delayMinutes?: number
   /** Wait for the first post to have this many likes (or `minReplies` replies) before sending this part. */

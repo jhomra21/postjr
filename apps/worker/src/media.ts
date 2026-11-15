@@ -1,6 +1,6 @@
 import { Invalid, type MediaRef, TooLarge } from "@postjr/domain/api"
-import { IMAGE_MIME_TYPES, type MediaFacts } from "@postjr/domain/networks"
-import type { Image, Video } from "@postjr/providers/adapter"
+import { fitSizeFor, IMAGE_MIME_TYPES, type MediaFacts } from "@postjr/domain/networks"
+import type { Image, MixedItem, Video } from "@postjr/providers/adapter"
 import { readImageCaption, stripImageLocation } from "@postjr/image/metadata"
 import { Effect } from "effect"
 import { ulid } from "ulid"
@@ -47,6 +47,9 @@ export interface SnapshotVideo extends SnapshotImage {
   readonly bytes: number
   readonly durationMs: number
 }
+
+/** A file of a post that mixes images and videos, kept in the order the person set. */
+export type SnapshotItem = (SnapshotImage & { readonly kind: "image" }) | (SnapshotVideo & { readonly kind: "video" })
 
 /** The bytes as a one-chunk stream; a Blob stream would hand the Images binding 4 KiB pieces. */
 export const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
@@ -138,17 +141,24 @@ export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>
 
 export const snapshotMedia = (assets: ReadonlyMap<string, AssetRow>, media: ReadonlyArray<MediaRef>) => {
   const images: Array<SnapshotImage> = []
+  const items: Array<SnapshotItem> = []
   let video: SnapshotVideo | undefined
 
   for (const ref of media) {
     const a = assets.get(ref.assetId)!
     const base = { key: a.r2_key, mime: a.mime, alt: ref.alt ?? "", width: a.width, height: a.height }
 
-    if (a.kind === "video") video = { ...base, bytes: a.bytes, durationMs: a.duration_ms ?? 0 }
-    else images.push(base)
+    if (a.kind === "video") {
+      video = { ...base, bytes: a.bytes, durationMs: a.duration_ms ?? 0 }
+      items.push({ ...video, kind: "video" })
+    } else {
+      images.push(base)
+      items.push({ ...base, kind: "image" })
+    }
   }
 
-  return { images, video }
+  // Only a network that takes images and videos together (Instagram) is handed a mix, and only as `items`; every other post keeps `images` or `video`.
+  return video !== undefined && items.length > 1 ? { images: [], video: undefined, items } : { images, video }
 }
 
 export const hasObject = (key: string) => Effect.promise(async () => (await env.MEDIA.head(key)) !== null)
@@ -191,21 +201,24 @@ export const fetchObject = async (key: string, range?: R2Range) => {
  * their presence is checked here; bytes are read (and stripped of location)
  * only by adapters that upload them, and networks that fetch media get a link.
  */
+const imageOf = (i: SnapshotImage): Image => ({
+  mime: i.mime,
+  alt: i.alt,
+  width: i.width,
+  height: i.height,
+  read: Effect.promise(async () => stripImageLocation(new Uint8Array(await (await fetchObject(i.key)).arrayBuffer()), i.mime)),
+  // Images are streamed whole; only video links carry a size, for the Range answer.
+  publicUrl: publicMediaUrl({ key: i.key, mime: i.mime, kind: "image", bytes: 0 }),
+  fittedUrl: (fit) => publicMediaUrl({ key: i.key, mime: i.mime, kind: "image", bytes: 0, fit: fitSizeFor(fit, i.width, i.height) ?? undefined }),
+})
+
 export const imagesOf = (images: ReadonlyArray<SnapshotImage>) =>
-  Effect.forEach(images, (i) => hasObject(i.key)).pipe(
-    Effect.map((present) =>
-      present.every(Boolean)
-        ? images.map((i): Image => ({
-            mime: i.mime,
-            alt: i.alt,
-            width: i.width,
-            height: i.height,
-            read: Effect.promise(async () => stripImageLocation(new Uint8Array(await (await fetchObject(i.key)).arrayBuffer()), i.mime)),
-            // Images are streamed whole; only video links carry a size, for the Range answer.
-            publicUrl: publicMediaUrl({ key: i.key, mime: i.mime, kind: "image", bytes: 0 }),
-          }))
-        : null,
-    ),
+  Effect.forEach(images, (i) => hasObject(i.key)).pipe(Effect.map((present) => (present.every(Boolean) ? images.map(imageOf) : null)))
+
+/** The files of a mixed post for an adapter, in order, or null when one is missing from R2. */
+export const mixedOf = (items: ReadonlyArray<SnapshotItem>) =>
+  Effect.forEach(items, (i) => hasObject(i.key)).pipe(
+    Effect.map((present) => (present.every(Boolean) ? items.map((i): MixedItem => (i.kind === "video" ? { kind: "video", video: videoOf(i) } : { kind: "image", image: imageOf(i) })) : null)),
   )
 
 /** A video for an adapter: opened as a fresh stream on each call, never read into memory here. */

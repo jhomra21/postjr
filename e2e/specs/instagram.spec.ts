@@ -19,7 +19,11 @@
  * - processing errors keep Meta's links in the stored message
  * - a revoked token is mistaken for a rejected post
  * - PostJr calls a delete Meta does not document for Unified Login, or a copy cannot be marked deleted
- * - posts Instagram refuses (text only, over 2200 characters, 31 hashtags, 21 mentions, PNG, outside 4:5 to 1.91:1, 5 images, a video under 3 s) are accepted
+ * - posts Instagram refuses (text only, over 2200 characters, 31 hashtags, 21 mentions, PNG, outside 4:5 to 1.91:1, 21 images, a video under 3 s) are accepted
+ * - a carousel of six images loses an item or its order, or sends a caption on an item
+ * - a carousel that mixes images and videos is sent as a Reel, sends a video item as REELS or with alt text, creates the carousel before
+ *   its videos finished processing, or publishes more than once; one video alone stops being a Reel
+ * - 21 images and videos together are accepted
  */
 import { postNow, addAccounts, expect, test, type APIRequestContext, receiptsFile } from "../support.ts"
 import { Schema } from "effect"
@@ -159,6 +163,69 @@ test("an image, a carousel and a Reel publish once each, with the media Instagra
   expect(JSON.stringify(await publication(request, single))).not.toContain("/v1/public-media/")
 })
 
+test("a carousel of six images publishes once, in order, with alt text and no item captions", async ({ request }) => {
+  const handle = unique("ig-six")
+  const channelId = await connectVia(request, "instagram", handle)
+  const square = await upload(request, "square.jpg", "image/jpeg")
+  const alts = Array.from({ length: 6 }, (_, i) => `Slide ${i + 1}`)
+  const id = await publishNow(request, channelId, "Six slides", alts.map((alt) => ({ assetId: square, alt })))
+  await untilState(request, id, ["published"])
+
+  expect((await fakeMedia(request, handle)).map((m) => m.alt)).toEqual(alts)
+  const containers = receipts(handle).filter((r) => r.path.endsWith("/media"))
+  expect(containers.map((r) => [r.mediaType, r.carouselItem, r.caption])).toEqual([...alts.map(() => [null, true, false]), ["CAROUSEL", false, true]])
+  expect(receipts(handle).filter((r) => r.path.endsWith("/media_publish"))).toHaveLength(1)
+})
+
+test("images and a video make one carousel, created only after the video finished; one video alone is still a Reel", async ({ request }) => {
+  const handle = unique("ig-mixed")
+  const channelId = await connectVia(request, "instagram", handle)
+  const square = await upload(request, "square.jpg", "image/jpeg")
+  const clip = await uploadClip(request, 3000)
+
+  // The video takes a while to process, as Meta's do; the carousel cannot be made before it is done.
+  await fakeFor(request, handle, { processMs: 3000 })
+
+  const id = await publishNow(request, channelId, "Mixed carousel", [
+    { assetId: square, alt: "First image" },
+    { assetId: clip, alt: "A test pattern" },
+    { assetId: square, alt: "Last image" },
+  ])
+
+  await untilState(request, id, ["processing"])
+  const done = await untilState(request, id, ["published"], 60_000)
+  expect(done.errorCode).toBeNull()
+
+  const media = await fakeMedia(request, handle)
+  expect(media.map((m) => m.kind)).toEqual(["image", "video", "image"])
+  expect(media.every((m) => m.status === 200 && !m.hasLocation)).toBe(true)
+  expect(media.map((m) => m.alt)).toEqual(["First image", "", "Last image"])
+  expect(media[1]!.sha256).toBe(createHash("sha256").update(CLIP).digest("hex"))
+
+  const containers = receipts(handle).filter((r) => r.path.endsWith("/media"))
+  expect(containers.map((r) => [r.mediaType, r.carouselItem, r.caption, r.altText])).toEqual([
+    [null, true, false, "First image"],
+    ["VIDEO", true, false, null],
+    [null, true, false, "Last image"],
+    ["CAROUSEL", false, true, null],
+  ])
+
+  const publishes = receipts(handle).filter((r) => r.path.endsWith("/media_publish"))
+  expect(publishes).toHaveLength(1)
+  expect(publishes[0]!.status).toBe(200)
+
+  // One video alone is still a Reel.
+  await fakeFor(request, handle, { processMs: 0 })
+  await untilState(request, await publishNow(request, channelId, "Alone", [{ assetId: clip, alt: "A test pattern" }]), ["published"], 30_000)
+  expect(receipts(handle).filter((r) => r.path.endsWith("/media")).at(-1)!.mediaType).toBe("REELS")
+
+  // A mixed carousel holds up to 20 items.
+  const over = await createPost(request, "Twenty-one items", [{ assetId: clip, alt: "A test pattern" }, ...Array.from({ length: 20 }, () => ({ assetId: square, alt: "A square" }))])
+  const refused = await request.post(`/v1/posts/${over.id}/schedule`, { data: { channelIds: [channelId] } })
+  expect(refused.status()).toBe(422)
+  expect(JSON.stringify(await refused.json())).toContain("Instagram allows 20 images and videos in one post.")
+})
+
 test("a lost answer is found, one that never arrived is retried, code -1 is retried and a processing error is refused", async ({ request }) => {
   const handle = unique("ig-lost")
   const channelId = await connectVia(request, "instagram", handle)
@@ -232,7 +299,7 @@ test("the rules refuse what Instagram would, and a published copy is marked dele
   expect(await refused(Array.from({ length: 21 }, (_, i) => `@user${i}`).join(" "), [square])).toContain("at most 20 @mentions")
   expect(await refused("A PNG", [{ assetId: await upload(request, "location.png", "image/png"), alt: "Blue" }])).toContain("Instagram takes JPEG images.")
   expect(await refused("Too tall", [{ assetId: await upload(request, "tall.jpg", "image/jpeg"), alt: "Tall" }])).toContain("from 4:5 to 1.91:1; one is 64×128")
-  expect(await refused("Five", Array.from({ length: 5 }, () => square))).toContain("Instagram allows 4 images.")
+  expect(await refused("Twenty-one", Array.from({ length: 21 }, () => square))).toContain("Instagram allows 20 images.")
   expect(await refused("Short", [{ assetId: await uploadClip(request, 2000), alt: "Short" }])).toContain("at least 3 seconds")
   // An address is not a mention.
   const emails = await createPost(request, Array.from({ length: 21 }, (_, i) => `me${i}@example.com`).join(" "), [square])

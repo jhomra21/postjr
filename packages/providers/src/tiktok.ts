@@ -1,4 +1,4 @@
-import { cannotDeleteMessage, TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@postjr/domain/networks"
+import { cannotDeleteMessage, TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PHOTO_FIT, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@postjr/domain/networks"
 import { Effect, Predicate, Result, Schema } from "effect"
 import {
   ABSENT,
@@ -165,7 +165,7 @@ const MESSAGES = new Map([
   ["file_format_check_failed", "TikTok could not read the file. Videos: MP4 with H.264. Photos: JPEG or WebP."],
   ["duration_check_failed", "TikTok refused the video's length for this account."],
   ["frame_rate_check_failed", "TikTok takes videos of 23 to 60 frames per second."],
-  ["picture_size_check_failed", "TikTok does not take this picture size. Videos: 360 to 4096 pixels on each side. Photos: 1080p at most."],
+  ["picture_size_check_failed", "TikTok does not take this picture size. Videos: 360 to 4096 pixels on each side. Photos: PostJr scales them to 1080p."],
   ["publish_cancelled", "The post was cancelled in TikTok."],
   ["url_ownership_unverified", "TikTok has not verified the address PostJr serves photos from. Whoever runs this PostJr must add its domain under URL properties in the TikTok developer portal."],
   ["spam_risk_too_many_pending_share", "This TikTok account already has 5 drafts from apps waiting in its inbox today. Finish or delete one in TikTok, then send again tomorrow."],
@@ -483,7 +483,7 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
 
         // Photos: TikTok pulls each one from PostJr's public link, so there is nothing to send, and it may post as soon as it accepts the request.
         const pending: Ref = { ...base, publishId: "", uploadUrl: "", size: 0, chunkSize: 0, total: 0, next: 0, photo: true }
-        const urls = yield* Effect.forEach(input.images, (image) => image.publicUrl)
+        const urls = yield* Effect.forEach(input.images, (image) => image.fittedUrl(TIKTOK_PHOTO_FIT))
 
         // Saved before init: if the answer is lost there is no publish id to ask about, and reconcile must not let a retry post it twice.
         yield* input.saveProviderRef(JSON.stringify(pending))
@@ -500,6 +500,9 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
           post_info.disable_comment = !settings.allowComment || account.commentDisabled
           post_info.brand_organic_toggle = settings.yourBrand === true
           post_info.brand_content_toggle = settings.brandedContent === true
+
+          // Only a direct post can ask for music; in the inbox the creator picks it in TikTok.
+          if (settings.autoAddMusic) post_info.auto_add_music = true
         }
 
         const body = {
