@@ -65,7 +65,7 @@ export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; read
   const item = (count: () => Count, limit: boolean) => (
     <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
       <AccountMark network={count().network} size={14} />
-      <span class="text-muted-foreground">{limit ? `${NETWORK_LABELS[count().network]} limit ·` : NETWORK_LABELS[count().network]}</span>
+      <span class="text-muted-foreground @max-[26rem]:sr-only">{limit ? `${NETWORK_LABELS[count().network]} limit ·` : NETWORK_LABELS[count().network]}</span>
       <span class={count().room < 0 ? "font-semibold text-rust-ink" : "tabular-nums"} data-testid="counter" data-network={count().network}>{roomText(count().room)}</span>
     </span>
   )
@@ -75,7 +75,7 @@ export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; read
     <Popover>
       <PopoverTrigger
         hover
-        class="t-meta flex min-h-8 flex-wrap items-center justify-end gap-x-3.5 gap-y-1 rounded-field px-1 hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+        class="t-meta flex min-h-8 items-center justify-end gap-x-3.5 rounded-field px-1 hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
         data-testid="limits-trigger"
       >
         <Show when={near().length > 0} fallback={<Show when={nearest()}>{(count) => item(count, true)}</Show>}>

@@ -250,20 +250,22 @@ test("on a phone the composer takes the full width and the primary action stays 
   expect(barBox.height).toBeLessThanOrEqual(72)
   const card = (await page.locator('[data-drop="post"]').boundingBox())!
   expect(pill.y).toBeGreaterThanOrEqual(card.y + card.height)
-  // The save state sits above the card, and Attach media shares a line with Add to thread (the fake network's long name sends the counter to a line of its own).
+  // The save state sits above the card, and Attach media, Add to thread and the counter share one line.
   const saved = (await page.getByTestId("save-state").boundingBox())!
   expect(saved.y + saved.height).toBeLessThanOrEqual(card.y)
   const attach = (await page.getByRole("button", { name: "Attach media" }).boundingBox())!
   const thread = (await page.getByRole("button", { name: "Add to thread" }).boundingBox())!
-  expect(Math.abs(attach.y + attach.height / 2 - (thread.y + thread.height / 2))).toBeLessThanOrEqual(3)
+  const counter = (await page.getByTestId("limits-trigger").boundingBox())!
+  expect(Math.abs(attach.y + attach.height / 2 - (thread.y + thread.height / 2))).toBeLessThanOrEqual(2)
+  expect(Math.abs(attach.y + attach.height / 2 - (counter.y + counter.height / 2))).toBeLessThanOrEqual(2)
   expect(save.y).toBe(primary.y)
 
   for (const control of [pill, save, primary]) expect(control.height).toBeGreaterThanOrEqual(44)
 
   expect(primary.x - (save.x + save.width)).toBe(8)
-  // The page's spacer is the bar's own height, so nothing sits under it.
+  // The page's spacer is the bar's own height and 24px more, so the last row scrolls clear of it.
   const spacer = await bar.evaluate((el) => el.previousElementSibling?.getBoundingClientRect().height ?? 0)
-  expect(spacer).toBe(Math.round(barBox.height))
+  expect(spacer).toBe(Math.round(barBox.height) + 24)
   // Previews sit behind one 44px disclosure under the editor; an 800px screen opens it, and it folds away again.
   const disclosure = page.getByRole("button", { name: "Preview 1 version" })
   await expect(disclosure).toBeVisible()
