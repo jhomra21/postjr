@@ -16,7 +16,15 @@ export const SaveState = (props: { composer: Composer }) => {
       <Show when={session.state() !== "idle"}>
         <>
           {" · "}
-          <span class={session.state() === "failed" || session.state() === "conflict" ? "text-rust-ink" : undefined} data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
+          <span class={["failed", "stuck", "conflict"].includes(session.state()) ? "text-rust-ink" : undefined} data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
+          <Show when={session.state() === "stuck"}>
+            {" · "}
+            <button type="button" class="link pointer-events-auto" onClick={session.retry}>Try again</button>
+          </Show>
+          <Show when={session.state() === "conflict"}>
+            {" · "}
+            <button type="button" class="link pointer-events-auto" onClick={() => location.reload()}>Reload latest</button>
+          </Show>
         </>
       </Show>
     </Show>
