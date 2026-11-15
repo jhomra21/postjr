@@ -1,4 +1,5 @@
 import { Context, Schema } from "effect"
+import { ABUSE } from "./abuse.ts"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
 import { Networks, readableOn, TikTokModes, TikTokPrivacyLevels, VIDEO_TARGET } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
@@ -27,8 +28,8 @@ export class BadRequest extends Schema.TaggedError<BadRequest>()("BadRequest", {
 
 export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { message: Schema.String }, { httpApiStatus: 413 }) {}
 
-/** The public review API's request budget for one caller or link is spent; the message says when to try again. */
-export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()("TooManyRequests", { message: Schema.String }, { httpApiStatus: 429 }) {}
+/** A request budget (a minute's requests, a day's posts or uploads, the review and support limits) is spent. `retryAfter` is whole seconds until a retry can succeed, also sent as the Retry-After header. */
+export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()("TooManyRequests", { message: Schema.String, retryAfter: Schema.Finite }, { httpApiStatus: 429 }) {}
 
 /** Networks whose accounts connect through the network's own consent page. */
 export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x", "linkedin"])
@@ -124,6 +125,8 @@ export const LIMITS = {
   /** Most likes or replies a later part can wait for. */
   partCount: 1_000_000,
 } as const
+
+export { ABUSE }
 
 export const NO_ALT_TEXT = "Every image and video needs alt text."
 
@@ -664,6 +667,8 @@ export const BatchError = Schema.Struct({
   code: Schema.String,
   message: Schema.String,
   problems: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+  /** On a TooManyRequests item: seconds to wait before creating more. */
+  retryAfter: Schema.optional(Schema.Finite),
 })
 
 export const BulkCreateResult = Schema.Struct({
@@ -896,7 +901,7 @@ export const FeedPreview = Schema.Struct({ title: Schema.String, items: Schema.A
 
 /** Resolves the caller from the session cookie or an `Authorization: Bearer jp_...` key. */
 export class Authenticated extends HttpApiMiddleware.Service<Authenticated, { provides: CurrentWorkspace }>()("Authenticated", {
-  error: Unauthorized,
+  error: [Unauthorized, TooManyRequests],
 }) {}
 
 export class CurrentWorkspace extends Context.Service<CurrentWorkspace, {
@@ -953,6 +958,8 @@ export const Health = Schema.Struct({
   siteUrl: Schema.String,
   /** True only in local end-to-end runs. */
   testNetwork: Schema.Boolean,
+  /** The Cloudflare Turnstile site key the sign-up form must run, or null when sign-up asks for no check. */
+  captchaSiteKey: Nullable(Schema.String),
 })
 
 export class System extends HttpApiGroup.make("system").add(
@@ -972,8 +979,8 @@ export class Account extends HttpApiGroup.make("account")
     HttpApiEndpoint.post("createKey", "/api-keys", {
       payload: Schema.Struct({ name: Name }),
       success: Schema.Struct({ ...ApiKey.fields, key: Schema.String }),
-      error: Forbidden,
-    }).annotateMerge(doc("Create an API key", `Answers the secret once, in \`key\`. Send it as a bearer token to /v1 and /mcp. ${SESSION_ONLY}`)),
+      error: [Forbidden, Invalid],
+    }).annotateMerge(doc("Create an API key", `Answers the secret once, in \`key\`. Send it as a bearer token to /v1 and /mcp. A workspace has up to ${ABUSE.apiKeys} API keys; past that, 422. ${SESSION_ONLY}`)),
   )
   .add(
     HttpApiEndpoint.delete("revokeKey", "/api-keys/:id", { params: Id, success: Schema.Void, error: [NotFound, Forbidden] })
@@ -1495,6 +1502,8 @@ export const BillingStatus = Schema.Struct({
   graceEndsAt: Nullable(Millis),
   /** The first checkout starts a free trial; a workspace that had one is charged at once. */
   trialAvailable: Schema.Boolean,
+  /** The last checkout was cancelled at once because its card had already had a free trial (for another workspace): starting the plan now charges at once. */
+  trialRefused: Schema.Boolean,
   accountsUsed: Schema.Int,
   /** Null when there is no limit. */
   accountLimit: Nullable(Schema.Int),
@@ -1568,6 +1577,9 @@ export class Api extends HttpApi.make("postjr")
   .add(ReviewPublic)
   .add(Publications)
   .add(SeriesGroup)
+  .annotateMerge(OpenApi.annotations({
+    description: `Limits: a workspace may make ${ABUSE.requestsPerMinute} requests a minute (${ABUSE.writesPerMinute} that are not GET or HEAD), ${ABUSE.postsPerDay} posts and ${ABUSE.uploadsPerDay} uploads (${ABUSE.uploadBytesPerDay / 1_000_000_000} GB) in 24 hours, and ${ABUSE.postsWaiting} scheduled posts waiting. A workspace with no plan may make ${ABUSE.postsPerDayNoPlan} posts and upload ${ABUSE.uploadBytesPerDayNoPlan / 1_000_000} MB a day. On 429, stop and wait \`retryAfter\` seconds (also the Retry-After header) before the next call.`,
+  }))
   .prefix("/v1") {}
 
 export type Me = typeof Me.Type

@@ -192,7 +192,11 @@ const spend = (bucket: string, max: number) =>
       bucket, slot,
     )
 
-    if (row!.hits > max) return yield* new TooManyRequests({ message: `Too many requests. Try again in ${Math.ceil((slot + WINDOW_MS - now) / 1000)} seconds.` })
+    if (row!.hits > max) {
+      const retryAfter = Math.ceil((slot + WINDOW_MS - now) / 1000)
+
+      return yield* new TooManyRequests({ message: `Too many requests. Try again in ${retryAfter} seconds.`, retryAfter })
+    }
   })
 
 interface LinkRow {

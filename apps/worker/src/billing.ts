@@ -21,6 +21,10 @@ export interface SubscriptionRow {
   readonly cancel_at_period_end: number
   readonly past_due_since: number | null
   readonly trial_used: number
+  /** SHA-256 of the card's Stripe fingerprint, kept only for a checkout that began with a trial: one trial per card. */
+  readonly card_hash: string | null
+  /** The checkout was cancelled at once because its card had already had a trial. */
+  readonly trial_refused: number
 }
 
 export const billingOn = () => Boolean(env.STRIPE_SECRET_KEY)
@@ -61,6 +65,7 @@ export const billingStatus = (workspaceId: string) =>
       cancelAtPeriodEnd: row?.cancel_at_period_end === 1,
       graceEndsAt: graceEndsAt(factsOf(row), now),
       trialAvailable: !row || row.trial_used === 0,
+      trialRefused: row?.status === "canceled" && row.trial_refused === 1,
       accountsUsed: used,
       accountLimit: limit,
       canSchedule: verdict.allowed,
@@ -84,6 +89,10 @@ export const isEntitled = (workspaceId: string) =>
 
     return verdictOf(workspaceId, yield* subscriptionOf(workspaceId), Date.now()).allowed
   })
+
+/** Whether the workspace is on its free trial now (never where billing is off or the workspace is exempt). */
+export const onTrial = (workspaceId: string) =>
+  Effect.map(enforced(workspaceId) ? subscriptionOf(workspaceId) : Effect.succeed(null), (row) => row?.status === "trialing")
 
 /** The workspaces among `ids` whose plan does not allow new scheduling, by the same verdict as requireEntitled. */
 export const lapsedWorkspaces = (ids: ReadonlyArray<string>) =>

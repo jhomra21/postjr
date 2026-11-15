@@ -1,6 +1,7 @@
 import { createMemo, createSignal, Show } from "solid-js"
 import { derivePasswordKey } from "@postjr/domain/password"
 import { getHealth } from "../api.ts"
+import { Captcha, resetCaptcha } from "../components/Captcha.tsx"
 import { FerryMark } from "../components/Marks.tsx"
 import { authClient, takeLinkError } from "../session.ts"
 import { field, useLeaving } from "../form.ts"
@@ -36,6 +37,15 @@ const INTROS: Record<Mode, string> = {
 
 const SUBMITS: Record<Mode, string> = { "sign-in": "Sign in", "sign-up": "Create an account", forgot: "Email me a link", reset: "Save and sign in" }
 
+/** What a refusal from Better Auth says here: the limits and the sign-up check in plain words, anything else as Better Auth worded it. */
+const refusal = (mode: Mode, error: { readonly status: number; readonly code?: string | undefined; readonly message?: string | undefined }) => {
+  if (error.status === 429) return mode === "sign-in" ? "Too many tries. Wait a minute, then try again." : "Too many tries from this network. Wait an hour, then try again."
+
+  if (error.code === "VERIFICATION_FAILED" || error.code === "MISSING_RESPONSE") return "We could not confirm you are a person. Reload the page and try again."
+
+  return error.message ?? "That did not work."
+}
+
 /** Without WebAuthn the browser cannot run a passkey sign-in, so the button is not offered. */
 const PASSKEYS = "PublicKeyCredential" in window
 
@@ -49,6 +59,9 @@ export const SignIn = () => {
   /** Which button waits: the form's own, or the passkey's. */
   const [via, setVia] = createSignal<"form" | "passkey">("form")
   const [leaving, setLeaving] = useLeaving<"github" | "google">()
+  /** Sign-up carries Cloudflare's token when the instance asks for the check (health.captchaSiteKey). */
+  const [captchaToken, setCaptchaToken] = createSignal<string | null>(null)
+  const captchaOn = () => health().captchaSiteKey !== null
 
   const switchTo = (next: Mode) => {
     // Leaving the reset page reloads at /, so signing in lands on a real route.
@@ -73,7 +86,7 @@ export const SignIn = () => {
       if (mode() === "forgot") {
         const result = await authClient.requestPasswordReset({ email })
 
-        if (result.error) setError(result.error.message ?? "That did not work.")
+        if (result.error) setError(refusal(mode(), result.error))
         else setNotice("If an account uses that address, a link to choose a new password is on its way. It works for an hour.")
 
         return
@@ -87,11 +100,19 @@ export const SignIn = () => {
         if (result.error) return setError(result.error.code === "INVALID_TOKEN" ? "This link has expired or was already used. Ask for a new one." : (result.error.message ?? "That did not work."))
       }
 
+      const checked = mode() === "sign-up" && captchaOn()
+
       const result = mode() === "sign-up"
-        ? await authClient.signUp.email({ email, password, name: field(form, "name") || email })
+        ? await authClient.signUp.email({ email, password, name: field(form, "name") || email, ...(checked && { fetchOptions: { headers: { "x-captcha-response": captchaToken() ?? "" } } }) })
         : await authClient.signIn.email({ email, password })
 
-      if (result.error) setError(result.error.message ?? "That did not work.")
+      // A token is good for one check, so a refused attempt asks for the next.
+      if (checked && result.error) {
+        setCaptchaToken(null)
+        resetCaptcha()
+      }
+
+      if (result.error) setError(refusal(mode(), result.error))
       // The reset page has no route of its own once signed in; leave its token out of the history too.
       else if (mode() === "reset") location.replace("/")
     } catch (err) {
@@ -168,6 +189,7 @@ export const SignIn = () => {
             />
           </div>
         </Show>
+        <Show when={mode() === "sign-up" ? health().captchaSiteKey : null}>{(siteKey) => <Captcha siteKey={siteKey()} onToken={setCaptchaToken} />}</Show>
         <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
         <Show when={notice()}>{(message) => <p class="t-meta text-foreground" role="status">{message()}</p>}</Show>
         <Button class="w-full" type="submit" pending={busy() && via() === "form"} disabled={busy() || leaving() !== null}>

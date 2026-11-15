@@ -5,6 +5,12 @@ export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", 
 export type Network = (typeof Networks)[number]
 
 /**
+ * The most posts PostJr sends to one account in any 24 hours (a thread part counts as a post). Buffer's published caps for
+ * the networks it shares; the test network's is for local runs.
+ */
+export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50 }
+
+/**
  * Networks whose APIs cannot delete a post. The owner deletes such a copy in
  * the network's own app and then marks it deleted in PostJr; until then it
  * keeps its PostJr post.

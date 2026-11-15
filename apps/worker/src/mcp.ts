@@ -310,7 +310,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
 
   const server = new McpServer(
     { name: "postjr", version: "0.1.0" },
-    { instructions: "Draft posts, schedule them to connected channels, and check whether they published." },
+    { instructions: "Draft posts, schedule them to connected channels, and check whether they published. On a TooManyRequests error, stop and wait retryAfter seconds before the next call." },
   )
 
   for (const t of TOOLS) {

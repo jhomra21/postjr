@@ -37,7 +37,7 @@ export const statusLine = (b: Billing): string => {
     case "past_due":
       return `Payment failed · update your card by ${formatDayShort(b.graceEndsAt ?? Date.now())}`
     case "canceled":
-      return "Cancelled"
+      return b.trialRefused ? "No free trial for this card" : "Cancelled"
   }
 }
 
@@ -61,9 +61,11 @@ export const ActionError = (props: { readonly error: string | null; readonly ref
 
 /** The charge line: the day the card is charged when a trial comes first, today when the workspace had its trial already. */
 const chargeLine = (b: Billing) =>
-  b.trialAvailable
-    ? `Card required; you are charged ${PRICE} on ${formatDayShort(Date.now() + PLAN.trialDays * DAY_MS)} unless you cancel.`
-    : `Your free trial was already used; you are charged ${PRICE} today.`
+  b.trialRefused
+    ? `This card has already had a free trial. Start the plan to continue; you will be charged ${PRICE} today.`
+    : b.trialAvailable
+      ? `Card required; you are charged ${PRICE} on ${formatDayShort(Date.now() + PLAN.trialDays * DAY_MS)} unless you cancel.`
+      : `Your free trial was already used; you are charged ${PRICE} today.`
 
 const Plan = () => (
   <p class="t-body">

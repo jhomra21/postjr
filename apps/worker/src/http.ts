@@ -14,6 +14,7 @@ import {
   toBriefPost,
   toBriefPublication,
   toBriefWait,
+  TooManyRequests,
   Unauthorized,
 } from "@postjr/domain/api"
 import { rulesFor } from "@postjr/domain/networks"
@@ -35,6 +36,7 @@ import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
 import { checkFeedNow, createFeed, listFeeds, previewFeed, removeFeed, updateFeed } from "./feeds.ts"
 import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
+import { limits } from "./limits.ts"
 import { mailEnabled } from "./mail.ts"
 import { objectResponse } from "./stored-file.ts"
 import { type AssetRow } from "./media.ts"
@@ -65,12 +67,26 @@ const inWorkspace = <A, E, R>(f: (workspaceId: string) => Effect.Effect<A, E, R>
     return yield* f(workspaceId)
   })
 
+/** The bindings count approximately and per Cloudflare location, and do not say when their window ends, so a refusal answers the whole period. */
+const RATE_WINDOW_SECONDS = 60
+
+/** Counts one request of the workspace against the minute's allowance, and a write against the smaller one for writes. */
+const spendRequest = (workspaceId: string, method: string) =>
+  Effect.gen(function* () {
+    const wait = () => new TooManyRequests({ message: "Too many requests from this workspace. Try again in a minute.", retryAfter: RATE_WINDOW_SECONDS })
+
+    if (!(yield* Effect.promise(() => env.REQUESTS.limit({ key: workspaceId }))).success) return yield* wait()
+
+    if (method !== "GET" && method !== "HEAD" && !(yield* Effect.promise(() => env.WRITES.limit({ key: workspaceId }))).success) return yield* wait()
+  })
+
 const AuthenticatedLive = Layer.succeed(Authenticated)((httpEffect) =>
   Effect.gen(function* () {
     const request = yield* webRequest
     const caller = yield* resolveCaller(request.headers)
 
     if (!caller) return yield* new Unauthorized({ message: "Sign in or send an API key." })
+    yield* spendRequest(caller.workspaceId, request.method)
 
     return yield* Effect.provideService(httpEffect, CurrentWorkspace, caller)
   }),
@@ -91,6 +107,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       metaLive,
       siteUrl,
       testNetwork: registry.has("fake"),
+      captchaSiteKey: env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SITE_KEY ? env.TURNSTILE_SITE_KEY : null,
     }),
   ),
 )
@@ -135,12 +152,20 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
         // a request signed in before that must not leave a fresh key behind.
         const live = credentialLive(credential)
 
+        // The count is part of the statement, so two requests at the limit cannot both land.
         const inserted = yield* run(
-          `INSERT INTO api_key (id, workspace_id, name, prefix, hash, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${live.sql}`,
-          id, workspaceId, payload.name, prefix, yield* Effect.promise(() => sha256Hex(key)), createdAt, live.id,
+          `INSERT INTO api_key (id, workspace_id, name, prefix, hash, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${live.sql}
+           AND (SELECT COUNT(*) FROM api_key WHERE workspace_id = ? AND revoked_at IS NULL) < ?`,
+          id, workspaceId, payload.name, prefix, yield* Effect.promise(() => sha256Hex(key)), createdAt, live.id, workspaceId, limits.apiKeys,
         )
 
-        if (inserted === 0) return yield* new Unauthorized({ message: "Sign in again." })
+        if (inserted === 0) {
+          const held = (yield* first<{ n: number }>("SELECT COUNT(*) AS n FROM api_key WHERE workspace_id = ?1 AND revoked_at IS NULL", workspaceId))!.n
+
+          if (held >= limits.apiKeys) return yield* new Invalid({ message: `A workspace has up to ${limits.apiKeys} API keys. Revoke one first.` })
+
+          return yield* new Unauthorized({ message: "Sign in again." })
+        }
 
         return { id, name: payload.name, prefix, createdAt, lastUsedAt: null, key }
       }),

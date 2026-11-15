@@ -34,6 +34,10 @@ Not gated, on purpose: drafts, reading anything, copies already scheduled (the p
 
 Recurring series stop with the plan: while the workspace is refused (`past_due` after the grace, `canceled`, no plan), a series creates no new occurrence (`advanceSeries` leaves it out, using the same verdict as `requireEntitled`). A copy already scheduled still publishes. When the plan returns (`trialing`, `active`), the webhook runs the series pass at once and each series gets its next occurrence from the first match of its rule after now, so nothing missed in between is sent in a burst. A billing-off or exempt workspace is never held.
 
+## One trial per card
+
+When `checkout.session.completed` arrives for a subscription that began with a trial, PostJr reads the subscription's default card from Stripe (`GET /v1/subscriptions/:id?expand[]=default_payment_method`, `stripe.ts` `trialCardOf`) and keeps the SHA-256 of its fingerprint in `subscription.card_hash` (migration `0041_trial_card.sql`). If another workspace's row holds the same hash, PostJr cancels the new subscription at Stripe, marks the row `canceled` with `trial_refused = 1`, and `GET /v1/billing` says `trialRefused: true`. The Billing section then says "This card has already had a free trial. Start the plan to continue; you will be charged $29 today." The next Checkout has no trial and charges at once; paying clears `trialRefused`. A subscription with no trial is never compared. The card is only known after Stripe has it, so the person has been through Checkout once before this shows.
+
 ## Where state comes from
 
 Only verified webhooks write the `subscription` row (`apps/worker/src/billing-webhook.ts`, migration `0027_billing.sql`). The signature is checked by hand (`apps/worker/src/stripe.ts`): `Stripe-Signature` `t=` and `v1=`, HMAC-SHA256 over `t.rawBody` with Web Crypto, 300 seconds of tolerance. Each event id is recorded in `stripe_event` in the same batch as its write, so a repeated delivery changes nothing; a row only moves forward in event time, so an old event cannot undo a newer state. The grace period starts at the event time of the first failed payment.

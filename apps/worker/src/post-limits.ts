@@ -1,0 +1,110 @@
+import { TooManyRequests } from "@postjr/domain/api"
+import { PLAN } from "@postjr/domain/billing"
+import { type Network, rulesFor, sendsParts } from "@postjr/domain/networks"
+import { Effect } from "effect"
+import { isEntitled, onTrial } from "./billing.ts"
+import type { ChannelRow } from "./channels.ts"
+import { all, first } from "./db.ts"
+import { DAY_MS, limits, postsPerDayFor, secondsUntil, waitWords } from "./limits.ts"
+
+/**
+ * The abuse limits on posts (docs/research/abuse-limits-plan.md): how many a workspace may create in a day, how many
+ * one account and all of a workspace's X accounts may send in any 24 hours, and how many may wait to go out.
+ */
+
+const count = (n: number) => n.toLocaleString("en-US")
+
+/** The workspace's posts created in the last 24 hours (drafts and scheduled alike) against its day's number; a workspace with no plan has the smaller one. */
+const postDay = (workspaceId: string) =>
+  Effect.gen(function* () {
+    const now = Date.now()
+    const planned = yield* isEntitled(workspaceId)
+    const used = (yield* first<{ n: number; oldest: number | null }>("SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM post WHERE workspace_id = ?1 AND created_at > ?2", workspaceId, now - DAY_MS))!
+
+    return { now, planned, cap: planned ? limits.postsPerDay : limits.postsPerDayNoPlan, used: used.n, retryAfter: secondsUntil((used.oldest ?? now) + DAY_MS, now) }
+  })
+
+/** How many more posts the workspace may create now. */
+export const postsLeft = (workspaceId: string) => Effect.map(postDay(workspaceId), (day) => Math.max(0, day.cap - day.used))
+
+/**
+ * Refuses a workspace that has already made its day's posts. A post that already exists is never counted again:
+ * callers ask only for ones they are about to insert.
+ */
+export const requirePostRoom = (workspaceId: string, adding: number) =>
+  Effect.gen(function* () {
+    const day = yield* postDay(workspaceId)
+
+    if (day.used + adding <= day.cap) return
+    const { retryAfter } = day
+
+    const message = day.planned
+      ? `This workspace has made ${count(day.used)} posts in the last 24 hours. Try again in ${waitWords(retryAfter)}.`
+      : `Without a plan you can make ${count(day.cap)} posts a day. Start your ${PLAN.trialDays}-day free trial to make more, or try again in ${waitWords(retryAfter)}.`
+
+    return yield* new TooManyRequests({ message, retryAfter })
+  })
+
+type Target = Pick<ChannelRow, "id" | "network" | "handle">
+
+/** What scheduling would break: one message list per channel (the shape the composer marks accounts with), and the waiting limit, which no channel owns. */
+export interface ScheduleLimits {
+  readonly channels: Readonly<Record<string, ReadonlyArray<string>>>
+  readonly waiting: string | null
+}
+
+/**
+ * Checks a schedule against the 24 hours on both sides of its time: a steady poster reaches an account's cap at about
+ * half of it a day, which is what makes "no more than N in any 24 hours" true when posts are scheduled out of order.
+ * `postId` is left out of every count, because its old copies are cancelled by the same batch. A thread counts each part.
+ * It is a read before the write, so schedules in flight at once can pass the cap together by that many calls.
+ */
+export const scheduleLimits = (o: { readonly workspaceId: string; readonly postId?: string; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number }) =>
+  Effect.gen(function* () {
+    const own = o.postId ?? ""
+
+    const used = yield* all<{ channel_id: string; network: Network; units: number }>(
+      `SELECT p.channel_id, c.network, SUM(1 + coalesce(json_array_length(p.snapshot_json, '$.thread'), 0)) AS units
+       FROM publication p JOIN channel c ON c.id = p.channel_id
+       WHERE p.workspace_id = ?1 AND p.post_id <> ?2 AND p.state NOT IN ('cancelled', 'failed') AND p.due_at > ?3 AND p.due_at < ?4
+       GROUP BY p.channel_id`,
+      o.workspaceId, own, o.dueAt - DAY_MS, o.dueAt + DAY_MS,
+    )
+
+    const perChannel = new Map(used.map((row) => [row.channel_id, row.units]))
+    const channels: Record<string, Array<string>> = {}
+    const problem = (id: string, message: string) => (channels[id] ??= []).push(message)
+    const unitsOf = (network: Network) => 1 + (sendsParts(network) ? o.threadParts : 0)
+
+    for (const target of o.targets) {
+      const cap = postsPerDayFor(target.network)
+      const existing = perChannel.get(target.id) ?? 0
+
+      if (existing + unitsOf(target.network) > cap) {
+        problem(target.id, `This ${rulesFor(target.network).label} account already has ${count(existing)} posts in the 24 hours around this time. Choose another time or account.`)
+      }
+    }
+
+    const xTargets = o.targets.filter((t) => t.network === "x")
+
+    if (xTargets.length > 0) {
+      const trial = yield* onTrial(o.workspaceId)
+      const cap = trial ? limits.xPerDayTrial : limits.xPerDay
+      const existing = used.filter((row) => row.network === "x").reduce((sum, row) => sum + row.units, 0)
+
+      if (existing + xTargets.length * unitsOf("x") > cap) {
+        const message = `This workspace already has ${count(existing)} X posts in the 24 hours around this time, and ${trial ? "during the free trial it" : "it"} can send ${count(cap)} to X accounts in a day. Choose another time.`
+
+        for (const target of xTargets) problem(target.id, message)
+      }
+    }
+
+    const waiting = (yield* first<{ n: number }>("SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND state = 'scheduled' AND post_id <> ?2", o.workspaceId, own))!.n
+
+    return {
+      channels,
+      waiting: waiting + o.targets.length > limits.postsWaiting
+        ? `This workspace has ${count(waiting)} posts waiting to go out. Cancel some, or wait for some to publish, then schedule more.`
+        : null,
+    } satisfies ScheduleLimits
+  })

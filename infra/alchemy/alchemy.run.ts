@@ -1,8 +1,9 @@
 import * as Alchemy from "alchemy"
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import { Config, Effect, Redacted } from "effect"
+import { Config, Effect, Redacted, Schema } from "effect"
 import { readFileSync } from "node:fs"
 import path from "node:path"
+import { ABUSE } from "../../packages/domain/src/abuse.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 
 const root = path.resolve(import.meta.dirname, "../..")
@@ -37,7 +38,11 @@ export default Alchemy.Stack(
       FAKE_PROVIDER_TIMEOUT_MS: optional("FAKE_PROVIDER_TIMEOUT_MS"),
       FAKE_CHANNEL_LEASE_MS: optional("FAKE_CHANNEL_LEASE_MS"),
       FAKE_METER: optional("FAKE_METER"),
+      FAKE_LIMITS: optional("FAKE_LIMITS"),
     })
+
+    // A rate-limit binding's number is fixed when the stack is built, so a local run lowers it here (the Worker reads the rest from FAKE_LIMITS, apps/worker/src/limits.ts).
+    const lowered = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Finite)))(fake.FAKE_LIMITS || "{}").pipe(Effect.orDie)
 
     const leaked = Object.entries(fake).filter(([, value]) => value !== "").map(([name]) => name)
     const stage = yield* Alchemy.Stage
@@ -87,6 +92,9 @@ export default Alchemy.Stack(
         IMAGES: Cloudflare.Images.Images("IMAGES"),
         AI: Cloudflare.Workers.AI(),
         EVENTS: Cloudflare.DurableObject("WorkspaceEvents"),
+        // Per workspace, a minute at a time; the count is approximate and per Cloudflare location (apps/worker/src/http.ts).
+        REQUESTS: Cloudflare.RateLimit("REQUESTS", { namespaceId: 1001, simple: { limit: lowered.requestsPerMinute ?? ABUSE.requestsPerMinute, period: 60 } }),
+        WRITES: Cloudflare.RateLimit("WRITES", { namespaceId: 1002, simple: { limit: lowered.writesPerMinute ?? ABUSE.writesPerMinute, period: 60 } }),
         APP_URL: Config.String("APP_URL"),
         SITE_URL: optional("SITE_URL"),
         BUILD_ID: buildId,
@@ -118,6 +126,9 @@ export default Alchemy.Stack(
         STRIPE_WEBHOOK_SECRET: optionalSecret("STRIPE_WEBHOOK_SECRET"),
         STRIPE_PRICE_ID: optional("STRIPE_PRICE_ID"),
         BILLING_EXEMPT_WORKSPACES: optional("BILLING_EXEMPT_WORKSPACES"),
+        // Sign-up asks for a Turnstile check only when both are set (apps/worker/src/auth.ts).
+        TURNSTILE_SECRET_KEY: optionalSecret("TURNSTILE_SECRET_KEY"),
+        TURNSTILE_SITE_KEY: optional("TURNSTILE_SITE_KEY"),
         SMTP_HOST: optional("SMTP_HOST"),
         SMTP_PORT: optional("SMTP_PORT"),
         SMTP_USER: optional("SMTP_USER"),

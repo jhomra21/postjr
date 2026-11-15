@@ -1,12 +1,15 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { passkey } from "@better-auth/passkey"
+import { captcha } from "better-auth/plugins"
+import { ABUSE } from "@postjr/domain/api"
 import { isPasswordKey } from "@postjr/domain/password"
 import { waitUntil } from "cloudflare:workers"
 import { Effect, Predicate, Result, Schema } from "effect"
 import { ulid } from "ulid"
 import { adoptAccount, deleteAccount, revokeOAuthCredentials } from "./accounts.ts"
 import type { Env } from "./env.ts"
+import { limits } from "./limits.ts"
 import { mailEnabled, resetMail, sendMail, verifyMail } from "./mail.ts"
 import { invalidPasswordKey, passwordHasher } from "./password.ts"
 import { mcpAuthPlugin, safeAgentRedirect } from "./mcp-auth-options.ts"
@@ -17,7 +20,24 @@ import { mcpAuthPlugin, safeAgentRedirect } from "./mcp-auth-options.ts"
  */
 const MAX_CALLBACKS = 128
 
-type Secrets = Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET">
+type Secrets = Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET" | "TURNSTILE_SECRET_KEY" | "TURNSTILE_SITE_KEY" | "FAKE_PROVIDER_URL">
+
+/** Per caller address, an hour: sign-ups, and each of the two routes that send mail to an address someone typed. */
+interface MailLimits {
+  readonly signUpsPerHour: number
+  readonly mailsPerHour: number
+}
+
+/** Turnstile checks sign-up only when both keys are set. Local runs verify against the fake network instead of Cloudflare. */
+const signUpCaptcha = (env: Secrets) =>
+  env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SITE_KEY
+    ? [captcha({
+        provider: "cloudflare-turnstile",
+        secretKey: env.TURNSTILE_SECRET_KEY,
+        endpoints: ["/sign-up/email"],
+        ...(env.FAKE_PROVIDER_URL && { siteVerifyURLOverride: `${env.FAKE_PROVIDER_URL}/turnstile/siteverify` }),
+      })]
+    : []
 
 /** Configured social providers allow sign-up as well as sign-in. */
 const socialProviders = (env: Secrets) => {
@@ -64,12 +84,12 @@ const tokenEmail = (token: string | undefined) => {
 }
 
 /** Options shared by the Worker and the schema generator (auth.cli.ts). */
-export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>) =>
+export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>, mail: MailLimits = ABUSE) =>
   ({
     baseURL: env.APP_URL,
     secret: env.BETTER_AUTH_SECRET,
     emailAndPassword: { enabled: true, minPasswordLength: 43, maxPasswordLength: 43, password: passwordHasher(env.BETTER_AUTH_SECRET) },
-    plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "PostJr", origin: env.APP_URL }), mcpAuthPlugin(env.APP_URL, env.DB)],
+    plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "PostJr", origin: env.APP_URL }), mcpAuthPlugin(env.APP_URL, env.DB), ...signUpCaptcha(env)],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path === "/revoke-sessions") {
@@ -170,7 +190,17 @@ export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>) =>
     // needs mail and a signed-in click (above). Without mail it never links.
     account: { accountLinking: { enabled: true, trustedProviders: ["github", "google"] } },
     // /delete-user checks a password, so it gets the sign-in limit, not the default 100 per 10 seconds.
-    rateLimit: { enabled: true, storage: "database", customRules: { "/delete-user": { window: 10, max: 3 }, "/oauth2/register": { window: 3600, max: 10 } } },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      customRules: {
+        "/delete-user": { window: 10, max: 3 },
+        "/oauth2/register": { window: 3600, max: 10 },
+        "/sign-up/email": { window: 3600, max: mail.signUpsPerHour },
+        "/send-verification-email": { window: 3600, max: mail.mailsPerHour },
+        "/request-password-reset": { window: 3600, max: mail.mailsPerHour },
+      },
+    },
     // OAuth callback errors return to the sign-in page, which shows them, instead of Better Auth's error page.
     onAPIError: { errorURL: "/" },
     advanced: {
@@ -209,7 +239,7 @@ const SOCIAL = new Set(["github", "google"])
 
 /** Every new account gets a private workspace and its owner membership. */
 export const betterAuthFor = (env: Env) => {
-  const options = authOptions(env)
+  const options = authOptions(env, limits)
 
   return betterAuth({
     ...options,

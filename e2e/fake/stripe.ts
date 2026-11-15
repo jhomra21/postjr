@@ -9,7 +9,9 @@
  *   and the browser returns to success_url once they were delivered.
  * - POST /stripe/v1/billing_portal/sessions answers a portal page for a known customer only.
  * - DELETE /stripe/v1/subscriptions/:id cancels the subscription at once (404 for an unknown id, 500 while `refuseCancel` is on). Each call is a receipt whose `handle` is the subscription id.
- * - POST /__stripe/config { webhookUrl, secret, clockBehindMs?, refuseCancel? } says where webhooks go and how they are signed, and how far behind real time Stripe's clock runs (events' `created`).
+ * - GET /stripe/v1/subscriptions/:id answers `trial_end` and the default payment method's card fingerprint (404 for an unknown id). Each call is a receipt (path `/v1/subscriptions/read`) whose `handle` is the subscription id.
+ * - POST /__stripe/config { webhookUrl, secret, clockBehindMs?, refuseCancel?, card? } says where webhooks go and how they are signed, and how far behind real time Stripe's clock runs (events' `created`).
+ *   `card` is the fingerprint of the card the next checkouts are paid with; without it every subscription has a card of its own.
  * - POST /__stripe/subscription { workspaceId, status?, cancelAtPeriodEnd?, createdAgoMs?, events } changes the
  *   subscription and sends those events: "subscription.updated", "subscription.deleted", "invoice.payment_failed".
  *   `createdAgoMs` backdates the events' `created`, which is how a failure 8 days ago is made without waiting.
@@ -31,6 +33,8 @@ interface Sub {
   trialEnd: number | null
   periodEnd: number
   cancelAtPeriodEnd: boolean
+  /** The card's Stripe fingerprint: the same for one card number across customers. */
+  readonly fingerprint: string
 }
 
 interface Session {
@@ -56,6 +60,7 @@ const Control = Schema.Struct({
   secret: Schema.optional(Schema.String),
   clockBehindMs: Schema.optional(Schema.Finite),
   refuseCancel: Schema.optional(Schema.Boolean),
+  card: Schema.optional(Schema.String),
   workspaceId: Schema.optional(Schema.String),
   status: Schema.optional(Schema.Literals(["trialing", "active", "past_due", "canceled", "incomplete"])),
   cancelAtPeriodEnd: Schema.optional(Schema.Boolean),
@@ -90,6 +95,7 @@ export const stripeFake = (deps: Deps) => {
   let counter = 0
   let config: { webhookUrl: string; secret: string; clockBehindMs: number } | undefined
   let refuseCancel = false
+  let card: string | undefined
 
   /** Stripe's clock: how a subscription that is days old is made without waiting. Events' `created` and trial dates read it; signatures and the Worker's own clock do not. */
   const clock = () => Date.now() - (config?.clockBehindMs ?? 0)
@@ -178,6 +184,18 @@ export const stripeFake = (deps: Deps) => {
     return Response.json({ id, object: "subscription", status: "canceled" })
   }
 
+  /** What PostJr reads to compare cards: whether the subscription began with a trial, and its default payment method's fingerprint. */
+  const readSubscription = (req: Request, id: string) => {
+    const sub = [...subs.values()].find((s) => s.id === id)
+    const status = !req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`) ? 401 : sub ? 200 : 404
+
+    deps.receipt({ method: "GET", path: "/v1/subscriptions/read", handle: id, status })
+
+    if (status !== 200) return failure(status, status === 404 ? `No such subscription: '${id}'` : "Invalid API Key provided.")
+
+    return Response.json({ id, object: "subscription", trial_end: sub!.trialEnd, default_payment_method: { object: "payment_method", card: { fingerprint: sub!.fingerprint } } })
+  }
+
   const createPortal = async (req: Request) => {
     const body = await form(req)
 
@@ -194,7 +212,7 @@ export const stripeFake = (deps: Deps) => {
       session.completed = true
       const now = Math.floor(clock() / 1000)
       const trialEnd = session.trialDays ? now + session.trialDays * DAY_S : null
-      const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false }
+      const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false, fingerprint: card || next("fp") }
       subs.set(sub.workspaceId, sub)
       await send("customer.subscription.created", subscriptionObject(sub, "items"))
       await send("checkout.session.completed", { id: session.id, object: "checkout.session", mode: "subscription", client_reference_id: session.workspaceId, customer: session.customer, subscription: sub.id, payment_status: trialEnd ? "no_payment_required" : "paid" })
@@ -209,6 +227,7 @@ export const stripeFake = (deps: Deps) => {
     if (path === "/__stripe/config") {
       config = { webhookUrl: body.webhookUrl ?? config?.webhookUrl ?? "", secret: body.secret ?? config?.secret ?? "", clockBehindMs: body.clockBehindMs ?? config?.clockBehindMs ?? 0 }
       refuseCancel = body.refuseCancel ?? refuseCancel
+      card = body.card ?? card
 
       return Response.json({ ok: true })
     }
@@ -263,6 +282,10 @@ export const stripeFake = (deps: Deps) => {
       if (route === "POST /stripe/v1/checkout/sessions") return createCheckout(req)
 
       if (route === "POST /stripe/v1/billing_portal/sessions") return createPortal(req)
+
+      const read = req.method === "GET" ? /^\/stripe\/v1\/subscriptions\/([^/]+)$/.exec(url.pathname) : null
+
+      if (read) return readSubscription(req, read[1]!)
 
       const cancel = req.method === "DELETE" ? /^\/stripe\/v1\/subscriptions\/([^/]+)$/.exec(url.pathname) : null
 

@@ -1,5 +1,5 @@
 import { BUILD_HEADER } from "@postjr/domain/api"
-import { Effect, Schema } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import { handleWebhook } from "./billing-webhook.ts"
 import { auth, resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
@@ -49,6 +49,24 @@ const withBuild = async (answer: Promise<Response>) => {
   return named
 }
 
+/**
+ * A 429 also names its wait in the Retry-After header. The API's error body carries it as `retryAfter` (HttpApi cannot
+ * set a header from an error class); Better Auth's own limiter sends it as X-Retry-After.
+ */
+const withRetryAfter = async (answer: Promise<Response>) => {
+  const response = await answer
+
+  if (response.status !== 429) return response
+  const body: unknown = await response.clone().json().catch(() => null)
+  const seconds = Predicate.hasProperty(body, "retryAfter") && Predicate.isNumber(body.retryAfter) ? String(body.retryAfter) : response.headers.get("x-retry-after")
+
+  if (seconds === null) return response
+  const named = new Response(response.body, response)
+  named.headers.set("retry-after", seconds)
+
+  return named
+}
+
 const TestMail = Schema.Struct({ to: Schema.String, subject: Schema.String, text: Schema.String })
 
 /** Sends the words it is given. Mail sent by a sign-in flow is fixed English, so this is the only way a run can send non-ASCII text or a line that starts with ".". */
@@ -69,7 +87,7 @@ const handlers = {
 
     if (pathname === "/data-deletion") return env.ASSETS.fetch(request)
 
-    if (pathname.startsWith("/api/auth/")) return auth.handler(request)
+    if (pathname.startsWith("/api/auth/")) return withRetryAfter(auth.handler(request))
 
     if (pathname.startsWith("/.well-known/")) return auth.handler(request)
 
@@ -99,7 +117,7 @@ const handlers = {
     // Local end-to-end runs only: alchemy refuses FAKE_PROVIDER_URL on a deploy (prod-guard.spec.ts).
     if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/mail" && request.method === "POST") return testMail(request)
 
-    if (pathname.startsWith("/v1/")) return withBuild(apiHandler.handler(request))
+    if (pathname.startsWith("/v1/")) return withBuild(withRetryAfter(apiHandler.handler(request)))
 
     if (pathname === "/mcp") return handleMcp(request)
 
