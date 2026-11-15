@@ -68,7 +68,7 @@ export const SendControl = (props: {
   const quickTimes = () => (
     <For each={QUICK_TIMES}>
       {(kind) => (
-        <Button variant="outline" class="@max-[26rem]:px-2.5" type="button" aria-label={kind} onClick={() => setQuick(kind)}>
+        <Button variant="outline" class="px-2.5!" type="button" aria-label={kind} onClick={() => setQuick(kind)}>
           {kind === "Next Monday 9:00" ? <><span class="@max-[26rem]:hidden">{kind}</span><span class="hidden @max-[26rem]:inline">{shortQuick(kind)}</span></> : kind}
         </Button>
       )}
@@ -95,9 +95,9 @@ export const SendControl = (props: {
             when={chosen()}
             fallback={
               <>
-                <div class="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Quick times">
+                <div class="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label="Quick times">
                   {quickTimes()}
-                  <PopoverTrigger class={buttonVariants({ variant: "outline", class: "@max-[26rem]:px-2.5" })} data-testid="time-trigger" aria-label="Pick a time" title="Pick a time">
+                  <PopoverTrigger class={buttonVariants({ variant: "outline", class: "px-2.5!" })} data-testid="time-trigger" aria-label="Pick a time" title="Pick a time">
                     <Icon name="calendar" />
                     <span class="@max-[26rem]:sr-only">Pick a time…</span>
                   </PopoverTrigger>

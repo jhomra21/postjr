@@ -7,7 +7,7 @@ import { tiktokIssues } from "../TikTokSettings.tsx"
 import { youtubeIssues } from "../YouTubeSettings.tsx"
 
 const tabClass = (on: boolean) =>
-  `t-meta relative inline-flex h-8 [@media(hover:none)]:h-11 max-w-[220px] shrink-0 snap-start items-center gap-1.5 rounded-field px-2.5 font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+  `t-meta relative inline-flex h-8 [@media(hover:none)]:h-11 max-w-[280px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-field px-2.5 font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
 
 /** The one sign of an account's own text: tabs, the line under them and the previews all show it. */
 export const CustomMark = () => <i class="size-1.5 shrink-0 rounded-full bg-ochre" aria-hidden="true" />
