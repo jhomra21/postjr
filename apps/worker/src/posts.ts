@@ -15,6 +15,7 @@ import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
 import { emitScheduled } from "./webhook-events.ts"
 import { factsOf, findAssets, snapshotMedia } from "./media.ts"
+import { requirePostRoom, scheduleLimits } from "./post-limits.ts"
 import { claim } from "./publisher/cron.ts"
 import { HAS_SENT_PARTS, IN_FLIGHT_SQL, partsOf, PUBLICATION_SELECT, snapshotOf as readSnapshot, toPublication, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
 import { advanceSeries, endSeries } from "./series.ts"
@@ -416,6 +417,8 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       return yield* getPost(workspaceId, id)
     }
 
+    // After the replay above: a retry of a post that exists is not a new post.
+    yield* requirePostRoom(workspaceId, 1)
     const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined, threadOf(content).map((part) => part.media), content.variants)
     yield* checkChannels(workspaceId, content)
     const now = Date.now()
@@ -639,6 +642,15 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
 
     for (const channel of channelResults) add(channel.channelId, channel.problems)
 
+    // A dry run has no post id, so a post already scheduled counts its own copies here; the schedule itself does not.
+    if (publishing && input.schedule && !invalidTime && targets.length > 0) {
+      const limited = yield* scheduleLimits({ workspaceId, targets, dueAt: Math.max(checkedSchedule?.dueAt ?? Date.now(), Date.now()), threadParts: threadOf(input).length })
+
+      for (const [id, messages] of Object.entries(limited.channels)) add(id, messages)
+
+      if (limited.waiting) add("schedule", [limited.waiting])
+    }
+
     return { channels: channelResults, problems }
   })
 
@@ -697,6 +709,12 @@ const planPublications = (o: {
 
       if (found.length > 0) problems[target.id] = found
     }
+
+    const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, postId: o.postId, targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length })
+
+    if (limited.waiting) return yield* new Invalid({ message: limited.waiting, problems: { schedule: [limited.waiting] } })
+
+    for (const [id, messages] of Object.entries(limited.channels)) problems[id] = [...(problems[id] ?? []), ...messages]
 
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
     const now = Date.now()
@@ -877,7 +895,7 @@ export const createPosts = (workspaceId: string, items: ReadonlyArray<typeof Cre
           Result.isSuccess(r)
             ? { index, post: r.success }
             // The JSON codec writes an explicit undefined as null, so a missing problems list is left out of the object.
-            : { index, error: { code: r.failure._tag, message: r.failure.message, ...("problems" in r.failure && r.failure.problems && { problems: r.failure.problems }) } },
+            : { index, error: { code: r.failure._tag, message: r.failure.message, ...("problems" in r.failure && r.failure.problems && { problems: r.failure.problems }), ...("retryAfter" in r.failure && { retryAfter: r.failure.retryAfter }) } },
         ),
       ),
     )

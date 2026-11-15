@@ -1,5 +1,9 @@
-import { Invalid, TooLarge } from "@postjr/domain/api"
+import { Invalid, TooLarge, TooManyRequests } from "@postjr/domain/api"
+import { PLAN } from "@postjr/domain/billing"
 import { Effect } from "effect"
+import { isEntitled } from "./billing.ts"
+import { first } from "./db.ts"
+import { DAY_MS, limits, secondsUntil, waitWords } from "./limits.ts"
 import { MAX_IMAGE_BYTES, readImageBody, storeImage } from "./media.ts"
 import { storeVideo } from "./video-upload.ts"
 
@@ -73,9 +77,45 @@ const imageBody = (input: { body: ReadableStream<Uint8Array> | null; prefix: Rea
   })
 }
 
+const sizeWords = (bytes: number) => (bytes >= 1e9 ? `${bytes / 1e9} GB` : bytes >= 1e6 ? `${bytes / 1e6} MB` : `${Math.ceil(bytes / 1e3)} KB`)
+
+/**
+ * Refuses a workspace that has uploaded its day's files or bytes (the last 24 hours), before any of the body is read.
+ * The bytes still to come are judged by the request's content-length; a body with no length is judged on what is stored.
+ */
+const requireUploadRoom = (workspaceId: string, headers: Headers) =>
+  Effect.gen(function* () {
+    const now = Date.now()
+    const planned = yield* isEntitled(workspaceId)
+    const byteCap = planned ? limits.uploadBytesPerDay : limits.uploadBytesPerDayNoPlan
+    const incoming = Number(headers.get("content-length")) || 0
+
+    const used = (yield* first<{ files: number; bytes: number; oldest: number | null }>(
+      "SELECT COUNT(*) AS files, coalesce(SUM(bytes), 0) AS bytes, MIN(created_at) AS oldest FROM media_asset WHERE workspace_id = ?1 AND created_at > ?2",
+      workspaceId, now - DAY_MS,
+    ))!
+
+    const retryAfter = secondsUntil((used.oldest ?? now) + DAY_MS, now)
+    const wait = waitWords(retryAfter)
+
+    if (used.files + 1 > limits.uploadsPerDay) {
+      return yield* new TooManyRequests({ message: `This workspace has uploaded ${limits.uploadsPerDay.toLocaleString("en-US")} files in the last 24 hours. Try again in ${wait}.`, retryAfter })
+    }
+
+    if (used.bytes + incoming > byteCap) {
+      const message = planned
+        ? `This workspace has uploaded ${sizeWords(byteCap)} in the last 24 hours. Try again in ${wait}.`
+        : `Without a plan you can upload ${sizeWords(byteCap)} a day. Start your ${PLAN.trialDays}-day free trial to upload more, or try again in ${wait}.`
+
+      return yield* new TooManyRequests({ message, retryAfter })
+    }
+  })
+
 /** Both sources use this one byte-based image/video decision and the same storage functions. */
 export const storeUpload = (workspaceId: string, source: UploadBody, remote?: { url: string; signal: AbortSignal }) =>
   Effect.gen(function* () {
+    yield* requireUploadRoom(workspaceId, source.headers)
+
     // Preserve raw upload's early refusal, before reading a body the client may still be writing.
     if (!remote && !source.headers.get("content-type")?.startsWith("video/") && Number(source.headers.get("content-length")) > MAX_IMAGE_BYTES) {
       return yield* new TooLarge({ message: "Images must be 20 MB or smaller." })

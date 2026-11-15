@@ -53,9 +53,10 @@ export const sendSupportRequest = (workspaceId: string, userId: string, input: t
 
     if (inserted === 0) {
       const oldest = (yield* first<{ at: number }>("SELECT MIN(created_at) AS at FROM support_request WHERE user_id = ?1 AND created_at > ?2 - ?3", userId, receivedAt, HOUR_MS))!
-      const minutes = Math.max(1, Math.ceil((oldest.at + HOUR_MS - receivedAt) / 60_000))
+      const retryAfter = Math.max(1, Math.ceil((oldest.at + HOUR_MS - receivedAt) / 1000))
+      const minutes = Math.ceil(retryAfter / 60)
 
-      return yield* new TooManyRequests({ message: `You have sent ${SUPPORT.perHour} requests in the last hour. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` })
+      return yield* new TooManyRequests({ message: `You have sent ${SUPPORT.perHour} requests in the last hour. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`, retryAfter })
     }
 
     if (mailEnabled()) {

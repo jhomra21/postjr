@@ -8,6 +8,7 @@
  * - a workspace with no plan can connect an account or schedule a post, or is told it needs a plan in no plain words
  * - Checkout is created without the 7-day trial, without a card always collected, without the workspace on it, or twice for a plan already running
  * - the trial is not on the workspace after Checkout completes (the webhooks do not write the row), or a second trial is offered after one was used
+ * - a card that already had a free trial on another workspace gets a second one, or its subscription is left running instead of cancelled, or the first workspace's trial is touched, or the same card cannot then start the plan without a trial
  * - a 7th account connects, or the limit blocks reconnecting an account already counted, or a disconnected account still counts
  * - a trial that becomes active, or a failed payment, is not read from the webhook (status, dates)
  * - a failed payment closes scheduling at once instead of after 7 days, or never closes it
@@ -28,6 +29,7 @@ import { Schema } from "effect"
 import { BillingStatus, BillingUrl, Me, Post, Publication, Series } from "../../packages/domain/src/api.ts"
 import { DAY_MS } from "../../packages/domain/src/billing.ts"
 import { type Instance, instance } from "../instance.ts"
+import { change, setupStripe, startsTrial } from "../stripe.ts"
 import { type APIRequestContext, connectFake, createPost, expect, FAKE, freshUser, json, jsonLine, later, OWNER, parallelIndex, passwordAccount, type Playwright, receiptsFile, Receipt, schedule, SIGNED_OUT, test, tick, unique, untilState } from "../support.ts"
 
 const SECRET = "whsec_e2e_billing"
@@ -40,8 +42,6 @@ const Refusal = Schema.Struct({ message: Schema.String, reason: Schema.String })
 
 const Handled = Schema.Struct({ status: Schema.Finite, text: Schema.String })
 
-const Delivered = Schema.Struct({ delivered: Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String, status: Schema.Finite, text: Schema.String })) })
-
 const seen: Array<{ who: string; step: string } & BillingStatus> = []
 
 /** The workspace's plan as the API tells it, kept for the receipt of what each workspace saw. */
@@ -50,31 +50,6 @@ const plan = async (api: APIRequestContext, who: string, step: string) => {
   seen.push({ who, step, ...status })
 
   return status
-}
-
-/** What the fake Stripe is told about itself: where its webhooks go, how they are signed, and how far behind real time its clock runs. */
-interface StripeSetup {
-  readonly webhookUrl?: string
-  readonly secret?: string
-  readonly clockBehindMs?: number
-  readonly refuseCancel?: boolean
-}
-
-const setupStripe = async (request: APIRequestContext, setup: StripeSetup) => expect((await request.post(`${FAKE()}/__stripe/config`, { data: setup })).ok()).toBe(true)
-
-/** A change to a subscription in the fake Stripe, and the events it sends for it. */
-interface Change {
-  readonly status?: "trialing" | "active" | "canceled"
-  readonly cancelAtPeriodEnd?: boolean
-  readonly createdAgoMs?: number
-}
-
-/** Changes the subscription in the fake Stripe and sends these events to the Worker; each must be answered 200. */
-const change = async (request: APIRequestContext, workspaceId: string, data: Change, ...events: Array<string>) => {
-  const response = await request.post(`${FAKE()}/__stripe/subscription`, { data: { workspaceId, events, ...data } })
-  expect(response.ok(), await response.text()).toBe(true)
-  const { delivered } = await json(response, Delivered)
-  expect(delivered.map((d) => d.status)).toEqual(events.map(() => 200))
 }
 
 /** An event the fake Stripe sends as given, signed as `sign` says. */
@@ -88,12 +63,6 @@ const refusal = async (response: Awaited<ReturnType<APIRequestContext["post"]>>)
   expect(response.status()).toBe(402)
 
   return json(response, Refusal)
-}
-
-const startsTrial = async (api: APIRequestContext, request: APIRequestContext) => {
-  const { url } = await json(await api.post("/v1/billing/checkout"), BillingUrl)
-  // What the person does on Stripe's page: pays. The fake sends its webhooks before it sends the browser back.
-  expect((await request.post(`${url}/complete`, { maxRedirects: 0 })).status()).toBe(303)
 }
 
 test.describe.serial("billing on an instance with Stripe", () => {
@@ -425,6 +394,40 @@ test.describe.serial("billing on an instance with Stripe", () => {
     await expect(page.getByTestId("billing-status")).toHaveText(/^Payment failed · update your card by \w+, \w+ \d+$/)
     await shoot("billing-past-due")
     await context.close()
+  })
+
+  test("a card gets one free trial: a second workspace paying with it is charged from the start", async ({ playwright, request }) => {
+    const first = await signUp(playwright, "card-a")
+    const second = await signUp(playwright, "card-b")
+    const checkouts = (workspaceId: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).filter((l) => l.includes("/v1/checkout/sessions")).map(jsonLine(CheckoutReceipt)).filter((r) => r.handle === workspaceId)
+    await setupStripe(request, { card: "fp_one_card" })
+
+    try {
+      await startsTrial(first.api, request)
+      expect(await plan(first.api, "card-a", "trial")).toMatchObject({ status: "trialing", trialRefused: false })
+
+      // The second workspace is offered the trial, since it has not had one; the card is only known once it is paid with.
+      expect(await plan(second.api, "card-b", "before checkout")).toMatchObject({ trialAvailable: true, trialRefused: false })
+      await startsTrial(second.api, request)
+      const refused = await plan(second.api, "card-b", "same card")
+      expect(refused).toMatchObject({ status: "canceled", trialAvailable: false, trialRefused: true, canSchedule: false, canConnect: false })
+
+      // Stripe was told to cancel the subscription that began with a trial, and the first workspace's trial is untouched.
+      const state = await json(await request.get(`${FAKE()}/__stripe/state`), Schema.Struct({ subscriptions: Schema.Array(Schema.Struct({ id: Schema.String, workspaceId: Schema.String, status: Schema.String })) }))
+      const cancelled = state.subscriptions.find((s) => s.workspaceId === second.workspaceId)!
+      expect(cancelled.status).toBe("canceled")
+      const cancels = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Receipt)).filter((r) => r.path === "/v1/subscriptions" && r.handle === cancelled.id)
+      expect(cancels.map((r) => r.status)).toEqual([200])
+      expect((await plan(first.api, "card-a", "after the second")).status).toBe("trialing")
+
+      // The same card starts the plan with no trial: the Checkout holds none, and the charge is immediate.
+      await startsTrial(second.api, request)
+      const forms = checkouts(second.workspaceId)
+      expect(forms.map((r) => r.form["subscription_data[trial_period_days]"])).toEqual(["7", undefined])
+      expect(await plan(second.api, "card-b", "paid without a trial")).toMatchObject({ status: "active", trialRefused: false, canSchedule: true, trialEnd: null })
+    } finally {
+      await setupStripe(request, { card: "" })
+    }
   })
 
   test("an exempt workspace is entitled whatever its subscription says", async ({ playwright, request }) => {

@@ -1,0 +1,42 @@
+/**
+ * What the billing specs share of the fake network's Stripe (e2e/fake/stripe.ts): pointing its webhooks at an
+ * instance, changing a subscription, and paying Checkout.
+ */
+import { Schema } from "effect"
+import { BillingUrl } from "../packages/domain/src/api.ts"
+import { type APIRequestContext, expect, FAKE, json } from "./support.ts"
+
+const Delivered = Schema.Struct({ delivered: Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String, status: Schema.Finite, text: Schema.String })) })
+
+/** What the fake Stripe is told about itself: where its webhooks go, how they are signed, and how far behind real time its clock runs. */
+export interface StripeSetup {
+  readonly webhookUrl?: string
+  readonly secret?: string
+  readonly clockBehindMs?: number
+  readonly refuseCancel?: boolean
+  /** The card fingerprint the next Checkouts pay with; "" returns to a new card each time. */
+  readonly card?: string
+}
+
+export const setupStripe = async (request: APIRequestContext, setup: StripeSetup) => expect((await request.post(`${FAKE()}/__stripe/config`, { data: setup })).ok()).toBe(true)
+
+/** A change to a subscription in the fake Stripe, and the events it sends for it. */
+export interface Change {
+  readonly status?: "trialing" | "active" | "canceled"
+  readonly cancelAtPeriodEnd?: boolean
+  readonly createdAgoMs?: number
+}
+
+/** Changes the subscription in the fake Stripe and sends these events to the Worker; each must be answered 200. */
+export const change = async (request: APIRequestContext, workspaceId: string, data: Change, ...events: Array<string>) => {
+  const response = await request.post(`${FAKE()}/__stripe/subscription`, { data: { workspaceId, events, ...data } })
+  expect(response.ok(), await response.text()).toBe(true)
+  const { delivered } = await json(response, Delivered)
+  expect(delivered.map((d) => d.status)).toEqual(events.map(() => 200))
+}
+
+/** Creates a Checkout and pays it, as the person does on Stripe's page: the fake sends its webhooks before it sends the browser back. */
+export const startsTrial = async (api: APIRequestContext, request: APIRequestContext) => {
+  const { url } = await json(await api.post("/v1/billing/checkout"), BillingUrl)
+  expect((await request.post(`${url}/complete`, { maxRedirects: 0 })).status()).toBe(303)
+}

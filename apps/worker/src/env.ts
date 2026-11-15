@@ -78,6 +78,14 @@ export interface Env {
   readonly FAKE_PROVIDER_TIMEOUT_MS?: string
   /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: a shorter channel lease, in milliseconds. */
   readonly FAKE_CHANNEL_LEASE_MS?: string
+  /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: a JSON object that lowers the numbers in ABUSE, and a network's daily cap by its name (apps/worker/src/limits.ts). */
+  readonly FAKE_LIMITS?: string
+  /** Rate limits per workspace, per minute: every request, and the ones that are not GET or HEAD. Their limits are set where the stack declares them. */
+  readonly REQUESTS: RateLimit
+  readonly WRITES: RateLimit
+  /** Cloudflare Turnstile keys. Sign-up asks for a check only when both are set. */
+  readonly TURNSTILE_SECRET_KEY?: string
+  readonly TURNSTILE_SITE_KEY?: string
   /** Local cost runs only ("1"): logs a `[meter]` line for every unit Cloudflare would bill (meter.ts). */
   readonly FAKE_METER?: string
 }

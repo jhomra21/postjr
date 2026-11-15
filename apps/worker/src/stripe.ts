@@ -58,6 +58,42 @@ export const cancelSubscription = (subscriptionId: string) =>
     },
   })
 
+const TrialCard = Schema.Struct({
+  trial_end: Schema.optional(Schema.NullOr(Schema.Finite)),
+  default_payment_method: Schema.optional(Schema.NullOr(Schema.Struct({ card: Schema.optional(Schema.NullOr(Schema.Struct({ fingerprint: Schema.optional(Schema.NullOr(Schema.String)) }))) }))),
+})
+
+/**
+ * https://docs.stripe.com/api/subscriptions/retrieve : whether the subscription began with a trial, and the Stripe
+ * fingerprint of its card (the same for one card number across customers). Checkout makes the card the subscription's
+ * default payment method. A failed read (other than a missing subscription) fails the call, so the webhook that asked answers an error and Stripe sends it again.
+ */
+export const trialCardOf = (subscriptionId: string) =>
+  Effect.tryPromise({
+    try: async () => {
+      const response = await fetch(`${apiBase()}/v1/subscriptions/${encodeURIComponent(subscriptionId)}?expand[]=default_payment_method`, {
+        headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+        signal: outboundSignal(),
+      })
+
+      // A subscription Stripe no longer has leaves nothing to compare.
+      if (response.status === 404) return {}
+
+      if (!response.ok) throw new Error(`Stripe refused to read ${subscriptionId}: ${response.status} ${await response.text()}`)
+
+      return await response.json()
+    },
+    catch: (error) => {
+      console.error(error)
+
+      return unavailable
+    },
+  }).pipe(
+    Effect.flatMap((body) => Schema.decodeUnknownEffect(TrialCard)(body)),
+    Effect.mapError(() => unavailable),
+    Effect.map((sub) => ({ trial: Boolean(sub.trial_end), fingerprint: sub.default_payment_method?.card?.fingerprint ?? null })),
+  )
+
 /**
  * https://docs.stripe.com/api/checkout/sessions/create : a subscription to one Price with a card always collected.
  * `trial` adds the free days. The workspace id travels on the session and on the subscription, which is how the

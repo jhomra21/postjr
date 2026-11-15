@@ -153,6 +153,7 @@ test("the 11th request in an hour is refused with a readable message, sends no m
   const refused = await api.post("/v1/support", { data: { kind: "question", message: `${marker} number 11` } })
   expect(refused.status()).toBe(429)
   expect((await refused.json()).message).toMatch(/10 requests in the last hour\. Try again in \d+ minutes?\./)
+  expect(Number(refused.headers()["retry-after"]), "a 429 names its wait in Retry-After").toBeGreaterThan(0)
 
   await page.goto("/")
   await openDialog(page, false)

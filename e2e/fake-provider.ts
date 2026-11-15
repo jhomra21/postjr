@@ -239,6 +239,14 @@ const server = Bun.serve({
 
     if (url.pathname.startsWith("/stripe/") || url.pathname.startsWith("/__stripe/")) return stripe.handle(req, url)
 
+    // Turnstile's siteverify as the published test secrets behave: "1x…" always passes, "2x…" always fails. It has no per-token memory, so a spec sends any token; the token "invalid" fails here so one instance can show both answers.
+    if (route === "POST /turnstile/siteverify") {
+      // SAFETY: PostJr's Better Auth plugin sends {secret, response, remoteip}; this reads only those two and treats a missing one as a refusal.
+      const { secret = "", response = "" } = (await req.json()) as { secret?: string; response?: string }
+
+      return Response.json(secret.startsWith("1x") && response !== "invalid" ? { success: true } : { success: false, "error-codes": ["invalid-input-response"] })
+    }
+
     if (route === "GET /health") return new Response("ok")
 
     if (route === "POST /__mode") {

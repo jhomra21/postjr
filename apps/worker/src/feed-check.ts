@@ -4,6 +4,7 @@ import { ulid } from "ulid"
 import { all, batch, first, stmt } from "./db.ts"
 import { type ParsedFeed, type ParsedItem, parseFeed, renderTemplate } from "./feed-parse.ts"
 import { checkedUrl, fetchPublic, outboundSignal, refused } from "./outbound.ts"
+import { postsLeft } from "./post-limits.ts"
 
 export interface FeedRow {
   readonly id: string
@@ -157,7 +158,10 @@ export const record = (row: FeedRow, now: number, fetched: Fetched) =>
 
     // Newest first, so the ones kept are the newest. The first read marks the backlog seen and imports at most the newest.
     const fresh = items.filter((i) => !known.has(i.key))
-    const chosen = fresh.slice(0, row.initialized ? MAX_NEW_DRAFTS : row.first_fetch === "latest" ? 1 : 0)
+    const wanted = fresh.slice(0, row.initialized ? MAX_NEW_DRAFTS : row.first_fetch === "latest" ? 1 : 0)
+    // A workspace past its day's posts gets no draft, and the item stays unseen so the next check tries it again.
+    const chosen = wanted.length > 0 ? wanted.slice(0, yield* postsLeft(row.workspace_id)) : wanted
+    const deferred = new Set(wanted.slice(chosen.length).map((i) => i.key))
     const targets = chosen.length > 0 ? yield* targetsOf(row) : []
 
     const drafts = chosen.toReversed().flatMap((item) => {
@@ -181,7 +185,7 @@ export const record = (row: FeedRow, now: number, fetched: Fetched) =>
       ...drafts,
       stmt(
         "INSERT OR IGNORE INTO feed_item (feed_id, item_key, post_id, created_at) SELECT ?1, value, NULL, ?2 FROM json_each(?3) WHERE EXISTS (SELECT 1 FROM feed WHERE id = ?1)",
-        row.id, now, listed,
+        row.id, now, JSON.stringify(items.map((i) => i.key).filter((key) => !deferred.has(key))),
       ),
       ...(ok ? [stmt("DELETE FROM feed_item WHERE feed_id = ?1 AND created_at < ?2 AND item_key NOT IN (SELECT value FROM json_each(?3))", row.id, now - SEEN_KEPT_MS, listed)] : []),
       stmt(

@@ -10,7 +10,15 @@ import { HttpClientError, type HttpClientResponse } from "effect/http"
  * `unexpected`: anything else, such as a body that does not match the contract.
  */
 export type Problem =
-  | { readonly kind: "api"; readonly status: number; readonly tag: string; readonly message: string; readonly problems?: Readonly<Record<string, ReadonlyArray<string>>> | undefined }
+  | {
+    readonly kind: "api"
+    readonly status: number
+    readonly tag: string
+    readonly message: string
+    readonly problems?: Readonly<Record<string, ReadonlyArray<string>>> | undefined
+    /** On a 429: seconds to wait before the next call. */
+    readonly retryAfter?: number | undefined
+  }
   | { readonly kind: "network"; readonly message: string }
   | { readonly kind: "unexpected"; readonly message: string }
 
@@ -19,6 +27,7 @@ const Declared = Schema.Struct({
   _tag: Schema.String,
   message: Schema.String,
   problems: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+  retryAfter: Schema.optional(Schema.Finite),
 })
 
 const isDeclared = Schema.is(Declared)
@@ -54,7 +63,7 @@ const undeclared = (response: HttpClientResponse.HttpClientResponse) =>
 export const toProblem = (cause: unknown): Effect.Effect<Problem> => {
   const status = statusOf(cause)
 
-  if (status !== undefined && isDeclared(cause)) return Effect.succeed({ kind: "api", status, tag: cause._tag, message: cause.message, problems: cause.problems })
+  if (status !== undefined && isDeclared(cause)) return Effect.succeed({ kind: "api", status, tag: cause._tag, message: cause.message, problems: cause.problems, retryAfter: cause.retryAfter })
 
   if (HttpClientError.isHttpClientError(cause)) {
     const reason = cause.reason

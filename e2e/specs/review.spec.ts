@@ -286,6 +286,7 @@ test("F7 public requests are limited per caller and per link, by a budget that a
   const blocked = await page(guest, one.token, noisy)
   expect(blocked.status()).toBe(429)
   expect((await json(blocked, Problem)).message).toMatch(/Try again in \d+ seconds/)
+  expect(Number(blocked.headers()["retry-after"]), "a 429 names its wait in Retry-After").toBeGreaterThan(0)
   expect((await page(guest, `jpr_${"z".repeat(43)}`, noisy)).status()).toBe(429)
   expect((await comment(guest, two.token, { author: "Ana", body: "Blocked too" }, noisy)).status()).toBe(429)
   expect((await page(guest, one.token, ip())).status()).toBe(200)

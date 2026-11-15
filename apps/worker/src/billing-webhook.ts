@@ -1,10 +1,11 @@
 import type { SubscriptionStatus } from "@postjr/domain/billing"
 import { Effect, Option, Schema } from "effect"
+import { sha256Hex } from "./crypto.ts"
 import { batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, announceBilling } from "./events.ts"
 import { advanceSeries } from "./series.ts"
-import { verifySignature } from "./stripe.ts"
+import { cancelSubscription, trialCardOf, verifySignature } from "./stripe.ts"
 
 /**
  * POST /v1/billing/webhook: Stripe's signed events are the only thing that writes a subscription. Each event is
@@ -78,15 +79,36 @@ const plan = (type: string, raw: string, at: number, now: number) =>
 
       if (!session || session.mode !== "subscription" || !session.client_reference_id || !session.customer) return null
 
+      const workspaceId = session.client_reference_id
+      // One trial per card: a card seen on another workspace's trial gets this subscription cancelled at once, so the plan starts without one.
+      const trial = session.subscription ? yield* trialCardOf(session.subscription) : null
+      const fingerprint = trial?.trial ? trial.fingerprint : null
+      const cardHash = fingerprint ? yield* Effect.promise(() => sha256Hex(fingerprint)) : null
+      const repeated = cardHash !== null && Boolean(yield* first("SELECT 1 FROM subscription WHERE card_hash = ?1 AND workspace_id <> ?2", cardHash, workspaceId))
+
+      if (repeated && session.subscription) {
+        yield* cancelSubscription(session.subscription)
+
+        return {
+          workspaceId,
+          statements: [stmt(
+            `INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, trial_used, trial_refused, event_created, updated_at)
+             SELECT ?1, ?2, ?3, 'canceled', 1, 1, 0, ?4 WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1)
+             ON CONFLICT (workspace_id) DO UPDATE SET stripe_customer_id = ?2, stripe_subscription_id = ?3, status = 'canceled', trial_end = NULL, trial_used = 1, trial_refused = 1, updated_at = ?4`,
+            workspaceId, session.customer, session.subscription, now,
+          )],
+        }
+      }
+
       // The session ties the customer and subscription to the workspace; the subscription events fill in the status.
       // A trial is used up by checking out: a workspace never gets a second one.
       return {
-        workspaceId: session.client_reference_id,
+        workspaceId,
         statements: [stmt(
-          `INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, trial_used, event_created, updated_at)
-           SELECT ?1, ?2, ?3, 'incomplete', 1, 0, ?4 WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1)
-           ON CONFLICT (workspace_id) DO UPDATE SET stripe_customer_id = ?2, stripe_subscription_id = ?3, trial_used = 1, updated_at = ?4`,
-          session.client_reference_id, session.customer, session.subscription ?? null, now,
+          `INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, trial_used, card_hash, event_created, updated_at)
+           SELECT ?1, ?2, ?3, 'incomplete', 1, ?5, 0, ?4 WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1)
+           ON CONFLICT (workspace_id) DO UPDATE SET stripe_customer_id = ?2, stripe_subscription_id = ?3, trial_used = 1, card_hash = coalesce(?5, subscription.card_hash), updated_at = ?4`,
+          workspaceId, session.customer, session.subscription ?? null, now, cardHash,
         )],
       }
     }
@@ -109,6 +131,7 @@ const plan = (type: string, raw: string, at: number, now: number) =>
              stripe_customer_id = excluded.stripe_customer_id, stripe_subscription_id = excluded.stripe_subscription_id, status = excluded.status,
              trial_end = excluded.trial_end, current_period_end = excluded.current_period_end, cancel_at_period_end = excluded.cancel_at_period_end,
              past_due_since = CASE WHEN excluded.status = 'past_due' THEN coalesce(CASE WHEN subscription.status = 'past_due' THEN subscription.past_due_since END, excluded.past_due_since) END,
+             trial_refused = CASE WHEN subscription.stripe_subscription_id = excluded.stripe_subscription_id THEN subscription.trial_refused ELSE 0 END,
              trial_used = max(subscription.trial_used, excluded.trial_used), event_created = excluded.event_created, updated_at = excluded.updated_at
            WHERE excluded.event_created >= subscription.event_created
              AND (subscription.stripe_subscription_id IS NULL OR subscription.stripe_subscription_id = excluded.stripe_subscription_id OR subscription.status IN ('canceled', 'incomplete'))`,

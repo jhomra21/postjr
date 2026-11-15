@@ -28,6 +28,17 @@ const emptyEnv = resolve(state, ".empty-env")
 
 writeFileSync(emptyEnv, "")
 
+const OUT_OF_REACH = 1_000_000
+
+const unreachableLimits = {
+  ...Object.fromEntries(
+    ["requestsPerMinute", "writesPerMinute", "postsPerDay", "postsPerDayNoPlan", "postsWaiting", "uploadsPerDay", "apiKeys", "signUpsPerHour", "mailsPerHour", "xPerDay", "xPerDayTrial",
+      "fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin"].map((name) => [name, OUT_OF_REACH]),
+  ),
+  uploadBytesPerDay: 1e13,
+  uploadBytesPerDayNoPlan: 1e13,
+}
+
 const cli = resolve(root, "infra/alchemy/node_modules/alchemy/bin/cli.js")
 
 const log = createWriteStream(resolve(state, "dev.log"), { flags: "a" })
@@ -65,6 +76,12 @@ const child = spawn("bun", [
     FAKE_CHANNEL_LEASE_MS: process.env.FAKE_CHANNEL_LEASE_MS ?? "",
     // Only the cost harness (e2e/cost) sets it.
     FAKE_METER: process.env.FAKE_METER ?? "",
+    // The suite shares workspaces and addresses across parallel tests, so every limit is out of reach unless abuse-limits.spec.ts starts an instance with its own E2E_LIMITS.
+    // Not with the fake network cleared: a stack without it must start as production does, and alchemy refuses FAKE_LIMITS there.
+    FAKE_LIMITS: process.env.FAKE_PROVIDER_URL === "" ? "" : (process.env.E2E_LIMITS ?? JSON.stringify(unreachableLimits)),
+    // Sign-up asks for no check unless abuse-limits.spec.ts starts an instance with Turnstile's test keys.
+    TURNSTILE_SECRET_KEY: process.env.E2E_TURNSTILE_SECRET_KEY ?? "",
+    TURNSTILE_SITE_KEY: process.env.E2E_TURNSTILE_SITE_KEY ?? "",
     // Billing is off unless billing.spec.ts starts an instance with the E2E_ values, so a key in the shell never turns it on for the suite.
     STRIPE_SECRET_KEY: process.env.E2E_STRIPE_SECRET_KEY ?? "",
     STRIPE_WEBHOOK_SECRET: process.env.E2E_STRIPE_WEBHOOK_SECRET ?? "",

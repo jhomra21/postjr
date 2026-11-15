@@ -1,0 +1,32 @@
+# Abuse limits
+
+What one workspace, one address or one card can do, and where each number lives. The research and the owner's decisions are in `docs/research/abuse-limits.md` and `docs/research/abuse-limits-plan.md`. The numbers are in `ABUSE` (`packages/domain/src/abuse.ts`); the per-account daily numbers are in `POSTS_PER_DAY` (`packages/domain/src/networks.ts`).
+
+A refusal is never only logged. It is a `429 TooManyRequests` (`message` in plain words, `retryAfter` in seconds, and the same number in the `Retry-After` header) or, where the person can fix the request, a `422 Invalid` that names what to change. MCP returns the same body as its tool error and the CLI prints it on stderr, both with `retryAfter`; the MCP instructions tell an agent to wait that long.
+
+| Limit | Number | Refusal | Where |
+| --- | --- | --- | --- |
+| Requests per workspace | 600 a minute | 429, 60 seconds | `spendRequest` in `apps/worker/src/http.ts`; Cloudflare `RateLimit` binding `REQUESTS` (`infra/alchemy/alchemy.run.ts`) |
+| Writes (not GET or HEAD) per workspace | 240 a minute | 429, 60 seconds | same, binding `WRITES` |
+| Posts created per workspace | 300 in 24 hours; 25 with no plan | 429 | `requirePostRoom` in `apps/worker/src/post-limits.ts`, from `createPost` and each post of a bulk |
+| Posts per account in any 24 hours | `POSTS_PER_DAY`: 100 Bluesky and Mastodon, 250 Threads, 50 Instagram, X and LinkedIn, 25 TikTok; a thread part counts | 422 on the account | `scheduleLimits` in `post-limits.ts`, from schedule, create-with-schedule, update and the dry-run check |
+| X posts per workspace in 24 hours | 100; 20 during the free trial | 422 on each X account | same |
+| Posts waiting to go out per workspace | 3,000 | 422 | same |
+| Uploads per workspace | 500 files and 5 GB in 24 hours; 250 MB with no plan | 429, before the body is read | `requireUploadRoom` in `apps/worker/src/media-upload.ts` |
+| API keys per workspace | 25 | 422 | `createKey` in `http.ts`, in the same insert |
+| Sign-ups per address | 5 an hour | 429 | Better Auth `customRules` in `apps/worker/src/auth.ts` |
+| Sign-in mail per address (verification, password reset) | 5 an hour | 429 | same |
+| Sign-up check | Cloudflare Turnstile, managed mode | 400 without a token, 403 when refused | Better Auth `captcha` plugin in `auth.ts`; widget in `apps/web/src/components/Captcha.tsx` |
+| Free trial per card | one | the second workspace pays from the start | `docs/billing.md` |
+
+The 24 hours are counted on both sides of a post's time, so a steady poster reaches an account's number at about half of it a day. A post's own copies are left out when it is rescheduled, a retry of a post id that exists is never counted twice, and the same bytes uploaded again are stored once.
+
+Counting is a read before a write, so calls made at the same instant can pass a daily number by that many calls; API keys are exact because the count is inside the insert.
+
+## Switching the sign-up check on
+
+Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (`.env.example`). With either missing there is no check, which is how local development and the suite run. `GET /v1/health` returns the site key as `captchaSiteKey`, and the sign-up form draws the widget only when it is set.
+
+## Checks
+
+`e2e/specs/abuse-limits.spec.ts` runs two instances of its own with the numbers lowered by `FAKE_LIMITS` (local runs only; `alchemy.run.ts` refuses it on a deploy), one with Stripe and Turnstile's published test keys, one with per-minute limits of 20 and 5. It writes `e2e/results/abuse-limits/receipt.json` with every refusal as a client saw it, and screenshots of the composer's per-account refusal and the sign-up form's message at 1440 and 390. The main stack keeps every limit out of reach so parallel specs never meet one.
