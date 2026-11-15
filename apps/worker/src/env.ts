@@ -84,6 +84,8 @@ export interface Env {
   readonly FAKE_CHANNEL_LEASE_MS?: string
   /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: how long an unconfirmed copy waits before its first look and between looks, in milliseconds (RECONCILE_SETTLE_MS, RECONCILE_EVERY_MS). */
   readonly FAKE_RECONCILE_MS?: string
+  /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: how long an unconfirmed copy is looked at before it ends as failed, in milliseconds (UNCONFIRMED_PATIENCE_MS). */
+  readonly FAKE_UNCONFIRMED_PATIENCE_MS?: string
   /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: a JSON object that lowers the numbers in ABUSE, and a network's daily cap by its name (apps/worker/src/limits.ts). */
   readonly FAKE_LIMITS?: string
   /** Rate limits per workspace, per minute: every request, and the ones that are not GET or HEAD. Their limits are set where the stack declares them. */

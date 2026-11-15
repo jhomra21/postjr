@@ -10,7 +10,7 @@ import { stmt } from "../db.ts"
  * A row holds a claim token only while claimed and a lease only while claimed or publishing, so a move clears what its new
  * state does not hold; the table's CHECKs (migration 0042) refuse a row that disagrees.
  */
-export type Fence = { readonly claim: string } | { readonly attempt: string; readonly check?: number }
+export type Fence = { readonly claim: string } | { readonly attempt: string; readonly check?: number; readonly settled?: number | undefined }
 
 /** The start of an UPDATE for `event` and the predicate on the states it may leave, for a write that is not fenced on one row (the sweeps). */
 export const transition = (event: PublicationEvent) => {
@@ -31,9 +31,11 @@ export const transition = (event: PublicationEvent) => {
 export const move = (event: PublicationEvent, id: string, fence: Fence, assignments: string, ...params: ReadonlyArray<unknown>) => {
   const { set, from } = transition(event)
   const check = "check" in fence && fence.check !== undefined ? ` AND check_count = ${Math.trunc(fence.check)}` : ""
+  // A look at an unconfirmed copy only counts at the row's own deadline.
+  const settled = "settled" in fence && fence.settled !== undefined ? ` AND next_check_at <= ${Math.trunc(fence.settled)}` : ""
 
   return stmt(
-    `${set}, updated_at = ?3${assignments ? `, ${assignments}` : ""} WHERE id = ?1 AND ${from} AND ${"claim" in fence ? "claim_token" : "attempt_id"} = ?2${check}`,
+    `${set}, updated_at = ?3${assignments ? `, ${assignments}` : ""} WHERE id = ?1 AND ${from} AND ${"claim" in fence ? "claim_token" : "attempt_id"} = ?2${check}${settled}`,
     id, "claim" in fence ? fence.claim : fence.attempt, Date.now(), ...params,
   )
 }

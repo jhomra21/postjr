@@ -131,6 +131,8 @@ export class WorkspaceEvents extends DurableObject<Env> {
 
     try {
       const { changed, next } = await Effect.runPromise(catchUp(Date.now(), workspaceId))
+      // What the sweep ended (an expired unconfirmed copy, a stuck publish) is told to the owner's endpoints like any other ending.
+      await Effect.runPromise(emitEndings(changed))
       // Publications are claimed and queued above, so the feed reads below, which take seconds, never delay one.
       await this.notify(changed.map(toEvent))
       const nextFeed = await Effect.runPromise(checkDueFeeds(workspaceId, Date.now()))
@@ -202,6 +204,10 @@ const notify = (workspaceId: string, events: ReadonlyArray<WorkspaceEvent>, wake
     Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))),
   )
 
+/** The webhook events for the publications among `rows` that reached a state with one. Every path that commits a publication's ending goes through here, so none can skip its webhook. */
+export const emitEndings = (rows: ReadonlyArray<Pick<ChangedRow, "id" | "state">>) =>
+  emitPublications(rows.flatMap((r) => (EVENT_STATES.has(r.state) ? [r.id] : [])))
+
 /** Tells open tabs that these publications changed, and arms the alarm at their next deadline. Call it after the change is committed. */
 export const announce = (publicationIds: ReadonlyArray<string>) =>
   publicationIds.length === 0
@@ -214,7 +220,7 @@ export const announce = (publicationIds: ReadonlyArray<string>) =>
         )
 
         // The publisher announces after every message, so this sees the same state again; an event is made once (webhook-events.ts).
-        yield* emitPublications(rows.filter((r) => EVENT_STATES.has(r.state)).map((r) => r.id))
+        yield* emitEndings(rows)
 
         yield* Effect.forEach(
           Map.groupBy(rows, (r) => r.workspace_id),

@@ -657,6 +657,9 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
 const sameContent = (a: SnapshotPart | undefined, b: SnapshotPart | undefined) =>
   a !== undefined && b !== undefined && JSON.stringify([a.text, a.images, a.video, a.items]) === JSON.stringify([b.text, b.images, b.video, b.items])
 
+/** What a copy must still hold, at the moment its parts are taken, for a retry to resume from it (publication unaliased). */
+const RESUMABLE = "deletion IS NULL"
+
 /**
  * Where a retry of a thread that stopped part way picks up: the latest failed, cancelled or waiting (scheduled) copy of
  * this post on this channel that has parts on the network, and how many of them (from the first) the new copy sends unchanged. An edited
@@ -669,7 +672,7 @@ const sentBefore = (postId: string, channelId: string, snapshot: Snapshot) =>
     if (!snapshot.thread) return null
 
     const failed = yield* first<{ id: string; snapshot_json: string }>(
-      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('failed', 'cancelled', 'scheduled') AND deletion IS NULL
+      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('failed', 'cancelled', 'scheduled') AND ${RESUMABLE}
          AND ${HAS_SENT_PARTS} ORDER BY created_at DESC, id DESC LIMIT 1`,
       postId, channelId,
     )
@@ -733,16 +736,24 @@ const planPublications = (o: {
           o.postId, target.id, now, o.token ?? null),
         stmt(
           `INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
-           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'scheduled', ?8, ?8
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6,
+                  CASE WHEN ?10 IS NOT NULL AND EXISTS (SELECT 1 FROM publication WHERE id = ?10 AND ${RESUMABLE}) THEN ?7 ELSE ?11 END,
+                  'scheduled', ?8, ?8
            WHERE ?9 IS NULL OR EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?9)`,
-          // A retry waits out the delay of the part it resumes at, counted from when the part before it went out.
-          id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), Math.max(o.dueAt, resume?.readyAt ?? 0), now, o.token ?? null,
+          // A retry waits out the delay of the part it resumes at, counted from when the part before it went out; one whose source was
+          // asked to be deleted since the read resumes nothing (below) and so starts at the time the owner chose.
+          id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), Math.max(o.dueAt, resume?.readyAt ?? 0), now, o.token ?? null, resume?.from ?? null, o.dueAt,
         ),
       )
 
-      // The earlier copy's parts move to this one, but only once it exists, so a lost race moves nothing.
+      // The earlier copy's parts move to this one, but only once it exists and only while nobody has asked to delete the earlier copy,
+      // so a lost race moves nothing and the new copy starts again from its first part.
       if (resume) {
-        statements.push(stmt("UPDATE publication_part SET publication_id = ?1 WHERE publication_id = ?2 AND idx < ?3 AND EXISTS (SELECT 1 FROM publication WHERE id = ?1)", id, resume.from, resume.count))
+        statements.push(stmt(
+          `UPDATE publication_part SET publication_id = ?1 WHERE publication_id = ?2 AND idx < ?3 AND EXISTS (SELECT 1 FROM publication WHERE id = ?1)
+             AND EXISTS (SELECT 1 FROM publication WHERE id = ?2 AND ${RESUMABLE})`,
+          id, resume.from, resume.count,
+        ))
       }
     }
 

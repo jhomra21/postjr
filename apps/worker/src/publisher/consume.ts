@@ -1,5 +1,5 @@
 import { gateGapMs, gateGivenUp, gateReason, hasGate, ownRepliesOnFirst } from "@postjr/domain/networks"
-import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs, RATE_LIMIT_PATIENCE_MS, UNCONFIRMED_PATIENCE_MS } from "@postjr/domain/publication"
+import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs, RATE_LIMIT_PATIENCE_MS } from "@postjr/domain/publication"
 import { type Adapter, Ambiguous, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
 import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
@@ -15,7 +15,7 @@ import { attempt as attemptWebhook } from "../webhook-delivery.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, MAX_DELAY_SECONDS, type Message } from "./messages.ts"
 import { type Fence, move, transition } from "./transitions.ts"
-import { lookEveryMs, settleMs } from "./due.ts"
+import { lookEveryMs, patienceMs, settleMs } from "./due.ts"
 
 /** One provider interaction (publish or resume) may take this long before it counts as ambiguous. */
 const PROVIDER_BUDGET_MS = 60_000
@@ -104,7 +104,8 @@ const withTokenRetry = <A>(adapter: Adapter, channelId: string, lease: string, f
  * Back to scheduled for another try, or failed when the budget is spent. A rate limit is the network asking for time, so it
  * does not spend the attempts (MAX_ATTEMPTS); its waits together stop at RATE_LIMIT_PATIENCE_MS instead.
  */
-const retryOrFail = (row: PublicationRow, attemptId: string, retryAt: number | null, message: string, rateLimited = false) => {
+const retryOrFail = (row: PublicationRow, attemptId: string, retryAt: number | null, message: string, rateLimited = false, lookedAt?: number) => {
+  const fence = { attempt: attemptId, settled: lookedAt }
   const now = Date.now()
   const at = retryAt ?? now + backoffMs(row.attempt_count, Math.random())
   const waited = row.rate_limit_wait_ms + (rateLimited ? Math.max(0, at - now) : 0)
@@ -112,7 +113,7 @@ const retryOrFail = (row: PublicationRow, attemptId: string, retryAt: number | n
 
   if (rateLimited ? waited > RATE_LIMIT_PATIENCE_MS : spent >= MAX_ATTEMPTS) {
     return move(
-      "fail", row.id, { attempt: attemptId }, "error_code = ?4, content_rejected = 0, error_message = ?5",
+      "fail", row.id, fence, "error_code = ?4, content_rejected = 0, error_message = ?5",
       rateLimited ? "rate_limit_exhausted" : "attempts_exhausted",
       truncate(
         rateLimited
@@ -123,7 +124,7 @@ const retryOrFail = (row: PublicationRow, attemptId: string, retryAt: number | n
   }
 
   return move(
-    "reschedule", row.id, { attempt: attemptId }, "due_at = ?4, error_message = ?5, rate_limit_attempts = ?6, rate_limit_wait_ms = ?7",
+    "reschedule", row.id, fence, "due_at = ?4, error_message = ?5, rate_limit_attempts = ?6, rate_limit_wait_ms = ?7",
     at, truncate(message), row.rate_limit_attempts + (rateLimited ? 1 : 0), waited,
   )
 }
@@ -158,11 +159,14 @@ const toUnconfirmed = (id: string, attemptId: string, message: string) => {
   return move("unconfirm", id, { attempt: attemptId }, "error_message = ?4, next_check_at = ?5, unconfirmed_since = ?3", truncate(message), now + settleMs())
 }
 
-/** Queues the look at an unconfirmed copy for when it is due; the sweep sends it again if this message is lost, and for waits longer than a queue delay. */
-const lookLater = (row: PublicationRow, ms: number) =>
-  ms > MAX_DELAY_SECONDS * 1000
+/**
+ * Queues the look at an unconfirmed copy for when it is due; the sweep sends it again if this message is lost, and for waits longer
+ * than a queue delay. The last look is at the copy's expiry (`ms` is 0 then): the sweep ends the copy, so no more looks are queued.
+ */
+const lookLater = (row: PublicationRow, attemptId: string, ms: number) =>
+  ms <= 0 || ms > MAX_DELAY_SECONDS * 1000
     ? Effect.void
-    : Effect.promise(() => env.PUBLISH_QUEUE.send({ kind: "reconcile", channelId: row.channel_id, publicationId: row.id }, { delaySeconds: delaySeconds(ms) }))
+    : Effect.promise(() => env.PUBLISH_QUEUE.send({ kind: "reconcile", channelId: row.channel_id, publicationId: row.id, attemptId }, { delaySeconds: delaySeconds(ms) }))
 
 /**
  * The provider will finish later. Park the row in `processing`, free the
@@ -276,7 +280,7 @@ const unconfirm = (row: PublicationRow, attemptId: string, fields: { status?: nu
   Effect.gen(function* () {
     const [, moved] = yield* batch([finishAttempt(attemptId, "ambiguous", fields), toUnconfirmed(row.id, attemptId, message)])
 
-    if (moved === 1) yield* lookLater(row, settleMs())
+    if (moved === 1) yield* lookLater(row, attemptId, settleMs())
   })
 
 /** Nothing reached the provider, so a failed refresh is never ambiguous. */
@@ -527,11 +531,13 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
  * until UNCONFIRMED_PATIENCE_MS has passed. Never retries without proof that the post does not exist,
  * and an absent answer before the settle wait is no proof: the write may still be committing.
  */
-const reconcile = (publicationId: string, lease: string) =>
+const reconcile = (publicationId: string, attemptId: string, sentFor: number, lease: string) =>
   Effect.gen(function* () {
     const row = yield* publication(publicationId)
+    const now = Math.max(Date.now(), sentFor)
 
-    if (!row || row.state !== "unconfirmed") return
+    // A message for another attempt or part, or one that arrives before the deadline, is not this copy's look; the deadline sends its own.
+    if (!row || row.state !== "unconfirmed" || row.attempt_id !== attemptId || row.next_check_at === null || row.next_check_at > now) return
     const attempt = yield* latestAttempt(row.id)
 
     if (!attempt) return
@@ -547,12 +553,12 @@ const reconcile = (publicationId: string, lease: string) =>
           ),
         ])
 
-        if (moved === 1) yield* lookLater(row, at - Date.now())
+        if (moved === 1) yield* lookLater(row, attempt.id, at - Date.now())
       })
 
     // Without working credentials, or with an answer that settles nothing, the owner is told and the look comes again. The last look is at the expiry.
     const waitForOwner = (reason: string) =>
-      lookAt(Math.min(Date.now() + lookEveryMs(), row.unconfirmed_since! + UNCONFIRMED_PATIENCE_MS), truncate(labeled(row, `Needs review: ${reason}`)))
+      lookAt(Math.min(Date.now() + lookEveryMs(), row.unconfirmed_since! + patienceMs()), truncate(labeled(row, `Needs review: ${reason}`)))
 
     if (channel.status !== "active") return yield* waitForOwner(`reconnect ${channel.handle} so PostJr can check whether this was published.`)
     const adapter = adapterFor(channel.network)
@@ -580,7 +586,8 @@ const reconcile = (publicationId: string, lease: string) =>
           // Nothing waits on an unconfirmed row, so arm the retry before committing it.
           const retryAt = Date.now() + backoffMs(row.attempt_count, Math.random())
           yield* armBefore(row.workspace_id, retryAt)
-          yield* batch([retryOrFail(row, attempt.id, retryAt, "The provider has no record of the post; trying again.")])
+          // The write itself needs the deadline to have passed, so a row that moved on since the look read it changes nothing.
+          yield* batch([retryOrFail(row, attempt.id, retryAt, "The provider has no record of the post; trying again.", false, now)])
         }),
       Unknown: ({ reason }) => waitForOwner(reason),
     })
@@ -659,7 +666,7 @@ const consume = (message: Message) =>
           case "check":
             return check(message.publicationId, message.checkCount, lease)
           case "reconcile":
-            return reconcile(message.publicationId, lease)
+            return reconcile(message.publicationId, message.attemptId, message.at ?? 0, lease)
           case "delete":
             return deleteFromNetwork(message.publicationId, lease)
           case "refresh":

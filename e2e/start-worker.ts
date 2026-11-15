@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { SMTP_ACCOUNT } from "./fake/smtp.ts"
+import { fakeSettings } from "./fake-settings.ts"
 import { stopProcessTree } from "./process-tree.ts"
 
 const here = import.meta.dirname
@@ -72,14 +73,7 @@ const child = spawn("bun", [
     BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-use",
     J_POST_MASTER_KEY: readFileSync(masterKey, "utf8").trim(),
     J_POST_MASTER_KEY_PREVIOUS: existsSync(previousKey) ? readFileSync(previousKey, "utf8").trim() : "",
-    FAKE_PROVIDER_URL: process.env.FAKE_PROVIDER_URL ?? "http://127.0.0.1:4311",
-    FAKE_PROVIDER_TIMEOUT_MS: process.env.FAKE_PROVIDER_TIMEOUT_MS ?? "6000",
-    // Only the restart test sets it.
-    FAKE_CHANNEL_LEASE_MS: process.env.FAKE_CHANNEL_LEASE_MS ?? "",
-    // The first look at a copy whose answer was lost waits RECONCILE_SETTLE_MS (5 minutes) in production.
-    FAKE_RECONCILE_MS: process.env.FAKE_RECONCILE_MS ?? "1000",
-    // Only the cost harness (e2e/cost) sets it.
-    FAKE_METER: process.env.FAKE_METER ?? "",
+    ...fakeSettings(process.env),
     // The suite shares workspaces and addresses across parallel tests, so every limit is out of reach unless abuse-limits.spec.ts starts an instance with its own E2E_LIMITS.
     // Not with the fake network cleared: a stack without it must start as production does, and alchemy refuses FAKE_LIMITS there.
     FAKE_LIMITS: process.env.FAKE_PROVIDER_URL === "" ? "" : (process.env.E2E_LIMITS ?? JSON.stringify(unreachableLimits)),
