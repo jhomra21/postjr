@@ -124,6 +124,8 @@ export default Alchemy.Stack(
         LINKEDIN_CLIENT_SECRET: optional("LINKEDIN_CLIENT_SECRET"),
         YOUTUBE_CLIENT_ID: optional("YOUTUBE_CLIENT_ID"),
         YOUTUBE_CLIENT_SECRET: optional("YOUTUBE_CLIENT_SECRET"),
+        PINTEREST_CLIENT_ID: optional("PINTEREST_CLIENT_ID"),
+        PINTEREST_CLIENT_SECRET: optional("PINTEREST_CLIENT_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
         SUPPORT_EMAIL: optional("SUPPORT_EMAIL"),
         // Billing is off while STRIPE_SECRET_KEY is empty (apps/worker/src/billing.ts).

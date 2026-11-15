@@ -208,6 +208,13 @@ export const getGroups = kept((): Promise<ReadonlyArray<Group>> => run((c) => c.
 
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
+
+/** A Pinterest account's boards, and the sections of `boardId` when it is not empty, read from Pinterest each time the composer shows them: Pinterest's guidelines forbid keeping them. */
+export const getPinterestBoards = query(
+  (channelId: string, boardId: string) => run((c) => c.channels.pinterestBoards({ params: { id: channelId }, query: boardId ? { boardId } : {} })),
+  "pinterest-boards",
+)
+
 export const getApiKeys = kept((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
 export const getWebhooks = kept((): Promise<ReadonlyArray<WebhookEndpoint>> => run((c) => c.webhooks.list()), "webhooks")
 

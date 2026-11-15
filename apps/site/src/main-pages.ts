@@ -31,7 +31,7 @@ const networkChips = () => `<ul class="chips">${NETWORK_PAGES.map((n) => `<li><a
 const HOME_FAQ: Faq = [
   ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes at that time."],
   ["How much does PostJr cost?", "$29 a month for up to 6 connected accounts. You start with 7 days free. A card is required, and it is charged on day 7."],
-  ["Which networks does PostJr publish to?", "X, Bluesky, Mastodon, LinkedIn (personal profiles) and TikTok. Threads, Instagram, Facebook and YouTube Shorts are coming soon, once Meta and Google approve the apps."],
+  ["Which networks does PostJr publish to?", "X, Bluesky, Mastodon, LinkedIn (personal profiles) and TikTok. Threads, Instagram, Facebook, YouTube Shorts and Pinterest are coming soon, once Meta, Google and Pinterest approve the apps."],
   ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude Code, Codex or ChatGPT, sign in once, and ask. The same API is open to scripts through API keys."],
   ["Does PostJr post when my computer is off?", "Yes. Publishing runs on Cloudflare, so no tab or laptop has to be open at the time."],
 ]
@@ -174,7 +174,7 @@ export const pricingPage = (): Page => ({
 
       <section aria-labelledby="not">
         <h2 id="not">What the plan does not include</h2>
-        <p>PostJr is a scheduler, and it is small on purpose. It has no analytics, no inbox for comments, no AI writing or image tools, and no team seats: one person owns a workspace. It does not publish to Facebook, YouTube or Pinterest.</p>
+        <p>PostJr is a scheduler, and it is small on purpose. It has no analytics, no inbox for comments, no AI writing or image tools, and no team seats: one person owns a workspace. It does not publish to Facebook.</p>
         <p>If you need those, <a href="/alternatives">compare the alternatives</a>. We list what each one costs, as of ${CHECKED}.</p>
       </section>
 
@@ -239,7 +239,7 @@ export const featuresPage = (): Page => ({
           <li>No inbox for comments and messages.</li>
           <li>No AI writing or image tools.</li>
           <li>No team seats. One person owns a workspace.</li>
-          <li>No Facebook, YouTube or Pinterest.</li>
+          <li>No Facebook.</li>
         </ul>
         <p>See how that compares with <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
       </section>

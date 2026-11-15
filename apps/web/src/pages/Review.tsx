@@ -37,6 +37,7 @@ const draftOf = (page: Page): Draft => ({
   mediaOverrides: {},
   tiktok: {},
   youtube: {},
+  pinterest: {},
   xCommunity: {},
   selected: [],
   shortenLinks: false,

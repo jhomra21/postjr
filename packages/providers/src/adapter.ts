@@ -251,4 +251,11 @@ export interface Adapter {
   readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>
   /** TikTok only: the account's posting options, which the composer shows before each post. */
   readonly creatorInfo?: (credentials: Credentials) => Effect.Effect<TikTokCreator, PublishError>
+  /** Pinterest only: the account's boards, and the sections of `boardId` when given, read now for the composer's choice. */
+  readonly boards?: (credentials: Credentials, boardId?: string) => Effect.Effect<PinterestBoards, PublishError>
+}
+
+export interface PinterestBoards {
+  readonly boards: ReadonlyArray<{ readonly id: string; readonly name: string; readonly privacy: string }>
+  readonly sections: ReadonlyArray<{ readonly id: string; readonly name: string }>
 }

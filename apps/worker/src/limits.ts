@@ -27,6 +27,8 @@ export const limits = {
   xPerDayTrial: pick("xPerDayTrial", ABUSE.xPerDayTrial),
   youtubePerDay: pick("youtubePerDay", ABUSE.youtubePerDay),
   youtubePerDayTrial: pick("youtubePerDayTrial", ABUSE.youtubePerDayTrial),
+  pinterestPerDay: pick("pinterestPerDay", ABUSE.pinterestPerDay),
+  pinterestPerDayTrial: pick("pinterestPerDayTrial", ABUSE.pinterestPerDayTrial),
 } satisfies Record<keyof typeof ABUSE, number>
 
 export const DAY_MS = 86_400_000

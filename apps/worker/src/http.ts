@@ -27,7 +27,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
 import { billingStatus, startCheckout, startPortal } from "./billing.ts"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
-import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, metaLive, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
+import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, metaLive, pinterestBoards, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
 import { connectFailed, finishMastodonConnect, finishOAuthConnect, type Outcome, startMastodonAt, startOAuthFor, wrongAccount } from "./connect.ts"
 import { randomToken, sha256Hex } from "./crypto.ts"
 import { all, first, run } from "./db.ts"
@@ -103,7 +103,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       mail: mailEnabled(),
-      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube") },
+      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube"), pinterest: registry.has("pinterest") },
       metaLive,
       siteUrl,
       testNetwork: registry.has("fake"),
@@ -274,6 +274,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       }),
     )
     .handle("tiktok", ({ params }) => inWorkspace((workspaceId) => tiktokCreator(workspaceId, params.id)))
+    .handle("pinterestBoards", ({ params, query }) => inWorkspace((workspaceId) => pinterestBoards(workspaceId, params.id, query.boardId)))
     .handle("disconnect", ({ params }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace

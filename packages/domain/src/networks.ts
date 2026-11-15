@@ -1,6 +1,6 @@
-import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, linkedinLength, mastodonLength, utf8Bytes, xLength } from "./text.ts"
+import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, linkedinLength, linksIn, mastodonLength, utf8Bytes, xLength } from "./text.ts"
 
-export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube"] as const
+export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube", "pinterest"] as const
 
 export type Network = (typeof Networks)[number]
 
@@ -9,7 +9,7 @@ export type Network = (typeof Networks)[number]
  * the networks it shares; the test network's is for local runs. YouTube's is PostJr's own: every upload spends one of the
  * project's 100 a day (docs/networks/youtube.md).
  */
-export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6 }
+export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6, pinterest: 25 }
 
 /**
  * Networks whose APIs cannot delete a post. The owner deletes such a copy in
@@ -118,6 +118,7 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   mastodon: "Mastodon connects the account signed in on that server in this browser. For another account, sign out there first.",
   linkedin: "LinkedIn connects the account signed in on linkedin.com in this browser. For another account, sign out there first. LinkedIn asks you to connect again every 60 days.",
   youtube: "YouTube connects a channel of the Google account you choose. If the account has several channels, Google asks which one.",
+  pinterest: "Pinterest connects the account signed in on pinterest.com in this browser. For another account, sign out there first. You choose the board for each Pin when you write it.",
 }
 
 export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
@@ -260,10 +261,46 @@ export const youtubeProblems = (settings: YouTubeSettings | undefined): Readonly
   ...(settings?.madeForKids === undefined ? ["Say whether this YouTube Short is made for kids."] : []),
 ]
 
-/** Per-network settings of one post: TikTok's and YouTube's required choices, and the X Community an X post goes to. */
+/**
+ * Where a Pin goes: a board of the account (required, no default) and, optionally, one of its sections. Ids only: Pinterest's
+ * developer guidelines forbid keeping what the API returns, so board names are read again each time they are shown.
+ */
+export interface PinterestSettings {
+  readonly boardId?: string | undefined
+  readonly boardSectionId?: string | null | undefined
+}
+
+export const PINTEREST_TITLE_MAX = 100
+export const PINTEREST_DESCRIPTION_MAX = 800
+export const PINTEREST_LINK_MAX = 2048
+export const PINTEREST_ALT_MAX = 500
+
+/** Carousel of 2 to 5 images (multiple_image_urls); one image goes as image_url. */
+export const PINTEREST_CAROUSEL_MAX = 5
+
+/**
+ * A Pin's title, description and destination link from the post's text. The title is the first line cut to 100 characters.
+ * The description is the lines after it when the first line fits the title and something follows; otherwise the whole text,
+ * so a long first line is never lost. The link is the first http(s) address in the text, which stays in the text too.
+ */
+export const pinterestPin = (text: string) => {
+  const trimmed = text.trim()
+  const firstLine = trimmed.split(/\r?\n/, 1)[0]!.trim()
+  const title = youtubeTitle(trimmed)
+  const rest = trimmed.slice(trimmed.indexOf(firstLine) + firstLine.length).trim()
+
+  return { title, description: title === firstLine && rest !== "" ? rest : trimmed, link: linksIn(trimmed)[0] ?? null }
+}
+
+/** What the API refuses in a post's Pinterest choices, as messages. */
+export const pinterestProblems = (settings: PinterestSettings | undefined): ReadonlyArray<string> =>
+  settings?.boardId ? [] : ["Choose a board for this Pin."]
+
+/** Per-network settings of one post: TikTok's, YouTube's and Pinterest's required choices, and the X Community an X post goes to. */
 export interface PostSettings {
   readonly tiktok?: TikTokSettings | undefined
   readonly youtube?: YouTubeSettings | undefined
+  readonly pinterest?: PinterestSettings | undefined
   /** An X Community's id (the digits); see `xCommunityIdOf`. */
   readonly xCommunityId?: string | undefined
   /** When this account's later parts go: replaces the timing of each part, so one network can differ from the rest. */
@@ -553,6 +590,22 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         imagePixels: null,
         gifPixels: null,
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: YOUTUBE_SHORT_MAX_MS, maxPixels: null, squareOrTaller: true },
+      }
+    case "pinterest":
+      // Pinterest API v5: create Pin, media upload and Pin specs (developers.pinterest.com, help.pinterest.com, 2026-11).
+      return {
+        label: "Pinterest",
+        // The description is what the counter measures; the title is cut, never refused (see `pinterestPin`).
+        maxChars: PINTEREST_DESCRIPTION_MAX,
+        length: (text) => pinterestPin(text).description.length,
+        extra: (text) => ((pinterestPin(text).link?.length ?? 0) > PINTEREST_LINK_MAX ? `Pinterest allows a link of up to ${PINTEREST_LINK_MAX} characters.` : undefined),
+        maxImages: PINTEREST_CAROUSEL_MAX,
+        requiresMedia: true,
+        imageMimes: new Set(["image/jpeg", "image/png"]),
+        imageBytes: 20 * 1024 * 1024,
+        imagePixels: null,
+        gifPixels: null,
+        video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 15 * 60_000, minDurationMs: 4000, maxPixels: null },
       }
   }
 }

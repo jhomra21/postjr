@@ -61,6 +61,9 @@ export interface Env {
    */
   readonly YOUTUBE_CLIENT_ID?: string
   readonly YOUTUBE_CLIENT_SECRET?: string
+  /** The Pinterest app's id and secret (developers.pinterest.com/apps). Pinterest is offered only when both are set. See docs/networks/pinterest.md. */
+  readonly PINTEREST_CLIENT_ID?: string
+  readonly PINTEREST_CLIENT_SECRET?: string
   /** Sender of password reset and verification mail, ASCII only, e.g. "PostJr <auth@postjr.com>". Gmail keeps it only when it is a verified send-as alias of SMTP_USER. Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Where "Help and feedback" requests are emailed; support@postjr.com when empty. Needs mail (above); without it requests are only stored. */

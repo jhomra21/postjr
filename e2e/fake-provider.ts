@@ -31,6 +31,9 @@
  *
  * POST /__youtube/revoke?handle= ends the handle's YouTube grant: its access and refresh tokens are refused from then on.
  *
+ * POST /__pinterest/revoke?handle= ends the handle's Pinterest grant, and POST /__pinterest/deny-boards?handle= makes its board reads
+ * answer 403 PINNER_DATA_ACCESS_DENIED (e2e/fake/pinterest.ts).
+ *
  * GET /__tiktok/refresh-token?handle= and /__x/refresh-token?handle= answer
  * the handle's newest TikTok or X refresh token, so a test can use it up as
  * a lost refresh answer would.
@@ -62,6 +65,7 @@ import { threadsFake } from "./fake/threads.ts"
 import { tiktokFake } from "./fake/tiktok.ts"
 import { xFake } from "./fake/x.ts"
 import { youtubeFake } from "./fake/youtube.ts"
+import { pinterestFake } from "./fake/pinterest.ts"
 
 type Publish = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
@@ -223,6 +227,7 @@ const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 const x = xFake({ behaviorOf, receipt, hang, port, countsOf })
 const linkedin = linkedinFake({ behaviorOf, receipt, hang, port })
 const youtube = youtubeFake({ behaviorOf, receipt, hang, port })
+const pinterest = pinterestFake({ behaviorOf, receipt, hang, port })
 const mastodon = mastodonFake({ behaviorOf, receipt, port, countsOf })
 const bluesky = blueskyFake({ behaviorOf, receipt, countsOf })
 const feeds = feedsFake()
@@ -293,6 +298,7 @@ const server = Bun.serve({
       x.reset()
       linkedin.reset()
       youtube.reset()
+      pinterest.reset()
       mastodon.reset()
       bluesky.reset()
       feeds.reset()
@@ -315,7 +321,7 @@ const server = Bun.serve({
       return Response.json({ id, ...countsOf(id) })
     }
 
-    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...youtube.posts(), ...mastodon.posts(), ...bluesky.posts()] })
+    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...youtube.posts(), ...pinterest.posts(), ...mastodon.posts(), ...bluesky.posts()] })
 
     if (route === "POST /__mastodon/down") {
       mastodon.down(url.searchParams.get("domain") ?? "")
@@ -333,6 +339,15 @@ const server = Bun.serve({
       return Response.json({ ok: true })
     }
 
+    if (route === "POST /__pinterest/revoke" || route === "POST /__pinterest/deny-boards") {
+      const handle = url.searchParams.get("handle") ?? ""
+
+      if (url.pathname.endsWith("/revoke")) pinterest.revoke(handle)
+      else pinterest.denyBoards(handle)
+
+      return Response.json({ ok: true })
+    }
+
     if (url.pathname.startsWith("/threads/")) return threads.handle(req, url)
 
     if (url.pathname.startsWith("/instagram/")) return instagram.handle(req, url)
@@ -344,6 +359,8 @@ const server = Bun.serve({
     if (url.pathname.startsWith("/linkedin/")) return linkedin.handle(req, url)
 
     if (url.pathname.startsWith("/youtube/")) return youtube.handle(req, url)
+
+    if (url.pathname.startsWith("/pinterest/")) return pinterest.handle(req, url)
 
     if (url.pathname.startsWith("/mastodon/")) return mastodon.handle(req, url)
 

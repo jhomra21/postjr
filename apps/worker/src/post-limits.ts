@@ -89,6 +89,7 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
     const workspaceCaps = [
       { network: "x", noun: "X posts", to: "X accounts", cap: limits.xPerDay, trialCap: limits.xPerDayTrial },
       { network: "youtube", noun: "YouTube Shorts", to: "YouTube channels", cap: limits.youtubePerDay, trialCap: limits.youtubePerDayTrial },
+      { network: "pinterest", noun: "Pins", to: "Pinterest accounts", cap: limits.pinterestPerDay, trialCap: limits.pinterestPerDayTrial },
     ] as const
 
     for (const capped of workspaceCaps) {

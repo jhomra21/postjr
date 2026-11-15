@@ -10,7 +10,8 @@ import { AccountMark } from "../Marks.tsx"
 import { MOCKED, NetworkMock } from "./NetworkMock.tsx"
 import { MediaGrid } from "./PreviewMedia.tsx"
 import { tiktokDraft, TikTokPrivacyInline, type TikTokDraft } from "../TikTokSettings.tsx"
-import { tiktokProblems, youtubeProblems } from "@postjr/domain/networks"
+import { pinterestProblems, tiktokProblems, youtubeProblems } from "@postjr/domain/networks"
+import { pinterestDraft, PinterestBoardsInline, type PinterestDraft } from "../PinterestSettings.tsx"
 import { youtubeDraft, YouTubeKidsInline, YouTubePrivacyInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
 import { Button } from "../../ui/button.tsx"
 
@@ -49,6 +50,8 @@ export const Preview = (props: {
   readonly onTikTok?: (patch: Partial<TikTokDraft>) => void
   /** Changes this YouTube account's choices; its "who can see it" is a select in the footer like TikTok's. */
   readonly onYouTube?: (patch: Partial<YouTubeDraft>) => void
+  /** Changes this Pinterest account's board and section; the board is a select in the footer, with no default. */
+  readonly onPinterest?: (patch: Partial<PinterestDraft>) => void
   /** The review page's view: images at their network's shape up to 360px tall, with a link to the whole image. */
   readonly inspect?: boolean
   /** Sits under a strip of tabs: the card's top edge is the strip's bottom, so its top corners are square. */
@@ -61,7 +64,8 @@ export const Preview = (props: {
   /** TikTok's "who can see it" and YouTube's two choices are made in this card's footer, so they are not also error lines. */
   const tiktokHere = () => props.onTikTok !== undefined && network() === "tiktok"
   const youtubeHere = () => props.onYouTube !== undefined && network() === "youtube"
-  const chosenHere = (): ReadonlyArray<string> => (tiktokHere() ? tiktokProblems(undefined).slice(0, 1) : youtubeHere() ? youtubeProblems(undefined) : [])
+  const pinterestHere = () => props.onPinterest !== undefined && network() === "pinterest"
+  const chosenHere = (): ReadonlyArray<string> => (tiktokHere() ? tiktokProblems(undefined).slice(0, 1) : youtubeHere() ? youtubeProblems(undefined) : pinterestHere() ? pinterestProblems(undefined) : [])
   const issues = () => (props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft).filter((issue) => !chosenHere().includes(issue)) : [])
   /** What is wrong, said once in the header; numbers live in the editor's footer. A reviewer's card has none. */
   const status = () => (props.onText ? statusOf(props.channel, props.draft) : null)
@@ -259,6 +263,9 @@ export const Preview = (props: {
               Made for kids
               <YouTubeKidsInline draft={props.draft.youtube[props.channel.id] ?? youtubeDraft()} onChange={(patch) => props.onYouTube?.(patch)} />
             </label>
+          </Show>
+          <Show when={pinterestHere()}>
+            <PinterestBoardsInline channel={props.channel} draft={props.draft.pinterest[props.channel.id] ?? pinterestDraft()} onChange={(patch) => props.onPinterest?.(patch)} />
           </Show>
           <Show when={props.onEdit}>
             <button class="ml-auto rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>

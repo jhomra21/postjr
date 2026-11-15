@@ -5,6 +5,7 @@ import { fakeAdapter } from "./fake.ts"
 import { instagramAdapter } from "./instagram.ts"
 import { linkedinAdapter } from "./linkedin.ts"
 import { mastodonAdapter, useFakeMastodon } from "./mastodon.ts"
+import { pinterestAdapter } from "./pinterest.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
 import { youtubeAdapter } from "./youtube.ts"
@@ -32,6 +33,8 @@ export interface AdapterConfig {
   readonly linkedin?: AppCredentials | undefined
   /** The Google OAuth client for YouTube Shorts (not the sign-in client). */
   readonly youtube?: AppCredentials | undefined
+  /** The Pinterest app's id and secret. */
+  readonly pinterest?: AppCredentials | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -102,6 +105,16 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       tokenHost: fake ? `${fake}/youtube` : "https://oauth2.googleapis.com",
       // The smallest chunk YouTube takes, so the fake's short clip goes up in two requests.
       ...(fake && { chunkBytes: 256 * 1024 }),
+      ...quick,
+    }))
+  }
+
+  if (config.pinterest) {
+    all.push(pinterestAdapter({
+      clientId: config.pinterest.id,
+      clientSecret: config.pinterest.secret,
+      apiHost: fake ? `${fake}/pinterest` : "https://api.pinterest.com",
+      authHost: fake ? `${fake}/pinterest` : "https://www.pinterest.com",
       ...quick,
     }))
   }

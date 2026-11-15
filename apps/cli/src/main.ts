@@ -138,7 +138,7 @@ const repeatOf = (f: RepeatFlags): Effect.Effect<RepeatRule | undefined, BadUsag
 /** The JSON in a file, as the contract's own input. The API checks it when the call encodes it. */
 const jsonFile = (file: string) => local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8")))
 
-const postFile = Flag.String("file").pipe(Flag.optional, Flag.withDescription("A JSON file with the whole post input (variants, TikTok and YouTube settings, canvas, notes, plannedAt, ...), as POST /v1/posts takes it, in place of the text and flags"))
+const postFile = Flag.String("file").pipe(Flag.optional, Flag.withDescription("A JSON file with the whole post input (variants, TikTok, YouTube and Pinterest settings, canvas, notes, plannedAt, ...), as POST /v1/posts takes it, in place of the text and flags"))
 
 /** A schedule from --channel and --at; --at alone is a mistake, not a draft. */
 const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>, repeat?: RepeatRule): Effect.Effect<typeof ScheduleInput.Type | undefined, BadUsage> =>
@@ -179,6 +179,11 @@ const channelsCommand = Command.make("channels").pipe(
     Command.make("list", {}, () => out((c) => c.channels.list())),
     Command.make("check", { id }, ({ id }) => out((c) => c.channels.check({ params: { id } }))),
     Command.make("tiktok", { id }, ({ id }) => out((c) => c.channels.tiktok({ params: { id } }))).pipe(Command.withDescription("A TikTok channel's posting options: privacy levels, limits, and canInbox (whether a draft can be sent to its TikTok inbox; false means reconnect the channel)")),
+    Command.make(
+      "pinterest-boards",
+      { id, board: Flag.String("board").pipe(Flag.optional, Flag.withDescription("Also list this board's sections")) },
+      ({ id, board }) => out((c) => c.channels.pinterestBoards({ params: { id }, query: { boardId: opt(board) } })),
+    ).pipe(Command.withDescription("A Pinterest channel's boards, read from Pinterest now; choose one as pinterest.boardId in the post file")),
     Command.make(
       "add-bluesky",
       { identifier: Flag.String("identifier"), service: Flag.String("service").pipe(Flag.optional), channel: Flag.String("channel").pipe(Flag.optional, Flag.withDescription("Reconnect this channel")) },
