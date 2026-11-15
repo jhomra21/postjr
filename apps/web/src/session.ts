@@ -15,6 +15,18 @@ export const signOut = async () => {
   window.location.assign("/")
 }
 
+/**
+ * Starts a GitHub or Google sign-in: the client leaves the page for the provider's address. Throws when it could not, so the button that
+ * waits is freed: an answer with no address to go to would otherwise leave the page waiting for a redirect that never comes.
+ */
+export const signInWithProvider = async (provider: "github" | "google", callbackURL: string) => {
+  const result = await authClient.signIn.social({ provider, callbackURL })
+
+  if (result?.error) throw new Error(result.error.message ?? "That did not work. Try again.")
+
+  if (!result?.data?.url) throw new Error("The sign-in page did not open. Try again.")
+}
+
 type SessionState = ReturnType<typeof authClient.useSession.get>
 
 /**

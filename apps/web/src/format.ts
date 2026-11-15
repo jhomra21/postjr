@@ -279,8 +279,10 @@ export const inInbox = (p: Pick<Publication, "state" | "deletion" | "betweenPart
 /** A copy's state in words. Use this instead of `STATE_LABELS[shownState(p)]` wherever a copy is named. */
 export const stateLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox">) => (inInbox(p) ? INBOX_LABEL : STATE_LABELS[shownState(p)])
 
-/** Work the network is doing now: its copy shows live progress. */
-export const isInFlight = (state: ShownState) => state === "claimed" || state === "publishing" || state === "processing"
+const IN_FLIGHT = new Set<string>(["claimed", "publishing", "processing"])
+
+/** Work the network is doing now: its copy shows live progress. Takes a copy's own state, a shown one or a live event's. */
+export const isInFlight = (state: string) => IN_FLIGHT.has(state)
 
 /** What an in-flight copy is doing, in a few words: sending its media, waiting on the network to process it, or just publishing. Any other state keeps its own word. */
 export const stageLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "network" | "media" | "inbox">) => {

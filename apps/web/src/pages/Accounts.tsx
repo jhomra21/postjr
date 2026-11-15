@@ -496,6 +496,10 @@ export const Accounts = () => {
   const groups = createMemo(() => getGroups())
   const health = createMemo(() => getHealth())
   const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string }>()
+  // What the consent page sent back is read once and taken out of the address, so a reload does not show the same banner again.
+  const landed = { error: search.error, connected: search.connected, reconnected: search.reconnected }
+
+  if (landed.error || landed.connected || landed.reconnected) history.replaceState(null, "", location.pathname)
   const broken = () => channels().filter((c) => c.status === "needs_reconnect").length
   // Accounts that need reconnecting lead the list; the rest keep their order.
   const sorted = () => channels().toSorted((a, b) => Number(b.status === "needs_reconnect") - Number(a.status === "needs_reconnect"))
@@ -528,10 +532,10 @@ export const Accounts = () => {
 
   // Names the account that came back, so a sign-in as the wrong account is seen at once.
   const outcome = () => {
-    const id = search.reconnected ?? search.connected
+    const id = landed.reconnected ?? landed.connected
     const channel = id ? channels().find((c) => c.id === id) : undefined
 
-    return channel ? `${search.reconnected ? "Reconnected" : "Connected"} ${channelName(channel)}.` : null
+    return channel ? `${landed.reconnected ? "Reconnected" : "Connected"} ${channelName(channel)}.` : null
   }
 
   return (
@@ -552,7 +556,7 @@ export const Accounts = () => {
         <AddAccount />
       </PageHeader>
       <PageBody template="split" class="space-y-8">
-        <Show when={search.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
+        <Show when={landed.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
           {/* From 1200px: the connected accounts and then Groups at the left, Add an account in a side column; below that one column in the same order. */}
           <div class="space-y-8 min-[75rem]:grid min-[75rem]:grid-cols-[minmax(520px,1fr)_360px] min-[100rem]:grid-cols-[minmax(520px,1fr)_420px] min-[75rem]:items-start min-[75rem]:gap-x-6 min-[75rem]:space-y-0">

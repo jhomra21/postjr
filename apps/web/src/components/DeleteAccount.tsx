@@ -5,7 +5,7 @@ import { NETWORK_LABELS } from "../format.ts"
 import { isLive, isMarkable } from "./DeletePost.tsx"
 import { SignInAgain } from "./SignInAgain.tsx"
 import { authClient } from "../session.ts"
-import { field } from "../form.ts"
+import { field, onPageRestored } from "../form.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
@@ -32,22 +32,39 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
   /** Why the button is off, written next to it. */
   const blocked = () => (deleting() > 0 ? "Posts are still being deleted." : confirm() !== "DELETE" ? "Type DELETE to enable." : null)
 
-  const run = async (label: string, work: () => Promise<void>) => {
+  /** `leaving` is for the call that ends by leaving the page: the dialog stays busy after it succeeds, until the browser is gone. */
+  const run = async (label: string, work: () => Promise<void>, leaving = false) => {
+    let ok = false
     setBusy(label)
     setError(null)
 
     try {
       await work()
+      ok = true
     } catch (e) {
       setError(messageOf(e))
     } finally {
-      setBusy(null)
+      if (!(leaving && ok)) setBusy(null)
     }
   }
 
+  onPageRestored(() => setBusy(null))
+
+  /** Every copy is tried, so one the network refuses does not keep the rest from going. */
   const removeLive = () =>
     run("Deleting posts from the networks…", async () => {
-      for (const p of live()) await api.deletePublication(p.id)
+      const copies = live()
+      const refusals: Array<string> = []
+
+      for (const p of copies) {
+        try {
+          await api.deletePublication(p.id)
+        } catch (e) {
+          refusals.push(messageOf(e))
+        }
+      }
+
+      if (refusals.length > 0) throw new Error(`${refusals.length} of ${copies.length} posts could not be deleted from the networks. ${refusals[0]}`)
     })
 
   /** Signs out locally once the server has deleted the account; the sign-in screen follows. */
@@ -61,7 +78,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
       }
 
       location.assign("/")
-    })
+    }, true)
 
   /** Closing starts the next opening clean: nothing typed or failed carries over. */
   const onOpenChange = (open: boolean) => {

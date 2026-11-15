@@ -2,8 +2,9 @@ import type { Publication } from "@postjr/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage } from "@postjr/domain/networks"
 import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { api, getChannels, messageOf } from "../api.ts"
+import { api, getChannels } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
+import { useAction } from "../form.ts"
 import { channelName, excerpt, fixLabel, formatDateTime, inInbox, NETWORK_LABELS, partsStatus, partStates, type ShownState, shownState, STATE_BADGES, STATE_LABELS, stageLabel, worstLabel, worstState } from "../format.ts"
 import { type AccountChannel, Account, AccountSet } from "./Account.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
@@ -119,16 +120,8 @@ export const AccountsToggle = (props: { readonly open: boolean; readonly account
 
 /** The note and the action for a copy PostJr cannot delete itself. */
 export const MarkDeleted = (props: { publication: Publication }) => {
-  const [busy, setBusy] = createSignal(false)
-  const [error, setError] = createSignal<string | null>(null)
-
-  const mark = () => {
-    setBusy(true)
-    setError(null)
-    api.markDeleted(props.publication.id)
-      .catch((cause: unknown) => setError(messageOf(cause)))
-      .finally(() => setBusy(false))
-  }
+  const { busy, error, run } = useAction()
+  const mark = () => void run(() => api.markDeleted(props.publication.id))
 
   return (
     <div class="t-meta mt-2 flex flex-wrap items-center gap-3">
@@ -143,17 +136,9 @@ export const MarkDeleted = (props: { publication: Publication }) => {
 export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   const p = () => props.publication
   const [url, setUrl] = createSignal("")
-  const [busy, setBusy] = createSignal(false)
-  const [error, setError] = createSignal<string | null>(null)
-
-  const run = (resolution: { url: string } | { retry: true } | { cancel: true }) => {
-    if (busy()) return
-    setBusy(true)
-    setError(null)
-    api.resolve(p().id, resolution)
-      .catch((cause: unknown) => setError(messageOf(cause)))
-      .finally(() => setBusy(false))
-  }
+  const action = useAction()
+  const { busy, error } = action
+  const run = (resolution: { url: string } | { retry: true } | { cancel: true }) => void action.run(() => api.resolve(p().id, resolution))
 
   return (
     <div class="t-meta mt-3 space-y-2 rounded-field bg-notice p-3 text-notice-ink [overflow-wrap:anywhere]">
@@ -203,8 +188,8 @@ interface Selection {
  */
 const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf: (p: Publication) => AccountChannel; superseded: (copy: Publication) => boolean; quiet: ReadonlySet<string>; selection?: Selection }) => {
   const p = () => props.publication
-  const [error, setError] = createSignal<string | null>(null)
-  const [busy, setBusy] = createSignal(false)
+  const action = useAction()
+  const { busy, error } = action
   const [confirming, setConfirming] = createSignal(false)
   const network = () => NETWORK_LABELS[p().network]
   const deletable = () => !busy() && isLive(p())
@@ -212,14 +197,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
   // The network refused an earlier delete the person already confirmed: trying again asks nothing more.
   const retrying = () => p().deletion === "failed"
 
-  const run = <A,>(action: () => Promise<A>) => {
-    if (busy()) return
-    setBusy(true)
-    setError(null)
-    action()
-      .catch((cause: unknown) => setError(messageOf(cause)))
-      .finally(() => setBusy(false))
-  }
+  const run = <A,>(work: () => Promise<A>) => void action.run(work)
 
   const deleteAction = (): ReadonlyArray<MenuAction> => {
     if (!deletable() || confirming()) return []
@@ -348,17 +326,8 @@ const sharedFailures = (copies: ReadonlyArray<Publication>, superseded: (copy: P
 /** Accounts that failed for one reason: the accounts together, the reason once, one fix, then a retry for all of them. */
 const FailureGroup = (props: { copies: ReadonlyArray<Publication>; accountOf: (p: Publication) => AccountChannel }) => {
   const first = () => props.copies[0]!
-  const [busy, setBusy] = createSignal(false)
-  const [error, setError] = createSignal<string | null>(null)
-
-  const retry = () => {
-    if (busy()) return
-    setBusy(true)
-    setError(null)
-    api.schedule(first().postId, props.copies.map((c) => c.channelId))
-      .catch((cause: unknown) => setError(messageOf(cause)))
-      .finally(() => setBusy(false))
-  }
+  const { busy, error, run } = useAction()
+  const retry = () => void run(() => api.schedule(first().postId, props.copies.map((c) => c.channelId)))
 
   return (
     <li class="border-t border-rust-line px-1.5 py-2 first:border-t-0" data-testid="failure-group">

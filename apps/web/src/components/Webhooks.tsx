@@ -39,7 +39,7 @@ const WebhookRow = (props: { readonly webhook: WebhookEndpoint }) => {
             <div class="space-y-1">
               <Badge variant="ochre">{disabled() ? "Disabled" : "Failing"}</Badge>
               <p class="rounded-field bg-ochre-soft p-2 t-meta text-ochre-ink wrap-anywhere" role="status" data-testid="webhook-problem">
-                {disabled() ? w().disabledReason : `${w().lastError} ${w().failures > 0 ? `${w().failures} of ${WEBHOOK_DISABLE_AFTER} deliveries in a row have failed.` : "PostJr will try again."}`}
+                {disabled() ? (w().disabledReason ?? "This endpoint is turned off.") : `${w().lastError} ${w().failures > 0 ? `${w().failures} of ${WEBHOOK_DISABLE_AFTER} deliveries in a row have failed.` : "PostJr will try again."}`}
               </p>
             </div>
           </Show>
@@ -52,6 +52,7 @@ const WebhookRow = (props: { readonly webhook: WebhookEndpoint }) => {
               aria-label={`Send test event to ${w().url}`}
               onClick={() =>
                 void run(async () => {
+                  setTested(null)
                   const result = await api.testWebhook(w().id)
                   setTested(result.ok ? `Test event accepted (HTTP ${result.status}).` : `Test event failed. ${result.error}`)
                 })}

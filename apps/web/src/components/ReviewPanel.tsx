@@ -23,6 +23,13 @@ const Links = (props: { postId: string }) => {
   const revoke = useAction()
   const now = () => Date.now()
 
+  /** The new link's address, until the link is revoked: a revoked link's address is no longer worth copying. */
+  const usable = () => {
+    const link = created()
+
+    return link && !review().links.some((l) => l.id === link.id && l.revokedAt !== null) ? link : null
+  }
+
   const create = () => make.run(async () => {
     const link = await api.createReviewLink(props.postId, { expiresInDays: Number(days()) })
     setCopied(false)
@@ -48,7 +55,7 @@ const Links = (props: { postId: string }) => {
         <Button type="submit" variant="secondary" class="[@media(hover:none)]:h-11" pending={make.busy()} disabled={!(Number(days()) >= 1)}>Create link</Button>
       </form>
       <Show when={make.error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
-      <Show when={created()}>
+      <Show when={usable()}>
         {(link) => (
           <div class="space-y-1 rounded-field bg-sea-soft p-2.5 t-meta" data-testid="review-link-created">
             <p class="text-muted-foreground">Anyone with this link can read and comment. It is shown only now.</p>

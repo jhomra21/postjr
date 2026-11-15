@@ -1,7 +1,7 @@
 import type { Channel, Group, Publication } from "@postjr/domain/api"
 import { Option, Schema } from "effect"
 import { createSignal, For, Show } from "solid-js"
-import { NETWORK_LABELS } from "../format.ts"
+import { isInFlight, NETWORK_LABELS, shownState } from "../format.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
@@ -10,11 +10,31 @@ import { AccountMark } from "./Marks.tsx"
 
 export type StateGroup = "scheduled" | "inFlight" | "published" | "failed"
 
-const STATE_GROUPS: Record<StateGroup, { readonly label: string; readonly states: ReadonlyArray<Publication["state"]> }> = {
-  scheduled: { label: "Scheduled", states: ["scheduled"] },
-  inFlight: { label: "In flight", states: ["claimed", "publishing", "processing"] },
-  published: { label: "Published", states: ["published"] },
-  failed: { label: "Failed", states: ["failed", "unconfirmed"] },
+const STATE_GROUPS: Record<StateGroup, { readonly label: string }> = {
+  scheduled: { label: "Scheduled" },
+  inFlight: { label: "In flight" },
+  published: { label: "Published" },
+  failed: { label: "Failed" },
+}
+
+/** The group a copy is filed under, by the state it is shown in: a published copy whose deletion failed reads Failed and is under Failed. Cancelled and deleted copies are in none. */
+const groupOf = (copy: Publication): StateGroup | null => {
+  const state = shownState(copy)
+
+  if (isInFlight(state)) return "inFlight"
+
+  switch (state) {
+    case "scheduled":
+      return "scheduled"
+    case "published":
+    case "deleting":
+      return "published"
+    case "failed":
+    case "unconfirmed":
+      return "failed"
+    default:
+      return null
+  }
 }
 
 const STATE_ORDER: ReadonlyArray<StateGroup> = ["scheduled", "inFlight", "published", "failed"]
@@ -61,9 +81,11 @@ export const withinAccounts = (filter: CalendarFilter, channels: ReadonlyArray<C
   channels: new Set([...filter.channels].filter((id) => channels.some((c) => c.id === id))),
 })
 
-export const matches = (filter: CalendarFilter, copy: Publication) =>
-  (filter.channels.size === 0 || filter.channels.has(copy.channelId)) &&
-  (filter.states.size === 0 || [...filter.states].some((group) => STATE_GROUPS[group].states.includes(copy.state)))
+export const matches = (filter: CalendarFilter, copy: Publication) => {
+  const group = groupOf(copy)
+
+  return (filter.channels.size === 0 || filter.channels.has(copy.channelId)) && (filter.states.size === 0 || (group !== null && filter.states.has(group)))
+}
 
 const toggled = <T,>(set: ReadonlySet<T>, ...values: ReadonlyArray<T>) => {
   const all = values.every((v) => set.has(v))
