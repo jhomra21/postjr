@@ -61,6 +61,13 @@ export interface Env {
    */
   readonly YOUTUBE_CLIENT_ID?: string
   readonly YOUTUBE_CLIENT_SECRET?: string
+  /**
+   * The Discord app's client id and secret, and its bot's token (Bot page of the app in the developer portal). The bot token
+   * posts, reads back and deletes for every account; Discord is offered only when all three are set. See docs/networks/discord.md.
+   */
+  readonly DISCORD_CLIENT_ID?: string
+  readonly DISCORD_CLIENT_SECRET?: string
+  readonly DISCORD_BOT_TOKEN?: string
   /** Sender of password reset and verification mail, ASCII only, e.g. "PostJr <auth@postjr.com>". Gmail keeps it only when it is a verified send-as alias of SMTP_USER. Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Where "Help and feedback" requests are emailed; support@postjr.com when empty. Needs mail (above); without it requests are only stored. */

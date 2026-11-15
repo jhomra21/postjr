@@ -1,6 +1,7 @@
 import type { Network } from "@postjr/domain/networks"
 import type { Adapter } from "./adapter.ts"
 import { blueskyAdapter } from "./bluesky.ts"
+import { discordAdapter } from "./discord.ts"
 import { fakeAdapter } from "./fake.ts"
 import { instagramAdapter } from "./instagram.ts"
 import { linkedinAdapter } from "./linkedin.ts"
@@ -32,6 +33,8 @@ export interface AdapterConfig {
   readonly linkedin?: AppCredentials | undefined
   /** The Google OAuth client for YouTube Shorts (not the sign-in client). */
   readonly youtube?: AppCredentials | undefined
+  /** The Discord app's client id and secret, and its bot's token. */
+  readonly discord?: (AppCredentials & { readonly botToken: string }) | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -102,6 +105,17 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       tokenHost: fake ? `${fake}/youtube` : "https://oauth2.googleapis.com",
       // The smallest chunk YouTube takes, so the fake's short clip goes up in two requests.
       ...(fake && { chunkBytes: 256 * 1024 }),
+      ...quick,
+    }))
+  }
+
+  if (config.discord) {
+    all.push(discordAdapter({
+      clientId: config.discord.id,
+      clientSecret: config.discord.secret,
+      botToken: config.discord.botToken,
+      apiHost: fake ? `${fake}/discord/api/v10` : "https://discord.com/api/v10",
+      authHost: fake ? `${fake}/discord` : "https://discord.com",
       ...quick,
     }))
   }

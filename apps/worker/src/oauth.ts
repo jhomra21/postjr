@@ -32,19 +32,21 @@ export const saveState = (o: {
     )
   })
 
-/**
- * Takes a connect attempt back, once: the row is deleted as it is read, and
- * only for the workspace and network that started it. Null when it is
- * unknown, already used, or expired.
- */
-export const takeState = (workspaceId: string, network: string, state: string) =>
+const readState = (statement: string) => (workspaceId: string, network: string, state: string) =>
   Effect.gen(function* () {
-    const saved = yield* first<{ instance_domain: string | null; channel_id: string | null; verifier_ct: ArrayBuffer; expires_at: number }>(
-      "DELETE FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3 RETURNING instance_domain, channel_id, verifier_ct, expires_at",
-      state, workspaceId, network,
-    )
+    const saved = yield* first<{ instance_domain: string | null; channel_id: string | null; verifier_ct: ArrayBuffer; expires_at: number }>(statement, state, workspaceId, network)
 
     if (!saved || saved.expires_at < Date.now()) return null
 
     return { instanceDomain: saved.instance_domain, channelId: saved.channel_id, verifier: yield* decrypt(saved.verifier_ct, ["oauth", state]) }
   })
+
+/**
+ * Takes a connect attempt back, once: the row is deleted as it is read, and
+ * only for the workspace and network that started it. Null when it is
+ * unknown, already used, or expired.
+ */
+export const takeState = readState("DELETE FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3 RETURNING instance_domain, channel_id, verifier_ct, expires_at")
+
+/** Reads an attempt without using it up, for a step the person may repeat before it expires (choosing Discord channels). */
+export const peekState = readState("SELECT instance_domain, channel_id, verifier_ct, expires_at FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3")
