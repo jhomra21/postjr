@@ -45,7 +45,8 @@ test("the Filter choice holds across Month, Week and Agenda and a reload, drops 
   await expect(count).toHaveText("1")
   // The Agenda is a page in the sidebar, not one of the calendar's views.
   await expect(views(page).getByRole("link", { name: "Agenda" })).toHaveCount(0)
-  await page.getByRole("link", { name: "Agenda", exact: true }).first().click()
+  // The sidebar link's name carries its attention count ("Agenda 3 need attention") when other posts have failed.
+  await page.getByRole("link", { name: /^Agenda\b/ }).first().click()
   await expect(page).toHaveURL(/\/agenda$/)
   await expect(page.getByRole("navigation", { name: "View" })).toHaveCount(0)
   await page.getByRole("link", { name: "Calendar", exact: true }).first().click()
