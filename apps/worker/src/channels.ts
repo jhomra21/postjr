@@ -26,6 +26,7 @@ export const registry = adapters({
   tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET, webhooks: env.TIKTOK_WEBHOOKS === "true", inbox: env.TIKTOK_INBOX === "true" } : undefined,
   x: env.X_CLIENT_ID && env.X_CLIENT_SECRET ? { id: env.X_CLIENT_ID, secret: env.X_CLIENT_SECRET } : undefined,
   linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? { id: env.LINKEDIN_CLIENT_ID, secret: env.LINKEDIN_CLIENT_SECRET } : undefined,
+  youtube: env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET ? { id: env.YOUTUBE_CLIENT_ID, secret: env.YOUTUBE_CLIENT_SECRET } : undefined,
 })
 
 export const adapterFor = (network: Network) => {

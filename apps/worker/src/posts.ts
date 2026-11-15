@@ -1,5 +1,5 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
-import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, type PostSettings, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
+import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, type PostSettings, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf, youtubeProblems } from "@postjr/domain/networks"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { InFlightStates, partDelayMs } from "@postjr/domain/publication"
@@ -250,11 +250,12 @@ const checkNotes = (content: PostContent) => {
 }
 
 /** Variants that change anything: their own text, or settings. */
-const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok || v.media || v.xCommunityId || v.later)
+const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok || v.youtube || v.media || v.xCommunityId || v.later)
 
 /** The settings a variant stores. A community link is saved as its number; text that is neither stays as typed, so validation can name it. */
 const settingsOf = (v: NonNullable<PostContent["variants"]>[number]): PostSettings => ({
   ...(v.tiktok && { tiktok: v.tiktok }),
+  ...(v.youtube && { youtube: v.youtube }),
   ...(v.xCommunityId && { xCommunityId: xCommunityIdOf(v.xCommunityId) ?? v.xCommunityId.trim() }),
   ...(v.later && { later: v.later }),
 })
@@ -316,7 +317,7 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     attachedNotes: content.attachedNotes ?? [],
     // A moved item is an edit, so positions are part of the key; the order is not, so the same set replays however it was sent.
     canvas: canvasOf(content).sort((a, b) => (("assetId" in a ? a.assetId : a.noteId) ?? "").localeCompare(("assetId" in b ? b.assetId : b.noteId) ?? "") || a.z - b.z || a.x - b.x || a.y - b.y),
-    variants: kept(content.variants).map(({ channelId, body, tiktok, media, xCommunityId, later }) => ({ channelId, body, tiktok, media: media?.map(({ assetId, alt }) => ({ assetId, alt })), ...(xCommunityId && { xCommunityId }), ...(later && { later }) }))
+    variants: kept(content.variants).map(({ channelId, body, tiktok, youtube, media, xCommunityId, later }) => ({ channelId, body, tiktok, ...(youtube && { youtube }), media: media?.map(({ assetId, alt }) => ({ assetId, alt })), ...(xCommunityId && { xCommunityId }), ...(later && { later }) }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     channelIds: channelIdsOf(content).sort(),
     // Only a planned time joins the key, so a save made before this field existed still replays.
@@ -530,6 +531,7 @@ const validateTarget = (
   const problems = [
     ...parts.flatMap(named),
     ...(target.network === "tiktok" ? tiktokProblems(variant?.tiktok, mainFacts.some((m) => m.kind === "image")) : []),
+    ...(target.network === "youtube" ? youtubeProblems(variant?.youtube) : []),
     ...(variant?.xCommunityId
       ? target.network !== "x" ? ["X Communities are only for X accounts."] : xCommunityIdOf(variant.xCommunityId) === null ? [X_COMMUNITY_PROBLEM] : []
       : []),
@@ -579,7 +581,9 @@ const snapshotter = (content: PostContent, media: CheckedMedia) => {
       ...files,
       settings: target.network === "tiktok"
         ? { tiktok: variant?.tiktok }
-        : target.network === "x" && variant?.xCommunityId ? { xCommunityId: xCommunityIdOf(variant.xCommunityId) ?? undefined } : undefined,
+        : target.network === "youtube"
+          ? { youtube: variant?.youtube }
+          : target.network === "x" && variant?.xCommunityId ? { xCommunityId: xCommunityIdOf(variant.xCommunityId) ?? undefined } : undefined,
       ...(sendsParts(target.network) && thread.length > 0 && { thread }),
       ...(COMMENTS.has(target.network) && thread.length > 0 && { comments: true as const }),
       ...(content.shortenLinks && { shorten: true as const }),

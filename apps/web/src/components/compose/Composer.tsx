@@ -40,7 +40,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     pickInput, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, copies, markable, shortLinks, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
-    openFilePicker, keyboard, addPart, editPart, timePart, timeRest, timeLater, removePart, listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
+    openFilePicker, keyboard, addPart, editPart, timePart, timeRest, timeLater, removePart, listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setYouTube, setAlt, removeMedia, offered, setOffered, useStarting,
   } = props.composer
 
   /** The editor's panel; a phone scrolls back up to it from a preview. */
@@ -53,7 +53,11 @@ export const Composer = (props: { composer: ComposerSession }) => {
   }
 
   /** Settings of its own keep an account's tab open after its text and media go back to the shared ones. */
-  const keepsTab = (channelId: string) => selectedChannels().find((c) => c.id === channelId)?.network === "tiktok" || draft.xCommunity[channelId] !== undefined || draft.later[channelId] !== undefined
+  const keepsTab = (channelId: string) => {
+    const network = selectedChannels().find((c) => c.id === channelId)?.network
+
+    return network === "tiktok" || network === "youtube" || draft.xCommunity[channelId] !== undefined || draft.later[channelId] !== undefined
+  }
 
   const slashPresence = createPresence(() => !!slashMenu.state())
   /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens; a tall screen has room to open it, with the first preview whole. */
@@ -189,7 +193,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
           </Show>
         </CopyHeading>
         <Show when={selectedChannels().length > 0}>
-          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} mediaOverrides={draft.mediaOverrides} tiktok={draft.tiktok} xCommunity={draft.xCommunity} later={draft.later} />
+          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} mediaOverrides={draft.mediaOverrides} tiktok={draft.tiktok} youtube={draft.youtube} xCommunity={draft.xCommunity} later={draft.later} />
         </Show>
 
         {/* The editor block (text and attached media) starts at 160px (200px from md up); the text grows with what is written and the media sits 12px under it, never pushed to the block's foot. */}
@@ -241,11 +245,12 @@ export const Composer = (props: { composer: ComposerSession }) => {
                 onOverride={(text) => {
                   setOverride(channelId, text)
 
-                  // Back on the shared text, the account's tab goes; TikTok and an X Community keep theirs for the settings.
+                  // Back on the shared text, the account's tab goes; TikTok, YouTube and an X Community keep theirs for the settings.
                   if (text === null && !keepsTab(channelId)) editVersion("all")
                 }}
                 onXCommunity={(text) => setDraft((d) => void (text === "" ? delete d.xCommunity[channelId] : (d.xCommunity[channelId] = text)))}
                 onTikTok={(patch) => setTikTok(channelId, patch)}
+                onYouTube={(patch) => setYouTube(channelId, patch)}
                 onLater={(timing) => {
                   timeLater(channelId, timing)
 
@@ -259,7 +264,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
                 onOwnMedia={(own) => {
                   useOwnMedia(channelId, own)
 
-                  // Back on the shared media with no text of its own, the account's tab goes; TikTok and an X Community keep theirs for the settings.
+                  // Back on the shared media with no text of its own, the account's tab goes; TikTok, YouTube and an X Community keep theirs for the settings.
                   if (!own && draft.overrides[channelId] === undefined && !keepsTab(channelId)) editVersion("all")
                 }}
                 onKeyDown={shortcut}
@@ -433,6 +438,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
               onAddMedia={addMediaFor}
               onShareMedia={shareOwnMedia}
               onTikTok={setTikTok}
+              onYouTube={setYouTube}
             />
           </Show>
         </div>

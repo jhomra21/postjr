@@ -10,7 +10,8 @@ import { AccountMark } from "../Marks.tsx"
 import { MOCKED, NetworkMock } from "./NetworkMock.tsx"
 import { MediaGrid } from "./PreviewMedia.tsx"
 import { tiktokDraft, TikTokPrivacyInline, type TikTokDraft } from "../TikTokSettings.tsx"
-import { tiktokProblems } from "@postjr/domain/networks"
+import { tiktokProblems, youtubeProblems } from "@postjr/domain/networks"
+import { youtubeDraft, YouTubePrivacyInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
 import { Button } from "../../ui/button.tsx"
 
 /**
@@ -46,6 +47,8 @@ export const Preview = (props: {
   readonly onShareMedia?: () => void
   /** Changes this TikTok account's choices; offered where the card can edit, as a select in its footer. */
   readonly onTikTok?: (patch: Partial<TikTokDraft>) => void
+  /** Changes this YouTube account's choices; its "who can see it" is a select in the footer like TikTok's. */
+  readonly onYouTube?: (patch: Partial<YouTubeDraft>) => void
   /** The review page's view: images at their network's shape up to 360px tall, with a link to the whole image. */
   readonly inspect?: boolean
   /** Sits under a strip of tabs: the card's top edge is the strip's bottom, so its top corners are square. */
@@ -55,9 +58,12 @@ export const Preview = (props: {
   /** The text without the attached notes, which show as their own sections under it. */
   const shown = () => props.draft.overrides[props.channel.id] ?? props.draft.body
   const edited = () => props.custom ?? props.draft.overrides[props.channel.id] !== undefined
-  /** TikTok's "who can see it" is chosen in this card's footer, so it is not also an error line. */
-  const privacyHere = () => props.onTikTok !== undefined && network() === "tiktok"
-  const issues = () => (props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft).filter((issue) => !privacyHere() || issue !== tiktokProblems(undefined)[0]) : [])
+  /** TikTok's and YouTube's "who can see it" is chosen in this card's footer, so it is not also an error line. */
+  const tiktokHere = () => props.onTikTok !== undefined && network() === "tiktok"
+  const youtubeHere = () => props.onYouTube !== undefined && network() === "youtube"
+  const privacyHere = () => tiktokHere() || youtubeHere()
+  const privacyProblem = () => (network() === "youtube" ? youtubeProblems(undefined)[0] : tiktokProblems(undefined)[0])
+  const issues = () => (props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft).filter((issue) => !privacyHere() || issue !== privacyProblem()) : [])
   /** What is wrong, said once in the header; numbers live in the editor's footer. A reviewer's card has none. */
   const status = () => (props.onText ? statusOf(props.channel, props.draft) : null)
   const failing = () => status()?.level === "error"
@@ -236,10 +242,16 @@ export const Preview = (props: {
           <Show when={!props.collapsible && edited()}>
             <span class="inline-flex items-center gap-1.5 text-ochre-ink"><CustomMark />Custom copy</span>
           </Show>
-          <Show when={privacyHere() && props.draft.tiktok[props.channel.id]?.mode !== "inbox"}>
+          <Show when={tiktokHere() && props.draft.tiktok[props.channel.id]?.mode !== "inbox"}>
             <label class="inline-flex items-center gap-1.5">
               Who can see it
               <TikTokPrivacyInline channel={props.channel} draft={props.draft.tiktok[props.channel.id] ?? tiktokDraft()} onChange={(patch) => props.onTikTok?.(patch)} />
+            </label>
+          </Show>
+          <Show when={youtubeHere()}>
+            <label class="inline-flex items-center gap-1.5">
+              Who can see it
+              <YouTubePrivacyInline draft={props.draft.youtube[props.channel.id] ?? youtubeDraft()} onChange={(patch) => props.onYouTube?.(patch)} />
             </label>
           </Show>
           <Show when={props.onEdit}>

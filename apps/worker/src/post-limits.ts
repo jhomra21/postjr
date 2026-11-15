@@ -85,17 +85,24 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
       }
     }
 
-    const xTargets = o.targets.filter((t) => t.network === "x")
+    // Networks that cost the instance something per post (X's credits, YouTube's shared upload quota) also have a workspace-wide cap.
+    const workspaceCaps = [
+      { network: "x", noun: "X posts", to: "X accounts", cap: limits.xPerDay, trialCap: limits.xPerDayTrial },
+      { network: "youtube", noun: "YouTube Shorts", to: "YouTube channels", cap: limits.youtubePerDay, trialCap: limits.youtubePerDayTrial },
+    ] as const
 
-    if (xTargets.length > 0) {
+    for (const capped of workspaceCaps) {
+      const cappedTargets = o.targets.filter((t) => t.network === capped.network)
+
+      if (cappedTargets.length === 0) continue
       const trial = yield* onTrial(o.workspaceId)
-      const cap = trial ? limits.xPerDayTrial : limits.xPerDay
-      const existing = used.filter((row) => row.network === "x").reduce((sum, row) => sum + row.units, 0)
+      const cap = trial ? capped.trialCap : capped.cap
+      const existing = used.filter((row) => row.network === capped.network).reduce((sum, row) => sum + row.units, 0)
 
-      if (existing + xTargets.length * unitsOf("x") > cap) {
-        const message = `This workspace already has ${count(existing)} X posts in the 24 hours around this time, and ${trial ? "during the free trial it" : "it"} can send ${count(cap)} to X accounts in a day. Choose another time.`
+      if (existing + cappedTargets.length * unitsOf(capped.network) > cap) {
+        const message = `This workspace already has ${count(existing)} ${capped.noun} in the 24 hours around this time, and ${trial ? "during the free trial it" : "it"} can send ${count(cap)} to ${capped.to} in a day. Choose another time.`
 
-        for (const target of xTargets) problem(target.id, message)
+        for (const target of cappedTargets) problem(target.id, message)
       }
     }
 

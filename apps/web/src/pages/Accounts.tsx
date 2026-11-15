@@ -10,7 +10,7 @@ import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, excerpt, formatAgo, formatDateTime, formatDayMonth, isScheduled, comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.ts"
+import { channelName, excerpt, formatAgo, formatDateTime, formatDayMonth, isScheduled, comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -573,7 +573,7 @@ export const Accounts = () => {
                   {(n) => (
                     <li class={ADD_ROW} data-testid="addable">
                       <span aria-hidden="true"><AccountMark network={n} size={32} off={!connected().has(n)} /></span>
-                      <span class="t-task flex-1 whitespace-nowrap">{NETWORK_LABELS[n]}</span>
+                      <span class="t-task flex-1 whitespace-nowrap">{networkShortLabel(n)}</span>
                       <span class="ml-auto"><AddAccount variant="secondary" network={n} /></span>
                       {/* A network that already has an account says how to reach a different one: it connects whoever is signed in there. Under the name: 32px mark + 12px gap. */}
                       <Show when={connected().has(n) && accountHint(n)}>{(hint) => <span class="t-meta basis-full pl-11 text-muted-foreground" data-testid="account-hint">{hint()}</span>}</Show>

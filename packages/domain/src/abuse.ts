@@ -22,4 +22,7 @@ export const ABUSE = {
   /** X posts across all of a workspace's X accounts in 24 hours, and the same while its plan is a trial. */
   xPerDay: 100,
   xPerDayTrial: 20,
+  /** YouTube Shorts across all of a workspace's YouTube channels in 24 hours, and the same during a trial: PostJr's one Google project has about 100 uploads a day for every workspace. */
+  youtubePerDay: 10,
+  youtubePerDayTrial: 3,
 } as const

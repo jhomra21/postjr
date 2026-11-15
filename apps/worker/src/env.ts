@@ -55,6 +55,12 @@ export interface Env {
    */
   readonly LINKEDIN_CLIENT_ID?: string
   readonly LINKEDIN_CLIENT_SECRET?: string
+  /**
+   * The OAuth client of the Google Cloud project that has the YouTube Data API v3 enabled (not the Google sign-in client in GOOGLE_CLIENT_ID).
+   * YouTube Shorts is offered only when both are set. See docs/networks/youtube.md.
+   */
+  readonly YOUTUBE_CLIENT_ID?: string
+  readonly YOUTUBE_CLIENT_SECRET?: string
   /** Sender of password reset and verification mail, ASCII only, e.g. "PostJr <auth@postjr.com>". Gmail keeps it only when it is a verified send-as alias of SMTP_USER. Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Where "Help and feedback" requests are emailed; support@postjr.com when empty. Needs mail (above); without it requests are only stored. */

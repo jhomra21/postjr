@@ -10,6 +10,7 @@
  * - a thread shows fewer or more parts than the draft has, or a network without threads hides that it posts part 1 only
  * - a long text is not cut where LinkedIn and Instagram cut it, or "see more" does not open it
  * - the video network shows no video, or shows no cover for a photo post; a text-only post leaves TikTok without its empty frame
+ * - a YouTube Short's mock loses the Shorts mark or the channel handle, draws an image, or asks for "who can see it" as an error line instead of in the card
  * - the text becomes editable inside a mock, or loses its name for assistive tech ("Text for <account>")
  */
 import { Schema } from "effect"
@@ -54,7 +55,7 @@ const connectMastodon = async (request: APIRequestContext): Promise<Account> => 
   return { network: "mastodon", handle, channelId: channels.find((c) => c.network === "mastodon" && c.handle === `@${handle}@${domain}`)!.id }
 }
 
-const connectOAuth = async (request: APIRequestContext, network: "x" | "threads" | "instagram" | "linkedin" | "tiktok"): Promise<Account> => {
+const connectOAuth = async (request: APIRequestContext, network: "x" | "threads" | "instagram" | "linkedin" | "tiktok" | "youtube"): Promise<Account> => {
   const handle = unique(`pv-${network}`)
 
   return { network, handle, channelId: await connectVia(request, network, handle) }
@@ -94,6 +95,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
       await connectOAuth(request, "instagram"),
       await connectOAuth(request, "linkedin"),
       await connectOAuth(request, "tiktok"),
+      await connectOAuth(request, "youtube"),
     ]
 
     const created = await request.post("/v1/posts", { data: await SCENARIOS[scenario](request) })
@@ -148,7 +150,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
           }
         }
 
-        if (scenario === "video" && ["x", "instagram", "tiktok"].includes(account.network)) {
+        if (scenario === "video" && ["x", "instagram", "tiktok", "youtube"].includes(account.network)) {
           await expect(preview.locator("video")).toHaveCount(1)
           const video = preview.locator("video")
           const play = preview.getByRole("button", { name: /^(Play|Pause) video$/ })
@@ -171,6 +173,17 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
           await expect(preview.getByRole("combobox", { name: "Who can see this TikTok post" })).toBeVisible()
           await expect(preview.getByText("Choose who can see this TikTok post.")).toHaveCount(0)
           await expect(preview.getByRole("button", { name: "Add image or video" })).toBeVisible()
+        }
+
+        // A Short is one video: its card has the Shorts mark and the channel's handle, no image, and "who can see it" in the footer.
+        if (account.network === "youtube") {
+          await expect(preview.getByTestId("shorts-mark")).toBeVisible()
+          await expect(preview.getByTestId("shorts-handle")).toContainText(account.handle)
+          await expect(preview.locator("img[alt]:not([alt=''])")).toHaveCount(0)
+          await expect(preview.getByRole("combobox", { name: "Who can see this YouTube Short" })).toBeVisible()
+          await expect(preview.getByText("Choose who can see this YouTube Short.")).toHaveCount(0)
+
+          if (scenario === "text-only") await expect(preview.getByText("No video or photos yet")).toBeVisible()
         }
 
         // TikTok draws the cover of a photo post; a post with no image draws none.
