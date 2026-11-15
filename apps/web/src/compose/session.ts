@@ -265,7 +265,8 @@ export const createComposer = (props: ComposerProps) => {
   const setTikTok = (channelId: string, patch: Partial<TikTokDraft>) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))
   const setYouTube = (channelId: string, patch: Partial<YouTubeDraft>) => setDraft((d) => void (d.youtube[channelId] = { ...(d.youtube[channelId] ?? youtubeDraft()), ...patch }))
 
-  const setAlt = (index: number, text: string) => setDraft((d) => void (listOf(d)[index]!.alt = text))
+  // Any edit, clearing included, is the owner's: a description still being written no longer lands over it.
+  const setAlt = (index: number, text: string) => setDraft((d) => void Object.assign(listOf(d)[index]!, { alt: text, describing: false, describeFailed: false }))
 
   const removeMedia = (index: number) => {
     const item = listOf(draft)[index]

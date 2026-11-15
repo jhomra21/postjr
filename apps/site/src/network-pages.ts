@@ -187,7 +187,7 @@ const COPY: Record<Id, Copy> = {
   },
   youtube: {
     title: "Schedule YouTube Shorts (Coming Soon) | PostJr",
-    description: "PostJr's YouTube Shorts support is built and waiting on Google's app verification. Here is what it will check: a vertical or square video of up to 3 minutes, and the choices YouTube requires.",
+    description: "Schedule YouTube Shorts with PostJr: one vertical or square video of up to 3 minutes, who can see it, and whether it is made for kids.",
     headline: "Schedule YouTube Shorts",
     lede: "Upload a vertical or square video, choose who can see it, and pick a time. PostJr sends it to your channel when the time comes. The connection is ready and waits for Google's app verification.",
     soon: "YouTube Shorts is coming soon. PostJr cannot connect to YouTube until Google verifies the app, and Google has not yet. Until then you can write and check posts against these limits, but not send them.",
