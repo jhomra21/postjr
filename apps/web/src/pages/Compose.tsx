@@ -96,7 +96,8 @@ const Compose = (props: ComposerProps & {
 
   return (
     // From md up the page is the stage with the title over its top left corner and, under it, the editor and the previews column side by side, tops aligned. A phone has no stage: the title, then the editor in flow.
-    <div class="relative md:@container min-w-0 md:h-dvh md:flex-1 md:overflow-hidden">
+    // clip, not hidden: a hidden box still scrolls when a focused field deep in the tray is brought into view, which moved the whole stage up and left the canvas short of the bottom.
+    <div class="relative md:@container min-w-0 md:h-dvh md:flex-1 md:overflow-clip">
       <Show when={!narrow()}>
         <Stage
           ref={setStage}

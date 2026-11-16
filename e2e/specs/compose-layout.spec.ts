@@ -12,11 +12,53 @@
  * - on a phone the accounts take more than one row, or a long handle pushes a copy tab or an account row's network label past the screen edge, or the tabs wrap into rows instead of scrolling
  * - the card grows a second divider or a row of controls of its own under the text, the media drifts away from its text, a tile has no visible Remove, or the message bar breaks into several lines
  * - the arrow keys, Home and End do nothing on the copy tabs, or every tab is a tab stop
+ * - focusing a field low in a long thread scrolls the stage, so the title slides off the top and the canvas stops short of the bottom
  */
 import { addAccounts, connectFake, createPost, customizeFor, expect, ownerState, postNowButton, scheduleAt, settled, test, unique } from "../support.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
 
 // A different picture: the same bytes upload as the same asset, which the composer attaches once.
+
+test("typing in a note with six accounts' previews taller than the window leaves the stage in place: the canvas fills the window, the title stays on screen", async ({ page, request }) => {
+  // Six previews run past the window's foot, which is what gave the stage something to scroll.
+  const handles = Array.from({ length: 6 }, (_, i) => unique(`stage-${i}`))
+
+  for (const handle of handles) await connectFake(request, handle)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/compose")
+  await addAccounts(page, ...handles)
+  await page.getByLabel("Text", { exact: true }).fill("A long first post. ".repeat(40))
+
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Add reply" }).click()
+  const text = page.getByLabel("Text", { exact: true })
+  await text.press("ControlOrMeta+End")
+  await text.press("Shift+Enter")
+  await text.pressSequentially("/note")
+  await page.getByRole("option", { name: "/note" }).click()
+  // The note's own field is short and scrolls; typing in it brought it into view through every box above it.
+  const note = page.locator("textarea").nth(1)
+  await note.click()
+  await note.pressSequentially("A note long enough to scroll its own small field. ".repeat(4))
+
+  const canvas = page.getByRole("region", { name: "Canvas" })
+
+  const stage = await canvas.evaluate((el) => {
+    const box = el.parentElement!
+    const settled = { scrolled: box.scrollTop, top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom }
+
+    // Nothing may scroll the stage: whatever is brought into view next, it stays put.
+    box.scrollTop = 200
+
+    return { ...settled, forced: box.scrollTop }
+  })
+
+  expect(stage.scrolled, "the stage scrolled").toBe(0)
+  expect(stage.forced, "the stage can be scrolled").toBe(0)
+  expect(stage.top).toBe(0)
+  expect(stage.bottom).toBe(900)
+  await expect(page.getByRole("heading", { level: 1, name: "New post" })).toBeInViewport()
+  await page.screenshot({ path: test.info().outputPath("stage-long-thread-1440.png") })
+})
 
 test("a new post and an edit share one composer under a page heading", async ({ page, request }) => {
   const handle = unique("layout")
