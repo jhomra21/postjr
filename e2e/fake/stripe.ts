@@ -9,14 +9,16 @@
  *   and the browser returns to success_url once they were delivered.
  * - POST /stripe/v1/billing_portal/sessions answers a portal page for a known customer only.
  * - DELETE /stripe/v1/subscriptions/:id cancels the subscription at once (404 for an unknown id, 500 while `refuseCancel` is on). Each call is a receipt whose `handle` is the subscription id.
+ * - POST /stripe/v1/subscriptions/:id is the update that changes the item's Price (the form is checked; 402 while `declineChange` is on). It sends `customer.subscription.updated`. Each call is a receipt (path `/v1/subscriptions/update`) with the form, whose `handle` is the subscription id.
+ * - Six Prices are known (`PRICES`); a Checkout or update for any other is refused. A session and a subscription carry theirs, and subscription objects list it under `items`.
  * - GET /stripe/v1/subscriptions/:id answers `trial_end` and the default payment method's card fingerprint (404 for an unknown id). Each call is a receipt (path `/v1/subscriptions/read`) whose `handle` is the subscription id.
  * - GET /stripe/v1/checkout/sessions/:id answers `status` ("open", or "complete" once paid) and the pay `url` (404 for an unknown id). Each call is a receipt (path `/v1/checkout/sessions/read`) whose `handle` is the session id.
  * - GET /stripe/v1/subscriptions/:id answers the whole subscription (status, dates, metadata) as well as the card, so PostJr can reconcile a row against it.
  * - POST /__stripe/config { hold? } holds a paid Checkout's webhooks back (Stripe delivers late) until POST /__stripe/release { reverse? } sends them, the Checkout's event first when `reverse` (Stripe keeps no order). Held events carry the time they were made.
  * - POST /stripe/v1/checkout/sessions honours an Idempotency-Key header: the same key answers the session the first call made (each call is still a receipt).
  * - POST /__stripe/config { gateReads: true } makes every subscription read wait, after its receipt, until a config call sets it false: a webhook handler stops mid-way while a spec acts.
- * - POST /__stripe/config { webhookUrl, secret, clockBehindMs?, refuseCancel?, card? } registers an endpoint: where its webhooks go, how they are signed, and how far behind real time Stripe's clock runs for it (events' `created` and trial dates). Without a webhookUrl it changes the last endpoint named.
- *   `refuseCancel` and `card` are shared by every endpoint. `card` is the fingerprint of the card the next checkouts are paid with; without it every subscription has a card of its own.
+ * - POST /__stripe/config { webhookUrl, secret, clockBehindMs?, refuseCancel?, declineChange?, card? } registers an endpoint: where its webhooks go, how they are signed, and how far behind real time Stripe's clock runs for it (events' `created` and trial dates). Without a webhookUrl it changes the last endpoint named.
+ *   `refuseCancel`, `declineChange` and `card` are shared by every endpoint. `card` is the fingerprint of the card the next checkouts are paid with; without it every subscription has a card of its own.
  * - An endpoint is the origin of a Checkout's success_url plus `/v1/billing/webhook` (PostJr's APP_URL). The Checkout's webhooks, and every event about its subscription, go there, so instances sharing this fake each get their own.
  * - A workspace may hold several subscriptions (a second Checkout pays a second one); the calls below that name a workspace mean its newest, or the subscription `id` when one is given.
  * - POST /__stripe/subscribe { workspaceId, status? } makes a second subscription for the workspace (active unless told) and sends its created event; answers its `id`.
@@ -43,6 +45,9 @@ interface Sub {
   trialEnd: number | null
   periodEnd: number
   cancelAtPeriodEnd: boolean
+  /** The Price the subscription is on, and the id of its one item (what an update names). */
+  priceId: string
+  readonly itemId: string
   /** The card's Stripe fingerprint: the same for one card number across customers. */
   readonly fingerprint: string
 }
@@ -52,6 +57,7 @@ interface Session {
   readonly customer: string
   readonly workspaceId: string
   readonly trialDays: number | null
+  readonly priceId: string
   readonly successUrl: string
   readonly webhookUrl: string
   completed: boolean
@@ -73,6 +79,7 @@ const Control = Schema.Struct({
   secret: Schema.optional(Schema.String),
   clockBehindMs: Schema.optional(Schema.Finite),
   refuseCancel: Schema.optional(Schema.Boolean),
+  declineChange: Schema.optional(Schema.Boolean),
   hold: Schema.optional(Schema.Boolean),
   gateReads: Schema.optional(Schema.Boolean),
   reverse: Schema.optional(Schema.Boolean),
@@ -96,7 +103,17 @@ interface Deps {
 
 const DAY_S = 86_400
 const SECRET_KEY_PREFIX = "sk_test_"
-const PRICE = "price_fake_29"
+
+/** The Prices a spec may start an instance with (E2E_STRIPE_PRICE_*); price_fake_29 is Starter monthly, as STRIPE_PRICE_ID is. */
+export const PRICES = {
+  starter: { month: "price_fake_29", year: "price_fake_starter_year" },
+  pro: { month: "price_fake_pro_month", year: "price_fake_pro_year" },
+  agency: { month: "price_fake_agency_month", year: "price_fake_agency_year" },
+} as const
+
+const KNOWN_PRICES = new Set<string>(Object.values(PRICES).flatMap((p) => Object.values(p)))
+
+const PRORATIONS = new Set(["always_invoice", "create_prorations"])
 
 const failure = (status: number, message: string) => Response.json({ error: { message } }, { status })
 
@@ -121,6 +138,7 @@ export const stripeFake = (deps: Deps) => {
   /** The endpoint the last config call named: where an event that names no endpoint and has no subscription goes. */
   let fallback: string | undefined
   let refuseCancel = false
+  let declineChange = false
   let card: string | undefined
   /** While on, a paid Checkout's webhooks wait here (Stripe delivers late) until POST /__stripe/release. */
   let hold = false
@@ -176,7 +194,8 @@ export const stripeFake = (deps: Deps) => {
     trial_end: sub.trialEnd,
     cancel_at_period_end: sub.cancelAtPeriodEnd,
     metadata: { workspace_id: sub.workspaceId },
-    ...(periodOn === "top" ? { current_period_end: sub.periodEnd } : { items: { data: [{ current_period_end: sub.periodEnd }] } }),
+    items: { data: [{ id: sub.itemId, price: { id: sub.priceId }, ...(periodOn === "items" && { current_period_end: sub.periodEnd }) }] },
+    ...(periodOn === "top" && { current_period_end: sub.periodEnd }),
   })
 
   const send = async (url: string, type: string, object: ReceiptEntry, createdAgoMs = 0, sign: Sign = "valid", id = next("evt")) => {
@@ -199,7 +218,9 @@ export const stripeFake = (deps: Deps) => {
 
     if (body.mode !== "subscription") problems.push("mode must be subscription")
 
-    if (body["line_items[0][price]"] !== PRICE || body["line_items[0][quantity]"] !== "1") problems.push("one unit of the price")
+    if (!KNOWN_PRICES.has(body["line_items[0][price]"] ?? "") || body["line_items[0][quantity]"] !== "1") problems.push("one unit of a known price")
+
+    if (body["metadata[price_id]"] !== body["line_items[0][price]"]) problems.push("the price must be on the session's metadata")
 
     if (body.payment_method_collection !== "always") problems.push("a card must always be collected")
 
@@ -219,7 +240,7 @@ export const stripeFake = (deps: Deps) => {
     const webhookUrl = `${new URL(body.success_url!).origin}/v1/billing/webhook`
     const customer = body.customer ?? next("cus")
     customers.add(customer)
-    const session: Session = { id: next("cs_test"), customer, workspaceId, trialDays: body["subscription_data[trial_period_days]"] ? 7 : null, successUrl: body.success_url!, webhookUrl, completed: false }
+    const session: Session = { id: next("cs_test"), customer, workspaceId, trialDays: body["subscription_data[trial_period_days]"] ? 7 : null, priceId: body["line_items[0][price]"]!, successUrl: body.success_url!, webhookUrl, completed: false }
     sessions.set(session.id, session)
 
     const created = { id: session.id, object: "checkout.session", url: `${base}/stripe/pay/${session.id}` }
@@ -264,7 +285,42 @@ export const stripeFake = (deps: Deps) => {
 
     if (status !== 200) return failure(status, status === 404 ? `No such checkout.session: '${id}'` : "Invalid API Key provided.")
 
-    return Response.json({ id, object: "checkout.session", status: session!.completed ? "complete" : "open", url: `${base}/stripe/pay/${id}` })
+    return Response.json({ id, object: "checkout.session", status: session!.completed ? "complete" : "open", url: `${base}/stripe/pay/${id}`, metadata: { workspace_id: session!.workspaceId, price_id: session!.priceId } })
+  }
+
+  /**
+   * Stripe's subscription update: the item's Price changes at once. It checks the form PostJr sends (the item, a known
+   * Price, a proration behaviour, a charge that fails the call instead of leaving a pending update), then sends
+   * `customer.subscription.updated`. `declineChange` answers 402 and changes nothing. The receipt's handle is the subscription id.
+   */
+  const updateSubscription = async (req: Request, id: string) => {
+    const sub = subs.get(id)
+    const body = await form(req)
+    const problems: Array<string> = []
+
+    if (!req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`)) return failure(401, "Invalid API Key provided.")
+
+    if (!sub) return failure(404, `No such subscription: '${id}'`)
+
+    if (body["items[0][id]"] !== sub.itemId) problems.push("the subscription's item must be named")
+
+    if (!KNOWN_PRICES.has(body["items[0][price]"] ?? "")) problems.push("a known price")
+
+    if (!PRORATIONS.has(body.proration_behavior ?? "")) problems.push("proration_behavior must be always_invoice or create_prorations")
+
+    if (body.payment_behavior !== "error_if_incomplete") problems.push("a failed charge must fail the call")
+    const status = problems.length ? 400 : declineChange ? 402 : 200
+
+    deps.receipt({ method: "POST", path: "/v1/subscriptions/update", handle: id, form: body, problems, status })
+
+    if (problems.length) return failure(400, problems.join("; "))
+
+    if (declineChange) return failure(402, "Your card was declined.")
+    sub.priceId = body["items[0][price]"]!
+    const object = subscriptionObject(sub, "top")
+    await send(sub.webhookUrl, "customer.subscription.updated", object)
+
+    return Response.json(object)
   }
 
   const createPortal = async (req: Request) => {
@@ -283,7 +339,7 @@ export const stripeFake = (deps: Deps) => {
       session.completed = true
       const now = Math.floor(clockOf(session.webhookUrl) / 1000)
       const trialEnd = session.trialDays ? now + session.trialDays * DAY_S : null
-      const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, webhookUrl: session.webhookUrl, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false, fingerprint: card || next("fp") }
+      const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, webhookUrl: session.webhookUrl, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false, priceId: session.priceId, itemId: next("si"), fingerprint: card || next("fp") }
       subs.set(sub.id, sub)
 
       // Held events keep the time they were made, and the subscription exists 2s before its Checkout completes, so a late delivery in either order carries true times.
@@ -315,6 +371,7 @@ export const stripeFake = (deps: Deps) => {
       endpoints.set(url, { secret: body.secret ?? known?.secret ?? "", clockBehindMs: body.clockBehindMs ?? known?.clockBehindMs ?? 0 })
       fallback = url
       refuseCancel = body.refuseCancel ?? refuseCancel
+      declineChange = body.declineChange ?? declineChange
       card = body.card ?? card
       hold = body.hold ?? hold
 
@@ -387,6 +444,7 @@ export const stripeFake = (deps: Deps) => {
       sent.length = 0
       held.length = 0
       hold = false
+      declineChange = false
       setGate(false)
       idempotent.clear()
     },
@@ -405,6 +463,10 @@ export const stripeFake = (deps: Deps) => {
       const read = req.method === "GET" ? /^\/stripe\/v1\/subscriptions\/([^/]+)$/.exec(url.pathname) : null
 
       if (read) return readSubscription(req, read[1]!)
+
+      const update = req.method === "POST" ? /^\/stripe\/v1\/subscriptions\/([^/]+)$/.exec(url.pathname) : null
+
+      if (update) return updateSubscription(req, update[1]!)
 
       const cancel = req.method === "DELETE" ? /^\/stripe\/v1\/subscriptions\/([^/]+)$/.exec(url.pathname) : null
 

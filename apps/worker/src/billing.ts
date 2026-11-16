@@ -1,9 +1,12 @@
-import { type BillingStatus, Conflict, PlanRequired } from "@postjr/domain/api"
-import { ACCOUNT_LIMIT_MESSAGE, entitlement, type Entitlement, graceEndsAt, isLive, lapsed, PLAN, refusalMessage, type SubscriptionFacts, type SubscriptionStatus } from "@postjr/domain/billing"
+import { type BillingStatus, BadGateway, Conflict, PlanRequired } from "@postjr/domain/api"
+import {
+  accountLimitMessage, choiceOf, entitlement, type Entitlement, graceEndsAt, isLive, isUpgrade, lapsed, offeredPlans, type PlanChoice, PLANS, postLimitMessage, type PriceIds, refusalMessage, TRIAL_DAYS,
+  type SubscriptionFacts, type SubscriptionStatus,
+} from "@postjr/domain/billing"
 import { Effect } from "effect"
 import { all, first, run } from "./db.ts"
 import { env } from "./env.ts"
-import { createCheckoutSession, createPortalSession, readCheckout } from "./stripe.ts"
+import { changeSubscriptionPrice, createCheckoutSession, createPortalSession, readCheckout, readSubscription } from "./stripe.ts"
 
 /**
  * Plans and limits (docs/billing.md). Billing is on only where STRIPE_SECRET_KEY is set; without it, and for the
@@ -25,6 +28,8 @@ export interface SubscriptionRow {
   readonly card_hash: string | null
   /** The checkout was cancelled at once because its card had already had a trial. */
   readonly trial_refused: number
+  /** The Stripe Price the subscription is on; null for one made before plans. */
+  readonly price_id: string | null
 }
 
 export const billingOn = () => Boolean(env.STRIPE_SECRET_KEY)
@@ -37,6 +42,31 @@ const enforced = (workspaceId: string) => billingOn() && !isExempt(workspaceId)
 const subscriptionOf = (workspaceId: string) => first<SubscriptionRow>("SELECT * FROM subscription WHERE workspace_id = ?1", workspaceId)
 
 const factsOf = (row: SubscriptionRow | null): SubscriptionFacts | null => (row ? { status: row.status, pastDueSince: row.past_due_since } : null)
+
+/** The Prices this deployment sells. STRIPE_PRICE_ID is Starter monthly, so subscriptions made before plans keep their plan. */
+const prices = (): PriceIds => ({
+  starter: { month: env.STRIPE_PRICE_ID || undefined, year: env.STRIPE_PRICE_STARTER_YEARLY || undefined },
+  pro: { month: env.STRIPE_PRICE_PRO_MONTHLY || undefined, year: env.STRIPE_PRICE_PRO_YEARLY || undefined },
+  agency: { month: env.STRIPE_PRICE_AGENCY_MONTHLY || undefined, year: env.STRIPE_PRICE_AGENCY_YEARLY || undefined },
+})
+
+const choiceOfRow = (row: SubscriptionRow | null) => choiceOf(row?.price_id ?? null, prices())
+
+/** The plan and interval a workspace is on: Starter monthly until it has a subscription. */
+export const planOf = (workspaceId: string) => Effect.map(subscriptionOf(workspaceId), choiceOfRow)
+
+/** The most accounts one post may go to, and the most the workspace may connect: its plan's, or no limit where the workspace is not held to a plan. */
+const limitOf = (workspaceId: string, row: SubscriptionRow | null) => (enforced(workspaceId) ? PLANS[choiceOfRow(row).plan].accounts : Number.MAX_SAFE_INTEGER)
+
+/** The same limit for a pass over many workspaces (recurring series), one read for all of them. */
+export const postCaps = (ids: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const held = ids.filter(enforced)
+    const rows = held.length === 0 ? [] : yield* all<SubscriptionRow>("SELECT * FROM subscription WHERE workspace_id IN (SELECT value FROM json_each(?1))", JSON.stringify(held))
+    const byWorkspace = new Map(rows.map((row) => [row.workspace_id, row]))
+
+    return new Map(ids.map((id) => [id, limitOf(id, byWorkspace.get(id) ?? null)]))
+  })
 
 /** Accounts that count toward the limit: every channel not disconnected, one that needs reconnecting included. */
 export const COUNTED_ACCOUNTS_SQL = "SELECT COUNT(*) FROM channel WHERE workspace_id = ?2 AND status != 'disconnected'"
@@ -54,7 +84,9 @@ export const billingStatus = (workspaceId: string) =>
     const row = yield* subscriptionOf(workspaceId)
     const used = yield* accountsUsed(workspaceId)
     const verdict = verdictOf(workspaceId, row, now)
-    const limit = enforced(workspaceId) ? PLAN.accounts : null
+    const limit = enforced(workspaceId) ? limitOf(workspaceId, row) : null
+    const { plan, interval } = choiceOfRow(row)
+    const sold = prices()
 
     return {
       enabled: billingOn(),
@@ -69,6 +101,10 @@ export const billingStatus = (workspaceId: string) =>
       trialRefused: row?.status === "canceled" && row.trial_refused === 1,
       accountsUsed: used,
       accountLimit: limit,
+      plan,
+      interval,
+      metricsRefreshMinutes: PLANS[plan].metricsRefreshMinutes,
+      offered: offeredPlans(sold).map((offered) => ({ plan: offered, intervals: (["month", "year"] as const).filter((i) => sold[offered]?.[i]) })),
       canSchedule: verdict.allowed,
       canConnect: verdict.allowed && (limit === null || used < limit),
     } satisfies BillingStatus
@@ -110,15 +146,34 @@ export const lapsedWorkspaces = (ids: ReadonlyArray<string>) =>
 
 /** How many accounts the workspace may have; refuses when it may not connect any. A workspace that is not held to a plan has no limit. */
 export const accountLimit = (workspaceId: string) =>
-  Effect.as(requireEntitled(workspaceId), enforced(workspaceId) ? PLAN.accounts : Number.MAX_SAFE_INTEGER)
+  Effect.flatMap(requireEntitled(workspaceId), () => Effect.map(subscriptionOf(workspaceId), (row) => limitOf(workspaceId, row)))
 
-/** Refuses before an account's sign-in begins when it could not be added: no plan, or the limit is reached. */
+/** The refusal for an account the plan has no room for. */
+export const accountLimitRefusal = (workspaceId: string) =>
+  Effect.map(planOf(workspaceId), ({ plan }) => new PlanRequired({ message: accountLimitMessage(plan), reason: "account_limit" }))
+
+/** Refuses before an account's sign-in begins when it could not be added: no plan, or the limit is reached. A downgrade disconnects nothing, so a workspace above its new limit stays above it. */
 export const requireRoom = (workspaceId: string) =>
   Effect.gen(function* () {
     const limit = yield* accountLimit(workspaceId)
 
-    if ((yield* accountsUsed(workspaceId)) >= limit) return yield* new PlanRequired({ message: ACCOUNT_LIMIT_MESSAGE, reason: "account_limit" })
+    if ((yield* accountsUsed(workspaceId)) >= limit) return yield* yield* accountLimitRefusal(workspaceId)
   })
+
+/**
+ * Refuses a post that would go to more accounts than the plan sends to. Every way of scheduling or publishing runs it
+ * on the accounts it names (web, API, CLI and MCP all end in posts.ts); a recurring series is held to it in series.ts.
+ * It does not look at copies already scheduled: they keep publishing, and saving a post's text does not name accounts.
+ */
+export const requirePostAccounts = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    if (!enforced(workspaceId)) return
+    const { plan } = yield* planOf(workspaceId)
+
+    if (new Set(channelIds).size > PLANS[plan].accounts) return yield* new PlanRequired({ message: postLimitMessage(plan), reason: "post_limit" })
+  })
+
+const NOT_SOLD = "This PostJr does not sell that plan."
 
 const CHECKOUT_PAID = "Your payment went through and your plan is being set up. It appears in Billing within a minute."
 
@@ -127,11 +182,14 @@ const CHECKOUT_PAID = "Your payment went through and your plan is being set up. 
  * The Checkout a workspace opened is kept: asking again returns it while it can still be paid, and is refused once it
  * was paid and its plan is on the way, so one click never opens a second subscription.
  */
-export const startCheckout = (workspaceId: string, userId: string) =>
+export const startCheckout = (workspaceId: string, userId: string, choice: PlanChoice) =>
   Effect.gen(function* () {
     if (!billingOn()) return yield* new Conflict({ message: "This PostJr has no billing, so there is no plan to start." })
 
     if (isExempt(workspaceId)) return yield* new Conflict({ message: "This workspace does not need a plan." })
+    const priceId = prices()[choice.plan]?.[choice.interval]
+
+    if (!priceId) return yield* new Conflict({ message: NOT_SOLD })
     const row = yield* subscriptionOf(workspaceId)
 
     if (row && isLive(row.status)) return yield* new Conflict({ message: "This workspace already has a plan. Manage it from billing." })
@@ -143,7 +201,8 @@ export const startCheckout = (workspaceId: string, userId: string) =>
     if (workspace?.deleting_since) return yield* new Conflict({ message: "This account is being deleted, so there is no plan to start." })
     const opened = workspace?.checkout_session_id ? yield* readCheckout(workspace.checkout_session_id) : null
 
-    if (opened?.state === "open") return { url: opened.url }
+    // An open Checkout for another plan is not reused: the person chose again, so a new one opens (the old one expires on its own).
+    if (opened?.state === "open" && opened.priceId === priceId) return { url: opened.url }
 
     // A paid Checkout with no plan row yet is a payment in flight. With a cancelled row it is an old one, and a new Checkout restarts the plan.
     if (opened?.state === "complete" && !row) return yield* new Conflict({ message: CHECKOUT_PAID })
@@ -154,10 +213,11 @@ export const startCheckout = (workspaceId: string, userId: string) =>
     // The attempt is the Checkout it replaces: clicks made at once share a key, so Stripe answers them with one session.
     const session = yield* createCheckoutSession({
       workspaceId,
+      priceId,
       email: user.email,
       customerId: row?.stripe_customer_id ?? null,
-      trialDays: !row || row.trial_used === 0 ? PLAN.trialDays : null,
-      idempotencyKey: `checkout-${workspaceId}-${previous ?? "first"}`,
+      trialDays: !row || row.trial_used === 0 ? TRIAL_DAYS : null,
+      idempotencyKey: `checkout-${workspaceId}-${previous ?? "first"}-${priceId}`,
     })
 
     // Kept only if no other attempt kept its own first; that one is the Checkout to return.
@@ -170,6 +230,40 @@ export const startCheckout = (workspaceId: string, userId: string) =>
     if (winner?.state === "open") return { url: winner.url }
 
     return yield* new Conflict({ message: "Checkout is already being set up. Try again in a moment." })
+  })
+
+/**
+ * Moves a running plan to another plan or interval through Stripe's subscription update, which prorates. An upgrade is
+ * invoiced at once; a downgrade or a change of interval takes Stripe's default (credit for the unused time on the next
+ * invoice). The price is recorded here right away so the new limits apply now; the subscription webhook then confirms it.
+ */
+export const changePlan = (workspaceId: string, choice: PlanChoice) =>
+  Effect.gen(function* () {
+    if (!billingOn()) return yield* new Conflict({ message: "This PostJr has no billing, so there is no plan to change." })
+
+    if (isExempt(workspaceId)) return yield* new Conflict({ message: "This workspace does not need a plan." })
+    const row = yield* subscriptionOf(workspaceId)
+
+    if (row?.status === "past_due") return yield* new Conflict({ message: "Your last payment failed. Update your card in Billing before changing plan." })
+
+    if (!row?.stripe_subscription_id || (row.status !== "trialing" && row.status !== "active")) return yield* new Conflict({ message: "There is no running plan to change. Start one first." })
+    const priceId = prices()[choice.plan]?.[choice.interval]
+
+    if (!priceId) return yield* new Conflict({ message: NOT_SOLD })
+    const subscription = yield* readSubscription(row.stripe_subscription_id)
+    const item = subscription?.items?.data[0]
+
+    if (!item?.id) return yield* new BadGateway({ message: "Stripe did not answer. Try again in a moment." })
+    const current = choiceOf(item.price?.id ?? row.price_id, prices())
+
+    if (item.price?.id === priceId || (current.plan === choice.plan && current.interval === choice.interval)) return yield* new Conflict({ message: "The workspace is already on that plan." })
+
+    const result = yield* changeSubscriptionPrice({ subscriptionId: row.stripe_subscription_id, itemId: item.id, priceId, invoiceNow: isUpgrade(current.plan, choice.plan) })
+
+    if (result === "declined") return yield* new Conflict({ message: "Your card was declined, so the plan did not change. Update your card in Billing and try again." })
+    yield* run("UPDATE subscription SET price_id = ?2 WHERE workspace_id = ?1 AND stripe_subscription_id = ?3", workspaceId, priceId, row.stripe_subscription_id)
+
+    return yield* billingStatus(workspaceId)
   })
 
 /** Stripe's customer portal, once a customer exists. */

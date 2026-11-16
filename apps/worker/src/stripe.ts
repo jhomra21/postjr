@@ -104,7 +104,7 @@ export const Subscription = Schema.Struct({
   trial_end: Seconds,
   // Older API versions put the period on the subscription, newer ones on its items.
   current_period_end: Seconds,
-  items: Schema.optional(Schema.Struct({ data: Schema.Array(Schema.Struct({ current_period_end: Seconds })) })),
+  items: Schema.optional(Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.optional(Schema.String), current_period_end: Seconds, price: Schema.optional(Schema.Struct({ id: Schema.String })) })) })),
   cancel_at_period_end: Schema.optional(Schema.NullOr(Schema.Boolean)),
   metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 })
@@ -118,9 +118,40 @@ export const readSubscription = (subscriptionId: string) =>
     Effect.mapError(() => unavailable),
   )
 
-const CheckoutStatus = Schema.Struct({ status: Schema.String, url: Schema.optional(Schema.NullOr(Schema.String)) })
+/**
+ * https://docs.stripe.com/api/subscriptions/update : puts the subscription's one item on another Price now.
+ * `always_invoice` bills the prorated difference at once (an upgrade); the default `create_prorations` credits the
+ * unused time to the next invoice (a downgrade or a change of interval). A different interval restarts the billing
+ * period. `error_if_incomplete` makes a charge that fails fail the call instead of leaving a pending update. A
+ * subscription in its free trial keeps the trial and is charged nothing yet.
+ * https://docs.stripe.com/billing/subscriptions/upgrade-downgrade
+ */
+export const changeSubscriptionPrice = (o: { readonly subscriptionId: string; readonly itemId: string; readonly priceId: string; readonly invoiceNow: boolean }) =>
+  Effect.tryPromise({
+    try: async () => {
+      const response = await fetch(`${apiBase()}/v1/subscriptions/${encodeURIComponent(o.subscriptionId)}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams([
+          ["items[0][id]", o.itemId],
+          ["items[0][price]", o.priceId],
+          ["proration_behavior", o.invoiceNow ? "always_invoice" : "create_prorations"],
+          ["payment_behavior", "error_if_incomplete"],
+        ]),
+        signal: outboundSignal(),
+      })
 
-export type Checkout = { readonly state: "open"; readonly url: string } | { readonly state: "complete" } | { readonly state: "expired" }
+      if (!response.ok) console.error(`Stripe refused to change ${o.subscriptionId}: ${response.status} ${await response.text()}`)
+
+      return response.status === 402 ? "declined" as const : response.ok ? "changed" as const : undefined
+    },
+    catch: () => unavailable,
+  }).pipe(Effect.filterOrFail((answer) => answer !== undefined, () => unavailable))
+
+const CheckoutStatus = Schema.Struct({ status: Schema.String, url: Schema.optional(Schema.NullOr(Schema.String)), metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))) })
+
+/** `priceId` is the Price the session was opened for, as its metadata carries it. */
+export type Checkout = { readonly state: "open"; readonly url: string; readonly priceId: string | null } | { readonly state: "complete" } | { readonly state: "expired" }
 
 /**
  * https://docs.stripe.com/api/checkout/sessions/retrieve : where a Checkout PostJr opened stands. `open` can still be
@@ -131,7 +162,7 @@ export const readCheckout = (sessionId: string): Effect.Effect<Checkout, BadGate
   read(`checkout/sessions/${encodeURIComponent(sessionId)}`).pipe(
     Effect.flatMap((body) => (body === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(CheckoutStatus)(body))),
     Effect.mapError(() => unavailable),
-    Effect.map((session): Checkout => (session?.status === "complete" ? { state: "complete" } : session?.status === "open" && session.url ? { state: "open", url: session.url } : { state: "expired" })),
+    Effect.map((session): Checkout => (session?.status === "complete" ? { state: "complete" } : session?.status === "open" && session.url ? { state: "open", url: session.url, priceId: session.metadata?.price_id ?? null } : { state: "expired" })),
   )
 
 /**
@@ -140,14 +171,15 @@ export const readCheckout = (sessionId: string): Effect.Effect<Checkout, BadGate
  * webhooks find the workspace again. Calls with one `idempotencyKey` (https://docs.stripe.com/api/idempotent_requests)
  * get the same session, so two clicks at once open one.
  */
-export const createCheckoutSession = (o: { readonly workspaceId: string; readonly email: string; readonly customerId: string | null; readonly trialDays: number | null; readonly idempotencyKey: string }) =>
+export const createCheckoutSession = (o: { readonly workspaceId: string; readonly priceId: string; readonly email: string; readonly customerId: string | null; readonly trialDays: number | null; readonly idempotencyKey: string }) =>
   createSession("checkout/sessions", [
     ["mode", "subscription"],
-    ["line_items[0][price]", env.STRIPE_PRICE_ID ?? ""],
+    ["line_items[0][price]", o.priceId],
     ["line_items[0][quantity]", "1"],
     ["payment_method_collection", "always"],
     ["client_reference_id", o.workspaceId],
     ["metadata[workspace_id]", o.workspaceId],
+    ["metadata[price_id]", o.priceId],
     ["subscription_data[metadata][workspace_id]", o.workspaceId],
     ...(o.trialDays === null ? [] : [["subscription_data[trial_period_days]", String(o.trialDays)] as const]),
     // An existing customer keeps its card and history; a new one is made by Checkout from this email.

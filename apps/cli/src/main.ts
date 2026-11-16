@@ -2,7 +2,7 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { type Client, makeClient, toProblem } from "@postjr/client"
 import { OAuthNetwork, Post, type ScheduleInput } from "@postjr/domain/api"
-import { PLAN } from "@postjr/domain/billing"
+import { Intervals, METRICS_REFRESH_WORDS, PlanIds } from "@postjr/domain/billing"
 import { metricsReported, readableOn } from "@postjr/domain/networks"
 import { RepeatRule } from "@postjr/domain/recurrence"
 import { Array as Arr, Data, Effect, Option, Predicate, Schema } from "effect"
@@ -158,8 +158,24 @@ const support = Command.make(
   ({ message, kind, page }) => out((c) => c.support.send({ payload: { kind, message, page: opt(page), context: { userAgent: "postjr-cli" } } })),
 ).pipe(Command.withDescription("Send a bug report, question or idea to PostJr support; they reply by email. Never include tokens or passwords"))
 
-const billing = Command.make("billing", {}, () => out((c) => c.billing.status())).pipe(
-  Command.withDescription("The workspace's plan: status, trial end or next charge, accounts used, and whether it can schedule and connect"),
+const planArgs = {
+  plan: Argument.Literals("plan", PlanIds),
+  interval: Flag.Literals("interval", Intervals).pipe(Flag.withDefault("month"), Flag.withDescription("month or year")),
+}
+
+const billing = Command.make("billing").pipe(
+  Command.withDescription("The workspace's plan"),
+  Command.withSubcommands([
+    Command.make("status", {}, () => out((c) => c.billing.status())).pipe(
+      Command.withDescription("Status, plan and interval, trial end or next charge, accounts used, the plans on offer, and whether it can schedule and connect"),
+    ),
+    Command.make("start", planArgs, ({ plan, interval }) => out((c) => c.billing.checkout({ payload: { plan, interval } }))).pipe(
+      Command.withDescription("Start a plan (starter, pro or agency): prints the Stripe Checkout link to open in a browser; the 7-day trial is once per workspace"),
+    ),
+    Command.make("change", planArgs, ({ plan, interval }) => out((c) => c.billing.changePlan({ payload: { plan, interval } }))).pipe(
+      Command.withDescription("Move a running plan to another plan or interval, prorated by Stripe; a downgrade disconnects nothing but limits one post to the new plan's accounts"),
+    ),
+  ]),
 )
 
 const login = Command.make(
@@ -547,7 +563,7 @@ const publications = Command.make("publications").pipe(
     ),
     Command.make("delete", { id }, ({ id }) => out((c) => c.publications.delete({ params: { id } }))).pipe(Command.withDescription("Delete one published copy from its network")),
     Command.make("refresh-metrics", { id }, ({ id }) => out((c) => c.publications.refreshMetrics({ params: { id } }))).pipe(
-      Command.withDescription(`Read one published post's numbers now (once every ${PLAN.metricsRefreshMinutes} minutes per post); reported: ${metricsReported()}`),
+      Command.withDescription(`Read one published post's numbers now (once per post every ${METRICS_REFRESH_WORDS}); reported: ${metricsReported()}`),
     ),
     Command.make("mark-deleted", { id }, ({ id }) => out((c) => c.publications.markDeleted({ params: { id } }))),
     Command.make(

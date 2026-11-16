@@ -405,9 +405,10 @@ const SURFACES = {
   "account.createKey": ["web"],
   "account.revokeKey": ["web"],
   "support.send": ["web", "mcp", "cli"],
-  // Read-only status for every surface; Checkout and the portal are pages a browser opens.
+  // Read-only status for every surface. Starting or changing a plan moves money, which the app directories' rules keep out of MCP tools; the CLI and web do both. The portal is a page a browser opens.
   "billing.status": ["web", "mcp", "cli"],
-  "billing.checkout": ["web"],
+  "billing.checkout": ["web", "cli"],
+  "billing.changePlan": ["web", "cli"],
   "billing.portal": ["web"],
   "channels.list": ["web", "mcp", "cli"],
   "channels.connectFake": ["web"],

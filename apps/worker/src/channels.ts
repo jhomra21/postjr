@@ -1,12 +1,11 @@
-import { type Channel, ConnectFailed, LIMITS, NotFound, PlanRequired } from "@postjr/domain/api"
-import { ACCOUNT_LIMIT_MESSAGE } from "@postjr/domain/billing"
+import { type Channel, ConnectFailed, LIMITS, NotFound } from "@postjr/domain/api"
 import { type ChannelState, channelStep } from "@postjr/domain/channel"
 import { EXPIRING_SIGN_IN, MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@postjr/domain/networks"
 import { adapters } from "@postjr/providers"
 import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@postjr/providers/adapter"
 import { Effect, Result } from "effect"
 import { ulid } from "ulid"
-import { accountLimit, COUNTED_ACCOUNTS_SQL } from "./billing.ts"
+import { accountLimit, accountLimitRefusal, COUNTED_ACCOUNTS_SQL } from "./billing.ts"
 import { decrypt, encrypt } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
@@ -233,7 +232,7 @@ export const upsertChannel = (o: {
       o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, profile.metaUserId ?? null, channelStep(existing?.status ?? null, "connected"),
     )
 
-    if (written === 0) return yield* new PlanRequired({ message: ACCOUNT_LIMIT_MESSAGE, reason: "account_limit" })
+    if (written === 0) return yield* yield* accountLimitRefusal(o.workspaceId)
 
     return (yield* getChannel(o.workspaceId, id))!
   })

@@ -21,6 +21,24 @@
  * - deleting an account with a subscription fails on its foreign key, leaves it charging, or deletes the account while Stripe refused the cancel
  * - the refusal shows no plain message or no way to Billing in the web app; a failed payment shows no banner with its date
  * - the trial step, the Billing section or the banner overlap or overflow at 390px
+ *
+ * Plans (Starter $29 and $279, Pro $49 and $470, Agency $99 and $950; 6, 30 and 100 connected accounts):
+ * - the wrong plan after a webhook: a subscription on Pro read as Starter, a price the deployment does not know (or none, which is every
+ *   subscription made before plans) not read as Starter monthly, or a later webhook of the same subscription undoing a change
+ * - a price id that is not set is still offered, or a Checkout or a change to it is accepted
+ * - a Checkout that sells another Price than the one chosen, or a reused open Checkout that still holds the old plan
+ * - a plan change that is not prorated (no proration behaviour sent), an upgrade not invoiced at once, a downgrade charged, a declined card that still
+ *   changes the plan, a change to the plan already held accepted, or a change when there is no running plan
+ * - a 7th account connects on Starter, or a 31st on Pro, or the refusal names another plan
+ * - a downgrade disconnects an account, lets a new one connect while the workspace is at or above the new limit, or hides one of the accounts it keeps
+ * - a post to more accounts than the plan sends to is accepted after a downgrade, through create, schedule, update or bulk create (the CLI and MCP end in
+ *   the same handlers), or leaves a draft or a copy behind when refused; a post to that many accounts that the plan does allow is refused
+ * - a series made on a bigger plan keeps posting to all its accounts after a downgrade, or one copy of it is lost without a reason
+ * - posts already scheduled on the bigger plan are cancelled by the downgrade, or no longer publish
+ * - an existing $29 subscriber (no price on its row) changes plan, limit or interval
+ * - a second free trial is given when a plan is chosen again, on any plan
+ * - the composer lets Post be pressed over the plan's accounts, or gives the reason only after the press
+ * - the plan cards, the confirmation or the composer's reason overlap or overflow at 390px
  */
 import { mkdir, writeFile } from "node:fs/promises"
 import { readFileSync } from "node:fs"
@@ -29,11 +47,12 @@ import { Schema } from "effect"
 import { BillingStatus, BillingUrl, Me, Post, Publication, Series } from "../../packages/domain/src/api.ts"
 import { DAY_MS } from "../../packages/domain/src/billing.ts"
 import { type Instance, instance } from "../instance.ts"
-import { change, setupStripe, startsTrial, type StripeSetup } from "../stripe.ts"
+import { change, PRICE_ENV, setupStripe, STARTER, startsTrial, type StripeSetup } from "../stripe.ts"
 import { type APIRequestContext, connectFake, createPost, expect, FAKE, freshUser, json, jsonLine, later, OWNER, parallelIndex, passwordAccount, type Playwright, receiptsFile, Receipt, schedule, SIGNED_OUT, test, tick, unique, untilState } from "../support.ts"
 
 const SECRET = "whsec_e2e_billing"
-const PLAN_LIMIT_MESSAGE = "Your plan includes 6 accounts"
+const PLAN_LIMIT_MESSAGE = "Your Starter plan includes 6 accounts"
+const POST_LIMIT_MESSAGE = "Your Starter plan sends a post to up to 6 accounts. Choose 6 or fewer, or upgrade."
 
 /** What the fake wrote of a Checkout session it was asked for, with the form it received. */
 const CheckoutReceipt = Schema.Struct({ ...Receipt.fields, form: Schema.Record(Schema.String, Schema.String), problems: Schema.Array(Schema.String) })
@@ -52,10 +71,12 @@ const plan = async (api: APIRequestContext, who: string, step: string) => {
   return status
 }
 
+type Json = string | number | boolean | null | ReadonlyArray<Json> | { readonly [key: string]: Json }
+
 /** An event the fake Stripe sends as given, signed as `sign` says. */
 interface Sent {
   readonly type: string
-  readonly object: { readonly [key: string]: string | { readonly [key: string]: string } }
+  readonly object: { readonly [key: string]: Json }
   readonly sign?: "bad" | "none" | "stale"
 }
 
@@ -71,10 +92,10 @@ test.describe.serial("billing on an instance with Stripe", () => {
   let inst: Instance
   let worker: ChildProcess | undefined
 
-  const start = (exempt = "", keep = false) =>
+  const start = (exempt = "", keep = false, prices: Record<string, string> = PRICE_ENV) =>
     inst.start({
       stage: `e2e-billing-${parallelIndex()}`,
-      env: { FAKE_PROVIDER_URL: FAKE(), E2E_STRIPE_SECRET_KEY: "sk_test_e2e", E2E_STRIPE_WEBHOOK_SECRET: SECRET, E2E_STRIPE_PRICE_ID: "price_fake_29", E2E_BILLING_EXEMPT_WORKSPACES: exempt },
+      env: { FAKE_PROVIDER_URL: FAKE(), E2E_STRIPE_SECRET_KEY: "sk_test_e2e", E2E_STRIPE_WEBHOOK_SECRET: SECRET, ...prices, E2E_BILLING_EXEMPT_WORKSPACES: exempt },
       keep,
     })
 
@@ -136,7 +157,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
     expect(Math.abs(trial.trialEnd! - (Date.now() + 7 * DAY_MS))).toBeLessThan(60_000)
 
     // A plan already running is not started again.
-    expect((await api.post("/v1/billing/checkout")).status()).toBe(409)
+    expect((await api.post("/v1/billing/checkout", { data: STARTER })).status()).toBe(409)
 
     // 6 fit; a reconnect of one of them at the limit still works; the 7th is refused, and nothing is added.
     const handles = Array.from({ length: 6 }, (_, i) => unique(`acct${i}`))
@@ -259,7 +280,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
       const canceled = await plan(api, "lapsed", "canceled")
       expect(canceled).toMatchObject({ status: "canceled", canSchedule: false, canConnect: false })
       expect((await refusal(await api.post(`/v1/posts/${draft.id}/schedule`, { data: { channelIds: [channel.id], dueAt: later(240) } }))).reason).toBe("canceled")
-      expect((await api.post("/v1/billing/checkout")).ok(), "a cancelled plan can be restarted").toBe(true)
+      expect((await api.post("/v1/billing/checkout", { data: STARTER })).ok(), "a cancelled plan can be restarted").toBe(true)
     } finally {
       await setStripe(request, { clockBehindMs: 0 })
     }
@@ -359,12 +380,13 @@ test.describe.serial("billing on an instance with Stripe", () => {
     // A workspace with no plan sees the trial step in place of its pages.
     await page.goto("/agenda")
     await expect(page.getByRole("heading", { name: "Start your 7-day free trial" })).toBeVisible()
-    await expect(page.getByText("up to 6 accounts")).toBeVisible()
-    await expect(page.getByText(/Card required; you are charged \$29 on .+ unless you cancel\./)).toBeVisible()
+    await expect(page.getByTestId("plan-card")).toHaveCount(3)
+    await expect(page.getByTestId("plan-card").first().getByText("Up to 6 connected accounts")).toBeVisible()
+    await expect(page.getByText(/Card required; your first charge is on .+ unless you cancel\./)).toBeVisible()
     await shoot("trial-step")
 
-    // The one button leads to Checkout; paying there returns to Billing with the trial running.
-    await page.getByRole("button", { name: "Start your 7-day free trial" }).click()
+    // A plan's button leads to Checkout; paying there returns to Billing with the trial running.
+    await page.getByTestId("plan-card").first().getByRole("button", { name: "Start free trial" }).click()
     await expect(page.getByRole("heading", { name: "Fake Checkout" })).toBeVisible()
     await page.getByRole("button", { name: "Start trial" }).click()
     await expect(page).toHaveURL(/\/settings\?section=billing&checkout=success/)
@@ -403,6 +425,83 @@ test.describe.serial("billing on an instance with Stripe", () => {
     await context.close()
   })
 
+  test("Billing shows the plans with a Monthly and Yearly switch, changes plan after one confirmation, and the composer says why Post is off after a downgrade", async ({ browser, request }) => {
+    const { context, page, request: api } = await freshUser(browser, inst.base)
+    await mkdir("results/billing", { recursive: true })
+    await startsTrial(api, request, { plan: "pro", interval: "month" })
+    const channels = []
+
+    for (let i = 0; i < 8; i++) channels.push(await connectFake(api, unique("ui-dg")))
+
+    const shoot = async (name: string) => {
+      for (const [label, size] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
+        await page.setViewportSize(size)
+        await page.screenshot({ path: `results/billing/${name}-${label}.png`, animations: "disabled", fullPage: true })
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits ${label}px`).toBe(true)
+      }
+
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
+
+    await page.goto("/settings?section=billing")
+    const cards = page.getByTestId("plan-card")
+    await expect(cards).toHaveCount(3)
+    await expect(page.getByTestId("billing-plan")).toHaveText("Pro · $49 per month · up to 30 accounts")
+    await expect(cards.nth(1)).toHaveAttribute("aria-current", "true")
+    await expect(cards.nth(1)).toContainText("Current plan")
+    await expect(cards.nth(0).getByRole("button")).toHaveText("Downgrade")
+    await expect(cards.nth(2).getByRole("button")).toHaveText("Upgrade")
+    await shoot("plans-monthly")
+
+    // Yearly shows the yearly prices and what they save; the current plan is only current on its own interval.
+    await page.getByRole("button", { name: "Yearly" }).click()
+    await expect(cards.nth(0).getByTestId("plan-price")).toHaveText("$279 per year")
+    await expect(cards.nth(1).getByTestId("plan-price")).toHaveText("$470 per year")
+    await expect(cards.nth(2).getByTestId("plan-price")).toHaveText("$950 per year")
+    await expect(cards.nth(1).getByRole("button")).toHaveText("Switch to yearly")
+    await shoot("plans-yearly")
+    await page.getByRole("button", { name: "Monthly" }).click()
+
+    // A downgrade asks first, says what it does, and nothing changes until Confirm.
+    await cards.nth(0).getByRole("button", { name: "Downgrade" }).click()
+    const confirm = page.getByTestId("plan-confirm")
+    await expect(confirm).toContainText("Downgrade to Starter, $29 per month")
+    await expect(confirm).toContainText("Nothing is disconnected: you keep your 8 connected accounts, but one post goes to at most 6")
+    await shoot("plan-downgrade-confirm")
+    await expect(page.getByTestId("billing-plan")).toHaveText("Pro · $49 per month · up to 30 accounts")
+    await confirm.getByRole("button", { name: "Confirm" }).click()
+    await expect(page.getByTestId("billing-plan")).toHaveText("Starter · $29 per month · up to 6 accounts")
+    await expect(page.getByTestId("billing-accounts")).toHaveText("8 of 6 used")
+    await shoot("plans-after-downgrade")
+
+    // The composer says why Post is off before it is pressed: seven accounts on Starter. Six are fine.
+    await page.goto("/compose")
+    await page.getByRole("button", { name: /Choose accounts|Add recipient/ }).click()
+    const picker = page.getByRole("dialog", { name: "Accounts and groups" })
+
+    for (const channel of channels.slice(0, 7)) await picker.getByRole("checkbox", { name: channel.handle }).check()
+    await page.keyboard.press("Escape")
+    await page.getByRole("textbox").first().fill("Seven accounts on Starter")
+    const hold = page.getByTestId("plan-hold").first()
+    await expect(hold).toHaveText("Your Starter plan sends a post to up to 6 accounts. Choose 6 or fewer, or upgrade.")
+    await expect(page.getByRole("button", { name: "Post now" }).first()).toBeDisabled()
+    await shoot("composer-over-plan")
+
+    // On a phone the send bar docks at the bottom once the editor is not focused, and the message is in it.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await expect(hold).toBeVisible()
+    await expect(hold).toBeInViewport()
+    await page.screenshot({ path: "results/billing/composer-over-plan-send-390.png", animations: "disabled" })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByRole("button", { name: /Add recipient|Choose accounts/ }).click()
+    await picker.getByRole("checkbox", { name: channels[6]!.handle }).uncheck()
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("plan-hold")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Post now" }).first()).toBeEnabled()
+    await context.close()
+  })
+
   test("a card gets one free trial: a second workspace paying with it is charged from the start", async ({ playwright, request }) => {
     const first = await signUp(playwright, "card-a")
     const second = await signUp(playwright, "card-b")
@@ -437,6 +536,200 @@ test.describe.serial("billing on an instance with Stripe", () => {
     }
   })
 
+  /** The receipts at the fake Stripe for one subscription's plan changes: the form of each update PostJr sent. */
+  const updates = (subscriptionId: string) =>
+    readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).filter((l) => l.includes('"path":"/v1/subscriptions/update"')).map(jsonLine(CheckoutReceipt)).filter((r) => r.handle === subscriptionId)
+
+  const subscriptionOf = async (request: APIRequestContext, workspaceId: string) => {
+    const state = await json(await request.get(`${FAKE()}/__stripe/state`), Schema.Struct({ subscriptions: Schema.Array(Schema.Struct({ id: Schema.String, customer: Schema.String, workspaceId: Schema.String, priceId: Schema.String })) }))
+
+    return state.subscriptions.findLast((s) => s.workspaceId === workspaceId)!
+  }
+
+  const change_ = (api: APIRequestContext, choice: { plan: string; interval: string }) => api.post("/v1/billing/plan", { data: choice })
+
+  test("each plan checks out on its own Price, and a Price that is not set is not offered", async ({ playwright, request }) => {
+    const { api, workspaceId } = await signUp(playwright, "prices")
+    const status = await plan(api, "prices", "before")
+    expect(status.offered).toEqual([
+      { plan: "starter", intervals: ["month", "year"] },
+      { plan: "pro", intervals: ["month", "year"] },
+      { plan: "agency", intervals: ["month", "year"] },
+    ])
+    expect(status).toMatchObject({ plan: "starter", interval: "month", accountLimit: 6, metricsRefreshMinutes: 60 })
+
+    // Pro yearly: the Checkout sells that Price (and says so on the session), with the one trial.
+    await startsTrial(api, request, { plan: "pro", interval: "year" })
+    const forms = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).filter((l) => l.includes('"path":"/v1/checkout/sessions"')).map(jsonLine(CheckoutReceipt)).filter((r) => r.handle === workspaceId)
+    expect(forms).toHaveLength(1)
+    expect(forms[0]).toMatchObject({ problems: [], form: { "line_items[0][price]": "price_fake_pro_year", "metadata[price_id]": "price_fake_pro_year", "subscription_data[trial_period_days]": "7" } })
+    expect(await plan(api, "prices", "pro yearly")).toMatchObject({ status: "trialing", plan: "pro", interval: "year", accountLimit: 30, metricsRefreshMinutes: 15 })
+
+    // Another webhook for the same subscription (here the trial turning active) keeps the plan.
+    await change(request, workspaceId, { status: "active" }, "subscription.updated")
+    expect(await plan(api, "prices", "after a webhook")).toMatchObject({ status: "active", plan: "pro", interval: "year", accountLimit: 30 })
+
+    // A Price this deployment does not know, and one the subscription row never had, are Starter monthly.
+    const sub = await subscriptionOf(request, workspaceId)
+    const strange = { id: sub.id, object: "subscription", customer: sub.customer, status: "active", metadata: { workspace_id: workspaceId }, items: { data: [{ id: "si_x", price: { id: "price_unknown" } }] } }
+    expect((await json(await webhook(request, { type: "customer.subscription.updated", object: strange }), Handled)).status).toBe(200)
+    expect(await plan(api, "prices", "unknown price")).toMatchObject({ plan: "starter", interval: "month", accountLimit: 6 })
+
+    // An instance with only STRIPE_PRICE_ID sells Starter monthly and nothing else.
+    await inst.stop(worker!)
+    worker = await start("", true, { E2E_STRIPE_PRICE_ID: PRICE_ENV.E2E_STRIPE_PRICE_ID })
+
+    try {
+      const only = await signUp(playwright, "only-starter")
+      expect((await plan(only.api, "only-starter", "one price")).offered).toEqual([{ plan: "starter", intervals: ["month"] }])
+
+      for (const choice of [{ plan: "pro", interval: "month" }, { plan: "starter", interval: "year" }, { plan: "agency", interval: "year" }]) {
+        expect((await only.api.post("/v1/billing/checkout", { data: choice })).status(), `${choice.plan} ${choice.interval} is not sold`).toBe(409)
+      }
+
+      await startsTrial(only.api, request)
+      expect((await change_(only.api, { plan: "pro", interval: "month" })).status(), "a change to a Price that is not set").toBe(409)
+    } finally {
+      await inst.stop(worker!)
+      worker = await start("", true)
+    }
+  })
+
+  test("a plan changes through Stripe's update with proration, and a refused card or a repeat changes nothing", async ({ playwright, request }) => {
+    const { api, workspaceId } = await signUp(playwright, "change")
+    expect((await change_(api, { plan: "pro", interval: "month" })).status(), "no plan to change yet").toBe(409)
+    await startsTrial(api, request)
+    const sub = await subscriptionOf(request, workspaceId)
+    expect(sub.priceId).toBe("price_fake_29")
+    expect((await change_(api, { plan: "starter", interval: "month" })).status(), "already on that plan").toBe(409)
+
+    // Upgrade during the trial: at once, invoiced at once (nothing is due in a trial), and the trial and its end are kept.
+    const before = await plan(api, "change", "starter trial")
+    const up = await json(await change_(api, { plan: "pro", interval: "month" }), BillingStatus)
+    expect(up).toMatchObject({ status: "trialing", plan: "pro", interval: "month", accountLimit: 30, metricsRefreshMinutes: 15, trialEnd: before.trialEnd })
+    expect(updates(sub.id).map((r) => r.form)).toEqual([expect.objectContaining({ "items[0][price]": "price_fake_pro_month", proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" })])
+    expect((await subscriptionOf(request, workspaceId)).priceId).toBe("price_fake_pro_month")
+    expect(await plan(api, "change", "after the webhook")).toMatchObject({ plan: "pro", interval: "month" })
+
+    // A declined card leaves the plan as it was.
+    await setStripe(request, { declineChange: true })
+
+    try {
+      const declined = await change_(api, { plan: "agency", interval: "month" })
+      expect(declined.status()).toBe(409)
+      expect((await declined.json()).message).toContain("declined")
+      expect(await plan(api, "change", "declined")).toMatchObject({ plan: "pro", interval: "month", accountLimit: 30 })
+    } finally {
+      await setStripe(request, { declineChange: false })
+    }
+
+    // Down a plan, and to yearly: Stripe's default proration (a credit on the next invoice), never an invoice at once.
+    expect(await json(await change_(api, { plan: "starter", interval: "month" }), BillingStatus)).toMatchObject({ plan: "starter", accountLimit: 6, metricsRefreshMinutes: 60 })
+    expect(await json(await change_(api, { plan: "starter", interval: "year" }), BillingStatus)).toMatchObject({ plan: "starter", interval: "year", accountLimit: 6 })
+    expect(updates(sub.id).map((r) => [r.form["items[0][price]"], r.form.proration_behavior])).toEqual([
+      ["price_fake_pro_month", "always_invoice"],
+      ["price_fake_agency_month", "always_invoice"],
+      ["price_fake_29", "create_prorations"],
+      ["price_fake_starter_year", "create_prorations"],
+    ])
+
+    // The one trial is not given again by choosing a plan again, and a failed payment pauses changes.
+    expect(await plan(api, "change", "yearly")).toMatchObject({ trialAvailable: false })
+    await change(request, workspaceId, {}, "invoice.payment_failed")
+    expect((await change_(api, { plan: "pro", interval: "year" })).status(), "a failed payment first").toBe(409)
+  })
+
+  test("a subscription made before plans stays Starter monthly at its limit", async ({ playwright, request }) => {
+    const { api, workspaceId } = await signUp(playwright, "legacy")
+    // A subscription event as Stripe sent it before plans: no price on the row the Worker keeps.
+    const legacy = { id: "sub_legacy", object: "subscription", customer: "cus_legacy", status: "active", metadata: { workspace_id: workspaceId }, current_period_end: Math.floor(Date.now() / 1000) + 30 * 86_400 }
+    expect((await json(await webhook(request, { type: "customer.subscription.created", object: legacy }), Handled)).status).toBe(200)
+    expect(await plan(api, "legacy", "no price")).toMatchObject({ status: "active", plan: "starter", interval: "month", accountLimit: 6, metricsRefreshMinutes: 60, canSchedule: true })
+
+    for (let i = 0; i < 6; i++) await connectFake(api, unique("legacy"))
+    expect((await refusal(await api.post("/v1/channels/fake", { data: { handle: unique("seventh") } }))).reason).toBe("account_limit")
+  })
+
+  test("a downgrade keeps every connected account but limits one post to the plan's accounts, through every way of scheduling", async ({ playwright, request }) => {
+    const { api } = await signUp(playwright, "downgrade")
+    await startsTrial(api, request, { plan: "pro", interval: "month" })
+    const channels = []
+
+    for (let i = 0; i < 8; i++) channels.push(await connectFake(api, unique("dg")))
+    const ids = channels.map((c) => c.id)
+    const connected = async () => (await json(await api.get("/v1/channels"), Schema.Array(Schema.Struct({ id: Schema.String, status: Schema.String })))).filter((c) => c.status !== "disconnected").length
+    const drafts = async () => (await json(await api.get("/v1/posts?limit=200&view=brief"), Schema.Array(Schema.Struct({ id: Schema.String })))).length
+
+    // On Pro a post goes to all 8; a repeating post to all 8 too, and a copy of each is waiting.
+    const big = await createPost(api, "To eight on Pro")
+    const bigDue = later(120)
+    const scheduled = await schedule(api, big.id, ids, bigDue)
+    expect(scheduled.publications).toHaveLength(8)
+    const repeatDue = Math.ceil(later(60) / 60_000) * 60_000
+    const time = new Date(repeatDue).toISOString().slice(11, 16)
+    const repeating = await json(await api.post("/v1/posts", { data: { body: "Daily to eight", schedule: { channelIds: ids, at: new Date(repeatDue).toISOString(), repeat: { frequency: "daily", time, timeZone: "UTC" } } } }), Post)
+    const series = async () => (await json(await api.get("/v1/series"), Schema.Array(Series))).find((s) => s.id === repeating.seriesId)!
+    expect(await series()).toMatchObject({ state: "active", createdCount: 1 })
+    const draft = await createPost(api, "A draft for eight")
+
+    // Down to Starter: nothing is disconnected or cancelled, and no account can be added.
+    const down = await json(await change_(api, { plan: "starter", interval: "month" }), BillingStatus)
+    expect(down).toMatchObject({ plan: "starter", accountLimit: 6, accountsUsed: 8, canConnect: false, canSchedule: true })
+    expect(await connected()).toBe(8)
+    const added = await refusal(await api.post("/v1/channels/fake", { data: { handle: unique("ninth") } }))
+    expect(added).toEqual({ message: expect.stringContaining(PLAN_LIMIT_MESSAGE), reason: "account_limit" })
+    expect((await json(await api.get(`/v1/posts/${big.id}`), Post)).publications.filter((p) => p.state === "scheduled")).toHaveLength(8)
+    const total = await drafts()
+
+    // Seven is one too many in each way a post is made or scheduled, and the refusal leaves nothing behind.
+    const seven = ids.slice(0, 7)
+
+    for (const response of [
+      await api.post("/v1/posts", { data: { body: "Seven now", schedule: { channelIds: seven } } }),
+      await api.post("/v1/posts", { data: { body: "Seven later", schedule: { channelIds: seven, dueAt: later(300) } } }),
+      await api.post(`/v1/posts/${draft.id}/schedule`, { data: { channelIds: seven, dueAt: later(300) } }),
+      await api.patch(`/v1/posts/${draft.id}`, { data: { body: "A draft for eight", media: [], expectedRevision: draft.revision, schedule: { channelIds: seven, dueAt: later(300) } } }),
+    ]) {
+      const refused = await refusal(response)
+      expect(refused).toEqual({ message: POST_LIMIT_MESSAGE, reason: "post_limit" })
+    }
+
+    const bulk = await json(await api.post("/v1/posts/bulk", { data: { posts: [{ body: "Seven in a bulk", schedule: { channelIds: seven } }, { body: "Six in a bulk", schedule: { channelIds: ids.slice(2, 8), dueAt: later(400) } }] } }), Schema.Struct({ results: Schema.Array(Schema.Struct({ index: Schema.Finite, post: Schema.optional(Post), error: Schema.optional(Schema.Struct({ code: Schema.String, message: Schema.String })) })) }))
+    expect(bulk.results[0]).toMatchObject({ error: { code: "PlanRequired", message: POST_LIMIT_MESSAGE } })
+    expect(bulk.results[1]?.post?.publications, "six of the eight, whichever six").toHaveLength(6)
+    expect(await drafts(), "only the six-account post was made").toBe(total + 1)
+    expect((await json(await api.get(`/v1/posts/${draft.id}`), Post)).publications).toHaveLength(0)
+
+    // Six, any six of the eight, are fine: the last six here, then a draft scheduled to the first six.
+    expect((await schedule(api, draft.id, ids.slice(2), later(300))).publications).toHaveLength(6)
+    const second = await createPost(api, "Six more")
+    expect((await schedule(api, second.id, ids.slice(0, 6), later(300))).publications).toHaveLength(6)
+
+    // The post scheduled on Pro was not cancelled: it still sends to all 8, and its text can be edited without choosing accounts again.
+    const edited = await api.patch(`/v1/posts/${big.id}`, { data: { body: "To eight on Pro, edited", media: [], expectedRevision: (await json(await api.get(`/v1/posts/${big.id}`), Post)).revision } })
+    expect(edited.ok(), await edited.text()).toBe(true)
+
+    // The repeating post's next occurrence would go to 8: it stops, with the reason, instead of posting to some of them.
+    await tick(api, repeatDue + 1000)
+
+    for (const copy of repeating.publications) expect((await untilState(api, copy.id, ["published"])).state).toBe("published")
+    await tick(api, bigDue + 1000)
+
+    // An edit replaces a post's scheduled copies, so these are its current ones.
+    const current = (await json(await api.get(`/v1/posts/${big.id}`), Post)).publications
+    expect(current).toHaveLength(8)
+
+    for (const copy of current) expect((await untilState(api, copy.id, ["published"])).state).toBe("published")
+    await tick(api, repeatDue + 2 * DAY_MS)
+    const stopped = await series()
+    expect(stopped).toMatchObject({ state: "stopped", createdCount: 1 })
+    expect(stopped.stopReason).toContain("sends a post to up to 6 accounts")
+
+    // Upgrading again lifts it at once.
+    expect(await json(await change_(api, { plan: "pro", interval: "month" }), BillingStatus)).toMatchObject({ accountLimit: 30, canConnect: true })
+    expect((await schedule(api, (await createPost(api, "Eight again")).id, ids, later(300))).publications).toHaveLength(8)
+  })
+
   test("an exempt workspace is entitled whatever its subscription says", async ({ playwright, request }) => {
     const { api, workspaceId } = await signUp(playwright, "exempt")
     expect((await plan(api, "exempt", "before")).canSchedule).toBe(false)
@@ -452,14 +745,14 @@ test.describe.serial("billing on an instance with Stripe", () => {
     expect(ended.status).toBe(200)
     expect(await plan(api, "exempt", "exempt, canceled")).toMatchObject({ status: "canceled", exempt: true, canSchedule: true, canConnect: true })
     await connectFake(api, unique("exempt2"))
-    expect((await api.post("/v1/billing/checkout")).status(), "an exempt workspace has no plan to start").toBe(409)
+    expect((await api.post("/v1/billing/checkout", { data: STARTER })).status(), "an exempt workspace has no plan to start").toBe(409)
   })
 })
 
 test("billing is off without a Stripe key: everything is open and the webhook route does not exist", async ({ request }) => {
   const status = await json(await request.get("/v1/billing"), BillingStatus)
   expect(status).toMatchObject({ enabled: false, canConnect: true, canSchedule: true, accountLimit: null })
-  expect((await request.post("/v1/billing/checkout")).status()).toBe(409)
+  expect((await request.post("/v1/billing/checkout", { data: STARTER })).status()).toBe(409)
   expect((await request.post("/v1/billing/webhook", { data: "{}", headers: { "stripe-signature": "t=1,v1=00" } })).status()).toBe(404)
   await test.info().attach("billing-off.json", { body: JSON.stringify(status, null, 2), contentType: "application/json" })
 })

@@ -1,5 +1,5 @@
 import { Invalid, TooLarge, TooManyRequests } from "@postjr/domain/api"
-import { PLAN } from "@postjr/domain/billing"
+import { TRIAL_DAYS } from "@postjr/domain/billing"
 import { Effect } from "effect"
 import { isEntitled } from "./billing.ts"
 import { first } from "./db.ts"
@@ -105,7 +105,7 @@ const requireUploadRoom = (workspaceId: string, headers: Headers): Effect.Effect
     if (used.bytes + incoming > byteCap) {
       const message = planned
         ? `This workspace has uploaded ${sizeWords(byteCap)} in the last 24 hours. Try again in ${wait}.`
-        : `Without a plan you can upload ${sizeWords(byteCap)} a day. Start your ${PLAN.trialDays}-day free trial to upload more, or try again in ${wait}.`
+        : `Without a plan you can upload ${sizeWords(byteCap)} a day. Start your ${TRIAL_DAYS}-day free trial to upload more, or try again in ${wait}.`
 
       return yield* new TooManyRequests({ message, retryAfter })
     }

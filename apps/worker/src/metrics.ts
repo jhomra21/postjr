@@ -1,9 +1,9 @@
 import { BadGateway, Invalid, NotFound, type Publication, TooManyRequests } from "@postjr/domain/api"
-import { PLAN } from "@postjr/domain/billing"
+import { PLANS } from "@postjr/domain/billing"
 import { ANALYTICS, nextRead, rulesFor } from "@postjr/domain/networks"
 import type { Counts } from "@postjr/providers/adapter"
 import { Effect, Result } from "effect"
-import { lapsedWorkspaces } from "./billing.ts"
+import { lapsedWorkspaces, planOf } from "./billing.ts"
 import { channelById, freshCredentials, registry } from "./channels.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { PUBLICATION_SELECT, type PublicationRow } from "./publications.ts"
@@ -128,7 +128,7 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
 const values = (counts: Counts) => ({ views: counts.views ?? null, likes: counts.likes ?? null, replies: counts.replies ?? null, reposts: counts.reposts ?? null, quotes: counts.quotes ?? null, saves: counts.saves ?? null })
 
 /**
- * Reads one published copy now and stores it. Limited to one read per PLAN.metricsRefreshMinutes, scheduled reads counted, and
+ * Reads one published copy now and stores it. Limited to one read per the plan's metricsRefreshMinutes, scheduled reads counted, and
  * checked under the channel lease so two requests cannot both pass. The schedule of later reads is left as it was.
  */
 export const refreshMetrics = (workspaceId: string, publicationId: string) =>
@@ -157,10 +157,11 @@ export const refreshMetrics = (workspaceId: string, publicationId: string) =>
       Effect.gen(function* () {
         const now = Date.now()
         const last = yield* first<{ read_at: number | null }>("SELECT MAX(read_at) AS read_at FROM publication_metric WHERE publication_id = ?1", publicationId)
-        const waitMs = (last?.read_at ?? -Infinity) + PLAN.metricsRefreshMinutes * 60_000 - now
+        const minutes = PLANS[(yield* planOf(workspaceId)).plan].metricsRefreshMinutes
+        const waitMs = (last?.read_at ?? -Infinity) + minutes * 60_000 - now
 
         if (waitMs > 0) {
-          return yield* new TooManyRequests({ message: `This post was read less than ${PLAN.metricsRefreshMinutes} minutes ago. Try again later.`, retryAfter: Math.ceil(waitMs / 1000) })
+          return yield* new TooManyRequests({ message: `This post was read less than ${minutes} minutes ago. Try again later.`, retryAfter: Math.ceil(waitMs / 1000) })
         }
 
         const credentials = yield* freshCredentials(adapter, channel, lease)

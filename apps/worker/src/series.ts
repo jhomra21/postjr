@@ -2,7 +2,7 @@ import type { Series } from "@postjr/domain/api"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { Effect } from "effect"
 import { ulid } from "ulid"
-import { lapsedWorkspaces } from "./billing.ts"
+import { lapsedWorkspaces, postCaps } from "./billing.ts"
 import { all, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import type { ChangedRow } from "./publisher/due.ts"
@@ -105,6 +105,7 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
     )
 
     const created: Array<Created> = []
+    const caps = yield* postCaps(due.map((row) => row.workspace_id))
 
     for (const row of due) {
       const rule = ruleOf(row.rule_json)
@@ -119,6 +120,14 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
 
       if (copies.length === 0) {
         yield* Effect.promise(() => stop(row, "stopped", "The post has no connected account left.").run())
+        continue
+      }
+
+      // A plan that was lowered sends a post to fewer accounts than this series has: it stops instead of posting to some of them.
+      const cap = caps.get(row.workspace_id)!
+
+      if (copies.length > cap) {
+        yield* Effect.promise(() => stop(row, "stopped", `Your plan sends a post to up to ${cap} accounts and this one goes to ${copies.length}. Repeat it again with fewer accounts, or upgrade.`).run())
         continue
       }
 

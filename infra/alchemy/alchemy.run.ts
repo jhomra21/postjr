@@ -144,6 +144,11 @@ export default Alchemy.Stack(
         STRIPE_SECRET_KEY: optionalSecret("STRIPE_SECRET_KEY"),
         STRIPE_WEBHOOK_SECRET: optionalSecret("STRIPE_WEBHOOK_SECRET"),
         STRIPE_PRICE_ID: optional("STRIPE_PRICE_ID"),
+        STRIPE_PRICE_STARTER_YEARLY: optional("STRIPE_PRICE_STARTER_YEARLY"),
+        STRIPE_PRICE_PRO_MONTHLY: optional("STRIPE_PRICE_PRO_MONTHLY"),
+        STRIPE_PRICE_PRO_YEARLY: optional("STRIPE_PRICE_PRO_YEARLY"),
+        STRIPE_PRICE_AGENCY_MONTHLY: optional("STRIPE_PRICE_AGENCY_MONTHLY"),
+        STRIPE_PRICE_AGENCY_YEARLY: optional("STRIPE_PRICE_AGENCY_YEARLY"),
         BILLING_EXEMPT_WORKSPACES: optional("BILLING_EXEMPT_WORKSPACES"),
         // Sign-up asks for a Turnstile check only when both are set (apps/worker/src/auth.ts).
         TURNSTILE_SECRET_KEY: optionalSecret("TURNSTILE_SECRET_KEY"),

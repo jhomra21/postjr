@@ -25,7 +25,7 @@ import { Effect, Layer, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
-import { billingStatus, startCheckout, startPortal } from "./billing.ts"
+import { billingStatus, changePlan, startCheckout, startPortal } from "./billing.ts"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
 import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, metaLive, pinterestBoards, redditOptions, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
 import { connectDiscordChannels, discordChoices, finishDiscordConnect } from "./discord.ts"
@@ -35,7 +35,7 @@ import { randomToken, sha256Hex } from "./crypto.ts"
 import { all, first, run } from "./db.ts"
 import { describeAsset, readFrame } from "./describe.ts"
 import { env } from "./env.ts"
-import { announce, armBefore } from "./events.ts"
+import { announce, announceBilling, armBefore } from "./events.ts"
 import { checkFeedNow, createFeed, listFeeds, previewFeed, removeFeed, updateFeed } from "./feeds.ts"
 import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
 import { limits } from "./limits.ts"
@@ -504,7 +504,9 @@ const AnalyticsLive = HttpApiBuilder.group(Api, "analytics", (h) => h.handle("ge
 const BillingLive = HttpApiBuilder.group(Api, "billing", (h) =>
   h
     .handle("status", () => inWorkspace(billingStatus))
-    .handle("checkout", () => Effect.flatMap(CurrentWorkspace, ({ workspaceId, userId }) => startCheckout(workspaceId, userId)))
+    .handle("checkout", ({ payload }) => Effect.flatMap(CurrentWorkspace, ({ workspaceId, userId }) => startCheckout(workspaceId, userId, payload)))
+    // Announced here, not in billing.ts: events.ts reaches billing.ts, and the cycle breaks the worker's start (meter.ts awaits at the top level).
+    .handle("changePlan", ({ payload }) => inWorkspace((workspaceId) => changePlan(workspaceId, payload).pipe(Effect.tap(() => announceBilling(workspaceId)))))
     .handle("portal", () => inWorkspace(startPortal)),
 )
 

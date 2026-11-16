@@ -1,6 +1,6 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@postjr/client"
 import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, PreviewFeedInput, ScheduleInput, SEARCH_CHARS, SupportRequestInput, type TooLarge, type TooManyRequests, type Unauthorized, UpdateFeedInput, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
-import { PLAN } from "@postjr/domain/billing"
+import { METRICS_REFRESH_WORDS } from "@postjr/domain/billing"
 import { metricsReported, readableOn } from "@postjr/domain/networks"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
@@ -180,7 +180,7 @@ const byId = (a: { readonly id: string }) => ({ params: { id: a.id } })
 const TOOLS: ReadonlyArray<Tool> = [
   tool({
     name: "get_billing", annotations: reads("Get plan and billing status"), group: "billing", endpoint: "status", request: () => ({}),
-    summary: "The workspace's plan: status, trial end or next charge, accounts used of the limit, and whether it can schedule and connect now. Read-only; a refused schedule or connect (402 PlanRequired) is explained here.",
+    summary: "The workspace's plan (Starter, Pro or Agency, monthly or yearly): status, trial end or next charge, accounts used of the limit, how many accounts one post may go to, and whether it can schedule and connect now. Read-only; a refused schedule or connect (402 PlanRequired) is explained here.",
   }),
   tool({ name: "whoami", annotations: reads("Show who this key acts for"), group: "account", endpoint: "me", request: () => ({}), summary: "The user and workspace this key acts for." }),
   tool({
@@ -324,7 +324,7 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({ name: "delete_publication", annotations: changes("Delete a published copy from its network", { openWorld: true, idempotent: true }), group: "publications", endpoint: "delete", schema: Id, request: byId, summary: "Delete one published copy from its network; asynchronous. TikTok cannot be deleted through its API. Required: id." }),
   tool({
     name: "refresh_publication_metrics", annotations: adds("Read a post's numbers now", { openWorld: true, idempotent: true }), group: "publications", endpoint: "refreshMetrics", schema: Id, request: byId,
-    summary: `Ask the network for one published copy's numbers now, store them and return them (readAt, views, likes, replies, reposts, quotes, saves; null where the network does not report one). Reported: ${metricsReported()}. Once per ${PLAN.metricsRefreshMinutes} minutes per copy, a scheduled read counted; sooner returns 429 with retryAfter seconds. 422 for a network PostJr does not read. Every publication already carries its latest numbers in metrics. Required: id.`,
+    summary: `Ask the network for one published copy's numbers now, store them and return them (readAt, views, likes, replies, reposts, quotes, saves; null where the network does not report one). Reported: ${metricsReported()}. Once per copy every ${METRICS_REFRESH_WORDS}, a scheduled read counted; sooner returns 429 with retryAfter seconds. 422 for a network PostJr does not read. Every publication already carries its latest numbers in metrics. Required: id.`,
   }),
   tool({
     name: "get_analytics", annotations: reads("Get analytics"), group: "analytics", endpoint: "get", schema: Schema.Struct({ from: Schema.optional(Schema.Finite), to: Schema.optional(Schema.Finite), channelIds: Schema.optional(Schema.String) }), request: (a) => ({ query: a }),

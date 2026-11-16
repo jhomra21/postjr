@@ -11,6 +11,7 @@
  * - a cancelled plan shows the pages as if it could schedule, with no word that it cannot
  * - a subscription cancelled at Stripe whose webhook never arrived stays entitled for ever; a row compared a minute ago is read again
  * - an old event for a refused-trial subscription brings it back to trialing (the refusal wrote event time 0)
+ * - a person who chooses another plan while a Checkout is open is sent to the open one (the old plan), or the same choice opens a second session
  *
  * Receipt: results/billing-machine/receipt.json, each test's plan states, the Stripe calls it caused and the rows' history.
  */
@@ -23,7 +24,7 @@ import { DAY_MS } from "../../packages/domain/src/billing.ts"
 import type { ReceiptEntry } from "../fake/meta.ts"
 import { type Instance, instance } from "../instance.ts"
 import { maintain } from "../oauth.ts"
-import { change, releaseWebhooks, setupStripe, startsTrial, subscribesAgain, type StripeSetup } from "../stripe.ts"
+import { change, PRICE_ENV, releaseWebhooks, setupStripe, STARTER, startsTrial, subscribesAgain, type StripeSetup } from "../stripe.ts"
 import { type APIRequestContext, expect, FAKE, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount, type Playwright, Receipt, receiptsFile, SIGNED_OUT, test, unique } from "../support.ts"
 
 const SECRET = "whsec_e2e_billing_machine"
@@ -75,7 +76,7 @@ test.describe.serial("the subscription machine", () => {
     inst = instance("billing-machine", 3)
     worker = await inst.start({
       stage: `e2e-billing-machine-${parallelIndex()}`,
-      env: { FAKE_PROVIDER_URL: FAKE(), E2E_STRIPE_SECRET_KEY: "sk_test_e2e", E2E_STRIPE_WEBHOOK_SECRET: SECRET, E2E_STRIPE_PRICE_ID: "price_fake_29" },
+      env: { FAKE_PROVIDER_URL: FAKE(), E2E_STRIPE_SECRET_KEY: "sk_test_e2e", E2E_STRIPE_WEBHOOK_SECRET: SECRET, ...PRICE_ENV },
     })
     await mkdir("results/billing-machine", { recursive: true })
     const request = await playwright.request.newContext()
@@ -94,7 +95,7 @@ test.describe.serial("the subscription machine", () => {
 
     try {
       // Paid on Stripe's page; its webhooks are late, and the account is deleted meanwhile (no plan row yet, so nothing was cancelled).
-      const { url } = await json(await api.post("/v1/billing/checkout"), BillingUrl)
+      const { url } = await json(await api.post("/v1/billing/checkout", { data: STARTER }), BillingUrl)
       expect((await request.post(`${url}/complete`, { maxRedirects: 0 })).status()).toBe(303)
       const paid = (await stripeState(request)).subscriptions.find((s) => s.workspaceId === workspaceId)!
       const removed = await api.post("/api/auth/delete-user", { data: { password: (await passwordAccount(account, inst.base)).password }, headers: { origin: inst.base } })
@@ -117,14 +118,14 @@ test.describe.serial("the subscription machine", () => {
 
     try {
       // Two tabs, one open Checkout: the same page comes back, not a second session.
-      const first = await json(await api.post("/v1/billing/checkout"), BillingUrl)
-      const again = await json(await api.post("/v1/billing/checkout"), BillingUrl)
+      const first = await json(await api.post("/v1/billing/checkout", { data: STARTER }), BillingUrl)
+      const again = await json(await api.post("/v1/billing/checkout", { data: STARTER }), BillingUrl)
       expect(again.url, "the open Checkout is returned").toBe(first.url)
       expect(sessionsOf(workspaceId)).toHaveLength(1)
 
       // Paid, the webhooks late: the person is back on PostJr and offered Checkout again. It is refused, in words.
       expect((await request.post(`${first.url}/complete`, { maxRedirects: 0 })).status()).toBe(303)
-      const refused = await api.post("/v1/billing/checkout")
+      const refused = await api.post("/v1/billing/checkout", { data: STARTER })
       history.push({ test: "P-M1-2", step: "second Checkout while the first is paid", status: refused.status(), sessions: sessionsOf(workspaceId).length })
       expect(refused.status()).toBe(409)
       expect(await refused.text()).toContain("payment went through")
@@ -135,6 +136,21 @@ test.describe.serial("the subscription machine", () => {
     } finally {
       await setStripe(request, { hold: false })
     }
+  })
+
+  test("a person who picks another plan while a Checkout is open gets a Checkout for that plan, and the same pick gets the open one", async ({ playwright, request }) => {
+    const { api, workspaceId } = await signUp(playwright, "repick")
+    const open = (choice: { plan: string; interval: string }) => api.post("/v1/billing/checkout", { data: choice }).then((r) => json(r, BillingUrl))
+    const starter = await open(STARTER)
+    expect((await open(STARTER)).url, "the same plan is the open Checkout").toBe(starter.url)
+    const pro = await open({ plan: "pro", interval: "year" })
+    expect(pro.url, "another plan is a new Checkout").not.toBe(starter.url)
+    expect((await open({ plan: "pro", interval: "year" })).url).toBe(pro.url)
+    expect(sessionsOf(workspaceId), "one Checkout per distinct plan").toHaveLength(2)
+
+    // Paying the new one starts Pro, with the one trial.
+    expect((await request.post(`${pro.url}/complete`, { maxRedirects: 0 })).status()).toBe(303)
+    expect(await billing(api, "repick", "paid pro")).toMatchObject({ status: "trialing", plan: "pro", interval: "year", accountLimit: 30 })
   })
 
   test("P-M1-2: a second subscription for a workspace with a live one is cancelled, and the row stays on the first", async ({ playwright, request }) => {
@@ -251,7 +267,7 @@ test.describe.serial("the subscription machine", () => {
 
   test("P-M1-2: two Checkout clicks at once open one session", async ({ playwright, request }) => {
     const { api, workspaceId } = await signUp(playwright, "clicks")
-    const [first, second] = await Promise.all([api.post("/v1/billing/checkout"), api.post("/v1/billing/checkout")])
+    const [first, second] = await Promise.all([api.post("/v1/billing/checkout", { data: STARTER }), api.post("/v1/billing/checkout", { data: STARTER })])
     const urls = [(await json(first, BillingUrl)).url, (await json(second, BillingUrl)).url]
     const sessions = (await stripeState(request)).sessions.filter((s) => s.workspaceId === workspaceId)
     history.push({ test: "P-M1-2 clicks", step: "two clicks at once", urls, sessions: sessions.length })
@@ -265,7 +281,7 @@ test.describe.serial("the subscription machine", () => {
 
     try {
       // Paid on Stripe, its webhooks held back for good: the fake has the subscription, PostJr has no row.
-      const { url } = await json(await api.post("/v1/billing/checkout"), BillingUrl)
+      const { url } = await json(await api.post("/v1/billing/checkout", { data: STARTER }), BillingUrl)
       expect((await request.post(`${url}/complete`, { maxRedirects: 0 })).status()).toBe(303)
       const paid = (await stripeState(request)).subscriptions.find((s) => s.workspaceId === workspaceId)!
 
@@ -312,7 +328,7 @@ test.describe.serial("the subscription machine", () => {
 
       // Stripe keeps no order: the Checkout's event reaches PostJr first (the row is made as refused), the subscription's created event, made 2s earlier, after it.
       await setStripe(request, { hold: true })
-      const { url } = await json(await second.api.post("/v1/billing/checkout"), BillingUrl)
+      const { url } = await json(await second.api.post("/v1/billing/checkout", { data: STARTER }), BillingUrl)
       expect((await request.post(`${url}/complete`, { maxRedirects: 0 })).status()).toBe(303)
       await releaseWebhooks(request, true)
       expect(await billing(second.api, "P-M1-5", "refused, created event late")).toMatchObject({ status: "canceled", trialRefused: true, canSchedule: false })

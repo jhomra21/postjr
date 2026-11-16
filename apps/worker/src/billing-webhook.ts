@@ -88,18 +88,19 @@ interface Handled {
  */
 export const subscriptionWrite = (workspaceId: string, sub: Subscription, status: SubscriptionStatus, at: number, now: number) =>
   stmt(
-    `INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, trial_end, current_period_end, cancel_at_period_end, past_due_since, trial_used, event_created, updated_at)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, CASE WHEN ?4 = 'past_due' THEN ?10 END, ?8, ?10, ?9 WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1 AND deleting_since IS NULL)
+    `INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, trial_end, current_period_end, cancel_at_period_end, past_due_since, trial_used, event_created, updated_at, price_id)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, CASE WHEN ?4 = 'past_due' THEN ?10 END, ?8, ?10, ?9, ?11 WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1 AND deleting_since IS NULL)
      ON CONFLICT (workspace_id) DO UPDATE SET
        stripe_customer_id = excluded.stripe_customer_id, stripe_subscription_id = excluded.stripe_subscription_id, status = excluded.status,
        trial_end = excluded.trial_end, current_period_end = excluded.current_period_end, cancel_at_period_end = excluded.cancel_at_period_end,
        past_due_since = CASE WHEN excluded.status = 'past_due' THEN coalesce(CASE WHEN subscription.status = 'past_due' THEN subscription.past_due_since END, excluded.past_due_since) END,
        trial_refused = CASE WHEN excluded.status = 'canceled' AND subscription.stripe_subscription_id = excluded.stripe_subscription_id THEN subscription.trial_refused ELSE 0 END,
-       trial_used = max(subscription.trial_used, excluded.trial_used), event_created = excluded.event_created, updated_at = excluded.updated_at
+       trial_used = max(subscription.trial_used, excluded.trial_used), event_created = excluded.event_created, updated_at = excluded.updated_at,
+       price_id = coalesce(excluded.price_id, CASE WHEN subscription.stripe_subscription_id = excluded.stripe_subscription_id THEN subscription.price_id END)
      WHERE excluded.event_created >= subscription.event_created
        AND (subscription.stripe_subscription_id IS NULL OR subscription.stripe_subscription_id = excluded.stripe_subscription_id OR subscription.status IN ('canceled', 'incomplete'))`,
     workspaceId, sub.customer, sub.id, status, toMillis(sub.trial_end), toMillis(sub.current_period_end ?? sub.items?.data[0]?.current_period_end),
-    sub.cancel_at_period_end ? 1 : 0, sub.trial_end ? 1 : 0, now, at,
+    sub.cancel_at_period_end ? 1 : 0, sub.trial_end ? 1 : 0, now, at, sub.items?.data[0]?.price?.id ?? null,
   )
 
 /** The workspace an event is about and the statements that record it (a null workspace needs no announcement); null for an event that is not about a workspace's plan. */

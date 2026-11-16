@@ -84,6 +84,11 @@ const child = spawn("bun", [
     STRIPE_SECRET_KEY: process.env.E2E_STRIPE_SECRET_KEY ?? "",
     STRIPE_WEBHOOK_SECRET: process.env.E2E_STRIPE_WEBHOOK_SECRET ?? "",
     STRIPE_PRICE_ID: process.env.E2E_STRIPE_PRICE_ID ?? "",
+    STRIPE_PRICE_STARTER_YEARLY: process.env.E2E_STRIPE_PRICE_STARTER_YEARLY ?? "",
+    STRIPE_PRICE_PRO_MONTHLY: process.env.E2E_STRIPE_PRICE_PRO_MONTHLY ?? "",
+    STRIPE_PRICE_PRO_YEARLY: process.env.E2E_STRIPE_PRICE_PRO_YEARLY ?? "",
+    STRIPE_PRICE_AGENCY_MONTHLY: process.env.E2E_STRIPE_PRICE_AGENCY_MONTHLY ?? "",
+    STRIPE_PRICE_AGENCY_YEARLY: process.env.E2E_STRIPE_PRICE_AGENCY_YEARLY ?? "",
     BILLING_EXEMPT_WORKSPACES: process.env.E2E_BILLING_EXEMPT_WORKSPACES ?? "",
     // Meta's networks are live here; networks.spec.ts starts an instance with "false" to see "Coming soon".
     META_APPS_LIVE: process.env.META_APPS_LIVE ?? "true",

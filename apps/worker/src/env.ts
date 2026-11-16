@@ -99,8 +99,14 @@ export interface Env {
   readonly STRIPE_SECRET_KEY?: string
   /** The signing secret (whsec_...) of the webhook endpoint at <APP_URL>/v1/billing/webhook. */
   readonly STRIPE_WEBHOOK_SECRET?: string
-  /** The recurring $29/month Price (price_...) that Checkout sells. */
+  /** The recurring Starter monthly Price (price_..., $29) that Checkout sells. Subscriptions made before plans are on it. */
   readonly STRIPE_PRICE_ID?: string
+  /** The other five recurring Prices. A plan whose Prices are all unset is not offered; an interval whose Price is unset is not offered. */
+  readonly STRIPE_PRICE_STARTER_YEARLY?: string
+  readonly STRIPE_PRICE_PRO_MONTHLY?: string
+  readonly STRIPE_PRICE_PRO_YEARLY?: string
+  readonly STRIPE_PRICE_AGENCY_MONTHLY?: string
+  readonly STRIPE_PRICE_AGENCY_YEARLY?: string
   /** Workspace ids, comma-separated, that are always entitled and never see billing: the operator's own. */
   readonly BILLING_EXEMPT_WORKSPACES?: string
   /** SMTP server with implicit TLS; smtp.gmail.com when empty. */

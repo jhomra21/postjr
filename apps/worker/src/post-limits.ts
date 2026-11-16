@@ -1,5 +1,5 @@
 import { TooManyRequests } from "@postjr/domain/api"
-import { PLAN } from "@postjr/domain/billing"
+import { TRIAL_DAYS } from "@postjr/domain/billing"
 import { type Network, rulesFor, sendsParts } from "@postjr/domain/networks"
 import { Effect } from "effect"
 import { isEntitled, onTrial } from "./billing.ts"
@@ -40,7 +40,7 @@ export const requirePostRoom = (workspaceId: string, adding: number) =>
 
     const message = day.planned
       ? `This workspace has made ${count(day.used)} posts in the last 24 hours. Try again in ${waitWords(retryAfter)}.`
-      : `Without a plan you can make ${count(day.cap)} posts a day. Start your ${PLAN.trialDays}-day free trial to make more, or try again in ${waitWords(retryAfter)}.`
+      : `Without a plan you can make ${count(day.cap)} posts a day. Start your ${TRIAL_DAYS}-day free trial to make more, or try again in ${waitWords(retryAfter)}.`
 
     return yield* new TooManyRequests({ message, retryAfter })
   })

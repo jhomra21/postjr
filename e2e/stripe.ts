@@ -4,6 +4,7 @@
  */
 import { Schema } from "effect"
 import { BillingUrl } from "../packages/domain/src/api.ts"
+import { PRICES } from "./fake/stripe.ts"
 import { type APIRequestContext, expect, FAKE, json } from "./support.ts"
 
 const Delivered = Schema.Struct({ delivered: Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String, status: Schema.Finite, text: Schema.String })) })
@@ -14,6 +15,8 @@ export interface StripeSetup {
   readonly secret?: string
   readonly clockBehindMs?: number
   readonly refuseCancel?: boolean
+  /** Makes a plan change answer 402, as a declined card does. */
+  readonly declineChange?: boolean
   /** Holds a paid Checkout's webhooks back until `releaseWebhooks`. */
   readonly hold?: boolean
   /** Makes the fake's subscription reads wait (a webhook handler stops mid-way) until set false. */
@@ -51,8 +54,27 @@ export const subscribesAgain = async (request: APIRequestContext, workspaceId: s
   return id
 }
 
+/** What a plan choice sends: the plan and how often it bills. */
+export interface Choice {
+  readonly plan: "starter" | "pro" | "agency"
+  readonly interval: "month" | "year"
+}
+
+/** The $29 plan, which STRIPE_PRICE_ID has always sold. */
+export const STARTER: Choice = { plan: "starter", interval: "month" }
+
+/** The six Prices an instance sells, as the env an instance starts with (the fake Stripe knows exactly these). */
+export const PRICE_ENV = {
+  E2E_STRIPE_PRICE_ID: PRICES.starter.month,
+  E2E_STRIPE_PRICE_STARTER_YEARLY: PRICES.starter.year,
+  E2E_STRIPE_PRICE_PRO_MONTHLY: PRICES.pro.month,
+  E2E_STRIPE_PRICE_PRO_YEARLY: PRICES.pro.year,
+  E2E_STRIPE_PRICE_AGENCY_MONTHLY: PRICES.agency.month,
+  E2E_STRIPE_PRICE_AGENCY_YEARLY: PRICES.agency.year,
+}
+
 /** Creates a Checkout and pays it, as the person does on Stripe's page: the fake sends its webhooks before it sends the browser back. */
-export const startsTrial = async (api: APIRequestContext, request: APIRequestContext) => {
-  const { url } = await json(await api.post("/v1/billing/checkout"), BillingUrl)
+export const startsTrial = async (api: APIRequestContext, request: APIRequestContext, choice: Choice = STARTER) => {
+  const { url } = await json(await api.post("/v1/billing/checkout", { data: choice }), BillingUrl)
   expect((await request.post(`${url}/complete`, { maxRedirects: 0 })).status()).toBe(303)
 }
