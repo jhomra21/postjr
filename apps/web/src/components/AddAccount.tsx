@@ -138,13 +138,13 @@ const ConnectForm = (props: { network: Network; done: () => void }) => (
  * item in the list; Bluesky, Mastodon and the test network ask for a handle or
  * server first, in a Sheet.
  */
-export const AddAccount = (props: { variant?: ButtonVariant; /** Connects this network, and the button names it. */ network?: Network }) => (
+export const AddAccount = (props: { variant?: ButtonVariant; /** Connects this network, and the button names it. */ network?: Network; class?: string }) => (
   <Show when={props.network && oauthNetwork(props.network)} fallback={<AddAccountSheet {...props} />}>
     {(network) => <OAuthButton network={network()} variant={props.variant} />}
   </Show>
 )
 
-const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network }) => {
+const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network; class?: string }) => {
   const health = createMemo(() => getHealth())
   const oauth = useOAuthStart()
   const [open, setOpen] = createSignal(false)
@@ -158,7 +158,7 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network }) 
 
   return (
     <Sheet open={open()} onOpenChange={change}>
-      <SheetTrigger class={buttonVariants({ variant: props.variant })}>
+      <SheetTrigger class={[buttonVariants({ variant: props.variant }), props.class]}>
         <Show when={props.network} fallback={<><Icon name="plus" />Add account</>}>{(n) => <>Connect {networkShortLabel(n())}</>}</Show>
       </SheetTrigger>
       <SheetContent class="w-[26rem]!">

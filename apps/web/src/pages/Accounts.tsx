@@ -459,12 +459,15 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
   )
 }
 
-const NewGroup = () => {
+/** On a phone the header's buttons drop their plus icon and some padding, so "Accounts" keeps its whole word beside them down to 375px. */
+const PHONE_HEADER_BUTTON = "max-sm:px-2 max-sm:[&>svg]:hidden"
+
+const NewGroup = (props: { class?: string }) => {
   const { busy, error, run } = useAction()
 
   return (
     <Popover>
-      <PopoverTrigger class={buttonVariants({ variant: "secondary" })}>
+      <PopoverTrigger class={[buttonVariants({ variant: "secondary" }), props.class]}>
         <Icon name="plus" />
         New group
       </PopoverTrigger>
@@ -550,21 +553,22 @@ export const Accounts = () => {
     return channel ? `${landed.reconnected ? "Reconnected" : "Connected"} ${channelName(channel)}.` : null
   }
 
+  const count = () => (
+    <>
+      {channels().length} {channels().length === 1 ? "account" : "accounts"}
+      <Show when={broken() > 0}>
+        {" "}· <span class="font-medium text-ochre-ink">{broken()} {broken() === 1 ? "needs" : "need"} reconnecting</span>
+      </Show>
+    </>
+  )
+
   return (
     <>
-      <PageHeader
-        title="Accounts"
-        narrow="split"
-      >
-        {/* On a phone the count takes its own line, so New group and Add account stay on one row. */}
-        <span class="t-meta text-muted-foreground max-md:basis-full" data-testid="account-count">
-          {channels().length} {channels().length === 1 ? "account" : "accounts"}
-          <Show when={broken() > 0}>
-            {" "}· <span class="font-medium text-ochre-ink">{broken()} {broken() === 1 ? "needs" : "need"} reconnecting</span>
-          </Show>
-        </span>
-        <NewGroup />
-        <AddAccount />
+      {/* On a phone the title and both buttons share the top row and the count goes under the title; from 768px the count sits before New group. */}
+      <PageHeader title="Accounts" narrow="split" inline finding={<span class="md:hidden" data-testid="account-count">{count()}</span>}>
+        <span class="t-meta text-muted-foreground max-md:hidden" data-testid="account-count">{count()}</span>
+        <NewGroup class={PHONE_HEADER_BUTTON} />
+        <AddAccount class={PHONE_HEADER_BUTTON} />
       </PageHeader>
       <PageBody template="split" class="space-y-8">
         <Show when={landed.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>

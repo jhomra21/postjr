@@ -60,7 +60,7 @@ test("the header has New group, then Add account; ?view=board shows the list; Gr
   const [group, add] = [await newGroup.boundingBox(), await page.getByRole("button", { name: "Add account" }).boundingBox()]
   expect(group!.x + group!.width).toBeLessThanOrEqual(add!.x)
   expect(Math.abs(group!.y - add!.y)).toBeLessThanOrEqual(1)
-  const count = page.getByTestId("account-count")
+  const count = page.getByTestId("account-count").filter({ visible: true })
   await expect(count).toHaveText(/^\d+ accounts?$/)
   const counter = (await count.boundingBox())!
   expect(counter.x + counter.width).toBeLessThanOrEqual(group!.x)
@@ -95,6 +95,20 @@ const expectConnectButtonsAtRight = async (page: Page) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 }
 
+/** The whole title, New group and Add account sit on the top row, at every width. */
+const expectHeaderOnOneRow = async (page: Page) => {
+  const title = page.getByRole("heading", { name: "Accounts" })
+
+  const middles = await Promise.all([title, page.getByRole("button", { name: "New group" }), page.getByRole("button", { name: "Add account" })].map(async (l) => {
+    const box = (await l.boundingBox())!
+
+    return box.y + box.height / 2
+  }))
+
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth), "the title is cut off").toBe(true)
+  expect(Math.max(...middles) - Math.min(...middles), "the title and the header buttons are on different rows").toBeLessThanOrEqual(8)
+}
+
 for (const [label, width, height] of [["side column at 1440", 1440, 900], ["phone", 390, 844]] as const) {
   test(`${label}: a network row with help text keeps its Connect button at the right, level with the name`, async ({ browser, baseURL, request }) => {
     await connectVia(request, "x", unique("hint-x"))
@@ -104,11 +118,24 @@ for (const [label, width, height] of [["side column at 1440", 1440, 900], ["phon
     await page.goto("/accounts")
     await expect(page.getByTestId("account-hint").first()).toBeVisible()
     await expectConnectButtonsAtRight(page)
+    await expectHeaderOnOneRow(page)
+    await expect(page.getByTestId("account-count").filter({ visible: true })).toHaveText(/^\d+ accounts?$/)
     await page.getByRole("region", { name: "Add an account" }).scrollIntoViewIfNeeded()
     await page.screenshot({ path: test.info().outputPath(`add-account-${width}.png`), fullPage: true })
     await context.close()
   })
 }
+
+test("at 375 the whole title and both header buttons share the top row", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 375, height: 740 } })
+  const page = await context.newPage()
+  await page.goto("/accounts")
+  await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible()
+  await expectHeaderOnOneRow(page)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath("accounts-header-375.png") })
+  await context.close()
+})
 
 test("a members popover taller than the screen stays inside it and scrolls to its last row", async ({ browser, baseURL, request }) => {
   const channels = await Promise.all(Array.from({ length: 14 }, (_, i) => connectFake(request, unique(`brd-m${i}`))))
