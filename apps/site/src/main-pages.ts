@@ -185,7 +185,7 @@ export const pricingPage = (): Page => ({
 
       <section aria-labelledby="not">
         <h2 id="not">What the plan does not include</h2>
-        <p>PostJr is a scheduler, and it is small on purpose. It has no analytics, no inbox for comments, no AI writing or image tools, and no team seats: one person owns a workspace. It does not publish to Facebook.</p>
+        <p>PostJr is a scheduler, and it is small on purpose. It reads post numbers only where a network reports them (X, Bluesky and Mastodon today), and it has no inbox for comments, no AI writing or image tools, and no team seats: one person owns a workspace. It does not publish to Facebook.</p>
         <p>If you need those, <a href="/alternatives">compare the alternatives</a>. We list what each one costs, as of ${CHECKED}.</p>
       </section>
 
@@ -238,6 +238,11 @@ export const featuresPage = (): Page => ({
         <p>PostJr can also turn the items of an RSS or Atom feed into drafts. It never publishes them on its own.</p>
       </section>
 
+      <section aria-labelledby="numbers">
+        <h2 id="numbers">Post numbers</h2>
+        <p>PostJr reads likes, replies and reposts for published posts on X, Bluesky and Mastodon, and views on X, a few times in the first 30 days. It also keeps follower counts. LinkedIn and TikTok report no numbers to PostJr yet.</p>
+      </section>
+
       <section aria-labelledby="api">
         <h2 id="api">One API for the app, the command line and your agent</h2>
         <p>The web app, the command line and the MCP server all call the same REST API, so an agent can do what you do. It can check a post against each network's limits before saving it, retry a create safely, wait for a post to publish, and delete a published post from the network where the network allows it. Webhooks tell your tools when a post changes state. <a href="/agents">Connect Claude, Codex or ChatGPT</a>.</p>
@@ -246,7 +251,7 @@ export const featuresPage = (): Page => ({
       <section aria-labelledby="not">
         <h2 id="not">What PostJr does not do yet</h2>
         <ul>
-          <li>No analytics.</li>
+          <li>No post numbers from LinkedIn or TikTok yet.</li>
           <li>No inbox for comments and messages.</li>
           <li>No AI writing or image tools.</li>
           <li>No team seats. One person owns a workspace.</li>

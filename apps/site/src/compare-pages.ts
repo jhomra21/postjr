@@ -21,8 +21,10 @@ const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a
 const POSTJR_FACTS: ReadonlyArray<string> = [
   "PostJr has one plan: $29 a month for up to 6 connected accounts, with a 7-day free trial. The card is taken at the start and charged on day 7.",
   "PostJr publishes to X, Bluesky, Mastodon, LinkedIn (personal profiles) and TikTok. Threads and Instagram are built and wait on Meta's app review.",
-  "PostJr has no analytics, no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
+  "PostJr reads post numbers and follower counts on X, Bluesky and Mastodon, and nothing from LinkedIn or TikTok yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
 ]
+
+const NUMBERS_CELL = "Post numbers and follower counts on X, Bluesky and Mastodon only. Nothing from LinkedIn or TikTok yet"
 
 const link = (path: string, label: string) => `<a href="${path}">${esc(label)}</a>`
 
@@ -53,7 +55,7 @@ const BUFFER_ROWS: ReadonlyArray<Row> = [
   ["Calendar and drafts", "Yes", "Yes, on every plan"],
   ["Approval", "A review link lets someone without an account approve a post or ask for changes", "Approval workflows for your team, on the Team plan only"],
   ["Team members", "One owner per workspace", "1 user on Free and Essentials, unlimited on Team"],
-  ["Analytics", "None yet", "Yes. 30 days of history on Free, 2 years on paid plans"],
+  ["Analytics", NUMBERS_CELL, "Yes. 30 days of history on Free, 2 years on paid plans"],
   ["Comment inbox and AI assistant", "No", "Yes, on every plan"],
   ["API", "REST API with an OpenAPI description, on the one plan", "Yes, with request limits by plan: 1,000 a month per channel on Free, 3,000 on Essentials, 10,000 on Team"],
   ["MCP server for AI agents", "Yes, with OAuth sign-in", "Yes, for Claude, ChatGPT and other MCP clients"],
@@ -74,13 +76,13 @@ const POSTIZ_ROWS: ReadonlyArray<Row> = [
   ["API, webhooks and MCP", "REST API, webhooks and an MCP server on the one plan", "API, webhooks, MCP server and a command-line tool on every plan"],
   ["Recurring posts and threads", "Yes", "Yes (repeated posts and scheduled comments or threads)"],
   ["Team members", "One owner per workspace", "Not on Standard. Unlimited on Team and above"],
-  ["Analytics", "None yet", "Yes, on every plan"],
+  ["Analytics", NUMBERS_CELL, "Yes, on every plan"],
   ["AI tools", "None. PostJr drafts nothing for you", "A writing copilot on every plan, plus monthly allowances of AI images, AI videos and video clipping"],
   ["Deleting a published post from the network", "Yes for Bluesky, Mastodon and X. TikTok and Instagram do not allow it through their APIs", "Not stated on the pages we read"],
 ]
 
 const POSTIZ_FAQ: Faq = [
-  ["Is Postiz or PostJr better for me?", "If you want the most networks, built-in AI tools, analytics, or the option to self-host, Postiz does more. If you want a smaller tool with one price, a calendar and an API that agents use, PostJr is simpler. Both have a 7-day trial."],
+  ["Is Postiz or PostJr better for me?", "If you want the most networks, built-in AI tools, analytics beyond X, Bluesky and Mastodon, or the option to self-host, Postiz does more. If you want a smaller tool with one price, a calendar and an API that agents use, PostJr is simpler. Both have a 7-day trial."],
   ["Are PostJr and Postiz priced the same?", "The entry price is the same, $29 a month. PostJr includes 6 accounts and Postiz Standard includes 5 channels. Postiz Standard has no team members, and Postiz's higher plans add channels and AI allowances."],
   ["Can I self-host PostJr?", "PostJr is sold as a hosted service at app.postjr.com. Postiz is open source and can be self-hosted."],
 ]
@@ -94,7 +96,7 @@ const POST_BRIDGE_ROWS: ReadonlyArray<Row> = [
   ["Calendar and scheduling", "Yes", "Yes, with bulk video scheduling and carousels"],
   ["Approval link for a client", "Yes, a review link per post", "Not stated on the pages we read"],
   ["Team members", "One owner per workspace", "Operator plan only"],
-  ["Analytics", "None yet", "In beta"],
+  ["Analytics", NUMBERS_CELL, "In beta"],
   ["API and MCP", "REST API and MCP server on the one plan", "API and MCP server on every plan"],
 ]
 
@@ -155,7 +157,7 @@ export const bufferPage = () =>
     "PostJr vs Buffer, side by side: per-channel pricing against one $29 plan, networks, approvals, analytics, API and MCP. Checked 14 November 2026, with sources.",
     BUFFER_ROWS,
     [
-      "you want a free plan, analytics, a comment inbox, or Facebook, Instagram, YouTube or Pinterest today, or you need team approvals. Buffer also costs less when you connect fewer than six channels.",
+      "you want a free plan, analytics beyond X, Bluesky and Mastodon, a comment inbox, or Facebook, Instagram, YouTube or Pinterest today, or you need team approvals. Buffer also costs less when you connect fewer than six channels.",
       "you connect around six accounts on X, Bluesky, Mastodon, LinkedIn or TikTok, want one flat price, and want the same API for the app, the command line and your AI agent.",
     ],
     BUFFER_SOURCES,
@@ -171,7 +173,7 @@ export const postizPage = () =>
     "PostJr vs Postiz, side by side: price, networks, open source, API, MCP, analytics and AI tools. Checked 14 November 2026, with sources.",
     POSTIZ_ROWS,
     [
-      "you want the widest choice of networks, built-in AI tools, analytics, team members or the option to run it yourself. Postiz is open source and does more than PostJr today.",
+      "you want the widest choice of networks, built-in AI tools, analytics beyond X, Bluesky and Mastodon, team members or the option to run it yourself. Postiz is open source and does more than PostJr today.",
       "you want a smaller tool with one price and one plan, a calendar that shows each network's version of a post, and an API that checks a post before saving it.",
     ],
     POSTIZ_SOURCES,
@@ -201,7 +203,7 @@ const ALT_ROWS: ReadonlyArray<readonly [string, string, string, string, string]>
   ["How it charges", "Flat", "Per channel", "By plan, by channel count", "By plan, by account count"],
   ["Open source", "No", "No", "Yes, AGPL-3.0", "No"],
   ["MCP server", "Yes", "Yes", "Yes", "Yes"],
-  ["Analytics", "No", "Yes", "Yes", "Beta"],
+  ["Analytics", "Limited: X, Bluesky and Mastodon", "Yes", "Yes", "Beta"],
   ["Team members", "No", "Team plan", "Team plan and up", "Operator plan"],
 ]
 
@@ -226,13 +228,13 @@ export const alternativesPage = (): Page => ({
       <section aria-labelledby="who">
         <h2 id="who">Who each one fits</h2>
         <h3>Buffer</h3>
-        <p>You want a free plan, analytics, a comment inbox, or many networks, and you connect only a few channels. Read ${link("/vs/buffer", "PostJr vs Buffer")}.</p>
+        <p>You want a free plan, analytics beyond X, Bluesky and Mastodon, a comment inbox, or many networks, and you connect only a few channels. Read ${link("/vs/buffer", "PostJr vs Buffer")}.</p>
         <h3>Postiz</h3>
         <p>You want the longest list of networks, AI tools, or to run the software yourself. Read ${link("/vs/postiz", "PostJr vs Postiz")}.</p>
         <h3>Post Bridge</h3>
         <p>You post to many accounts and want a flat price for 15 of them. Read ${link("/vs/post-bridge", "PostJr vs Post Bridge")}.</p>
         <h3>PostJr</h3>
-        <p>You want one flat price, one calendar, a preview of each network's version of a post, and one API for the app, the command line and your AI agent. PostJr has no analytics or team seats yet. Read the ${link("/features", "features")} and the ${link("/pricing", "pricing")}.</p>
+        <p>You want one flat price, one calendar, a preview of each network's version of a post, and one API for the app, the command line and your AI agent. PostJr reads post numbers only on X, Bluesky and Mastodon and has no team seats yet. Read the ${link("/features", "features")} and the ${link("/pricing", "pricing")}.</p>
       </section>
       ${cta}
       <section aria-labelledby="sources">
