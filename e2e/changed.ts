@@ -16,10 +16,10 @@ const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encodi
 const changed = base
   ? [...new Set([
     ...git("diff", "--name-only", base, "--").split(/\r?\n/).filter(Boolean),
-    ...git("status", "--porcelain", "--untracked-files=all").split(/\r?\n/).filter(Boolean).map((line) => line.slice(3).split(" -> ").at(-1)!),
+    ...execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: root, encoding: "utf8" }).trimEnd().split(/\r?\n/).filter(Boolean).map((line) => line.slice(3).split(" -> ").at(-1)!),
   ])]
   : (() => {
-    const status = git("status", "--porcelain", "--untracked-files=all")
+    const status = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: root, encoding: "utf8" }).trimEnd()
 
     if (status) return status.split(/\r?\n/).map((line) => line.slice(3).split(" -> ").at(-1)!)
 
