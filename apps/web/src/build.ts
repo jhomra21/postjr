@@ -1,4 +1,5 @@
 import { BUILD_HEADER } from "@postjr/domain/api"
+import { retryRead, retryableStatus } from "./retry.ts"
 
 /** This bundle's build id (apps/web/vite.config.ts); empty in dev, where no tab reloads. */
 declare const __BUILD_ID__: string
@@ -29,12 +30,16 @@ export const noteBuild = (id: string | null | undefined) => {
 
 /** fetch for the API client: reads the build off every answer and counts the writes (saves, uploads) still in flight. */
 export const trackedFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-  const write = (init?.method ?? "GET") !== "GET"
+  const method = init?.method ?? (input instanceof Request ? input.method : "GET")
+  const write = method.toUpperCase() !== "GET"
 
   if (write) writes += 1
 
   try {
-    const response = await fetch(input, init)
+    const response = write
+      ? await fetch(input, init)
+      : await retryRead(() => fetch(input, init), (answer) => retryableStatus(answer.status), init?.signal ?? (input instanceof Request ? input.signal : undefined))
+
     noteBuild(response.headers.get(BUILD_HEADER))
 
     return response
@@ -48,3 +53,14 @@ export const reloadableBuild = () => (newer !== undefined && writes === 0 && ses
 
 /** Spends the reload for `build`; call it just before loading the page again. */
 export const spendReload = (build: string) => sessionStorage.setItem(RELOADED, build)
+
+/** A missing hashed chunk can outlive the version that emitted it; reload once for this bundle. */
+export const reloadForMissingChunk = () => {
+  const build = bundleBuild()
+
+  if (!build || sessionStorage.getItem(RELOADED) === build) return false
+  spendReload(build)
+  location.reload()
+
+  return true
+}

@@ -1,15 +1,25 @@
 import { createRouter, intentPreload, useLocation, useNavigate } from "@solidjs/router"
 import { lazy } from "solid-js"
+import { reloadForMissingChunk } from "./build.ts"
 import { Agenda } from "./pages/Agenda.tsx"
 import { NotFound } from "./pages/NotFound.tsx"
 import { preloadAccounts, preloadAgenda, preloadCalendar, preloadCompose, preloadHistory } from "./preload.ts"
+import { retryRead } from "./retry.ts"
 
 // The Agenda is where `/` lands, so it ships in the main bundle. The rest load on first visit; hovering or focusing a link starts the load and the data read.
-const Accounts = lazy(() => import("./pages/Accounts.tsx"), { export: "Accounts" })
-const Calendar = lazy(() => import("./pages/Calendar.tsx"), { export: "Calendar" })
-const ComposePage = lazy(() => import("./pages/Compose.tsx"), { export: "ComposePage" })
-const History = lazy(() => import("./pages/History.tsx"), { export: "History" })
-const Settings = lazy(() => import("./pages/Settings.tsx"), { export: "Settings" })
+const recoverMissingChunk = (failure: Error) => {
+  reloadForMissingChunk()
+
+  throw failure
+}
+
+const page = <T>(load: () => Promise<T>) => () => retryRead(load).catch(recoverMissingChunk)
+
+const Accounts = lazy(page(() => import("./pages/Accounts.tsx")), { export: "Accounts" })
+const Calendar = lazy(page(() => import("./pages/Calendar.tsx")), { export: "Calendar" })
+const ComposePage = lazy(page(() => import("./pages/Compose.tsx")), { export: "ComposePage" })
+const History = lazy(page(() => import("./pages/History.tsx")), { export: "History" })
+const Settings = lazy(page(() => import("./pages/Settings.tsx")), { export: "Settings" })
 
 /** A route that only sends the browser elsewhere, keeping the query (a connect callback lands with one). */
 const redirect = (to: string) => () => {

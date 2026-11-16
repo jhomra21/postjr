@@ -2,8 +2,20 @@ import { createAuthClient } from "better-auth/client"
 import { passkeyClient } from "@better-auth/passkey/client"
 import { oauthProviderClient } from "@better-auth/oauth-provider/client"
 import { createSignal, onCleanup } from "solid-js"
+import { retryRead, retryableStatus } from "./retry.ts"
 
-export const authClient = createAuthClient({ plugins: [passkeyClient(), oauthProviderClient()] })
+export const authClient = createAuthClient({
+  plugins: [passkeyClient(), oauthProviderClient()],
+  fetchOptions: {
+    customFetchImpl: (input, init) => {
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET")
+
+      return method.toUpperCase() === "GET"
+        ? retryRead(() => fetch(input, init), (response) => retryableStatus(response.status), init?.signal ?? (input instanceof Request ? input.signal : undefined))
+        : fetch(input, init)
+    },
+  },
+})
 
 /**
  * Reloads after signing out. A session request still in flight from sign-in
