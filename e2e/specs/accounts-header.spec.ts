@@ -5,6 +5,7 @@
  * - the sidebar or the command palette still offers a Canvas page, or /canvas does not land on Accounts
  * - the List | Board switch is still drawn, or ?view=board shows anything but the list
  * - "New group" is missing from the header, comes after "Add account", or is still repeated in the Groups card
+ * - the account count is not in the header before "New group" and level with it, or "Add an account" still has a visible heading
  * - Groups sits in the side column above "Add an account" instead of under the account list
  * - a network row with help text (X, TikTok) wraps its Connect button under the text, shrinks or wraps its label, or sits off the right edge
  * - the Connect button is not level with the network name, at the side column's 360px or on a phone
@@ -59,6 +60,12 @@ test("the header has New group, then Add account; ?view=board shows the list; Gr
   const [group, add] = [await newGroup.boundingBox(), await page.getByRole("button", { name: "Add account" }).boundingBox()]
   expect(group!.x + group!.width).toBeLessThanOrEqual(add!.x)
   expect(Math.abs(group!.y - add!.y)).toBeLessThanOrEqual(1)
+  const count = page.getByTestId("account-count")
+  await expect(count).toHaveText(/^\d+ accounts?$/)
+  const counter = (await count.boundingBox())!
+  expect(counter.x + counter.width).toBeLessThanOrEqual(group!.x)
+  expect(Math.abs(counter.y + counter.height / 2 - (group!.y + group!.height / 2))).toBeLessThanOrEqual(1)
+  await expect(page.getByRole("heading", { name: "Add an account" })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath("accounts-header.png"), fullPage: true })
 
   const name = unique("Header")
@@ -97,7 +104,7 @@ for (const [label, width, height] of [["side column at 1440", 1440, 900], ["phon
     await page.goto("/accounts")
     await expect(page.getByTestId("account-hint").first()).toBeVisible()
     await expectConnectButtonsAtRight(page)
-    await page.getByRole("heading", { name: "Add an account" }).scrollIntoViewIfNeeded()
+    await page.getByRole("region", { name: "Add an account" }).scrollIntoViewIfNeeded()
     await page.screenshot({ path: test.info().outputPath(`add-account-${width}.png`), fullPage: true })
     await context.close()
   })

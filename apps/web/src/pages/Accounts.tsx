@@ -555,15 +555,14 @@ export const Accounts = () => {
       <PageHeader
         title="Accounts"
         narrow="split"
-        finding={
-          <>
-            {channels().length} {channels().length === 1 ? "account" : "accounts"}
-            <Show when={broken() > 0}>
-              {" "}· <span class="font-medium text-ochre-ink">{broken()} {broken() === 1 ? "needs" : "need"} reconnecting</span>
-            </Show>
-          </>
-        }
       >
+        {/* On a phone the count takes its own line, so New group and Add account stay on one row. */}
+        <span class="t-meta text-muted-foreground max-md:basis-full" data-testid="account-count">
+          {channels().length} {channels().length === 1 ? "account" : "accounts"}
+          <Show when={broken() > 0}>
+            {" "}· <span class="font-medium text-ochre-ink">{broken()} {broken() === 1 ? "needs" : "need"} reconnecting</span>
+          </Show>
+        </span>
         <NewGroup />
         <AddAccount />
       </PageHeader>
@@ -586,8 +585,8 @@ export const Accounts = () => {
           </div>
           <div class="min-w-0 space-y-8">
           <Show when={channels().length > 0 && addable().length > 0}>
-            <section class="space-y-3" aria-labelledby="addable-heading">
-              <h2 class="t-head" id="addable-heading">Add an account</h2>
+            {/* No visible heading: the Connect buttons say what the list is for. */}
+            <section aria-label="Add an account">
               <ul class="divide-y divide-rule overflow-hidden card-surface">
                 <For each={addable()}>
                   {(n) => (
