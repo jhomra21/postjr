@@ -55,25 +55,30 @@ const PartWhen = (props: { readonly number: number; readonly value: Timing; read
 
   return (
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="part-delay">
-      <select
-        class={[inputClass, "w-auto! py-1 t-meta! [@media(pointer:coarse)]:h-11"]}
-        aria-label={`When to post reply ${props.number}`}
-        value={mode()}
-        onChange={(e) => {
-          const choice = e.currentTarget.value
+      {/* A quiet control on the thread line, its clock over the line like a stop: a bordered field here read as a form row squeezed between two cards. The sand ground hides the line behind it. */}
+      <span class="relative inline-flex items-center rounded-field bg-background text-muted-foreground transition-colors duration-100 hover:bg-muted hover:text-foreground">
+        <Icon name="clock" class="pointer-events-none absolute left-2" />
+        <select
+          class="t-meta cursor-pointer appearance-none bg-transparent py-1.5 pr-7 pl-8 [field-sizing:content] [@media(pointer:coarse)]:h-11"
+          aria-label={`When to post reply ${props.number}`}
+          value={mode()}
+          onChange={(e) => {
+            const choice = e.currentTarget.value
 
-          setCustom(choice === "custom")
+            setCustom(choice === "custom")
 
-          if (choice === "likes") props.onChange({ ...RIGHT_AWAY, minLikes: DEFAULT_LIKES })
-          else if (choice === "replies") props.onChange({ ...RIGHT_AWAY, minReplies: DEFAULT_REPLIES })
-          else props.onChange({ ...RIGHT_AWAY, delayMinutes: choice === "custom" ? Math.max(props.value.delayMinutes, 30) : Number(choice) })
-        }}
-      >
-        <For each={PRESET_DELAYS}>{(minutes) => <option value={String(minutes)}>{delayLabel(minutes)}</option>}</For>
-        <option value="custom">Custom</option>
-        <Show when={props.reads.likes || props.value.minLikes > 0}><option value="likes">When it reaches likes</option></Show>
-        <Show when={props.reads.replies || props.value.minReplies > 0}><option value="replies">When it gets comments</option></Show>
-      </select>
+            if (choice === "likes") props.onChange({ ...RIGHT_AWAY, minLikes: DEFAULT_LIKES })
+            else if (choice === "replies") props.onChange({ ...RIGHT_AWAY, minReplies: DEFAULT_REPLIES })
+            else props.onChange({ ...RIGHT_AWAY, delayMinutes: choice === "custom" ? Math.max(props.value.delayMinutes, 30) : Number(choice) })
+          }}
+        >
+          <For each={PRESET_DELAYS}>{(minutes) => <option value={String(minutes)}>{delayLabel(minutes)}</option>}</For>
+          <option value="custom">Custom</option>
+          <Show when={props.reads.likes || props.value.minLikes > 0}><option value="likes">When it reaches likes</option></Show>
+          <Show when={props.reads.replies || props.value.minReplies > 0}><option value="replies">When it gets comments</option></Show>
+        </select>
+        <Icon name="chevron" class="pointer-events-none absolute right-2 size-3.5" />
+      </span>
       <Show when={mode() === "custom"}>
         <Input
           class="w-20! py-1 t-meta!"
@@ -269,8 +274,8 @@ export const Thread = (props: {
         <For each={draft.thread}>
           {(part, i) => (
             <li data-testid="thread-part">
-              <div class="relative flex h-9 items-center pl-11 [@media(pointer:coarse)]:h-11">
-                <span class="absolute inset-y-0 left-7 w-0.5 bg-border" aria-hidden="true" />
+              <div class="relative py-2 pl-3">
+                <span class="absolute inset-y-0 left-[27px] w-0.5 bg-border" aria-hidden="true" />
                 <PartWhen number={i() + 1} value={part} reads={reads()} onChange={(timing) => timePart(i(), timing)} />
               </div>
               <PostCard
