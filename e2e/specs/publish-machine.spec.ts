@@ -86,10 +86,10 @@ const setup = async (request: APIRequestContext, label: string) => {
 test("a write that commits after the timeout is found by the later look and never posted twice", async ({ playwright, request }) => {
   test.setTimeout(180_000)
 
-  // The settle wait (15 s) outlasts the late commit (9 s, 3 s after the client gives up at 6 s), as 5 minutes outlast a real one.
-  await withWorker(playwright, { FAKE_RECONCILE_MS: "15000" }, async (api) => {
+  // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
+  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
     const { handle, channel, post } = await setup(api, "late")
-    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 9000 })
+    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })
     const { publications } = await schedule(api, post.id, [channel.id])
     const id = publications[0]!.id
     await untilState(api, id, ["scheduled", "unconfirmed"], 30_000)
@@ -100,6 +100,10 @@ test("a write that commits after the timeout is found by the later look and neve
     await fakeFor(request, handle, { publish: "ok" })
     await expect.poll(async () => (await fakePosts(request, handle)).length, { timeout: 30_000 }).toBe(1)
 
+    const deadline = await armedAlarm(api)
+    expect(deadline).not.toBeNull()
+    await fireAlarm(api, deadline! - 1000)
+    expect((await publication(api, id)).state).toBe("unconfirmed")
     // The copy's own deadline comes: the alarm's run at the time it is armed for sends the look.
     await fireAlarm(api)
     const done = await untilState(api, id, ["published", "failed"])

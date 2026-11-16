@@ -16,6 +16,7 @@
  * - a lost init answer posts nothing and is never retried, or is retried twice
  * - a lost chunk answer sends a chunk twice or out of order; a lost final answer posts twice
  * - an expired upload link stops the post for good, or a status outage fails a post TikTok is publishing
+ * - a refresh failure while TikTok processes a finished upload causes a second init or the copy leaves review
  * - FAILED is retried when it should not be (format, duration), or not when TikTok says it may be (internal)
  * - bytes reach TikTok other than as stored, or a chunk plan breaks TikTok's rules
  * - a 19-digit post id is rounded, or a private post waits for an id it never gets
@@ -29,7 +30,7 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { Channel, DeleteFromNetworksResult, DeletePostsResult, Health, Media, Post } from "../../packages/domain/src/api.ts"
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
-import { chooseNetwork, connectFake, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
+import { armedAlarm, chooseNetwork, connectFake, createPost, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, SQUARE_JPG, uploadVideo as uploadVideoMedia } from "../fixtures.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 
@@ -278,7 +279,14 @@ test("lost answers settle without posting twice: init, a chunk, the final chunk,
   const outage = await publishNow(request, channelId, "Status outage", clip)
   await expect.poll(() => receipts(handle).filter((r) => r.path === "/tiktok/status" && r.status === 500).length, { timeout: 30_000 }).toBeGreaterThan(0)
   expect((await publication(request, outage)).state).toMatch(/^(processing|publishing)$/)
+  // Let TikTok's own processing finish, then move the workspace's next status check instead of waiting for its alarm.
+  await expect.poll(async () => (await tiktokPosts(request, handle)).length).toBe(5)
   await fakeFor(request, handle, {})
+  const deadline = await armedAlarm(request)
+  expect(deadline).not.toBeNull()
+  await fireAlarm(request, deadline! - 1000)
+  expect((await publication(request, outage)).state).toMatch(/^(processing|publishing)$/)
+  await fireAlarm(request, deadline!)
   await untilState(request, outage, ["published"], 30_000)
 
   expect((await tiktokPosts(request, handle)).map((p) => p.text)).toEqual(["Lost init", "Lost chunk answer", "Lost final answer", "Expired link", "Status outage"])
@@ -371,6 +379,14 @@ test("a refresh that fails while TikTok processes a finished upload waits for re
   })
   const settled = await untilState(request, id, ["unconfirmed", "failed", "scheduled"], 60_000)
   expect(settled.state).toBe("unconfirmed")
+  // TikTok's fake processing delay is real; only move the workspace alarm once the upload is finished.
+  await expect.poll(async () => (await tiktokPosts(request, handle)).length).toBe(1)
+  const deadline = await armedAlarm(request)
+  expect(deadline).not.toBeNull()
+  await fireAlarm(request, deadline! - 1000)
+  expect((await publication(request, id)).state).toBe("unconfirmed")
+  await fireAlarm(request, deadline!)
+  expect((await publication(request, id)).state).toBe("unconfirmed")
   expect(receipts(handle).filter((r) => r.path === "/tiktok/init")).toHaveLength(1)
 })
 

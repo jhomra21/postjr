@@ -14,6 +14,7 @@
  * - a lost post answer posts twice, a post that never arrived is not retried exactly once, a timeline outage retries instead of asking for review, a duplicate refusal after a post that landed posts again, or timeline lag is taken for absence
  * - a rate limit is retried before X's reset, spent credits are retried or unexplained, a revoked token does not ask to reconnect
  * - deleting leaves the post on X, or a post already gone fails to count as deleted
+ * - a timeline outage's unconfirmed copy is retried instead of remaining in review
  */
 import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
 import { Schema } from "effect"
@@ -23,7 +24,7 @@ import { readFileSync } from "node:fs"
 import twitterText from "twitter-text"
 import { stripImageLocation } from "../../packages/image/src/metadata.ts"
 import { Channel, Health } from "../../packages/domain/src/api.ts"
-import { attachReceipts, chooseNetwork, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
+import { armedAlarm, attachReceipts, chooseNetwork, createPost, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, fixture, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 
@@ -308,6 +309,11 @@ test("lost post answers settle without posting twice", async ({ request }) => {
   // While the timeline is down, a lost answer waits for review and is never retried.
   await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
   const outage = await untilState(request, await publishNow(request, channelId, `Timeline down ${handle}`), ["unconfirmed"], 60_000)
+  const deadline = await armedAlarm(request)
+  expect(deadline).not.toBeNull()
+  await fireAlarm(request, deadline! - 1000)
+  expect((await publication(request, outage.id)).state).toBe("unconfirmed")
+  await fireAlarm(request, deadline!)
   await expect.poll(async () => (await publication(request, outage.id)).errorMessage ?? "").toContain("Needs review")
   expect((await publication(request, outage.id)).attemptCount).toBe(1)
 

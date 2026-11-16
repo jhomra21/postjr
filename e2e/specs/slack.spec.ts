@@ -25,7 +25,7 @@ import { SQUARE_JPG, uploadImage } from "../fixtures.ts"
 import { instance } from "../instance.ts"
 import { connectSlack, consentAs, startUrl } from "../oauth.ts"
 import {
-  addAccounts, attachReceipts, chooseNetwork, connectFake, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, connectFake, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
   pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
 } from "../support.ts"
 
@@ -237,10 +237,10 @@ test("a lost answer is unconfirmed, then found in the channel's history by its m
   const handle = unique("slk-late")
   const name = `${handle}-general`
 
-  // The settle wait (15 s) outlasts the late commit (9 s, 3 s after the client gives up), as 5 minutes outlast a real one.
-  await withWorker(playwright, { FAKE_RECONCILE_MS: "15000" }, async (api) => {
+  // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
+  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
     const [channel] = await connectSlack(api, handle)
-    await fakeFor(request, name, { publish: "timeout-after", lateMs: 9000 })
+    await fakeFor(request, name, { publish: "timeout-after", lateMs: 2000 })
     const id = await publishNow(api, channel!.id, `Late answer ${handle}`)
     await untilState(api, id, ["scheduled", "unconfirmed"], 60_000)
     // Right after the lost answer the channel has nothing yet. That is not proof of anything: the copy waits.
@@ -248,6 +248,10 @@ test("a lost answer is unconfirmed, then found in the channel's history by its m
 
     await fakeFor(request, name, { publish: "ok" })
     await expect.poll(async () => (await messagesOf(request, name)).length, { timeout: 30_000 }).toBe(1)
+    const deadline = await armedAlarm(api)
+    expect(deadline).not.toBeNull()
+    await fireAlarm(api, deadline! - 1000)
+    expect((await publication(api, id)).state).toBe("unconfirmed")
     // The look at the copy's own deadline: the alarm moved to the time it is armed for.
     await fireAlarm(api)
     const done = await untilState(api, id, ["published", "failed"])
