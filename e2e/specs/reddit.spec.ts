@@ -14,6 +14,7 @@
  * - an image post that Reddit answers only with a websocket address is called lost, or is posted twice
  * - a later part of a thread is not a comment on the post, or goes to another post
  * - deleting leaves the post on Reddit, or fails when the post is already gone
+ * - the look at an unconfirmed copy is armed for no deadline, so only a real wait would show it (the alarm is moved there with fireAlarm)
  * - a revoked grant keeps posting instead of asking to reconnect, a refresh replaces the refresh token, or a call lacks the User-Agent
  */
 import { mkdirSync, readFileSync } from "node:fs"
@@ -24,7 +25,7 @@ import { SQUARE_JPG, uploadImage } from "../fixtures.ts"
 import { instance } from "../instance.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
+  addAccounts, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
   pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
 } from "../support.ts"
 
@@ -344,7 +345,9 @@ test("a lost answer is unconfirmed, then found in the person's submitted listing
 
     await fakeFor(request, handle, { publish: "ok" })
     await expect.poll(async () => (await postsOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
-    const done = await untilState(api, id, ["published", "failed"], 90_000)
+    // The look at the copy's own deadline: the alarm moved to the time it is armed for.
+    await fireAlarm(api)
+    const done = await untilState(api, id, ["published", "failed"])
     expect(done.state, done.errorMessage ?? "").toBe("published")
     expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
     expect(done.externalUrl).toBe((await postsOf(request, handle))[0]!.url)

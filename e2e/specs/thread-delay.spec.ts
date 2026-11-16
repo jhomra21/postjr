@@ -1,8 +1,12 @@
 /**
  * A wait between the parts of a thread (`delayMinutes` on a follow-up part), through PostJr's real Bluesky adapter and the
- * fake network's Bluesky. The shortest wait is a minute, so the two timing tests run on the real clock, as alarm.spec.ts does.
+ * fake network's Bluesky. The shortest wait is a minute, so the two timing tests move the workspace alarm to the wait's
+ * end with fireAlarm (support.ts) instead of waiting for it.
  *
  * Failure modes guarded against:
+ * - the alarm is armed later than the wait ends, so only the real clock (or the cron) would ever send the part
+ * - a run just before the wait ends sends the part early, or a run at its end sends it twice (the alarm and its claim race)
+ * - the moved clock leaks: it is one alarm run in this workspace, so another test's rows are never judged by it
  * - a delayed part goes out early (with the part before it), or never goes out, or needs a browser open to go out
  * - the parts go out of order, or a delayed part is not a reply to the part before it
  * - the copy reads "published" (or sends its webhook) before the last part is out, or reads plain "scheduled" while some parts are out
@@ -16,7 +20,7 @@ import { Schema } from "effect"
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, expect, FAKE, fakeFor, fakePostsOf, json, MINUTE, ownerState, pause, publication, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { addAccounts, armedAlarm, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, MINUTE, ownerState, publication, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const Sent = Schema.Struct({ id: Schema.String, handle: Schema.String, text: Schema.String, replyTo: Schema.NullOr(Schema.String) })
 
@@ -47,13 +51,12 @@ const publishNow = async (request: APIRequestContext, postId: string, channelId:
 
 /** Waits until part 1 is out and the copy waits for the next part. */
 const untilBetweenParts = async (request: APIRequestContext, id: string) => {
-  await expect.poll(async () => (await publication(request, id)).betweenParts, { timeout: 30_000 }).toBe(true)
+  await expect.poll(async () => (await publication(request, id)).betweenParts, { timeout: 15_000 }).toBe(true)
 
   return publication(request, id)
 }
 
 test("a delayed part goes out a minute after the part before it, on its own, in order", async ({ request }) => {
-  test.setTimeout(150_000)
   const account = await connectBluesky(request)
   const tag = unique("t")
   const post = await createThread(request, `One ${tag}`, [{ body: `Two ${tag}`, delayMinutes: 1 }, { body: `Three ${tag}` }])
@@ -71,15 +74,18 @@ test("a delayed part goes out a minute after the part before it, on its own, in 
   expect(waiting.dueAt).toBeLessThanOrEqual(seen + MINUTE)
   expect((await sentBy(request, account.handle)).map((p) => p.text)).toEqual([`One ${tag}`])
 
-  // Nothing goes out early.
-  await pause(10_000)
+  // The alarm is armed no later than the wait's end: it is what sends the part, with no browser and no cron.
+  expect(await armedAlarm(request)).toBeLessThanOrEqual(waiting.dueAt)
+
+  // Nothing goes out early: a run a second before the wait ends sends nothing.
+  await fireAlarm(request, waiting.dueAt - 1000)
   expect((await sentBy(request, account.handle)).map((p) => p.text)).toEqual([`One ${tag}`])
   expect((await publication(request, id)).state).toBe("scheduled")
 
   // At its time part 2 goes, and part 3, which has no wait, follows at once and finishes the copy.
-  const done = await untilState(request, id, ["published", "failed"], 100_000)
+  await fireAlarm(request, waiting.dueAt)
+  const done = await untilState(request, id, ["published", "failed"])
   expect(done.state, done.errorMessage ?? "").toBe("published")
-  expect(Date.now()).toBeGreaterThanOrEqual(waiting.dueAt)
 
   const posts = await sentBy(request, account.handle)
   expect(posts.map((p) => p.text)).toEqual([`One ${tag}`, `Two ${tag}`, `Three ${tag}`])
@@ -89,15 +95,15 @@ test("a delayed part goes out a minute after the part before it, on its own, in 
 })
 
 test("a part that fails after its wait retries itself and the parts after it, never the part before, and not after a second wait", async ({ request }) => {
-  test.setTimeout(150_000)
   const account = await connectBluesky(request)
   const tag = unique("t")
   await fakeFor(request, account.handle, { rejectNth: 2 })
   const post = await createThread(request, `One ${tag}`, [{ body: `Two ${tag}`, delayMinutes: 1 }, { body: `Three ${tag}` }])
   const id = await publishNow(request, post.id, account.channelId)
-  await untilBetweenParts(request, id)
+  const waiting = await untilBetweenParts(request, id)
+  await fireAlarm(request, waiting.dueAt)
 
-  const failed = await untilState(request, id, ["failed"], 100_000)
+  const failed = await untilState(request, id, ["failed"])
   expect(failed.errorMessage).toMatch(/^Part 2 of 3: /)
   expect(failed.parts.map((p) => p.index)).toEqual([1])
   expect(failed.betweenParts).toBe(false)
@@ -106,7 +112,10 @@ test("a part that fails after its wait retries itself and the parts after it, ne
   // The wait before part 2 is long past, so the retry sends part 2 now: parts 2 and 3, and part 1 is not sent again.
   await fakeFor(request, account.handle, { rejectNth: 0 })
   const retriedId = await publishNow(request, post.id, account.channelId)
-  const retried = await untilState(request, retriedId, ["published", "failed"], 30_000)
+  // The wait is counted from part 1, so it is over at the end of the first wait, not a second one after the failure.
+  expect((await publication(request, retriedId)).dueAt).toBeLessThanOrEqual(waiting.dueAt)
+  await fireAlarm(request, waiting.dueAt)
+  const retried = await untilState(request, retriedId, ["published", "failed"])
   expect(retried.state, retried.errorMessage ?? "").toBe("published")
 
   const posts = await sentBy(request, account.handle)

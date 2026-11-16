@@ -15,6 +15,7 @@
  * - Discord's rate limit is retried at once, spends the attempts, or the message goes out twice after the wait
  * - a lost answer is sent again, or claimed to have failed, instead of being found in the channel by its nonce
  * - deleting leaves the message in the channel, or a message already gone is an error
+ * - the look at an unconfirmed copy is armed for no deadline, so only a real wait would show it (the alarm is moved there with fireAlarm)
  * - a bot removed from the server keeps posting instead of asking to reconnect, or Reconnect does not bring the account back
  */
 import { createHash } from "node:crypto"
@@ -26,7 +27,7 @@ import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { instance } from "../instance.ts"
 import { connectDiscord, consentAs, startUrl } from "../oauth.ts"
 import {
-  addAccounts, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
+  addAccounts, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
   postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, createPost, pause, type APIRequestContext, type Playwright,
 } from "../support.ts"
 
@@ -276,7 +277,9 @@ test("a lost answer is unconfirmed, then found in the channel by its nonce, and 
 
     await fakeFor(request, handle, { publish: "ok" })
     await expect.poll(async () => (await messagesOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
-    const done = await untilState(api, id, ["published", "failed"], 90_000)
+    // The look at the copy's own deadline: the alarm moved to the time it is armed for.
+    await fireAlarm(api)
+    const done = await untilState(api, id, ["published", "failed"])
     expect(done.state, done.errorMessage ?? "").toBe("published")
     expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
     expect(done.externalUrl).toBe((await messagesOf(request, handle))[0]!.url)

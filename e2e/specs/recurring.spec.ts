@@ -20,6 +20,7 @@
  * - an edit rewrites an occurrence that already published, or does not reach the next one
  * - deleting the post that carries the next occurrence leaves a series that creates occurrences from nothing
  * - a bad rule is accepted (unknown zone, weekly with no days, a count over the limit, until with count, a rule with no occurrence), or a retry with the same id creates a second series
+ * - the alarm is not armed at an occurrence's time, so only a real wait would publish it (the alarm is moved there with fireAlarm)
  * - another workspace sees or cancels the series
  * - REST, MCP and the CLI disagree about what a series is, or one of them cannot create or cancel one
  * - the Repeat control sends a different zone than the browser's, writes a summary the rule does not match, or Agenda, Calendar and History do not mark a repeating occurrence, or the cancel dialog offers one scope only
@@ -31,7 +32,7 @@ import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontex
 import { Effect, Schema } from "effect"
 import { execFile } from "node:child_process"
 import { fileURLToPath } from "node:url"
-import { addAccounts, attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, FAKE, fakePosts, freshUser, json, MINUTE, OWNER, parallelIndex, passwordAccount, pause, scheduleAt, SIGNED_OUT, test, tick, unique, untilState } from "../support.ts"
+import { addAccounts, armedAlarm, attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, FAKE, fakePosts, fireAlarm, freshUser, json, MINUTE, OWNER, parallelIndex, passwordAccount, pause, scheduleAt, SIGNED_OUT, test, tick, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 import { instance } from "../instance.ts"
 import type { ChildProcess } from "node:child_process"
@@ -282,12 +283,14 @@ test("a bad rule is refused, a retry with the same id is one series, and another
 })
 
 test("the alarm alone publishes an occurrence and schedules the next, with no tick and no UI", async ({ request }) => {
-  test.setTimeout(150_000)
   const slot = Math.ceil((Date.now() + 20_000) / MINUTE) * MINUTE
   const { handle, post, seriesId } = await startSeries(request, daily(new Date(slot).toISOString().slice(11, 16), "UTC"), new Date(Date.now() + 5000).toISOString())
   const [first] = post.publications
   expect(first?.dueAt).toBe(slot)
-  await untilState(request, first!.id, ["published"], 120_000)
+  // Armed for the occurrence's time at the latest; the alarm moved there (no tick) publishes it and creates the next.
+  expect(await armedAlarm(request)).toBeLessThanOrEqual(slot)
+  await fireAlarm(request, slot)
+  await untilState(request, first!.id, ["published"])
   await expect.poll(async () => (await seriesOf(request, seriesId)).nextAt, { timeout: 20_000 }).toBe(slot + 24 * 60 * MINUTE)
   expect(await fakePosts(request, handle)).toHaveLength(1)
   await attachReceipts(handle)

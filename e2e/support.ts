@@ -429,6 +429,24 @@ export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
 export const tick = async (request: APIRequestContext, time: number) =>
   expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("* * * * *")}&time=${time}`)).ok()).toBe(true)
 
+const Alarm = Schema.Struct({ ranAt: Schema.Finite, armed: Schema.NullOr(Schema.Finite) })
+
+/**
+ * Runs the caller's workspace alarm (claims and sweeps, feed checks, its retry after a failure) as if the clock read `time`,
+ * by default the time it is armed for: "move to the alarm". Answers when it is armed next. The clock moves for this one run only:
+ * nothing is shared with other workspaces, so a spec never waits for the real one, and none leaks its time into another.
+ */
+export const fireAlarm = async (request: APIRequestContext, time?: number) => {
+  const response = await request.post("/v1/__test/alarm", { data: { time } })
+  expect(response.ok(), await response.text()).toBe(true)
+
+  return json(response, Alarm)
+}
+
+/** When the caller's workspace alarm is armed, or null. */
+export const armedAlarm = async (request: APIRequestContext) =>
+  (await json(await request.get("/v1/__test/alarm"), Schema.Struct({ armed: Schema.NullOr(Schema.Finite) }))).armed
+
 /** A fresh fake channel per test keeps posts and receipts apart. */
 export const connectFake = async (request: APIRequestContext, handle: string) => {
   const response = await request.post("/v1/channels/fake", { data: { handle } })

@@ -220,7 +220,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
 
     const [, released, stuck, expired, stalled, overdue, claimed] = results.map((r) => r.results)
     yield* send([
-      ...overdue!.map((r): Message => r.state === "unconfirmed" ? { kind: "reconcile", channelId: r.channel_id, publicationId: r.id, attemptId: r.attempt_id!, at: now } : { kind: "check", channelId: r.channel_id, publicationId: r.id, checkCount: r.check_count! }),
+      ...overdue!.map((r): Message => r.state === "unconfirmed" ? { kind: "reconcile", channelId: r.channel_id, publicationId: r.id, attemptId: r.attempt_id!, at: now } : { kind: "check", channelId: r.channel_id, publicationId: r.id, checkCount: r.check_count!, at: now }),
       ...claimed!.map((r): Message => ({ kind: "publish", channelId: r.channel_id, publicationId: r.id, claimToken: token })),
       ...results.at(-1)!.results.map((r): Message => ({ kind: "webhook", deliveryId: r.id, attempt: r.attempt_count! })),
     ])

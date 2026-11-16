@@ -2,9 +2,12 @@
  * RSS and Atom feeds that become drafts (docs/design/round-3/rss-to-drafts.md), through the API, the workspace
  * alarm, D1 and the fake network together. The UI has its own spec (feeds-ui.spec.ts).
  *
- * Feeds are checked by the workspace alarm on the real clock; there is no feed cron. A spec makes a feed due by
+ * Feeds are checked by the workspace alarm; there is no feed cron. A spec makes a feed due by
  * writing its next check into D1 with no alarm armed (`backdate`, as if the alarm were lost), then runs the daily
- * maintenance, whose re-arm is the only thing that can wake the workspace for it.
+ * maintenance, whose re-arm is the only thing that can wake the workspace for it. Where the alarm is armed a minute or
+ * more ahead (resuming a feed, a post due in a few seconds), the spec moves it there with fireAlarm instead of waiting:
+ * the moved clock is one alarm run in this tenant's workspace, so no other feed or test sees it, and a feed that is
+ * backed off to a day is still not read by a run a few seconds on.
  *
  * Failure modes, written before the specs:
  * 0. Feeds are never checked without a cron; a lost alarm is never recovered by the daily run; a feed that is not due
@@ -37,7 +40,7 @@ import { fileURLToPath } from "node:url"
 import { Conflict, CreateFeedInput, Feed, FeedBrief, FeedPreview, FEED_INTERVAL_MS, FEED_PAUSE_AFTER, Group, Invalid } from "../../packages/domain/src/api.ts"
 import { backdate, entries, feedDrafts, feedHits, feedUrl, maintenance, rss, runDue, setFeed } from "../feed-fixtures.ts"
 import type { APIRequestContext, Playwright } from "../support.ts"
-import { connectFake, createPost, CreatedKey, expect, fakePosts, json, MINUTE, OWNER, passwordAccount, pause, receiptsFor, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState } from "../support.ts"
+import { armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, OWNER, passwordAccount, pause, receiptsFor, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState } from "../support.ts"
 
 const Feeds = Schema.Array(Feed)
 
@@ -357,7 +360,6 @@ test("a feed read and a publication due in the same wake do not wait for each ot
 })
 
 test("a failing feed shows its error, backs off to a day, recovers, a paused feed is left alone, and resuming it arms the alarm", async ({ request, playwright, baseURL }) => {
-  test.setTimeout(240_000)
   const api = await tenant(playwright, baseURL!)
   const handle = unique("flaky-acct")
   const channel = await connectFake(api, handle)
@@ -383,7 +385,9 @@ test("a failing feed shows its error, backs off to a day, recovers, a paused fee
   // Backed off, the feed is not read when the workspace wakes for something else, or when the daily run passes.
   const hitsBefore = (await feedHits(request, name)).length
   const post = await createPost(api, "Wakes the workspace")
-  const { publications } = await schedule(api, post.id, [channel.id], Date.now() + 3000)
+  const wake = Date.now() + 3000
+  const { publications } = await schedule(api, post.id, [channel.id], wake)
+  await fireAlarm(api, wake)
   await untilState(api, publications[0]!.id, ["published"])
   await maintenance(request)
   await pause(2500)
@@ -398,13 +402,15 @@ test("a failing feed shows its error, backs off to a day, recovers, a paused fee
   await pause(2500)
   expect(await feedHits(request, name)).toHaveLength(hitsBefore)
 
-  // Resumed and recovered with a new item: resuming arms the alarm itself (no maintenance run here), which reads it
-  // within about a minute, the error cleared, the item drafted.
+  // Resumed and recovered with a new item: resuming arms the alarm itself (no maintenance run here) for about a minute on,
+  // and the alarm moved there reads it, the error cleared, the item drafted.
   await setFeed(request, name, { body: rss("Flaky", [...entries("f", 3, 1, Date.now() + 3_600_000), ...entries("f", 2, 2)]) })
   const resumed = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { status: "active", name: "Flaky renamed", template: "{title}!" } }), Feed)
   // Resuming starts the count again; the read that follows clears the old error.
   expect(resumed).toMatchObject({ status: "active", name: "Flaky renamed", template: "{title}!", revision: 3, failures: 0 })
-  await expect.poll(async () => (await feedOf(api, feed.id)).lastError, { timeout: 120_000, intervals: [1000] }).toBeNull()
+  expect(await armedAlarm(api)).toBeLessThanOrEqual(Date.now() + 2 * MINUTE)
+  await fireAlarm(api)
+  await expect.poll(async () => (await feedOf(api, feed.id)).lastError, { timeout: 15_000 }).toBeNull()
   expect(await feedOf(api, feed.id)).toMatchObject({ failures: 0, lastError: null, drafts: 2 })
   expect(await titles(api)).toEqual(["f 2 https://example.com/f/2", "f 3!"])
   await test.info().attach("backoff.json", { body: JSON.stringify({ waitsInMinutes: waits }, null, 2), contentType: "application/json" })
@@ -439,7 +445,9 @@ test("a feed that fails ten checks in a row is paused, says so, is left alone, a
   await setFeed(request, name, { body: rss("Dead", entries("d", 3, 3)) })
   const resumed = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { status: "active" } }), Feed)
   expect(resumed).toMatchObject({ status: "active", failures: 0 })
-  await expect.poll(async () => (await feedOf(api, feed.id)).lastError, { timeout: 120_000, intervals: [1000] }).toBeNull()
+  expect(await armedAlarm(api)).toBeLessThanOrEqual(Date.now() + 2 * MINUTE)
+  await fireAlarm(api)
+  await expect.poll(async () => (await feedOf(api, feed.id)).lastError, { timeout: 15_000 }).toBeNull()
   await clear(api)
   await api.dispose()
 })

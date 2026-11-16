@@ -16,6 +16,7 @@
  * - deleting leaves the Pin on the board
  * - a 30-day access token past its life is used, a refresh loses the refresh token, or a revoked grant keeps posting instead of asking to reconnect
  * - a board read that Pinterest has not allowed is retried in a loop or hidden: it says what the owner must do
+ * - the look at an unconfirmed copy is armed for no deadline, so only a real wait would show it (the alarm is moved there with fireAlarm)
  */
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
@@ -26,7 +27,7 @@ import { CLIP_MP4 as CLIP, LANDSCAPE_PNG, SQUARE_JPG, TALL_JPG, uploadImage, upl
 import { instance } from "../instance.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
+  addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
   pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
 } from "../support.ts"
 
@@ -390,7 +391,9 @@ test("a lost answer to the create is unconfirmed, then found in the board's Pins
 
     await fakeFor(request, handle, { publish: "ok" })
     await expect.poll(async () => (await pinsOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
-    const done = await untilState(api, id, ["published", "failed"], 90_000)
+    // The look at the copy's own deadline: the alarm moved to the time it is armed for.
+    await fireAlarm(api)
+    const done = await untilState(api, id, ["published", "failed"])
     expect(done.state, done.errorMessage ?? "").toBe("published")
     expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
     expect(done.externalUrl).toBe((await pinsOf(request, handle))[0]!.url)

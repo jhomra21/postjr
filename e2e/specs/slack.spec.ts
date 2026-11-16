@@ -14,6 +14,7 @@
  * - a rate limit is retried at once, spends the attempts, or does not wait for Retry-After
  * - a lost answer posts the message twice, or is claimed to have failed, instead of being found in the channel's history
  * - deleting leaves the message in the channel, or a message already gone fails to count as deleted
+ * - the look at an unconfirmed copy is armed for no deadline, so only a real wait would show it (the alarm is moved there with fireAlarm)
  * - an uninstalled app keeps posting instead of asking to reconnect, or reconnecting leaves the other channels of the workspace on the old token
  */
 import { mkdirSync, readFileSync } from "node:fs"
@@ -24,7 +25,7 @@ import { SQUARE_JPG, uploadImage } from "../fixtures.ts"
 import { instance } from "../instance.ts"
 import { connectSlack, consentAs, startUrl } from "../oauth.ts"
 import {
-  addAccounts, attachReceipts, chooseNetwork, connectFake, createPost, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
+  addAccounts, attachReceipts, chooseNetwork, connectFake, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
   pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
 } from "../support.ts"
 
@@ -247,7 +248,9 @@ test("a lost answer is unconfirmed, then found in the channel's history by its m
 
     await fakeFor(request, name, { publish: "ok" })
     await expect.poll(async () => (await messagesOf(request, name)).length, { timeout: 30_000 }).toBe(1)
-    const done = await untilState(api, id, ["published", "failed"], 90_000)
+    // The look at the copy's own deadline: the alarm moved to the time it is armed for.
+    await fireAlarm(api)
+    const done = await untilState(api, id, ["published", "failed"])
     expect(done.state, done.errorMessage ?? "").toBe("published")
     expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
     expect(done.externalUrl).toBe((await messagesOf(request, name))[0]!.url)

@@ -142,21 +142,46 @@ export class WorkspaceEvents extends DurableObject<Env> {
    * immediate retries run out, and stops after ALARM_GIVE_UP_AFTER failures in a row: see there.
    */
   override async alarm(): Promise<void> {
+    await this.#run(Date.now())
+  }
+
+  /**
+   * Local end-to-end runs only: runs the alarm's work as if the clock read `time` (by default the time the alarm is armed
+   * for), so a spec moves to a deadline instead of waiting for it. It answers the alarm armed afterwards.
+   */
+  async testAlarm(time?: number): Promise<{ readonly ranAt: number; readonly armed: number | null }> {
+    if (!this.env.FAKE_PROVIDER_URL) throw new Error("testAlarm is for local end-to-end runs")
+    const ranAt = time ?? (await this.#storage.getAlarm()) ?? Date.now()
+    // A real alarm is spent when it fires; without this the old deadline would stay armed and win over the next one.
+    await this.#storage.deleteAlarm()
+    await this.#run(ranAt)
+
+    return { ranAt, armed: await this.#storage.getAlarm() }
+  }
+
+  /** Local end-to-end runs only: when the alarm is armed, as the specs read it to move there. */
+  async armedAlarm(): Promise<number | null> {
+    if (!this.env.FAKE_PROVIDER_URL) throw new Error("armedAlarm is for local end-to-end runs")
+
+    return this.#storage.getAlarm()
+  }
+
+  async #run(now: number): Promise<void> {
     const workspaceId = this.ctx.id.name
 
     if (!workspaceId) return console.error("workspace alarm without a name")
 
     try {
-      const { changed, next } = await Effect.runPromise(catchUp(Date.now(), workspaceId))
+      const { changed, next } = await Effect.runPromise(catchUp(now, workspaceId))
       // What the sweep ended (an expired unconfirmed copy, a stuck publish) is told to the owner's endpoints like any other ending.
       await Effect.runPromise(emitEndings(changed))
       // Publications are claimed and queued above, so the feed reads below, which take seconds, never delay one.
       await this.notify(changed.map(toEvent))
-      const nextFeed = await Effect.runPromise(checkDueFeeds(workspaceId, Date.now()))
+      const nextFeed = await Effect.runPromise(checkDueFeeds(workspaceId, now))
       // Arms whose commits may still be on the way are not in D1 yet; keep them.
-      const pending = await this.#pendingIntents()
+      const pending = await this.#pendingIntents(now)
       const wakeAt = Math.min(next ?? Infinity, nextFeed ?? Infinity, ...pending.map((i) => i.wakeAt))
-      await this.notify([], Number.isFinite(wakeAt) ? Math.max(wakeAt, Date.now() + MIN_GAP_MS) : undefined)
+      await this.notify([], Number.isFinite(wakeAt) ? Math.max(wakeAt, now + MIN_GAP_MS) : undefined)
 
       if (await this.#storage.get(FAILURES_KEY)) await this.#storage.delete(FAILURES_KEY)
     } catch (error) {
@@ -166,7 +191,7 @@ export class WorkspaceEvents extends DurableObject<Env> {
       if (failures >= ALARM_GIVE_UP_AFTER) return console.error(`workspace alarm failed ${failures} times in a row; it waits for the daily run`, error)
       const wait = Math.min(alarmRetryMs() * 2 ** (failures - 1), ALARM_RETRY_MAX_MS)
       console.error(`workspace alarm failed ${failures} times in a row; trying again in ${Math.round(wait / 1000)} seconds`, error)
-      await this.#wakeBy(Date.now() + wait)
+      await this.#wakeBy(now + wait)
     }
   }
 
@@ -179,9 +204,7 @@ export class WorkspaceEvents extends DurableObject<Env> {
   }
 
   /** Arms made within the commit margin; older ones are in D1 and drop out. */
-  async #pendingIntents(): Promise<ReadonlyArray<Intent>> {
-    const now = Date.now()
-
+  async #pendingIntents(now = Date.now()): Promise<ReadonlyArray<Intent>> {
     return ((await this.#storage.get<ReadonlyArray<Intent>>("intents")) ?? []).filter((i) => i.committedBy > now)
   }
 

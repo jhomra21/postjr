@@ -11,6 +11,12 @@
  * - a retry moves the sent parts of a copy whose deletion is under way, so the new copy answers a deleted post
  * - a thread's second "needs review" is never told to the owner's webhook, because its key repeats the first
  * - a copy waiting for a second look waits for the daily cron instead of its own deadline
+ *
+ * Time moves by fireAlarm (the workspace alarm as if the clock read its armed time) and tick, never by waiting. Failure modes of that:
+ * - the alarm is armed too late or not at all, so only a real wait would show the look (armedAlarm is read before each move)
+ * - the move leaks into the next test (it is one run in one workspace) or a look runs twice (the alarm and its message race: fenced on the attempt)
+ * - a run moves the clock before the settle wait has passed and finds the copy absent (test 2 sends early looks and expects nothing)
+ * What stays on the real clock is the fake network's own: a late commit, a client timeout, queue delivery.
  */
 import { Schema } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -20,7 +26,7 @@ import { fixture, uploadImage } from "../fixtures.ts"
 import { instance } from "../instance.ts"
 import { connectVia, maintain } from "../oauth.ts"
 import {
-  connectFake, createPost, expect, FAKE, fakeFor, fakePosts, fakePostsOf, freshUser, json, later, MINUTE, OWNER, parallelIndex, passwordAccount, pause, publication,
+  armedAlarm, connectFake, createPost, expect, FAKE, fakeFor, fakePosts, fakePostsOf, fireAlarm, freshUser, json, later, MINUTE, OWNER, parallelIndex, passwordAccount, pause, publication,
   receiptsFor, schedule, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
 } from "../support.ts"
 
@@ -94,7 +100,9 @@ test("a write that commits after the timeout is found by the later look and neve
     await fakeFor(request, handle, { publish: "ok" })
     await expect.poll(async () => (await fakePosts(request, handle)).length, { timeout: 30_000 }).toBe(1)
 
-    const done = await untilState(api, id, ["published", "failed"], 60_000)
+    // The copy's own deadline comes: the alarm's run at the time it is armed for sends the look.
+    await fireAlarm(api)
+    const done = await untilState(api, id, ["published", "failed"])
     await receipt("late-commit", api, [id], handle)
     expect(done.state).toBe("published")
     expect(await fakePosts(request, handle)).toHaveLength(1)
@@ -128,9 +136,7 @@ test("a look delivered before the copy's deadline does nothing: no provider call
 })
 
 test("a copy the sweep ends as unconfirmed_expired is told to the owner's webhook as publication.failed", async ({ playwright, request }) => {
-  test.setTimeout(240_000)
-
-  // Short waits, so the real clock reaches the expiry from the workspace alarm alone: no cron, no message, no request touches the copy.
+  // Short waits, and the alarm moved to each of its deadlines in turn: no cron, no message, no request touches the copy.
   await withWorker(playwright, { FAKE_RECONCILE_MS: "2000", FAKE_UNCONFIRMED_PATIENCE_MS: "6000" }, async (api) => {
     const { handle, channel, post } = await setup(api, "expire-hook")
     const name = unique("expired")
@@ -145,7 +151,10 @@ test("a copy the sweep ends as unconfirmed_expired is told to the owner's webhoo
     const id = publications[0]!.id
 
     // Only the endpoint is watched: reading the post through the API announces it, which would emit the event this test is about.
-    await expect.poll(async () => (await events()).filter((e) => e.type === "publication.failed").map((e) => e.data.error?.code), { timeout: 150_000 }).toEqual(["unconfirmed_expired"])
+    await untilState(api, id, ["unconfirmed"])
+
+    // Each run is at the time the alarm is armed for, which the look it leaves behind moves on, until the sweep ends the copy.
+    await expect.poll(async () => (await fireAlarm(api), (await events()).filter((e) => e.type === "publication.failed").map((e) => e.data.error?.code)), { timeout: 30_000, intervals: [250] }).toEqual(["unconfirmed_expired"])
     expect((await publication(api, id)).errorCode).toBe("unconfirmed_expired")
     await receipt("expired-webhook", api, [id], handle, { events: (await events()).map((e) => e.type) })
   })
@@ -323,35 +332,30 @@ test("each time a thread copy needs review, the owner's webhook hears it", async
   // The network can be read again: part 1 is found, part 2 goes, and its answer is lost with the readback down once more.
   await fakeFor(request, handle, { publish: "timeout-after", readback: "ok" })
 
-  for (let step = 1; step <= 12; step++) {
-    await advance(request, Date.now() + step * 10 * MINUTE)
-    await pause(1500)
-
-    if ((await publication(request, id)).parts.length === 1) break
-  }
-
-  expect((await publication(request, id)).parts).toHaveLength(1)
+  let step = 0
+  await expect.poll(async () => (await advance(request, Date.now() + ++step * 10 * MINUTE), (await publication(request, id)).parts.length), { timeout: 30_000, intervals: [250] }).toBe(1)
   await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
-  await expect.poll(async () => (await types()).filter((t) => t === "publication.unconfirmed").length, { timeout: 90_000 }).toBe(2)
+  await expect.poll(async () => (await types()).filter((t) => t === "publication.unconfirmed").length, { timeout: 60_000 }).toBe(2)
   await receipt("webhook-second-unconfirmed", request, [id], handle, { events: await types() })
   await context.close()
 })
 
 test("a copy that could not be read back is looked at again on its own deadline, with no cron", async ({ playwright, request }) => {
-  test.setTimeout(240_000)
-
-  // A short wait, so the real clock is enough: the first look and the ones after it come from the copy's own deadline.
+  // The alarm is moved to the time it is armed for, as the real one would reach it: the first look and the ones after it come from the copy's own deadline.
   await withWorker(playwright, { FAKE_RECONCILE_MS: "3000" }, async (api) => {
     const { handle, channel, post } = await setup(api, "deadline")
     await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
     const { publications } = await schedule(api, post.id, [channel.id])
     const id = publications[0]!.id
     await untilState(api, id, ["unconfirmed"], 30_000)
-    await expect.poll(async () => (await publication(api, id)).errorMessage ?? "", { timeout: 30_000 }).toContain("Needs review")
+    expect(await armedAlarm(api)).not.toBeNull()
+    await expect.poll(async () => (await fireAlarm(api), (await publication(api, id)).errorMessage ?? ""), { timeout: 15_000, intervals: [250] }).toContain("Needs review")
 
     // The network can be read now. Nothing calls the cron: only the copy's own deadline can wake the look.
+    expect(await armedAlarm(api)).not.toBeNull()
     await fakeFor(request, handle, { publish: "ok", readback: "ok" })
-    const done = await untilState(api, id, ["published"], 30_000)
+    await expect.poll(async () => (await fireAlarm(api), (await publication(api, id)).state), { timeout: 15_000, intervals: [250] }).toBe("published")
+    const done = await publication(api, id)
     await receipt("alarm-reconcile", api, [id], handle)
     expect(await fakePosts(request, handle)).toHaveLength(1)
     expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])

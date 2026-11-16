@@ -6,8 +6,8 @@
  */
 export type Message =
   | { readonly kind: "publish"; readonly channelId: string; readonly publicationId: string; readonly claimToken: string }
-  /** Ask the provider whether waiting work finished. Fenced on check_count, so duplicates do nothing. */
-  | { readonly kind: "check"; readonly channelId: string; readonly publicationId: string; readonly checkCount: number }
+  /** Ask the provider whether waiting work finished. Fenced on check_count, so duplicates do nothing. A sweep names the time it ran (`at`), which the give-up time is held against when that is later than the clock. */
+  | { readonly kind: "check"; readonly channelId: string; readonly publicationId: string; readonly checkCount: number; readonly at?: number }
   /**
    * Look for a post whose answer was lost. Fenced on the attempt it was queued for, and it does nothing before the row's next_check_at.
    * A sweep names the time it judged the look due (`at`), which is what the deadline is held against when that is later than the clock.

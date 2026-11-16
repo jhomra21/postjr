@@ -452,14 +452,14 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
  * final, non-idempotent publish call; a crash then goes through the usual
  * lease sweep and reconciliation.
  */
-const check = (publicationId: string, checkCount: number, lease: string) =>
+const check = (publicationId: string, checkCount: number, sentFor: number, lease: string) =>
   Effect.gen(function* () {
     const row = yield* publication(publicationId)
 
     if (!row || row.state !== "processing" || row.check_count !== checkCount) return
     const attempt = (yield* latestAttempt(row.id))!
     const channel = (yield* channelById(row.channel_id))!
-    const now = Date.now()
+    const now = Math.max(Date.now(), sentFor)
 
     const stop = (code: string, message: string) =>
       // In the media phase nothing is public yet, so stopping is a clean failure.
@@ -649,7 +649,7 @@ const consume = (message: Message) =>
           case "publish":
             return publish(message.publicationId, message.claimToken, lease)
           case "check":
-            return check(message.publicationId, message.checkCount, lease)
+            return check(message.publicationId, message.checkCount, message.at ?? 0, lease)
           case "reconcile":
             return reconcile(message.publicationId, message.attemptId, message.at ?? 0, lease)
           case "delete":
@@ -661,7 +661,7 @@ const consume = (message: Message) =>
           case "health":
             return health(message.channelId, lease)
         }
-      })
+      }, "at" in message ? message.at : undefined)
 
 /** A publish whose channel stayed busy goes back to scheduled; no attempt has started for it. */
 const unclaim = (message: Message) =>

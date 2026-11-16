@@ -7,7 +7,8 @@
  * - events sent while an endpoint is disabled vanish: the owner is never told how many were not sent
  * - a held occurrence of a repeating post stops the series: later occurrences never come
  * - one failing cleanup in the daily run skips every cleanup after it
- * - a workspace alarm that keeps failing retries every minute for ever
+ * - a workspace alarm that keeps failing retries every minute for ever (the alarm is moved from retry to retry with fireAlarm; the
+ *   count it stops at is the object's own, so a move that skipped an armed retry would show as a seventh failure or none armed)
  * - two uploads of the same file at once: one fails with a server error and leaves its file in storage
  * - uploading again a file nothing names, which the sweep had left for a week, does not keep it
  */
@@ -18,7 +19,7 @@ import { readFileSync } from "node:fs"
 import { LANDSCAPE_PNG, uploadImage, uploadRaw } from "../fixtures.ts"
 import { maintenance } from "../feed-fixtures.ts"
 import { instance } from "../instance.ts"
-import { connectFake, createPost, expect, FAKE, freshUser, json, later, MINUTE, OWNER, parallelIndex, passwordAccount, pause, publication, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState } from "../support.ts"
+import { armedAlarm, connectFake, createPost, expect, FAKE, fireAlarm, freshUser, json, later, MINUTE, OWNER, parallelIndex, passwordAccount, pause, publication, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Playwright } from "../support.ts"
 
 const DAY = 24 * MINUTE * 60
@@ -163,7 +164,6 @@ const withWorker = async (playwright: Playwright, state: (state: string) => void
 }
 
 test("an alarm that keeps failing gives up after six tries, and the cron still publishes the copy", async ({ playwright }) => {
-  test.setTimeout(120_000)
   let stateName = ""
 
   await withWorker(playwright, (name) => { stateName = name }, async (api) => {
@@ -175,14 +175,22 @@ test("an alarm that keeps failing gives up after six tries, and the cron still p
     sql("CREATE TRIGGER e2e_fail_claim BEFORE UPDATE ON publication BEGIN SELECT RAISE(ABORT, 'e2e: storage failure'); END", stateName)
     const log = () => readFileSync(`${import.meta.dirname}/../${stateName}/dev.log`, "utf8")
 
-    await expect.poll(() => log().includes("workspace alarm failed 6 times in a row; it waits for the daily run"), { timeout: 60_000, intervals: [500] }).toBe(true)
+    // The alarm moved to its time fails; each failure arms the retry, and each next run is at the time it armed.
+    await fireAlarm(api, due)
+
+    for (let failures = 2; failures <= 6; failures++) {
+      expect(await armedAlarm(api), `retry ${failures - 1} is armed`).not.toBeNull()
+      await fireAlarm(api)
+    }
+
+    expect(log()).toContain("workspace alarm failed 6 times in a row; it waits for the daily run")
     expect(log()).not.toContain("workspace alarm failed 7 times")
     sql("DROP TRIGGER e2e_fail_claim", stateName)
 
     // Nothing arms the workspace again, so the copy is waiting; the cron's catch-up is the safety net.
-    await pause(2000)
+    expect(await armedAlarm(api)).toBeNull()
     expect((await publication(api, publications[0]!.id)).state).toBe("scheduled")
-    await tick(api, Date.now())
+    await tick(api, due + 1000)
     await untilState(api, publications[0]!.id, ["published"])
   })
 })

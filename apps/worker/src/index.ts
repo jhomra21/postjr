@@ -93,6 +93,35 @@ const testReconcile = async (request: Request) => {
   return Response.json({ sent: true })
 }
 
+/** Queues a duplicate of a parked publication's check, as the queue delivers one twice, with no time of its own. */
+const testCheck = async (request: Request) => {
+  const { publicationId } = Schema.decodeUnknownSync(TestReconcile)(await request.json())
+
+  const row = await env.DB.prepare("SELECT channel_id AS channelId, check_count AS checkCount FROM publication WHERE id = ?1").bind(publicationId).first<{ channelId: string; checkCount: number }>()
+
+  if (!row) return new Response("No such publication", { status: 404 })
+  await env.PUBLISH_QUEUE.send({ kind: "check", channelId: row.channelId, publicationId, checkCount: row.checkCount })
+
+  return Response.json({ sent: true })
+}
+
+const TestAlarm = Schema.Struct({ time: Schema.optional(Schema.Finite) })
+
+/**
+ * The caller's workspace alarm. GET answers when it is armed; POST runs its work as if the clock read `time` (default: the armed time),
+ * so a spec moves to a deadline at once. The same idea as the scheduled handler's `time`, for what the alarm owns: feeds, retries, leases.
+ */
+const testAlarm = async (request: Request) => {
+  const caller = await Effect.runPromise(resolveCaller(request.headers))
+
+  if (!caller) return new Response("Sign in first.", { status: 401 })
+  const events = env.EVENTS.getByName(caller.workspaceId)
+
+  if (request.method === "GET") return Response.json({ armed: await events.armedAlarm() })
+
+  return Response.json(await events.testAlarm(Schema.decodeUnknownSync(TestAlarm)(await request.json()).time))
+}
+
 /**
  * A build file, or a 404 nobody keeps. Files are named by content, so a missing one belongs to another version: a deploy
  * still reaching this location, or a page from an older release. The single-page fallback would answer with the app's
@@ -154,6 +183,10 @@ const handlers = {
     if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/mail" && request.method === "POST") return testMail(request)
 
     if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/reconcile" && request.method === "POST") return testReconcile(request)
+
+    if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/check" && request.method === "POST") return testCheck(request)
+
+    if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/alarm" && (request.method === "GET" || request.method === "POST")) return testAlarm(request)
 
     if (pathname.startsWith("/v1/")) return withBuild(withRetryAfter(apiHandler.handler(request)))
 

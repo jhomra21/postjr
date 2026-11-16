@@ -13,13 +13,14 @@ const leaseMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_CHANNEL_LEASE_MS ? Numb
  * Runs `use` while holding the channel's lease, a row lock in D1 that works
  * across isolates. Channels publish concurrently; one channel's provider calls
  * and single-use token refreshes never overlap. The lease is released on
- * success, failure and interruption.
+ * success, failure and interruption. A message sent by a sweep names the time the sweep ran (`at`), and a lease
+ * that had run out by then is free, as the deadline the sweep judged by is held against the same time (see `reconcile`).
  */
-export const withChannelLease = <A, E, R>(channelId: string, use: (token: string) => Effect.Effect<A, E, R>) =>
+export const withChannelLease = <A, E, R>(channelId: string, use: (token: string) => Effect.Effect<A, E, R>, at = 0) =>
   Effect.acquireUseRelease(
     Effect.gen(function* () {
       const token = ulid()
-      const now = Date.now()
+      const now = Math.max(Date.now(), at)
 
       const changed = yield* run(
         "UPDATE channel SET lock_token = ?2, lock_until = ?3 WHERE id = ?1 AND (lock_until IS NULL OR lock_until < ?4)",

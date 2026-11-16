@@ -15,6 +15,7 @@
  * - YouTube's daily upload limit is retried at once, spends the attempts, or does not say when it goes out
  * - a lost final answer uploads the video again, or is claimed to have failed (it is found in the channel's uploads)
  * - deleting leaves the video on the channel, or is done with a token that cannot delete
+ * - the look at an unconfirmed copy is armed for no deadline, so only a real wait would show it (the alarm is moved there with fireAlarm), or a look that finds nothing is taken for absence
  * - an access token past its hour is used, a refresh does not keep the refresh token, or a revoked grant keeps posting instead of asking to reconnect
  */
 import { createHash } from "node:crypto"
@@ -30,7 +31,7 @@ import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
 import { instance } from "../instance.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
+  addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
   pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, stateDir, test, tick, unique, untilState, type APIRequestContext, type Playwright,
 } from "../support.ts"
 
@@ -458,7 +459,9 @@ test("a lost final answer is unconfirmed, then found in the channel's uploads, a
 
     await fakeFor(request, handle, { publish: "ok" })
     await expect.poll(async () => (await videosOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
-    const done = await untilState(api, id, ["published", "failed"], 90_000)
+    // The look at the copy's own deadline: the alarm moved to the time it is armed for.
+    await fireAlarm(api)
+    const done = await untilState(api, id, ["published", "failed"])
     expect(done.state, done.errorMessage ?? "").toBe("published")
     expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
     expect(done.externalUrl).toBe((await videosOf(request, handle))[0]!.url)
@@ -516,7 +519,6 @@ test("a 308 that kept only part of a chunk resumes from the Range it names, and 
 })
 
 test("a session that is gone and a channel with no sign of the video leave the copy unconfirmed: a miss is never proof of absence", async ({ playwright, request }) => {
-  test.setTimeout(120_000)
   const handle = unique("yt-gone")
 
   await withWorker(playwright, { FAKE_RECONCILE_MS: "4000" }, async (api) => {
@@ -528,9 +530,12 @@ test("a session that is gone and a channel with no sign of the video leave the c
     await untilState(api, id, ["unconfirmed"], 60_000)
 
     // The reconcile ran (it looked in the channel's uploads, 50 at a time) and found nothing, which it does not take for "never uploaded".
-    await expect.poll(() => calls(handle, "/youtube/v3/playlistItems").length, { timeout: 30_000 }).toBeGreaterThan(0)
+    await expect.poll(async () => (await fireAlarm(api), calls(handle, "/youtube/v3/playlistItems").length), { timeout: 15_000, intervals: [250] }).toBeGreaterThan(0)
     expect(calls(handle, "/youtube/v3/playlistItems").every((r) => r.maxResults === 50)).toBe(true)
-    await pause(6000)
+
+    // The next look, on the deadline the first one set, finds nothing again and still takes it for no proof.
+    const looks = calls(handle, "/youtube/v3/playlistItems").length
+    await expect.poll(async () => (await fireAlarm(api), calls(handle, "/youtube/v3/playlistItems").length), { timeout: 15_000, intervals: [250] }).toBeGreaterThan(looks)
     const waiting = await publication(api, id)
     expect(waiting.state).toBe("unconfirmed")
     expect(waiting.attempts.map((a) => a.outcome)).not.toContain("absent")

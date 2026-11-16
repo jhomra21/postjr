@@ -4,6 +4,8 @@
  * - a worker is held open while the network processes
  * - a duplicate check (the cron sweep re-sending one) publishes twice
  * - a processing error or a network that never finishes leaves the post stuck
+ * - the give-up time is judged by the clock of the run that sends the check, so a run that moves the clock (tick) gives up at once;
+ *   a check sent before the give-up time must still park again, not fail early
  */
 import { expect, test } from "../support.ts"
 import { connectFake, createPost, fake, fakeFor, fakePosts, publication, receiptsFor, schedule, tick, unique, untilState } from "../support.ts"
@@ -32,8 +34,8 @@ test("a post the network processes first is parked, then published once", async 
 test("a check sent twice publishes once", async ({ request }) => {
   const { handle, id } = await start(request, "dupcheck", { processMs: 3000 })
   await untilState(request, id, ["processing"])
-  // A cron run far enough ahead finds the check overdue and sends it again.
-  await tick(request, Date.now() + 10 * 60_000)
+  // The queue delivers the check a second time. A cron run could not stand in: the clock it moves to is past the give-up time.
+  expect((await request.post("/v1/__test/check", { data: { publicationId: id } })).ok()).toBe(true)
   await untilState(request, id, ["published"])
   expect(await fakePosts(request, handle)).toHaveLength(1)
 })
@@ -45,10 +47,11 @@ test("a processing error fails the publication with the network's reason", async
 })
 
 test("a network that never finishes processing is given up on", async ({ request }) => {
-  test.setTimeout(150_000)
   const { handle, id } = await start(request, "forever", { processMs: 10 * 60_000 })
-  // The fake adapter gives up one minute after the container was created.
-  const failed = await untilState(request, id, ["failed"], 100_000)
+  await untilState(request, id, ["processing"])
+  // The fake adapter gives up one minute after the container was created: a run two minutes on finds the check overdue and past that.
+  await tick(request, Date.now() + 2 * 60_000)
+  const failed = await untilState(request, id, ["failed"])
   expect(failed.errorCode).toBe("processing_timeout")
   expect(await fakePosts(request, handle)).toHaveLength(0)
   expect((await publication(request, id)).attempts[0]?.outcome).toBe("rejected")
