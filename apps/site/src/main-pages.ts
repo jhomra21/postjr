@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { logo } from "./layout.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { APP, CHECKED, ORIGIN, type Faq, type Page } from "./page.ts"
+import { playbookLinks } from "./playbook-pages.ts"
 
 const PRICE_LINE = `<p class="price">$0 today. 7 days free, card required, then $29 a month for up to 6 accounts.</p>`
 
@@ -115,6 +116,16 @@ const homeBody = () => {
         </ul>
         <p class="pricing">Start for $0 today: 7 days free, card required. After that it is $29 a month for up to 6 accounts. <a href="/pricing">See pricing</a>.</p>
         <p class="signin-note">Signing in with Google or GitHub is only used to create and sign in to your PostJr account. PostJr sees your name and email, and has no access to your Gmail, Drive or contacts.</p>
+      </section>
+
+      <section class="about" aria-labelledby="playbooks-title">
+        <h2 id="playbooks-title" class="about-title">Playbooks</h2>
+        <ul>
+          ${playbookLinks()
+            .map((p) => `<li><h3><a href="${p.path}">${p.headline}</a></h3><p>${p.outcome}</p></li>`)
+            .join("\n          ")}
+        </ul>
+        <p class="pricing"><a href="/playbooks">All playbooks</a></p>
       </section>`
 }
 

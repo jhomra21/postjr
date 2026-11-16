@@ -17,6 +17,7 @@ const NAV: ReadonlyArray<readonly [label: string, path: string, phone: boolean]>
   ["Features", "/features", false],
   ["Pricing", "/pricing", true],
   ["AI agents", "/agents", false],
+  ["Playbooks", "/playbooks", false],
 ]
 
 const header = (page: Page) => `<header class="bar">
@@ -35,7 +36,7 @@ const column = (heading: string, links: ReadonlyArray<readonly [string, string]>
 
 const footer = () => `<footer class="foot">
       <div class="foot-grid">
-        ${column("PostJr", [["Features", "/features"], ["Pricing", "/pricing"], ["AI agents", "/agents"], ["Character counter", "/tools/character-counter"]])}
+        ${column("PostJr", [["Features", "/features"], ["Pricing", "/pricing"], ["AI agents", "/agents"], ["Playbooks", "/playbooks"], ["Character counter", "/tools/character-counter"]])}
         ${column("Schedule posts", NETWORK_PAGES.map((n) => [n.name, n.path] as const))}
         ${column("Compare", [["Alternatives", "/alternatives"], ["PostJr vs Buffer", "/vs/buffer"], ["PostJr vs Postiz", "/vs/postiz"], ["PostJr vs Post Bridge", "/vs/post-bridge"]])}
         ${column("Legal and help", [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"], [SUPPORT, `mailto:${SUPPORT}`]])}

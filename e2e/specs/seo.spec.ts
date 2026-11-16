@@ -11,6 +11,9 @@
  * - robots.txt that blocks the site or omits the sitemap; the 404 page answering 200 or being indexable
  * - an image without alt text; the page scrolling sideways at 390; a console error
  * - the app's index.html or _headers losing the noindex, or its robots.txt blocking the link-preview bots from a review page
+ * - a playbook (/playbooks/<slug>) without BlogPosting data, or with one whose headline is too long for Google, whose dates are not ISO dates, whose author or publisher is not the PostJr Organization, whose image is not its own share card or whose card does not load, or whose mainEntityOfPage is not its page
+ * - a playbook whose breadcrumb is not Home > Playbooks > title, with no "Sources checked" line, with a number linked to a URL its Sources list leaves out, or with a Sources entry that has no check date
+ * - a playbook shorter than 900 words or longer than 1,400, an em dash in a playbook, or the /playbooks index missing a card for a playbook that is built
  */
 import { mkdir, readFile, readdir } from "node:fs/promises"
 import { join } from "node:path"
@@ -30,6 +33,14 @@ const close = (server: Server) => new Promise<void>((done) => server.close(() =>
 interface Node {
   readonly "@type": string
   readonly offers?: { readonly price: string }
+  readonly headline?: string
+  readonly datePublished?: string
+  readonly dateModified?: string
+  readonly author?: { readonly "@id": string }
+  readonly publisher?: { readonly "@id": string }
+  readonly image?: string
+  readonly mainEntityOfPage?: { readonly "@id": string }
+  readonly itemListElement?: ReadonlyArray<{ readonly name: string }>
 }
 
 const jsonLd = (html: string): Array<Node> =>
@@ -106,6 +117,54 @@ test("every page of the public site is ready for search", async ({ browser }) =>
         const app = jsonLd(html).find((node) => node["@type"] === "SoftwareApplication")
 
         expect(app?.offers?.price, path).toBe("29.00")
+      }
+
+      if (path.startsWith("/playbooks/")) {
+        const nodes = jsonLd(html)
+        const post = nodes.find((node) => node["@type"] === "BlogPosting")
+        const card = `/og/${path.slice(1).replaceAll("/", "-")}.png`
+
+        expect(post, `${path} has no BlogPosting`).toBeDefined()
+        expect(String(post?.headline).length, `${path} headline`).toBeGreaterThan(10)
+        expect(String(post?.headline).length, `${path} headline is too long for Google`).toBeLessThanOrEqual(110)
+        expect(post?.datePublished, path).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        expect(post?.dateModified, path).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        expect(post?.author, path).toEqual({ "@id": `${SITE}/#org` })
+        expect(post?.publisher, path).toEqual({ "@id": `${SITE}/#org` })
+        expect(post?.image, path).toBe(`${SITE}${card}`)
+        expect(post?.mainEntityOfPage, path).toEqual({ "@id": `${loc}#page` })
+
+        const cardResponse = await get(card)
+        expect(cardResponse.status, `${path} share card`).toBe(200)
+        expect(cardResponse.headers.get("content-type"), `${path} share card`).toBe("image/png")
+
+        const trail = nodes.find((node) => node["@type"] === "BreadcrumbList")?.itemListElement ?? []
+        expect(trail.map((item) => item.name).slice(0, 2), `${path} breadcrumb`).toEqual(["Home", "Playbooks"])
+        expect(trail.length, `${path} breadcrumb`).toBe(3)
+        expect(html, `${path} byline`).toContain("Sources checked")
+
+        const article = /<article[\s\S]*<\/article>/.exec(html)?.[0] ?? ""
+        const [text = "", sources = ""] = article.split('<section aria-labelledby="sources">')
+        const external = (part: string) => new Set([...part.matchAll(/href="(https?:\/\/[^"]+)"/g)].map((m) => m[1] ?? ""))
+        const sourced = external(sources)
+
+        for (const href of external(text)) expect(sourced.has(href), `${path} links to ${href}, which Sources leaves out`).toBe(true)
+
+        for (const item of sources.match(/<li>[\s\S]*?<\/li>/g) ?? []) expect(item, `${path} source without a check date`).toMatch(/Checked \d{1,2} \w+ \d{4}/)
+        expect(sourced.size, `${path} has no sources`).toBeGreaterThan(0)
+
+        const words = text.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length
+        expect(words, `${path} is too short`).toBeGreaterThanOrEqual(900)
+        expect(words, `${path} is too long`).toBeLessThanOrEqual(1400)
+        expect(article, `${path} has an em dash`).not.toContain("\u2014")
+      }
+
+      if (path === "/playbooks") {
+        const cards = [...html.matchAll(/<h2><a href="(\/playbooks\/[^"]+)"/g)].map((m) => `${SITE}${m[1]}`)
+        const built = listed.filter((l) => l.startsWith(`${SITE}/playbooks/`))
+
+        expect(built.length, "no playbooks are built").toBeGreaterThanOrEqual(5)
+        expect(cards.sort(), "the index and the sitemap list different playbooks").toEqual(built.sort())
       }
 
       // Every local link and asset the page uses answers 200 (a 301 is allowed for the short redirects in _redirects).

@@ -571,6 +571,100 @@ h1 {
 .plan .price {
   margin-top: 12px;
 }
+.about-title {
+  margin: 0 0 16px;
+  font: 600 24px/30px var(--display);
+}
+.byline {
+  margin: 12px 0 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+.playbook h1 {
+  font-size: clamp(30px, 4.4vw, 46px);
+}
+.playbook h3 {
+  margin: 20px 0 0;
+  font: 600 18px/24px var(--sans);
+}
+.doc .pull {
+  max-width: 44rem;
+  margin: 24px 0;
+  padding: 12px 18px;
+  border-left: 3px solid var(--primary);
+  border-radius: 0 8px 8px 0;
+  background: var(--card);
+}
+.pull p {
+  margin: 0;
+  font: 500 20px/28px var(--display);
+}
+.pull footer {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 12px;
+  margin: 24px 0;
+}
+.numbers div {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.numbers dt {
+  font: 600 26px/32px var(--display);
+}
+.numbers dd {
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+.sources a {
+  overflow-wrap: anywhere;
+}
+.cards {
+  display: grid;
+  gap: 16px;
+  margin: 32px 0 0;
+  padding: 0 !important;
+  list-style: none;
+}
+.doc .cards li {
+  max-width: none;
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.doc .cards h2 {
+  margin: 0 0 6px;
+}
+.doc .cards h2 a {
+  color: var(--foreground);
+  text-decoration: none;
+}
+.doc .cards h2 a:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.cards p {
+  margin: 0;
+}
+.doc .cards .meta {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
 .count-label {
   display: block;
   margin-top: 28px;
