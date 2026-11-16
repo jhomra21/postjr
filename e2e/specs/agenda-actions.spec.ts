@@ -176,7 +176,8 @@ test("a block's menu opens from the keyboard, Move to moves only that block's co
 
   // Cancel, by mouse, on the other post.
   await blockActions(page, cancelled.id).click()
-  await menu.getByRole("menuitem", { name: "Cancel" }).click()
+  // Nothing else of this post is scheduled or sent, so it goes back to Drafts and the entry says so.
+  await menu.getByRole("menuitem", { name: "Move to drafts" }).click()
   await expect(block(page, cancelled.id)).toHaveCount(0)
   expect((await publication(request, copyC!.id)).state).toBe("cancelled")
 })
@@ -395,7 +396,7 @@ test("on a touch screen the actions are always shown, and the phone's calendar, 
   await expect(row.locator("[data-slot=row-actions]")).toHaveCSS("opacity", "1")
   await actionsOf(row).tap()
   const menu = page.getByRole("menu", { name: /^Actions for/ })
-  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Move to…", "Duplicate", "Cancel", "Delete"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Move to…", "Duplicate", "Move to drafts", "Delete"])
   await designShot(page, "phase-5", "phone-agenda-menu.png")
   await page.keyboard.press("Escape")
 
@@ -454,7 +455,7 @@ test("Cancel on a block cancels only that block's copies, asks first when it is 
   await onlyAccounts(page, a, b, c)
   await expect(block(page, apart.id).first()).toBeVisible()
   const menu = page.getByRole("menu", { name: /^Actions for/ })
-  const dialog = page.getByRole("alertdialog", { name: "Cancel 2 copies?" })
+  const dialog = page.getByRole("alertdialog", { name: "Move 2 copies to drafts?" })
 
   // A slow answer: the entry says "Cancelling…" and cannot be chosen twice.
   let release = () => {}
@@ -477,21 +478,26 @@ test("Cancel on a block cancels only that block's copies, asks first when it is 
   await expect(block(page, apart.id)).toHaveCount(1)
   await expect(block(page, apart.id)).toHaveAttribute("data-due", String(dueB))
 
-  // Two copies leave together: Keep changes nothing, the other button cancels both.
+  // Two copies leave together and nothing else of the post is scheduled: it becomes a draft. Keep changes nothing, the other button moves both.
   await blockActions(page, together.id).click()
-  await menu.getByRole("menuitem", { name: "Cancel" }).click()
+  await menu.getByRole("menuitem", { name: "Move to drafts" }).click()
   await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText("It goes back to Drafts with its text and media.")
   await designShot(page, "round-3", "calendar-cancel-confirm.png")
   await dialog.getByRole("button", { name: "Keep" }).click()
   await expect(dialog).toBeHidden()
 
   for (const copy of both) expect((await publication(request, copy.id)).state).toBe("scheduled")
   await blockActions(page, together.id).click()
-  await menu.getByRole("menuitem", { name: "Cancel" }).click()
-  await dialog.getByRole("button", { name: "Cancel copies" }).click()
+  await menu.getByRole("menuitem", { name: "Move to drafts" }).click()
+  await dialog.getByRole("button", { name: "Move to drafts" }).click()
   await expect(block(page, together.id)).toHaveCount(0)
 
   for (const copy of both) expect((await publication(request, copy.id)).state).toBe("cancelled")
+  // The post is whole in Drafts: its text is kept and no copy is scheduled.
+  const saved = await json(await request.get(`/v1/posts/${together.id}`), Post)
+  expect(saved.body).toBe(`Two copies at once ${a}`)
+  expect(saved.publications.every((p) => p.state === "cancelled")).toBe(true)
   expect((await publication(request, copyB.id)).state).toBe("scheduled")
 })
 

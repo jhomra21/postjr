@@ -14,7 +14,7 @@
  * - a photo over 1080p (fixtures/large-wide.jpg 2400x1600 and large-tall.jpg 1600x2400, solid #2d7991, made with
  *   `ffmpeg -f lavfi -i color=c=0x2d7991:s=2400x1600 -frames:v 1 -q:v 2 large-wide.jpg`) is refused, or reaches TikTok larger than 1920x1080,
  *   enlarged, not as a JPEG, or with its aspect changed
- * - a draft for the inbox is called Published anywhere (calendar chip, history row, command palette), or its words are not "Sent to TikTok inbox"
+ * - a draft for the inbox is called Published anywhere (calendar chip, history row, command palette), or its words are not "Sent as draft"
  * - a draft sends a privacy, a title or a disclosure TikTok does not take, or the composer asks for them
  * - a channel without video.upload (connected before PostJr asked for it) can choose the inbox, or the copy fails without saying what to do
  * - a missing video.upload stops the same channel's direct posts
@@ -228,7 +228,7 @@ test("a draft sent to the TikTok inbox ends sent to the inbox, never published, 
   const note = panel.getByTestId("tiktok-inbox-note")
   await expect(note.getByText("Finish this post in TikTok")).toBeVisible()
   await expect(note.getByText(/open it in the TikTok app and finish the post there/)).toBeVisible()
-  await expect(note.getByText('PostJr shows it as "Sent to TikTok inbox", not as published')).toBeVisible()
+  await expect(note.getByText('PostJr shows it as "Sent as draft", not as published')).toBeVisible()
   await expect(note.getByText("TikTok takes no caption for a video sent this way")).toBeVisible()
   // A draft takes none of the choices: the creator makes them in TikTok.
   await expect(panel.getByRole("group", { name: "TikTok choices" })).toHaveCount(0)
@@ -256,12 +256,12 @@ test("a draft sent to the TikTok inbox ends sent to the inbox, never published, 
   // Every place that names the copy says it went to the inbox, and none says Published.
   await page.goto("/history")
   const item = page.getByTestId("post-block").filter({ hasText: body })
-  await expect(item.getByTestId("post-summary")).toHaveText("Sent to TikTok inbox")
+  await expect(item.getByTestId("post-summary")).toHaveText("Sent as draft")
   await expect(item.getByText("Published")).toHaveCount(0)
   await page.screenshot({ path: `${SHOTS}inbox-history.png`, fullPage: true })
   // The calendar names it the same way.
   await page.goto("/")
-  await expect(page.getByText("Sent to TikTok inbox").first()).toBeVisible()
+  await expect(page.getByText("Sent as draft").first()).toBeVisible()
 })
 
 test("a photo draft for the inbox sends photos with MEDIA_UPLOAD, and five drafts a day is a wait, not a failure", async ({ request }) => {

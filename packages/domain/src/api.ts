@@ -341,6 +341,10 @@ export const Publication = Schema.Struct({
   held: Schema.Boolean,
   /** Its post's review state, for lists that show a copy without the post. */
   review: ReviewState,
+  /** The copy's saved settings send it as a draft: TikTok `mode: "inbox"` (the creator finishes it in TikTok) or YouTube `privacy: "private"` (the person finishes it in YouTube Studio). */
+  sendsAsDraft: Schema.Boolean,
+  /** Cancelling the copies due at this copy's time would leave the post with nothing sent, scheduled or repeating, so it returns to Drafts with its text and media. False while another time is still scheduled, anything went out, or the post repeats. */
+  returnsToDrafts: Schema.Boolean,
   /** Its post's first media, for lists that draw a thumbnail: the file is at `/v1/media/{id}/file`. */
   media: Nullable(Schema.Struct({ id: Schema.String, kind: Schema.Literals(["image", "video"]) })),
   /** The copy's latest numbers, or null when it has never been read (not published yet, on a network PostJr does not read, or the first read is not due). */
@@ -1399,7 +1403,7 @@ export class Posts extends HttpApiGroup.make("posts")
   )
   .add(
     HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, query: { dueAt: Schema.optional(Schema.FiniteFromString) }, success: Post, error: NotFound })
-      .annotateMerge(doc("Cancel scheduled publications", "Cancels every scheduled publication of the post that has not started publishing. `dueAt` (UTC milliseconds) keeps the post's other departures and cancels only those due then. For a repeating post this skips this occurrence only: the series goes on with the next one (end it with POST /v1/series/:id/cancel).")),
+      .annotateMerge(doc("Move a scheduled post to drafts (cancel its scheduled publications)", "Cancels every scheduled publication of the post that has not started publishing, so nothing is sent at their time. A post with nothing else sent or scheduled returns to Drafts with its text and media (each publication's `returnsToDrafts` says so). `dueAt` (UTC milliseconds) keeps the post's other departures and cancels only those due then; the post then stays scheduled and is not a draft. For a repeating post this skips this occurrence only: the series goes on with the next one (end it with POST /v1/series/:id/cancel).")),
   )
   .add(
     HttpApiEndpoint.delete("delete", "/posts/:id", { params: Id, success: Schema.Void, error: [NotFound, Conflict] }).annotateMerge(doc(

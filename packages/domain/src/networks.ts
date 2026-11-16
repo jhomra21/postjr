@@ -251,6 +251,9 @@ export interface TikTokCreator {
 export const TIKTOK_INBOX_UNAVAILABLE =
   "Sending to the TikTok inbox needs a permission this account has not given PostJr (video.upload). Reconnect TikTok and allow it. If TikTok still does not offer it, the TikTok app's settings need the upload permission first."
 
+/** `TIKTOK_INBOX_UNAVAILABLE` where there is room for one line only. */
+export const TIKTOK_INBOX_UNAVAILABLE_SHORT = "Reconnect TikTok and allow uploads (video.upload) first."
+
 /** Who can see a YouTube Short: videos.insert's status.privacyStatus. */
 export const YouTubePrivacyLevels = ["public", "unlisted", "private"] as const
 

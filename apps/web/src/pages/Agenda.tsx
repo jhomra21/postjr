@@ -15,7 +15,7 @@ import { RepeatMark } from "../components/RepeatMark.tsx"
 import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, isInFlight, NETWORK_LABELS, partsStatus, type ShownState, shownState, stageLabel, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
+import { addDays, channelName, dayKey, dayLabel, draftLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, isInFlight, NETWORK_LABELS, partsStatus, sentAsDraft, type ShownState, shownState, stageLabel, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Spinner } from "../ui/spinner.tsx"
@@ -136,12 +136,17 @@ const Chip = (props: { publication: Publication; account: AccountChannel; channe
           </em>
         )
       case "published":
+        // A draft is done on PostJr's side but is not posted: its word, not the check that says it went out. A lone copy's chip already says it.
+        if (props.list && sentAsDraft(p())) return <em class="font-medium text-muted-foreground not-italic" data-essential>{draftLabel(p())}</em>
+
         return <em class="inline-block font-semibold text-moss-ink not-italic transition-[opacity,scale] duration-200 ease-(--ease-out) starting:scale-50 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:scale-100">✓</em>
       case "scheduled":
         if (props.channel?.status === "needs_reconnect") return <em class="font-medium text-ochre-ink not-italic">needs reconnect</em>
 
         // A copy that was tried and put back (a rate limit) goes out again at its new time.
-        return p().attemptCount > 0 ? <em class="font-medium text-ochre-ink not-italic">retrying {formatTime(p().dueAt)}</em> : null
+        if (p().attemptCount > 0) return <em class="font-medium text-ochre-ink not-italic">retrying {formatTime(p().dueAt)}</em>
+
+        return props.list && draftLabel(p()) ? <em class="font-medium text-primary not-italic" data-essential>{draftLabel(p())}</em> : null
       default:
         return null
     }

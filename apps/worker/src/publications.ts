@@ -61,6 +61,8 @@ export interface PublicationRow {
   readonly updated_at: number
   readonly needs_approval: number
   readonly review_state: Publication["review"]
+  /** 1 when cancelling the copies due at this copy's time leaves its post nothing sent, scheduled or repeating: a draft (see PUBLICATION_SELECT). */
+  readonly to_drafts: number
   /** The post's first media asset; NULL when it has none. */
   readonly media_id: string | null
   readonly media_kind: "image" | "video" | null
@@ -116,6 +118,8 @@ export const partsOf = (snapshot: Snapshot): ReadonlyArray<SnapshotPart> => [sna
 export const PUBLICATION_SELECT =
   `SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.state AS series_state, s.rule_json AS series_rule_json,
      m.id AS media_id, m.kind AS media_kind,
+     (o.series_id IS NULL AND NOT EXISTS (SELECT 1 FROM publication q WHERE q.post_id = p.post_id
+        AND NOT (q.state IN ('failed', 'cancelled') AND q.deletion IS NULL) AND NOT (q.state = 'scheduled' AND q.due_at = p.due_at))) AS to_drafts,
      (SELECT COUNT(*) FROM publication_part t WHERE t.publication_id = p.id) AS part,
      (SELECT json_group_array(json_object('index', n.idx + 1, 'externalId', n.external_id, 'externalUrl', n.external_url))
         FROM (SELECT idx, external_id, external_url FROM publication_part WHERE publication_id = p.id ORDER BY idx) n) AS parts_json,
@@ -155,6 +159,8 @@ export const toPublication = (r: PublicationRow): Publication => {
     contentRejected: r.content_rejected === 1,
     held: r.state === "scheduled" && r.needs_approval === 1 && r.review_state !== "approved",
     review: r.review_state,
+    sendsAsDraft: snapshot.settings?.tiktok?.mode === "inbox" || snapshot.settings?.youtube?.privacy === "private",
+    returnsToDrafts: r.to_drafts === 1,
     media: r.media_id === null ? null : { id: r.media_id, kind: r.media_kind! },
     metrics: metricsOf(r),
     updatedAt: r.updated_at,

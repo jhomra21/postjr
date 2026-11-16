@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
-import { buttonVariants } from "../ui/button.tsx"
+import { type ButtonStyle, buttonVariants } from "../ui/button.tsx"
 import { Spinner } from "../ui/spinner.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
@@ -18,6 +18,8 @@ export interface MenuAction {
   /** The quick button is the row's main action, filled instead of ghost. */
   readonly primary?: boolean
   readonly disabled?: boolean
+  /** Why the action is disabled (or what it needs), drawn under its label. */
+  readonly hint?: string
   /** The action is waiting on the network: its quick button shows a spinner, and the menu item says it is busy. */
   readonly pending?: boolean
   /** Draws a rule above the entry, to set a destructive last item apart. */
@@ -44,9 +46,10 @@ const moveFocus = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
 }
 
 /** The "…" button of a row or block, and the menu it opens. */
-export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAction>; class?: JSX.ClassValue }) => (
+/** A row's menu is a quiet small icon; a toolbar beside other buttons passes their `variant` and `size` so it matches them. */
+export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAction>; /** Called each time the menu opens, for entries that read something first. */ onOpen?: () => void; class?: JSX.ClassValue } & Pick<ButtonStyle, "variant" | "size">) => (
   <Popover>
-    <PopoverTrigger aria-label={props.label} aria-haspopup="menu" class={[buttonVariants({ variant: "ghost", size: "icon-sm" }), "aria-expanded:bg-accent", props.class]}>
+    <PopoverTrigger aria-label={props.label} aria-haspopup="menu" onClick={(e) => e.currentTarget.getAttribute("aria-expanded") === "false" && props.onOpen?.()} class={[buttonVariants({ variant: props.variant ?? "ghost", size: props.size ?? "icon-sm" }), "aria-expanded:bg-accent", props.class]}>
       <Icon name="more" class="[@media(pointer:coarse)]:size-5" />
     </PopoverTrigger>
     <PopoverContent align="end" role="menu" aria-label={props.label} class="min-w-44" onKeyDown={moveFocus}>
@@ -69,8 +72,9 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
             <button
               role="menuitem"
               type="button"
-              class={[item, "disabled:opacity-60", { "text-rust-ink": action().destructive }, action().separated && rule]}
+              class={[item, "disabled:opacity-60", { "text-rust-ink": action().destructive, "h-auto! flex-col items-start justify-center py-1": action().hint !== undefined }, action().separated && rule]}
               disabled={action().disabled || action().pending}
+              title={action().hint}
               aria-busy={action().pending ? "true" : undefined}
               autofocus={i() === 0}
               onClick={(e) => {
@@ -79,6 +83,7 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
               }}
             >
               {action().label}
+              <Show when={action().hint}>{(hint) => <span class="t-meta max-w-64 text-muted-foreground">{hint()}</span>}</Show>
               <Show when={action().pending}><Spinner class="ml-auto" /></Show>
             </button>
           )}

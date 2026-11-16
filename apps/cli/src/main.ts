@@ -488,7 +488,7 @@ const posts = Command.make("posts").pipe(
           )
         : failed(new BadUsage({ message: "--channel is needed at least once." })),
     ).pipe(Command.withDescription("Schedule a post; --repeat makes it a series")),
-    Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id }, query: {} }))).pipe(Command.withDescription("Cancel scheduled copies; for a repeating post, only this occurrence")),
+    Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id }, query: {} }))).pipe(Command.withDescription("Move a scheduled post to drafts: cancels its scheduled copies and nothing is sent; the post keeps its text and media. For a repeating post, skips only this occurrence")),
     Command.make("delete", { ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })), fromNetworks: Flag.Boolean("from-networks").pipe(Flag.withDefault(false)), thenRemove: Flag.Boolean("then-remove").pipe(Flag.withDefault(false)) }, ({ ids, fromNetworks, thenRemove }) =>
       out((c) => c.posts.deleteMany({ payload: { postIds: ids, fromNetworks, thenRemove } })),
     ).pipe(Command.withDescription("Delete posts; --from-networks also deletes their live copies first, --then-remove (with it) removes each post once no copy is on a network")),

@@ -520,7 +520,7 @@ Places that must change together with nothing saying so:
 
 Special cases that exist because the machine is implicit:
 
-- `if (inbox)` and `ref.inbox` for TikTok drafts: "published" that is not public (`consume.ts:232`, `P/tiktok.ts:331`); the UI has `inInbox` (`format.ts:261`).
+- `if (inbox)` and `ref.inbox` for TikTok drafts: "published" that is not public (`consume.ts:232`, `P/tiktok.ts:331`); the UI has `sentAsDraft` (`format.ts`), which also covers a private YouTube upload.
 - Instagram comment `endThread` path in `record` (`consume.ts:260-262`): a part failure that keeps the copy `published`.
 - `labeled(row, ...)` prefixes ("Part 2 of 3: ...") on every message (`consume.ts:55-59`).
 - `waitForOwner` touches `updated_at` "so this row does not hold a maintenance slot forever" (`consume.ts:546-549`): the state machine's missing "unknown, next look at T" is encoded as a timestamp bump.

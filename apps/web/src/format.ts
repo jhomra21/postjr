@@ -319,16 +319,33 @@ export const STATE_LABELS: Record<ShownState, string> = {
   deleting: "Deleting",
 }
 
-export const INBOX_LABEL = "Sent to TikTok inbox"
+export const INBOX_LABEL = "Sent as draft"
+
+type DraftCopy = Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox" | "network" | "sendsAsDraft">
 
 /**
- * A TikTok draft that reached the creator's inbox is stored as published (it is done on PostJr's side) but is not a post: nothing is
- * live until the creator finishes it in TikTok. It reads "Sent to TikTok inbox", never "Published".
+ * What a copy that goes out as a draft reads as, or null for one that goes out whole. A TikTok copy that reached the creator's inbox and a
+ * private YouTube upload are stored as published (PostJr's part is done) but are not posts: the person finishes them in TikTok or YouTube
+ * Studio. They read "Sent as draft" and "Private on YouTube", never "Published", and a scheduled one says before it goes how it will.
  */
-export const inInbox = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox">) => p.inbox && shownState(p) === "published"
+export const draftLabel = (p: DraftCopy): string | null => {
+  const youtube = p.network === "youtube"
+
+  switch (shownState(p)) {
+    case "published":
+      return p.inbox ? INBOX_LABEL : youtube && p.sendsAsDraft ? "Private on YouTube" : null
+    case "scheduled":
+      return p.sendsAsDraft ? (youtube ? "Scheduled · private" : "Scheduled · as draft") : null
+    default:
+      return null
+  }
+}
+
+/** Went out as a draft: published on PostJr's side, not live for the public. */
+export const sentAsDraft = (p: DraftCopy) => shownState(p) === "published" && draftLabel(p) !== null
 
 /** A copy's state in words. Use this instead of `STATE_LABELS[shownState(p)]` wherever a copy is named. */
-export const stateLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox">) => (inInbox(p) ? INBOX_LABEL : STATE_LABELS[shownState(p)])
+export const stateLabel = (p: DraftCopy) => draftLabel(p) ?? STATE_LABELS[shownState(p)]
 
 const IN_FLIGHT = new Set<string>(["claimed", "publishing", "processing"])
 
@@ -336,12 +353,14 @@ const IN_FLIGHT = new Set<string>(["claimed", "publishing", "processing"])
 export const isInFlight = (state: string) => IN_FLIGHT.has(state)
 
 /** What an in-flight copy is doing, in a few words: sending its media, waiting on the network to process it, or just publishing. Any other state keeps its own word. */
-export const stageLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "network" | "media" | "inbox">) => {
+export const stageLabel = (p: DraftCopy & Pick<Publication, "media">) => {
   const state = shownState(p)
 
   if (state === "processing") return `Processing on ${NETWORK_LABELS[p.network]}`
 
-  if (inInbox(p)) return INBOX_LABEL
+  const draft = draftLabel(p)
+
+  if (draft) return draft
 
   return state === "publishing" && p.media && !p.betweenParts ? "Uploading" : STATE_LABELS[state]
 }
@@ -379,12 +398,16 @@ const STATE_RANK: Record<ShownState, number> = { failed: 0, unconfirmed: 0, clai
 export const worstState = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion" | "betweenParts">>) =>
   copies.map(shownState).reduce<ShownState>((worst, state) => (STATE_RANK[state] < STATE_RANK[worst] ? state : worst), "cancelled")
 
-/** The word for `worstState`: where the only copies that went out are TikTok drafts, it says so instead of "Published". */
-export const worstLabel = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox">>) => {
+/** The word for `worstState`: where the only copies that went out (or are still to go) are drafts, it says so instead of "Published" or "Scheduled". */
+export const worstLabel = (copies: ReadonlyArray<DraftCopy>) => {
   const state = worstState(copies)
-  const gone = copies.filter((c) => shownState(c) === "published")
+  const labels = [...new Set(copies.flatMap((c) => (shownState(c) === state ? [draftLabel(c)] : [])))]
+  const [only] = labels
 
-  return state === "published" && gone.every(inInbox) ? INBOX_LABEL : STATE_LABELS[state]
+  if (labels.length === 0 || !labels.every((label) => label !== null)) return STATE_LABELS[state]
+
+  // Drafts of two networks agree on no word of their own.
+  return labels.length === 1 ? only! : state === "published" ? INBOX_LABEL : "Scheduled · as draft"
 }
 
 /** First words of a text, for a calendar cell or a chip: cut at the last word boundary within `length`, with "…". A single word longer than that is cut where it falls. */

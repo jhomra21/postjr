@@ -2,10 +2,11 @@ import type { Publication } from "@postjr/domain/api"
 import type { JSX } from "@solidjs/web"
 import { useNavigate } from "@solidjs/router"
 import { createSignal, For, Show } from "solid-js"
-import { ANALYTICS } from "@postjr/domain/networks"
-import { api, ApiError, messageWithProblems } from "../api.ts"
+import { ANALYTICS, TIKTOK_INBOX_UNAVAILABLE_SHORT } from "@postjr/domain/networks"
+import { api, ApiError, getTikTokCreator, messageWithProblems } from "../api.ts"
 import { copyPost } from "../copyPost.ts"
-import { excerpt, fixLabel, formatDateTime, formatWait, toLocalInput } from "../format.ts"
+import { excerpt, fixLabel, formatDateTime, formatWait, NETWORK_LABELS, toLocalInput } from "../format.ts"
+import { canSendAsDraft, NeedsChoice, setSendAsDraft } from "../sendAsDraft.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
@@ -111,13 +112,19 @@ export const PostActions = (props: {
   const failed = () => props.copies.filter((c) => c.state === "failed" && !props.superseded?.(c))
 
   // The group's own due time, not props.dueAt: a block mid-drag shows the time it was dropped on.
+  // Whether cancelling leaves the post nothing sent, scheduled or repeating: it then returns to Drafts with its text and media. Said by the server, which sees the post's other copies; a thread between parts has sent some of itself.
+  const toDrafts = () => scheduled().every((c) => c.returnsToDrafts && !c.betweenParts)
+
   const cancel = async () => {
     setCancelling(true)
+    const drafted = toDrafts()
 
     try {
       await api.cancel(first().postId, scheduled()[0]!.dueAt)
+
+      if (drafted) toast({ title: "Moved to drafts", description: excerpt(first().text, 60) })
     } catch (e) {
-      failedToast("Could not cancel")(e)
+      failedToast(drafted ? "Could not move to drafts" : "Could not cancel")(e)
     } finally {
       setCancelling(false)
     }
@@ -153,6 +160,53 @@ export const PostActions = (props: {
     }
   }
 
+  // Whether each TikTok copy's account can send drafts to its inbox: asked of TikTok when the menu opens, as it does for the composer.
+  const [inbox, setInbox] = createSignal<ReadonlyMap<string, "checking" | "yes" | "no" | "failed">>(new Map())
+  const [drafting, markDrafting] = useIdSet()
+
+  const checkInbox = () => {
+    for (const c of scheduled().filter((c) => c.network === "tiktok" && !c.sendsAsDraft)) {
+      const set = (state: "checking" | "yes" | "no" | "failed") => setInbox((all) => new Map(all).set(c.channelId, state))
+      set("checking")
+      void getTikTokCreator(c.channelId).then((creator) => set(creator.canInbox ? "yes" : "no"), () => set("failed"))
+    }
+  }
+
+  const sendAsDraft = async (c: Publication, draft: boolean) => {
+    markDrafting(c.id, true)
+
+    try {
+      await setSendAsDraft(c, draft)
+    } catch (e) {
+      if (e instanceof NeedsChoice) {
+        toast({ title: "Choose who can see it on TikTok", description: "Switching back to a direct post needs a privacy." })
+        navigate(`/posts/${c.postId}`)
+      } else failedToast(draft ? "Could not send as a draft" : `Could not publish on ${NETWORK_LABELS[c.network]}`)(e)
+    } finally {
+      markDrafting(c.id, false)
+    }
+  }
+
+  const draftActions = (): ReadonlyArray<MenuAction> => {
+    const copies = scheduled().filter(canSendAsDraft)
+
+    return copies.map((c): MenuAction => {
+      const many = copies.filter((o) => o.network === c.network).length > 1
+      const tiktok = c.network === "tiktok"
+      const state = inbox().get(c.channelId)
+      const blocked = tiktok && !c.sendsAsDraft ? (state === "no" ? TIKTOK_INBOX_UNAVAILABLE_SHORT : state === "failed" ? "Could not ask TikTok. Open the menu again." : state === "yes" ? undefined : "Asking TikTok…") : undefined
+      const label = tiktok ? (c.sendsAsDraft ? "Publish on TikTok instead" : "Send to TikTok as a draft") : c.sendsAsDraft ? "Publish on YouTube as public" : "Upload to YouTube as private"
+
+      return {
+        label: many ? `${label} · ${c.handle}` : label,
+        hint: blocked,
+        disabled: blocked !== undefined,
+        pending: drafting().has(c.id),
+        onSelect: () => void sendAsDraft(c, !c.sendsAsDraft),
+      }
+    })
+  }
+
   const actions = (): ReadonlyArray<MenuAction> => {
     const live = props.copies.find((c) => c.state === "published" && c.deletion !== "deleted" && c.externalUrl)
     const ofCopy = props.only !== "post"
@@ -186,12 +240,14 @@ export const PostActions = (props: {
         return c.contentRejected ? [{ label: many ? `${fixLabel(c)} for ${c.handle}` : fixLabel(c), href: `/posts/${c.postId}`, quick: true, primary: true }, retry] : [retry]
       }),
       ...(ofCopy && scheduled().length > 0 && !scheduled().some((c) => c.betweenParts) ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
+      ...(ofCopy ? draftActions() : []),
       { label: "Duplicate", pending: duplicating(), onSelect: () => void duplicate() },
       ...(ofCopy && scheduled().length > 0
         ? [{
-            label: cancelling() ? "Cancelling…" : "Cancel",
+            label: toDrafts() ? (cancelling() ? "Moving to drafts…" : "Move to drafts") : cancelling() ? "Cancelling…" : "Cancel",
             quick: true,
-            destructive: true,
+            // Nothing is lost by moving to drafts: the text and media stay.
+            destructive: !toDrafts(),
             disabled: cancelling(),
             pending: cancelling(),
             onSelect: () => (series() || scheduled().length > 1 ? setConfirming(true) : void cancel()),
@@ -219,7 +275,7 @@ export const PostActions = (props: {
             }}
           </For>
         </Show>
-        <ActionMenu class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
+        <ActionMenu onOpen={checkInbox} class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
       </div>
       <DeletePostDialog postId={first().postId} text={first().text} copies={props.copies} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
       <Show when={scheduled().length > 0}>
@@ -237,15 +293,15 @@ export const PostActions = (props: {
         <Dialog open={confirming()} onOpenChange={setConfirming}>
           <DialogContent role="alertdialog" class="w-[min(380px,calc(100vw-2rem))]">
             <DialogHeader>
-              <DialogTitle>{series() ? "Cancel this repeating post?" : `Cancel ${scheduled().length} copies?`}</DialogTitle>
+              <DialogTitle>{series() ? "Cancel this repeating post?" : toDrafts() ? `Move ${scheduled().length} copies to drafts?` : `Cancel ${scheduled().length} copies?`}</DialogTitle>
               <DialogDescription>
                 {excerpt(first().text, 80)} will not go out to {scheduled().length === 1 ? "this account" : `${scheduled().length} accounts`} at {formatDateTime(scheduled()[0]!.dueAt)}.
-                {series() ? " Skip this time and it carries on with the next one, or end the whole series." : " The post's other times stay scheduled."}
+                {series() ? " Skip this time and it carries on with the next one, or end the whole series." : toDrafts() ? " It goes back to Drafts with its text and media." : " The post's other times stay scheduled."}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <DialogClose variant="secondary">Keep</DialogClose>
-              <Button variant={series() ? "secondary" : "destructive"} type="button" onClick={() => (setConfirming(false), void cancel())}>{series() ? "This occurrence" : "Cancel copies"}</Button>
+              <Button variant={series() || toDrafts() ? "secondary" : "destructive"} type="button" onClick={() => (setConfirming(false), void cancel())}>{series() ? "This occurrence" : toDrafts() ? "Move to drafts" : "Cancel copies"}</Button>
               <Show when={series()}>
                 <Button variant="destructive" type="button" onClick={() => (setConfirming(false), void cancelSeries())}>The whole series</Button>
               </Show>
