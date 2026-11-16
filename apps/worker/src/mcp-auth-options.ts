@@ -14,6 +14,9 @@ export const safeAgentRedirect = (value: string) => {
   }
 }
 
+/** Both are advertised to MCP clients: ChatGPT requests exactly what the resource names, and gets no refresh token without offline_access. */
+export const MCP_SCOPES = ["mcp", "offline_access"]
+
 export const mcpAuthPlugin = (appUrl: string, db?: D1Database) => mcp({
   loginPage: "/agent-sign-in",
   consentPage: "/agent-consent",
@@ -21,7 +24,7 @@ export const mcpAuthPlugin = (appUrl: string, db?: D1Database) => mcp({
   // Opaque tokens let D1 revoke every call immediately, without a signing-key
   // service or an HTTP request to our own JWKS. The provider owns the protocol.
   disableJwtPlugin: true,
-  scopes: ["mcp", "offline_access"],
+  scopes: MCP_SCOPES,
   grantTypes: ["authorization_code", "refresh_token"],
   accessTokenExpiresIn: 300,
   refreshTokenExpiresIn: 30 * 24 * 60 * 60,
@@ -31,8 +34,8 @@ export const mcpAuthPlugin = (appUrl: string, db?: D1Database) => mcp({
   allowDynamicClientRegistration: true,
   allowUnauthenticatedClientRegistration: true,
   clientRegistrationDefaultApplicationType: "infer",
-  clientRegistrationDefaultScopes: ["mcp", "offline_access"],
-  clientRegistrationAllowedScopes: ["mcp", "offline_access"],
+  clientRegistrationDefaultScopes: MCP_SCOPES,
+  clientRegistrationAllowedScopes: MCP_SCOPES,
   clientRegistrationAllowedResources: [`${appUrl}/mcp`],
   clientRegistrationRequirePKCE: true,
   validateRedirectUri: (uri, registered) => safeAgentRedirect(uri) && registered.includes(uri),

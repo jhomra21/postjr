@@ -7,7 +7,7 @@ import { apiHandler } from "./http.ts"
 import { sendMail } from "./mail.ts"
 import { DELETION_STATUS_PATH, deletionStatus, handleMetaCallback, metaCallbackAt } from "./meta-callbacks.ts"
 import { meterHandlers } from "./meter.ts"
-import { handleMcp } from "./mcp.ts"
+import { handleMcp, protectedResourceMetadata } from "./mcp.ts"
 import { agentConsentDetails } from "./mcp-consent.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
@@ -109,6 +109,8 @@ const handlers = {
     if (pathname === "/.well-known/openai-apps-challenge") {
       return env.OPENAI_APPS_CHALLENGE ? new Response(env.OPENAI_APPS_CHALLENGE, { headers: { "content-type": "text/plain" } }) : new Response("Not found", { status: 404 })
     }
+
+    if (pathname.startsWith("/.well-known/oauth-protected-resource")) return auth.handler(request).then(protectedResourceMetadata)
 
     if (pathname.startsWith("/.well-known/")) return auth.handler(request)
 

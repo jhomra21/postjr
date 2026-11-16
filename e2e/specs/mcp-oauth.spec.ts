@@ -115,7 +115,7 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
     const metadata = await (await anonymous.get("/.well-known/oauth-protected-resource")).json()
     expect(metadata.resource).toBe(`${baseURL}/mcp`)
     expect(metadata.authorization_servers).toEqual([`${baseURL}/api/auth`])
-    expect(metadata.scopes_supported).toEqual(["mcp"])
+    expect(metadata.scopes_supported).toEqual(["mcp", "offline_access"])
     const server = await (await anonymous.get("/.well-known/oauth-authorization-server/api/auth")).json()
     expect(server.issuer).toBe(`${baseURL}/api/auth`)
     expect(server.code_challenge_methods_supported).toEqual(["S256"])

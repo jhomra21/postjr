@@ -9,6 +9,7 @@ import { HttpApi, OpenApi } from "effect/http-api"
 import { resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
+import { MCP_SCOPES } from "./mcp-auth-options.ts"
 
 /**
  * MCP over Streamable HTTP through Cloudflare's stateless handler. It serves
@@ -417,6 +418,21 @@ const host = new URL(env.APP_URL).hostname
 const handler = createMcpHandler(createServer, { allowedHostnames: [host], allowedOriginHostnames: [host], corsOptions: false })
 
 /**
+ * Better Auth keeps offline_access out of the resource's scopes_supported, but
+ * ChatGPT preselects exactly those scopes, so it never received a refresh token.
+ */
+export const protectedResourceMetadata = async (metadata: Response): Promise<Response> => {
+  if (!metadata.ok) return metadata
+
+  const body: object = await metadata.json()
+  const headers = new Headers(metadata.headers)
+
+  headers.delete("content-length")
+
+  return Response.json({ ...body, scopes_supported: MCP_SCOPES }, { headers })
+}
+
+/**
  * Bearer credentials only. Cookies never authorize MCP or reach the tools.
  * OAuth and API keys resolve through the same caller as the in-process API.
  */
@@ -425,7 +441,7 @@ export const handleMcp = async (request: Request): Promise<Response> => {
   const bearer = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1]
   const caller = bearer ? await Effect.runPromise(resolveCaller(new Headers({ authorization: authorization! }))) : null
 
-  if (!caller) return new Response("Sign in with OAuth or send an API key as a bearer token.", { status: 401, headers: { "www-authenticate": `Bearer resource_metadata="${env.APP_URL}/.well-known/oauth-protected-resource", scope="mcp offline_access"` } })
+  if (!caller) return new Response("Sign in with OAuth or send an API key as a bearer token.", { status: 401, headers: { "www-authenticate": `Bearer resource_metadata="${env.APP_URL}/.well-known/oauth-protected-resource", scope="${MCP_SCOPES.join(" ")}"` } })
 
   return handler.fetch(request, { authInfo: { token: bearer!, clientId: caller.userId, scopes: caller.credential.kind === "oauth" ? ["mcp"] : [] } })
 }
