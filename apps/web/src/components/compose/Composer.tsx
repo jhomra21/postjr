@@ -21,8 +21,8 @@ const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
 
 /**
  * The tray: who gets the post, the thread, what needs attention, and the send control. Everything but the send zone
- * sits in one padded block; the send zone follows it, sticky in a window's panel and fixed to the screen's foot on a
- * phone. Nothing here changes place by window width except where the page scrolls as a whole.
+ * sits in one padded block, which scrolls in a window's panel; the send zone follows it, under the scroller in a window's
+ * panel (so the scroll bar never runs beside it) and fixed to the screen's foot on a phone. Nothing here changes place by window width except where the page scrolls as a whole.
  */
 export const Composer = (props: { composer: ComposerSession }) => {
   const {
@@ -96,7 +96,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
   return (
     <>
-      <div class="space-y-3 md:p-3">
+      <div class="space-y-3 md:min-h-0 md:flex-1 md:overflow-y-auto md:p-3">
         {/* Who gets it: on the text's 16px inset. */}
         <div class="px-4">
           <AccountPicker active={active()} selected={selectedChannels()} asDraft={(c) => goesAsDraft(c, draft)} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
@@ -246,7 +246,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       {/* One send control at every width. A panel's foot keeps it in reach while a long thread scrolls under it; a phone's bar stays at the foot of the screen and steps aside while the keyboard is up, with a spacer of the bar's measured height under the page. */}
       <Show
         when={narrow()}
-        fallback={<div class="sticky bottom-0 z-10 border-t border-rule bg-background px-7 py-3" data-testid="send-control">{sendControl()}</div>}
+        fallback={<div class="shrink-0 border-t border-rule bg-background px-7 py-3" data-testid="send-control">{sendControl()}</div>}
       >
         <div style={{ height: `calc(${barHeight()}px + 1.5rem)` }} aria-hidden="true" />
         <div

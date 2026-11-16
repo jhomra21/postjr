@@ -164,10 +164,10 @@ const Compose = (props: ComposerProps & {
         <div class="w-full px-5 pt-4 pb-1">{titleRow}</div>
         {props.rail()}
       </Show>
-      {/* From md up the editor starts under the title row, left-aligned with the title, the previews column beside it with the same top. Each grows to the window's foot and scrolls inside; the send bar is sticky at the editor's foot. */}
+      {/* From md up the editor starts under the title row, left-aligned with the title, the previews column beside it with the same top. Each grows to the window's foot and scrolls inside; the editor's send zone sits under its scroller, so the scroll bar stops above the zone's divider. */}
       <div ref={(el) => (row = el)} class="px-5 pt-3 md:pointer-events-none md:absolute md:top-24 md:left-4 md:flex md:items-start md:gap-6 md:p-0" style={{ "padding-bottom": narrow() ? `calc(1.75rem + ${keyboard()}px)` : undefined }}>
         <div
-          class="md:pointer-events-auto md:max-h-[calc(100dvh-8rem)] md:overflow-y-auto md:rounded-card md:border md:border-border md:bg-background md:shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)]"
+          class="md:pointer-events-auto md:flex md:max-h-[calc(100dvh-8rem)] md:flex-col md:overflow-clip md:rounded-card md:border md:border-border md:bg-background md:shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)]"
           style={{ width: narrow() ? undefined : dockWidth(previewsShown()) }}
           data-composer
         >
