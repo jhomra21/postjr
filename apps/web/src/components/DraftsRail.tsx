@@ -103,14 +103,15 @@ export const DraftsButton = (props: { open?: boolean; onToggle: () => void }) =>
   const posts = usePostPages()
 
   return (
+    // Drawn like Save draft and the "…" beside it on the title row: one height, one outline.
     <button
-      class="inline-flex h-7 items-center gap-1.5 rounded-field border border-border bg-card px-3 t-meta font-medium shadow-sm hover:bg-accent/60 [@media(pointer:coarse)]:h-11"
+      class={buttonVariants({ variant: "outline" })}
       type="button"
       aria-label={props.open ? "Hide drafts" : "Show drafts"}
       aria-expanded={props.open ? "true" : "false"}
       onClick={props.onToggle}
     >
-      <Icon name="panel" class="size-3.5 text-muted-foreground" />
+      <Icon name="panel" />
       Drafts
       <Loading fallback={<Skeleton class="h-3 w-4" />}>
         <span class={countBadge} aria-label="Drafts count"><Count posts={posts} /></span>

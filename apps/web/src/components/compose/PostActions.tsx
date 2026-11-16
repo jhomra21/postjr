@@ -55,7 +55,8 @@ export const PostActions = (props: { composer: Composer }) => {
       <Show when={session.revision() !== null}>
         <ReviewPanel postId={id} open={reviewing()} onOpenChange={setReviewing} />
         <ActionMenu
-          class="[@media(hover:none)]:size-11"
+          variant="outline"
+          size="icon"
           label="Post actions"
           actions={[
             { label: "Ask a client to approve…", onSelect: () => setReviewing(true) },
