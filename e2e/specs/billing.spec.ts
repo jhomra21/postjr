@@ -489,7 +489,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
 
     // On a phone the send bar docks at the bottom once the editor is not focused, and the message is in it.
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.getByRole("textbox").first().blur()
     await expect(hold).toBeVisible()
     await expect(hold).toBeInViewport()
     await page.screenshot({ path: "results/billing/composer-over-plan-send-390.png", animations: "disabled" })
