@@ -1,6 +1,6 @@
 /**
  * The fixed screenshot set for the UI hill climb: reviewers score these images, an implementer fixes what they flag, and
- * the next round is judged on the same set. Run it with a label: `HILL_LABEL=baseline bun run --cwd e2e test specs/hill-climb.spec.ts`.
+ * the next round is judged on the same set. Run it with a label: `HILL_LABEL=baseline bun run --cwd e2e audit specs/hill-climb.spec.ts`.
  * Without HILL_LABEL it is skipped, so `bun run e2e` does not rewrite the committed shots.
  *
  * Output in docs/design/hill-climb/<label>/ (a second run with the same label overwrites):

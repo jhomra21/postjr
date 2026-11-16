@@ -1,59 +1,16 @@
-/** The plans, and what a subscription lets a workspace do. Pure: the Worker, the web app and the tests read the same rules. */
+/** The one plan, and what a subscription lets a workspace do. Pure: the Worker, the web app and the tests read the same rules. */
 
-export const PlanIds = ["starter", "pro", "agency"] as const
-
-export type PlanId = (typeof PlanIds)[number]
-
-export const Intervals = ["month", "year"] as const
-
-export type Interval = (typeof Intervals)[number]
-
-export const PLANS = {
-  starter: { name: "Starter", monthlyCents: 2900, yearlyCents: 27900, accounts: 6, metricsRefreshMinutes: 60 },
-  pro: { name: "Pro", monthlyCents: 4900, yearlyCents: 47000, accounts: 30, metricsRefreshMinutes: 15 },
-  agency: { name: "Agency", monthlyCents: 9900, yearlyCents: 95000, accounts: 100, metricsRefreshMinutes: 5 },
-} as const satisfies Record<PlanId, {
-  readonly name: string
-  readonly monthlyCents: number
-  readonly yearlyCents: number
-  /** Connected accounts per workspace, and the most accounts one post may go to. */
-  readonly accounts: number
-  /** The least time between two reads of one post's numbers, scheduled or asked for. */
-  readonly metricsRefreshMinutes: number
-}>
-
-/** "60 minutes on Starter, 15 on Pro and 5 on Agency", for the docs of every surface that limits post-number reads. */
-export const METRICS_REFRESH_WORDS = `${PLANS.starter.metricsRefreshMinutes} minutes on Starter, ${PLANS.pro.metricsRefreshMinutes} on Pro and ${PLANS.agency.metricsRefreshMinutes} on Agency`
-
-/** One free trial per workspace, on whichever plan it starts. */
-export const TRIAL_DAYS = 7
-
-/** How long a failed payment keeps scheduling and connecting open. */
-export const GRACE_DAYS = 7
-
-export const priceCentsOf = (plan: PlanId, interval: Interval) => (interval === "year" ? PLANS[plan].yearlyCents : PLANS[plan].monthlyCents)
-
-/** The Stripe price ids a deployment sells, by plan and interval; a price that is not set is not offered. */
-export type PriceIds = { readonly [P in PlanId]?: { readonly [I in Interval]?: string | undefined } }
-
-export interface PlanChoice {
-  readonly plan: PlanId
-  readonly interval: Interval
-}
-
-/** The plan and interval a subscription is on, from the price id its row records. A missing or unknown price (every subscription made before plans) is Starter monthly. */
-export const choiceOf = (priceId: string | null, prices: PriceIds): PlanChoice => {
-  for (const plan of PlanIds) {
-    for (const interval of Intervals) {
-      if (priceId !== null && prices[plan]?.[interval] === priceId) return { plan, interval }
-    }
-  }
-
-  return { plan: "starter", interval: "month" }
-}
-
-/** The plans a deployment offers: those with at least one price set. */
-export const offeredPlans = (prices: PriceIds) => PlanIds.filter((plan) => Intervals.some((interval) => prices[plan]?.[interval]))
+export const PLAN = {
+  name: "PostJr",
+  priceCents: 2900,
+  /** Connected accounts per workspace. */
+  accounts: 6,
+  trialDays: 7,
+  /** How long a failed payment keeps scheduling and connecting open. */
+  graceDays: 7,
+  /** The least time between two reads of one post's numbers, scheduled or asked for. A higher plan may lower it. */
+  metricsRefreshMinutes: 60,
+} as const
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -82,7 +39,7 @@ export type Entitlement = { readonly allowed: true } | { readonly allowed: false
 
 /** When scheduling and connecting stop for a failed payment (UTC ms); null while no payment has failed. */
 export const graceEndsAt = (subscription: SubscriptionFacts | null, now: number) =>
-  subscription?.status === "past_due" ? (subscription.pastDueSince ?? now) + GRACE_DAYS * DAY_MS : null
+  subscription?.status === "past_due" ? (subscription.pastDueSince ?? now) + PLAN.graceDays * DAY_MS : null
 
 /** A failed payment whose grace has ended: the state `past_due` becomes after graceDays. The server's gate and the Billing screen both read it from here. */
 export const lapsed = (subscription: SubscriptionFacts | null, now: number) => {
@@ -115,7 +72,7 @@ export const entitlement = (subscription: SubscriptionFacts | null, now: number)
 export const refusalMessage = (reason: Refusal) => {
   switch (reason) {
     case "no_plan":
-      return `Start your ${TRIAL_DAYS}-day free trial to connect accounts and schedule posts.`
+      return `Start your ${PLAN.trialDays}-day free trial to connect accounts and schedule posts.`
     case "past_due":
       return "Your last payment failed, so scheduling and connecting are paused. Update your card in Billing."
     case "canceled":
@@ -123,12 +80,4 @@ export const refusalMessage = (reason: Refusal) => {
   }
 }
 
-const upgradable = (plan: PlanId) => plan !== PlanIds[PlanIds.length - 1]
-
-/** Whether moving from one plan to the other is a step up; the same plan on another interval is neither. */
-export const isUpgrade = (from: PlanId, to: PlanId) => PlanIds.indexOf(to) > PlanIds.indexOf(from)
-
-export const accountLimitMessage = (plan: PlanId) => `Your ${PLANS[plan].name} plan includes ${PLANS[plan].accounts} accounts. Disconnect one to add another${upgradable(plan) ? ", or upgrade" : ""}.`
-
-/** A downgrade disconnects nothing; one post may go to at most the plan's accounts, whichever of the connected ones. */
-export const postLimitMessage = (plan: PlanId) => `Your ${PLANS[plan].name} plan sends a post to up to ${PLANS[plan].accounts} accounts. Choose ${PLANS[plan].accounts} or fewer${upgradable(plan) ? ", or upgrade" : ""}.`
+export const ACCOUNT_LIMIT_MESSAGE = `Your plan includes ${PLAN.accounts} accounts. Disconnect one to add another.`

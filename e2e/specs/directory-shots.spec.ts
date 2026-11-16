@@ -1,6 +1,6 @@
 /**
  * Screenshots of PostJr for the Claude and ChatGPT directory submissions (docs/directories/*.md), written to
- * e2e/results/directories/ (gitignored). Run it again whenever the app changes: `bun run --cwd e2e test specs/directory-shots.spec.ts`.
+ * e2e/results/directories/ (gitignored). Run it again whenever the app changes: `bun run --cwd e2e audit specs/directory-shots.spec.ts`.
  *
  * Failure modes: the page is captured before its data arrives (empty calendar, "Loading"), a shot comes out at a size the
  * directory refuses (Claude wants PNGs at least 1000px wide), the shots show only the empty state.

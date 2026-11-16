@@ -115,7 +115,7 @@ const run = (command: string, args: Array<string>, cwd: string, env: Record<stri
 }
 
 if (!process.argv.includes("--skip-record")) {
-  run("bunx", ["playwright", "test", "specs/demo-video.spec.ts"], here, { DEMO_VIDEO: name, E2E_WORKERS: "1", E2E_PORT_SHIFT: process.env.E2E_PORT_SHIFT ?? "400" })
+  run("bunx", ["playwright", "test", "specs/demo-video.spec.ts"], here, { DEMO_VIDEO: name, E2E_AUDITS: "1", E2E_WORKERS: "1", E2E_PORT_SHIFT: process.env.E2E_PORT_SHIFT ?? "400" })
 }
 
 const take: Take = JSON.parse(readFileSync(`${results}clip.json`, "utf8"))

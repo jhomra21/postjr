@@ -94,6 +94,7 @@
         "@types/twitter-text": "catalog:",
         "effect": "catalog:",
         "mediabunny": "catalog:",
+        "source-map-js": "1.2.2",
         "twitter-text": "catalog:",
       },
     },

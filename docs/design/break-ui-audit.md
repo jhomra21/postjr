@@ -3,7 +3,7 @@
 The worst data PostJr's API accepts, shown on every screen at four widths. Report only: no app code changed.
 
 - Spec: `e2e/specs/break-ui.spec.ts` (data goes in through the real API; nothing in the app is switched).
-- Run: `E2E_PORT_SHIFT=6100 E2E_WORKERS=3 bun run --cwd e2e test specs/break-ui.spec.ts`, 4 passed (6.0 min). Typecheck and lint clean.
+- Run on demand: `E2E_PORT_SHIFT=6100 E2E_WORKERS=3 bun run --cwd e2e audit specs/break-ui.spec.ts`, 4 passed (6.0 min). Typecheck and lint clean.
 - Full output (about 330 PNGs plus `audit-<state>.json`, `notes-<state>.json`): `e2e/results/artifacts-s6100/break-ui-break-UI-<state>-data-on-every-screen-at-every-width/` (not committed). The shots cited below are copied to `docs/design/break-ui/<state>/`.
 - Widths: 1440x900, 390x844, 320x700, 1440 with `html{font-size:200%}`. States: empty, one, worst, huge (34 accounts, 64 posts on one day, 25 keys, 12 groups).
 - How I looked: I opened about 40 shots myself (the cited ones plus agenda, history, accounts, calendar, compose, sidebar and settings in worst, plus one/empty/huge samples). The rest I read from the machine audit (`documentWider`, elements past the right edge, boxes narrower than their text), so a finding from audit only is marked "audit".

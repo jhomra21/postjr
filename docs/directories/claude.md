@@ -142,7 +142,7 @@ Not recommended: adding a fake adapter to prod behind an allow-list. It changes 
 | What | Needed? | Source |
 | --- | --- | --- |
 | MCP App carousel (PNG, at least 1000px wide, 3 to 5, paired prompts) | No, PostJr is not an MCP App | n/a |
-| PostJr's own calendar, agenda and Settings > Developer at 1440×900 and 1920×1080 | Optional, for your own listing assets and the demo | `bun run --cwd e2e test specs/directory-shots.spec.ts` writes six PNGs to `e2e/results/directories/` (gitignored) |
+| PostJr's own calendar, agenda and Settings > Developer at 1440×900 and 1920×1080 | Optional, for your own listing assets and the demo | `bun run --cwd e2e audit specs/directory-shots.spec.ts` writes six PNGs to `e2e/results/directories/` (gitignored) |
 | Claude showing the connector (Customize > Connectors, a chat that schedules a post) | Owner only, taken inside claude.ai | Take with a real account |
 | Demo video | Optional | `apps/site/public/demos/postjr-agentic.mp4` |
 

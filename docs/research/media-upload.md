@@ -13,7 +13,7 @@ Sources read: mediabunny guides [writing](https://mediabunny.dev/guide/writing-m
 
 ## Where we stood (Chromium, local worker, so upload is loopback)
 
-Fixtures are generated with ffmpeg (`e2e/results/media-bg/fixtures/`, not committed). `large-4k.png` stands in for a 4K HEIC, which Chromium cannot decode (HEIC is refused up front in `probeSource`). Harness: `e2e/specs/media-bench.spec.ts` (`MEDIA_BENCH=<label>`).
+Fixtures are generated with ffmpeg (`e2e/results/media-bg/fixtures/`, not committed). `large-4k.png` stands in for a 4K HEIC, which Chromium cannot decode (HEIC is refused up front in `probeSource`). Harness: `e2e/specs/media-bench.spec.ts`, run on demand with `MEDIA_BENCH=<label> bun run --cwd e2e audit specs/media-bench.spec.ts`.
 
 Bottlenecks found:
 

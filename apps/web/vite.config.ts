@@ -23,6 +23,6 @@ export default defineConfig(({ command }) => {
         "^/l/": "http://localhost:1337",
       },
     },
-    build: { target: "es2023" },
+    build: { target: "es2023", sourcemap: process.env.VITE_SOURCEMAP === "true" },
   }
 })

@@ -2,8 +2,10 @@ import { type APIRequestContext, type APIResponse, type Browser, type BrowserCon
 import { Schema } from "effect"
 import { spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
-import { mkdir, rm } from "node:fs/promises"
+import { appendFile, mkdir, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
+import { relative, resolve } from "node:path"
+import { SourceMapConsumer } from "source-map-js"
 import { stopProcessTree } from "./process-tree.ts"
 import { ApiKey, Channel, Post, PublicationDetail } from "../packages/domain/src/api.ts"
 import { derivePasswordKey } from "../packages/domain/src/password.ts"
@@ -51,7 +53,196 @@ const openRail = (context: BrowserContext) =>
     if (localStorage.getItem("j-post.drafts-rail") === null) localStorage.setItem("j-post.drafts-rail", "1")
   })
 
-export const test = playwrightTest.extend<{}, { workerStack: void; baseURL: string; storageState: string }>({
+const coveragePages = new Set<Page>()
+const coverageSessions = new Map<Page, Awaited<ReturnType<BrowserContext["newCDPSession"]>>>()
+const mapRunTag = process.env.E2E_MAP_RUN_ID ?? "uninitialized"
+let activeSpec: string | undefined
+const sourceAssets = new Map<string, { map: SourceMapConsumer; lineStarts: number[]; sourceRoot: string }>()
+
+const sourceAsset = (filename: string, mapPath: string) => {
+  const cached = sourceAssets.get(filename)
+
+  if (cached) return cached
+
+  const mapContent = readFileSync(mapPath, "utf8")
+
+  const sourceMap = Schema.decodeUnknownSync(Schema.Struct({
+    sources: Schema.Array(Schema.String),
+    sourceRoot: Schema.optional(Schema.String),
+  }))(JSON.parse(mapContent))
+
+  const source = readFileSync(filename, "utf8")
+  const lineStarts = [0]
+
+  for (let index = 0; index < source.length; index += 1) {
+    if (source[index] === "\n") lineStarts.push(index + 1)
+  }
+
+  const asset = {
+    map: new SourceMapConsumer(JSON.parse(mapContent)),
+    lineStarts,
+    sourceRoot: sourceMap.sourceRoot ?? "",
+  }
+
+  sourceAssets.set(filename, asset)
+
+  return asset
+}
+
+const generatedPosition = (lineStarts: number[], offset: number) => {
+  let low = 0
+  let high = lineStarts.length - 1
+
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2)
+
+    if (lineStarts[middle]! <= offset) low = middle + 1
+    else high = middle - 1
+  }
+
+  const lineIndex = Math.max(high, 0)
+
+  return { line: lineIndex + 1, column: offset - lineStarts[lineIndex]! }
+}
+
+const beginCoverage = async (page: Page, spec: string) => {
+  if (!process.env.E2E_MAP || coveragePages.has(page)) return
+
+  coveragePages.add(page)
+  const session = await page.context().newCDPSession(page)
+  await session.send("Profiler.enable")
+  await session.send("Profiler.startPreciseCoverage", { callCount: true, detailed: true })
+  coverageSessions.set(page, session)
+
+  const originalClose = page.close.bind(page)
+  page.close = async (...args: Parameters<Page["close"]>) => {
+    await finishCoverage(page, session, spec)
+
+    return originalClose(...args)
+  }
+}
+
+const finishCoverage = async (page: Page, session: Awaited<ReturnType<BrowserContext["newCDPSession"]>>, spec: string) => {
+  try {
+    const { result } = await session.send("Profiler.takePreciseCoverage")
+
+    for (const script of result) {
+      const url = script.url
+
+      if (!url.includes("/assets/") || !url.includes("localhost")) continue
+
+      const assetPath = decodeURIComponent(new URL(url).pathname.replace(/^\/+/, ""))
+      const snapshot = resolve(import.meta.dirname, "results", `map-sources-${mapRunTag}`, assetPath)
+      const filename = existsSync(snapshot) ? snapshot : resolve(import.meta.dirname, "../apps/web/dist", assetPath)
+      const mapPath = `${filename}.map`
+
+      if (!existsSync(mapPath)) continue
+
+      const asset = sourceAsset(filename, mapPath)
+
+      for (const fn of script.functions) {
+        if (!fn.ranges.some((range) => range.count > 0)) continue
+
+        const offset = fn.ranges[0]?.startOffset ?? 0
+        const original = asset.map.originalPositionFor(generatedPosition(asset.lineStarts, offset))
+
+        if (original.source) {
+          const sourcePath = resolve(import.meta.dirname, "../apps/web/dist/assets", asset.sourceRoot, original.source)
+          const sourceFile = relative(resolve(import.meta.dirname, ".."), sourcePath).replace(/\\/g, "/")
+
+          if (sourceFile.startsWith("apps/web/src/")) {
+            coverageResult.set(sourceFile, (coverageResult.get(sourceFile) ?? new Set()).add(spec))
+          }
+        }
+      }
+
+    }
+  } finally {
+    await session.detach().catch(() => {})
+    coveragePages.delete(page)
+    coverageSessions.delete(page)
+  }
+}
+
+const coverageResult = new Map<string, Set<string>>()
+
+const instrumentContext = (context: BrowserContext, spec: string) => {
+  const originalClose = context.close.bind(context)
+  context.close = async (...args: Parameters<BrowserContext["close"]>) => {
+    for (const page of context.pages()) {
+      const session = coverageSessions.get(page)
+
+      if (session) await finishCoverage(page, session, spec)
+    }
+
+    return originalClose(...args)
+  }
+
+  const originalNewPage = context.newPage.bind(context)
+  context.newPage = async (...args: Parameters<BrowserContext["newPage"]>) => {
+    const page = await originalNewPage(...args)
+
+    await beginCoverage(page, spec)
+
+    return page
+  }
+
+  context.on("page", (page) => { void beginCoverage(page, spec) })
+
+  return context
+}
+
+export const test = playwrightTest.extend<{ coverage: void }, { workerStack: void; baseURL: string; storageState: string }>({
+  coverage: [async ({ browser, context }, use, testInfo) => {
+    if (!process.env.E2E_MAP) return use()
+
+    activeSpec = testInfo.file.split(/[\\/]/).pop()
+    const originalNewContext = browser.newContext.bind(browser)
+    const originalNewPage = browser.newPage.bind(browser)
+
+    const instrumentedNewContext = async (...args: Parameters<Browser["newContext"]>) => {
+      const opened = await originalNewContext(...args)
+      instrumentContext(opened, activeSpec!)
+
+      for (const page of opened.pages()) await beginCoverage(page, activeSpec!)
+
+      return opened
+    }
+
+    const instrumentedNewPage = async (...args: Parameters<Browser["newPage"]>) => {
+      const page = await originalNewPage(...args)
+
+      await beginCoverage(page, activeSpec!)
+
+      return page
+    }
+
+    // SAFETY: this wrapper preserves Browser.newContext's arguments and returns its context type.
+    browser.newContext = instrumentedNewContext
+    browser.newPage = instrumentedNewPage
+    instrumentContext(context, activeSpec!)
+
+    for (const page of context.pages()) await beginCoverage(page, activeSpec!)
+
+    try {
+      await use()
+    } finally {
+      for (const page of coveragePages) {
+        const session = coverageSessions.get(page)
+
+        if (session) await finishCoverage(page, session, activeSpec!)
+      }
+
+      browser.newContext = originalNewContext
+      browser.newPage = originalNewPage
+      const part = [...coverageResult].flatMap(([file, specs]) => [...specs].map((spec) => ({ file, spec })))
+
+      if (part.length) await appendFile(`${import.meta.dirname}/results/map-worker-${mapRunTag}-${testInfo.workerIndex}.jsonl`, `${JSON.stringify(part)}\n`)
+
+      coverageResult.clear()
+      activeSpec = undefined
+    }
+  }, { auto: true }],
   context: async ({ context }, use) => {
     await openRail(context)
     await use(context)

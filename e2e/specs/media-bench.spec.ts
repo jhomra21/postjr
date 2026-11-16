@@ -1,6 +1,6 @@
 /**
  * Measures how fast a picked file becomes an attachment and a stored asset. Off unless MEDIA_BENCH is set, because
- * the large fixtures take minutes: MEDIA_BENCH=<label> bun run --cwd e2e test specs/media-bench.spec.ts
+ * the large fixtures take minutes: `MEDIA_BENCH=<label> bun run --cwd e2e audit specs/media-bench.spec.ts`
  * (fixtures: e2e/results/media-bg/fixtures, made with ffmpeg as docs/research/media-upload.md describes).
  *
  * Failure modes the numbers can hide:

@@ -99,7 +99,7 @@ Same plan as [claude.md](claude.md#reviewer-demo-workspace-plan-only): one revie
 | --- | --- | --- |
 | Plugin screenshots | The portal and manifest take none; only icons | n/a |
 | Demo recording URL | Required for MCP review | Host `apps/site/public/demos/postjr-agentic.mp4` (or a new walkthrough of the five test cases) at a reviewer-accessible URL, then set `review.demo_recording_url` |
-| PostJr app shots | Optional, for the video and your site | `bun run --cwd e2e test specs/directory-shots.spec.ts` writes PNGs to `e2e/results/directories/` |
+| PostJr app shots | Optional, for the video and your site | `bun run --cwd e2e audit specs/directory-shots.spec.ts` writes PNGs to `e2e/results/directories/` |
 | ChatGPT showing the plugin working | Owner only, taken inside ChatGPT | Record in the video |
 
 ## What the owner must do

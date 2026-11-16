@@ -11,10 +11,12 @@
     "@types/twitter-text": "catalog:",
     "effect": "catalog:",
     "mediabunny": "catalog:",
+    "source-map-js": "1.2.2",
     "twitter-text": "catalog:"
   },
   "scripts": {
     "test": "playwright test",
+    "audit": "E2E_AUDITS=1 playwright test",
     "live": "bun live/check.ts"
   }
 }

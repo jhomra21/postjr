@@ -1,7 +1,25 @@
 import { execFileSync } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { cp, mkdir } from "node:fs/promises"
 
-export default function globalSetup() {
-  execFileSync("bun", ["run", "--cwd", "../apps/web", "build"], { stdio: "inherit" })
+export default async function globalSetup() {
+  if (process.env.E2E_MAP) process.env.E2E_MAP_RUN_ID = randomUUID()
+
+  const webBuildEnv = { ...process.env }
+
+  if (process.env.E2E_MAP) webBuildEnv.VITE_SOURCEMAP = "true"
+
+  execFileSync("bun", ["run", "--cwd", "../apps/web", "build"], {
+    stdio: "inherit",
+    env: webBuildEnv,
+  })
+
+  if (process.env.E2E_MAP) {
+    const snapshot = `results/map-sources-${process.env.E2E_MAP_RUN_ID}`
+    await mkdir(snapshot, { recursive: true })
+    await cp("../apps/web/dist/assets", `${snapshot}/assets`, { recursive: true })
+  }
+
   // The site specs read apps/site/dist, which the Site Worker also serves.
   execFileSync("bun", ["run", "--cwd", "../apps/site", "build"], { stdio: "inherit" })
 }

@@ -145,6 +145,6 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## How we check UI
 
-- **Check every UI change in screenshots at 1440 and 390 (`HILL_LABEL=<label> bun run --cwd e2e test specs/hill-climb.spec.ts`) and look for overlapping elements as well as the measured checks.**
+- **For a visual audit, check screenshots at 1440 and 390 (`HILL_LABEL=<label> bun run --cwd e2e audit specs/hill-climb.spec.ts`) and look for overlapping elements as well as the measured checks.**
   Why: the round-10 row overlap passed every measured check and shipped.
   <!-- 2026-11-12: round 10 -->
