@@ -29,7 +29,7 @@ The adapter is `packages/providers/src/youtube.ts`; the fake network is `e2e/fak
 - [x] Fill in the scope justification below and the audit form; link the policy pages and the demo. OAuth verification and the audit (5,000 `videos.insert` a day, 20,000 units) were both submitted on 2026-11-15.
 - [ ] After the first real upload, check the video's visibility in YouTube Studio (see "Visibility and quota").
 
-Scope justification for the form: PostJr uploads the video the person scheduled to their own channel (`videos.insert`), reads their channel's name, handle and picture to show which account is connected (`channels.list`), looks the channel's uploads playlist up to find a video whose upload answer was lost (`playlistItems.list`), and deletes a video the person asked PostJr to delete (`videos.delete`).
+Scope justification for the form: PostJr uploads the video the person scheduled to their own channel (`videos.insert`), reads their channel's name, handle, picture and subscriber count to show the connected account and its follower history (`channels.list`), looks the channel's uploads playlist up to find a video whose upload answer was lost (`playlistItems.list`), reads statistics for videos PostJr uploaded (`videos.list`), and deletes a video the person asked PostJr to delete (`videos.delete`).
 
 ## Scope: one broad scope, because delete needs it
 
@@ -40,6 +40,7 @@ PostJr asks for `https://www.googleapis.com/auth/youtube` and nothing else.
 | `videos.insert` | `youtube.upload`, `youtube`, `youtube.force-ssl`, `youtubepartner` |
 | `channels.list?mine=true` | `youtube`, `youtube.readonly`, `youtube.force-ssl`, `youtubepartner` |
 | `playlistItems.list` | `youtube`, `youtube.readonly`, `youtube.force-ssl`, `youtubepartner` |
+| `videos.list?part=statistics` | `youtube`, `youtube.readonly`, `youtube.force-ssl`, `youtubepartner` |
 | `videos.delete` | `youtube`, `youtube.force-ssl`, `youtubepartner` |
 
 `youtube.upload` alone is **not** enough: it covers `videos.insert` but not `videos.delete`, and showing the channel needs a read scope too. So the narrowest set that uploads, shows the channel and deletes is one broad scope, `youtube`. It lets PostJr manage the person's YouTube account in principle (the consent screen says "Manage your YouTube account"), which is more than PostJr does. The alternative, `youtube.upload` plus `youtube.readonly`, would keep "delete from YouTube" from working; PostJr keeps delete working and takes the broad scope. The consent screen text and the verification form have to say so plainly.
@@ -60,7 +61,9 @@ YouTube's developer policies (III.E.4) ask PostJr to delete what the API told it
 
 - **Disconnect** calls `https://oauth2.googleapis.com/revoke` with the refresh token (a failure of that call changes nothing), then erases the channel's handle, name, picture and credentials at once. The channel's posts stay, and show "Deleted account". Deleting a PostJr account revokes every YouTube grant first.
 - **Google refuses the token** (`needs_reconnect`): the channel gets a deadline 30 days out (`channel.purge_after`). Reconnecting or a successful check clears it. The daily maintenance run (step "erase YouTube accounts not reconnected in 30 days") then does what Disconnect does, minus the revoke call.
-- **Active accounts**: the daily health check reads `channels.list` again, so the stored name, handle and picture are never older than a day or two (the policy allows 30 days).
+- **Active accounts**: the daily health check reads `channels.list` again, so the stored name, handle, picture and subscriber count are refreshed daily. This also rechecks authorization; no separate authorization check is added.
+- **Numbers PostJr reads**: the daily channel check also reads and stores the channel's subscriber count. For videos PostJr uploaded, `videos.list?part=statistics` reads and stores views, likes and comments, in batches of up to 50 videos per quota unit. The first six reads happen at 1 hour, 6 hours, 1 day, 3 days, 7 days and 30 days after publishing. While connected, each video is then checked every 30 days. A video YouTube no longer returns has its stored numbers erased and is not read again.
+- **Erasing numbers**: Disconnect erases that channel's subscriber history and all stored numbers for its videos in the same database batch, while keeping the posts. If Google refuses access, those rows are erased with the channel when the 30-day reconnect period ends. The posts remain.
 
 ## What a post is
 
@@ -97,4 +100,4 @@ Per Google's branding guidelines (developers.google.com/youtube/terms/branding-g
 
 ## Not covered
 
-Long-form video, thumbnails, playlists, comments, community posts, scheduled-publish on YouTube's side (PostJr sends at the time itself), and analytics.
+Long-form video, thumbnails, playlists, comments, community posts, scheduled-publish on YouTube's side (PostJr sends at the time itself), and long-term reports from the YouTube Analytics API.

@@ -35,9 +35,10 @@ The engagement trigger for replies (`minLikes`, `minReplies`) already makes thes
 
 ### 2. A short, fixed read schedule
 
-Each published copy gets `metrics_due_at`. After each read it moves to the next step, and after the last step it becomes null and the post is never read again:
+Each published copy gets `metrics_due_at`. After each read it moves to the next step. After the last step it becomes null, except for YouTube:
 
-- Free networks (Bluesky, Mastodon, Threads, YouTube, Reddit): 1 hour, 6 hours, 1 day, 3 days, 7 days, 30 days. That's 6 reads per post, ever.
+- Free networks (Bluesky, Mastodon, Threads, Reddit): 1 hour, 6 hours, 1 day, 3 days, 7 days, 30 days. That's 6 reads per post, ever.
+- YouTube: 1 hour, 6 hours, 1 day, 3 days, 7 days, 30 days, then every 30 days while the channel is connected. The later reads confirm the video still exists; if YouTube no longer returns it, PostJr erases its stored numbers and stops reading it.
 - X: 1 day, 7 days, 30 days. X charges $0.005 for each post a read returns, and a second read of the same post on the same UTC day is free. So 3 reads cost about $0.015 per post, and 30 posts a month cost about $0.45 per X account.
 - Instagram: 2 days, 7 days, 30 days, because its insights can lag 48 hours.
 
@@ -48,8 +49,8 @@ The schedule is one table in `packages/domain/src/networks.ts`, next to `PART_CO
 An hourly cron runs one indexed query, `metrics_due_at <= now`, grouped by channel, and sends one queue message per channel. The consumer reads that channel's due posts in the network's batch size (100 on X, 25 on Bluesky) and writes the results in one D1 batch. Reads aren't time-critical, so the hourly grouping folds posts that fall due close together into one request.
 
 - No per-post timers, no new state machine and no polling loop. D1 is the source of truth: a lost queue message just means the next sweep finds the same rows again.
-- A read never changes a publication's state. If a read fails, the post stays due and the next sweep tries again. When a channel needs reconnecting, its posts are skipped until it's reconnected. A post the network no longer has (`countsMany` leaves it out) ends its reads.
-- A post's reads also stop when the post is deleted from the network, when the channel is disconnected, or when the workspace has no active plan.
+- A read never changes a publication's state. If a read fails, the post stays due and the next sweep tries again. When a channel needs reconnecting, its posts are skipped until it's reconnected. A post the network no longer has (`countsMany` leaves it out) ends its reads; for YouTube its stored numbers are also erased.
+- A post's reads also stop when the post is deleted from the network, when the channel is disconnected, or when the workspace has no active plan. Disconnecting YouTube also deletes that channel's follower history and stored video numbers, but not its posts.
 
 ### 4. Followers come with the daily health check
 
