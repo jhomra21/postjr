@@ -2,6 +2,7 @@ import { COMMENTS, rulesFor, THREADS, VIDEO_TARGET, type Network, type NetworkRu
 import { esc, logo } from "./layout.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { APP, type Faq, type Page } from "./page.ts"
+import { PRICE_TEXT } from "./plans.ts"
 
 type Id = Exclude<Network, "fake">
 
@@ -402,7 +403,7 @@ export const networkPage = (id: Id): Page => {
       <p class="lede">${esc(copy.lede)}</p>
       ${copy.soon ? `<p class="note">${esc(copy.soon)}</p>` : ""}
       <p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
-      <p class="price">$0 today. 7 days free, card required, then $29 a month for up to 6 accounts.</p>
+      <p class="price">${PRICE_TEXT}</p>
 
       <section aria-labelledby="limits">
         <h2 id="limits">What PostJr checks for ${esc(rules.label)}</h2>

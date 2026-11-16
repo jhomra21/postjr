@@ -4,7 +4,9 @@ import { NETWORK_PAGES } from "./networks.ts"
 import { APP, CHECKED, ORIGIN, type Faq, type Page } from "./page.ts"
 import { playbookLinks } from "./playbook-pages.ts"
 
-const PRICE_LINE = `<p class="price">$0 today. 7 days free, card required, then $29 a month for up to 6 accounts.</p>`
+import { offers, planCards, PLANS_SENTENCE, PRICE_TEXT } from "./plans.ts"
+
+const PRICE_LINE = `<p class="price">${PRICE_TEXT}</p>`
 
 const START = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
       ${PRICE_LINE}`
@@ -17,21 +19,14 @@ const SOFTWARE = {
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
   description: "Schedules and publishes your own posts to X, Bluesky, Mastodon, LinkedIn and TikTok from one calendar, by hand or through an AI agent.",
-  offers: {
-    "@type": "Offer",
-    price: "29.00",
-    priceCurrency: "USD",
-    url: `${ORIGIN}/pricing`,
-    priceSpecification: { "@type": "UnitPriceSpecification", price: "29.00", priceCurrency: "USD", unitText: "month" },
-    description: "Up to 6 connected accounts. 7-day free trial, card required.",
-  },
+  offers,
 }
 
 const networkChips = () => `<ul class="chips">${NETWORK_PAGES.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("")}</ul>`
 
 const HOME_FAQ: Faq = [
   ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes at that time."],
-  ["How much does PostJr cost?", "$29 a month for up to 6 connected accounts. You start with 7 days free. A card is required, and it is charged on day 7."],
+  ["How much does PostJr cost?", `${PLANS_SENTENCE} You start with 7 days free on any plan. A card is required, and it is charged on day 7.`],
   ["Which networks does PostJr publish to?", "X, Bluesky, Mastodon, LinkedIn (personal profiles) and TikTok. Threads, Instagram, Facebook, YouTube Shorts, Discord, Telegram, Pinterest and Reddit are coming soon, once Meta, Google, Discord, Pinterest and Reddit approve the apps."],
   ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude, Claude Code, Codex or ChatGPT, sign in once, and ask. The same API is open to scripts through API keys."],
   ["Does PostJr post when my computer is off?", "Yes. Publishing runs on Cloudflare, so no tab or laptop has to be open at the time."],
@@ -114,7 +109,7 @@ const homeBody = () => {
             <p>One calendar, however you fill it. <a href="/agents">How to connect an agent</a>.</p>
           </li>
         </ul>
-        <p class="pricing">Start for $0 today: 7 days free, card required. After that it is $29 a month for up to 6 accounts. <a href="/pricing">See pricing</a>.</p>
+        <p class="pricing">Start for $0 today: 7 days free, card required. After that plans start at $29 a month for up to 6 accounts. <a href="/pricing">See the three plans</a>.</p>
         <p class="signin-note">Signing in with Google or GitHub is only used to create and sign in to your PostJr account. PostJr sees your name and email, and has no access to your Gmail, Drive or contacts.</p>
       </section>
 
@@ -132,7 +127,7 @@ const homeBody = () => {
 export const homePage = (): Page => ({
   path: "/",
   title: "PostJr: Social Media Scheduler for You and Your AI Agent",
-  description: "Schedule posts to X, Bluesky, Mastodon, LinkedIn and TikTok from one calendar, by hand or through your AI agent. 7 days free, then $29 a month for 6 accounts.",
+  description: "Schedule posts to X, Bluesky, Mastodon, LinkedIn and TikTok from one calendar, by hand or through your AI agent. 7 days free, then from $29 a month.",
   body: homeBody(),
   main: "",
   crumbs: [],
@@ -146,45 +141,39 @@ export const homePage = (): Page => ({
 
 const PRICING_FAQ: Faq = [
   ["How does the free trial work?", "You start for $0 today. A card is required at the start, and PostJr charges it on day 7 unless you cancel first. A workspace gets one trial."],
-  ["What counts as one of the 6 accounts?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile, a TikTok account. A disconnected account does not count. A seventh account is refused until you disconnect one."],
-  ["Is there a limit on posts?", "No. The plan limits connected accounts, not posts."],
+  ["What counts as a connected account?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile, a TikTok account. A disconnected account does not count. At your plan's limit, a new account is refused until you disconnect one or move to a bigger plan. One post can go to as many accounts as your plan allows."],
+  ["Is there a limit on posts?", "No. A plan limits connected accounts and how often post numbers refresh, not how many posts you schedule."],
+  ["Can I change plan?", "Yes. In Settings, then Billing, you can move to another plan or switch between monthly and yearly. A downgrade disconnects nothing, but a post can then go to only as many accounts as the smaller plan allows."],
   ["Can I cancel at any time?", "Yes. You cancel yourself in the Stripe billing portal, with no message to us."],
   ["What happens if a payment fails?", "You have 7 days from the first failed payment to fix it. After that PostJr stops you from connecting accounts or scheduling new posts. Posts already scheduled keep publishing, and drafts and published posts are never touched."],
-  ["Are the API, the command line and the MCP server extra?", "No. They are part of the one plan."],
+  ["Are the API, the command line and the MCP server extra?", "No. They are in every plan."],
 ]
 
 export const pricingPage = (): Page => ({
   path: "/pricing",
-  title: "PostJr Pricing: One Plan, $29 a Month for 6 Accounts",
-  description: "PostJr costs $29 a month for up to 6 connected accounts, with every feature, the API and the MCP server. 7 days free, card required. No per-post limit.",
-  main: "doc",
+  title: "PostJr Pricing: Three Plans, From $29 a Month",
+  description: "Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100. Every feature, API and MCP in all. 7 days free, card required.",
+  main: "doc doc-wide",
   crumbs: [],
-  card: ["One plan. $29 a month.", "Up to 6 accounts. 7 days free."],
+  card: ["Three plans. From $29 a month.", "6, 30 or 100 accounts. 7 days free."],
   faq: PRICING_FAQ,
   nodes: [SOFTWARE],
   nav: "/pricing",
-  imageAlt: "PostJr pricing: $29 a month for up to 6 accounts",
-  body: `<h1>One plan: $29 a month</h1>
+  imageAlt: "PostJr pricing: Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100",
+  body: `<h1>Three plans, from $29 a month</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">Up to 6 connected accounts and every feature. You start with 7 days free.</p>
+      <p class="lede">The plans differ in how many accounts you connect and how often post numbers refresh. Every feature is in every plan. You start with 7 days free.</p>
 
-      <section class="plan" aria-labelledby="plan-title">
-        <h2 id="plan-title">PostJr</h2>
-        <p class="plan-price"><span class="plan-amount">$29</span> a month</p>
-        <ul>
-          <li>Up to 6 connected accounts, on any mix of networks</li>
-          <li>No limit on posts</li>
-          <li>Calendar, drafts, recurring posts, threads and review links</li>
-          <li>REST API, command line, MCP server and webhooks</li>
-          <li>7 days free. Card required, charged on day 7</li>
-          <li>Cancel any time in the billing portal</li>
-        </ul>
-        <p><a class="button" href="${APP}/">Start for $0</a></p>
-        <p class="price">$0 today. Billed monthly. There is no yearly plan.</p>
+      ${planCards(`${APP}/`)}
+      <p class="price">$0 today. Card required, charged on day 7. Pay monthly or yearly. No limit on posts, and you cancel any time in the billing portal.</p>
+
+      <section aria-labelledby="every">
+        <h2 id="every">In every plan</h2>
+        <p>All the networks, the calendar, drafts, recurring posts, threads and review links, and the REST API, command line, MCP server and webhooks. An account counts while it is connected, on any network. A plan also limits how many accounts one post can go to, to the same number.</p>
       </section>
 
       <section aria-labelledby="not">
-        <h2 id="not">What the plan does not include</h2>
+        <h2 id="not">What no plan includes</h2>
         <p>PostJr is a scheduler, and it is small on purpose. It reads post numbers only where a network reports them (X, Bluesky and Mastodon today), and it has no inbox for comments, no AI writing or image tools, and no team seats: one person owns a workspace. It does not publish to Facebook.</p>
         <p>If you need those, <a href="/alternatives">compare the alternatives</a>. We list what each one costs, as of ${CHECKED}.</p>
       </section>

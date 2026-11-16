@@ -5,7 +5,7 @@
  * Failure modes guarded against:
  * - a page with no title or description, a title or description shared with another page, or a canonical that is not its own address
  * - no h1, or two h1s, or a heading level that skips
- * - JSON-LD that does not parse, or lacks Organization and WebSite; a subpage without BreadcrumbList; a page with a visible FAQ and no FAQPage; the home and pricing pages without SoftwareApplication and the $29 Offer
+ * - JSON-LD that does not parse, or lacks Organization and WebSite; a subpage without BreadcrumbList; a page with a visible FAQ and no FAQPage; the home and pricing pages without SoftwareApplication and one Offer per plan and interval at the price PLANS sets
  * - the sitemap lists a page that does not answer 200, an address that is not canonical, or leaves out a page that is built
  * - an internal link, image, script or stylesheet that answers 404
  * - robots.txt that blocks the site or omits the sitemap; the 404 page answering 200 or being indexable
@@ -21,6 +21,7 @@ import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
+import { PLANS, PlanIds, priceCentsOf } from "@postjr/domain/billing"
 import { serveDist } from "../../apps/site/src/serve.ts"
 
 const DIST = fileURLToPath(new URL("../../apps/site/dist/", import.meta.url))
@@ -32,7 +33,7 @@ const close = (server: Server) => new Promise<void>((done) => server.close(() =>
 
 interface Node {
   readonly "@type": string
-  readonly offers?: { readonly price: string }
+  readonly offers?: ReadonlyArray<{ readonly name: string; readonly price: string; readonly priceCurrency: string; readonly priceSpecification: { readonly unitText: string; readonly price: string } }>
   readonly headline?: string
   readonly datePublished?: string
   readonly dateModified?: string
@@ -116,7 +117,18 @@ test("every page of the public site is ready for search", async ({ browser }) =>
       if (path === "/" || path === "/pricing") {
         const app = jsonLd(html).find((node) => node["@type"] === "SoftwareApplication")
 
-        expect(app?.offers?.price, path).toBe("29.00")
+        expect(
+          app?.offers?.map((offer) => [offer.name, offer.price, offer.priceCurrency, offer.priceSpecification.unitText, offer.priceSpecification.price]),
+          path,
+        ).toEqual(
+          PlanIds.flatMap((id) =>
+            (["month", "year"] as const).map((interval) => {
+              const price = (priceCentsOf(id, interval) / 100).toFixed(2)
+
+              return [`${PLANS[id].name}, billed ${interval === "year" ? "yearly" : "monthly"}`, price, "USD", interval, price]
+            }),
+          ),
+        )
       }
 
       if (path.startsWith("/playbooks/")) {

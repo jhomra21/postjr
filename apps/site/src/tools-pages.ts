@@ -2,6 +2,7 @@ import { rulesFor } from "@postjr/domain/networks"
 import { esc, logo } from "./layout.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { APP, type Faq, type Page } from "./page.ts"
+import { PRICE_TEXT } from "./plans.ts"
 
 const FAQ: Faq = [
   ["How does X count characters?", "A link counts as 23 characters whatever its length, and characters such as Chinese, Japanese and Korean count double. The limit is 280. This counter uses the same rules as PostJr's X posts."],
@@ -57,5 +58,5 @@ export const counterPage = (): Page => ({
       </ul>
       <p class="price">Mastodon uses its default limit here. Instagram and TikTok also need an image or a video, which this tool does not check. PostJr checks that when you save the post.</p>
       <p class="doc-cta"><a class="button" href="${APP}/">Schedule it with PostJr</a></p>
-      <p class="price">$0 today. 7 days free, card required, then $29 a month for up to 6 accounts.</p>`,
+      <p class="price">${PRICE_TEXT}</p>`,
 })

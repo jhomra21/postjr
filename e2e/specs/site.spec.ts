@@ -24,7 +24,10 @@ import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
+import { PLANS, PlanIds } from "@postjr/domain/billing"
 import { serveDist } from "../../apps/site/src/serve.ts"
+
+const usd = (cents: number) => `$${cents / 100}`
 
 const DIST = fileURLToPath(new URL("../../apps/site/dist/", import.meta.url))
 const OUT = fileURLToPath(new URL("../results/site/", import.meta.url))
@@ -92,7 +95,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(header.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "/pricing")
       await expect(page.getByRole("link", { name: /Using Claude, ChatGPT or Codex/ })).toHaveAttribute("href", "/agents")
       await expect(page.locator("main")).toContainText("$0 today")
-      await expect(page.locator("main")).toContainText("$29 a month for up to 6 accounts")
+      await expect(page.locator("main")).toContainText(`from ${usd(PLANS.starter.monthlyCents)} a month`)
       await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "TikTok"])
       await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["Threads", "Instagram", "YouTube Shorts", "Discord", "Telegram", "Pinterest", "Slack", "Reddit", "Facebook", "Coming soon"])
       await expect(page.locator("body")).not.toContainText("web app")
@@ -198,7 +201,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     const page = await browser.newPage()
     await page.goto(origin)
     await expect(page).toHaveTitle(/PostJr/)
-    await expect(page.locator("meta[name=description]")).toHaveAttribute("content", /\$29 a month/)
+    await expect(page.locator("meta[name=description]")).toHaveAttribute("content", /from \$29 a month/)
     await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", "https://postjr.com/og.png")
     await expect(page.locator("meta[property='og:title']")).toHaveAttribute("content", /handled/)
 
@@ -284,6 +287,44 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     await expect(page.locator("main")).toContainText("revokes PostJr's access at Google")
 
     await page.close()
+  } finally {
+    await close(server)
+  }
+})
+
+test("the pricing page shows each plan's price and account count and fits a phone", async ({ browser }) => {
+  await mkdir(OUT, { recursive: true })
+  const server = await serve()
+  // SAFETY: a server listening on a port reports an AddressInfo, not a pipe path or null.
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  try {
+    for (const [name, width, height] of [["1440", 1440, 900], ["390", 390, 844]] as const) {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" })
+      await page.goto(`${origin}/pricing`)
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Three plans, from $29 a month")
+
+      const boxes = []
+
+      for (const id of PlanIds) {
+        const p = PLANS[id]
+        const card = page.getByRole("region", { name: p.name, exact: true })
+        await expect(card).toContainText(`${usd(p.monthlyCents)} a month`)
+        await expect(card).toContainText(`${usd(p.yearlyCents)} a year`)
+        await expect(card).toContainText(`Up to ${p.accounts} connected accounts`)
+        await expect(card).toContainText(`every ${p.metricsRefreshMinutes} minutes`)
+        await expect(card.getByRole("link", { name: `Start for $0 on ${p.name}` })).toHaveAttribute("href", `${APP}/`)
+        boxes.push(await card.boundingBox())
+      }
+
+      // Side by side on a desktop, stacked on a phone.
+      const [a, b, c] = boxes
+      expect(a?.y === b?.y && b?.y === c?.y, `${name} cards share a row`).toBe(width === 1440)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} scrolls sideways`).toBe(true)
+      await page.screenshot({ path: join(OUT, `pricing-${name}.png`), fullPage: true, animations: "disabled" })
+      await page.close()
+    }
   } finally {
     await close(server)
   }

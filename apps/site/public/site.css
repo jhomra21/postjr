@@ -288,6 +288,9 @@ h1 {
   max-width: 880px;
   padding-bottom: 24px;
 }
+.doc.doc-wide {
+  max-width: 1080px;
+}
 .doc h1 {
   max-width: none;
   margin-top: 24px;
@@ -565,11 +568,32 @@ h1 {
 .plan-amount {
   font: 600 48px/56px var(--display);
 }
+.plan-year {
+  margin: 0 0 16px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
 .plan ul {
   margin: 0 0 20px;
 }
-.plan .price {
-  margin-top: 12px;
+.plans {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  margin-top: 32px;
+}
+.plans .plan {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  margin-top: 0;
+}
+.plans .plan ul {
+  flex: 1;
+}
+.plans .plan p:last-child {
+  margin: 0;
 }
 .about-title {
   margin: 0 0 16px;
@@ -763,6 +787,12 @@ h1 {
 }
 .count-problem[hidden] {
   display: none;
+}
+
+@media (width < 64rem) {
+  .plans {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (width < 48rem) {
