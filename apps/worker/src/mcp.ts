@@ -425,7 +425,7 @@ export const handleMcp = async (request: Request): Promise<Response> => {
   const bearer = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1]
   const caller = bearer ? await Effect.runPromise(resolveCaller(new Headers({ authorization: authorization! }))) : null
 
-  if (!caller) return new Response("Sign in with OAuth or send an API key as a bearer token.", { status: 401, headers: { "www-authenticate": `Bearer resource_metadata="${env.APP_URL}/.well-known/oauth-protected-resource", scope="mcp"` } })
+  if (!caller) return new Response("Sign in with OAuth or send an API key as a bearer token.", { status: 401, headers: { "www-authenticate": `Bearer resource_metadata="${env.APP_URL}/.well-known/oauth-protected-resource", scope="mcp offline_access"` } })
 
   return handler.fetch(request, { authInfo: { token: bearer!, clientId: caller.userId, scopes: caller.credential.kind === "oauth" ? ["mcp"] : [] } })
 }

@@ -110,8 +110,8 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
     const denied = await mcpRequest(anonymous)
     expect(denied.status()).toBe(401)
     expect(denied.headers()["www-authenticate"]).toContain(`resource_metadata="${baseURL}/.well-known/oauth-protected-resource"`)
-    expect(denied.headers()["www-authenticate"]).toContain('scope="mcp"')
-    expect(denied.headers()["www-authenticate"]).not.toContain("offline_access")
+    // ChatGPT requests exactly the challenge's scope; without offline_access it gets no refresh token and asks to reconnect every five minutes.
+    expect(denied.headers()["www-authenticate"]).toContain('scope="mcp offline_access"')
     const metadata = await (await anonymous.get("/.well-known/oauth-protected-resource")).json()
     expect(metadata.resource).toBe(`${baseURL}/mcp`)
     expect(metadata.authorization_servers).toEqual([`${baseURL}/api/auth`])
