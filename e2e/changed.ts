@@ -48,7 +48,10 @@ const testMapPath = resolve(here, "test-map.json")
 const mapData = (existsSync(testMapPath) ? JSON.parse(readFileSync(testMapPath, "utf8")) : { files: {} }) as { files: Record<string, string[]>; specs?: string[] }
 
 const mapping = mapData.files
-const measuredSpecs = new Set((mapData.specs ?? []).map((spec) => `specs/${spec}`))
+
+// A spec that ran but recorded no web source (its own browser context, say) is not known to miss the app, so it counts as unmeasured and runs on every web change.
+const covering = new Set(Object.values(mapping).flat())
+const measuredSpecs = new Set((mapData.specs ?? []).filter((spec) => covering.has(spec)).map((spec) => `specs/${spec}`))
 
 const selected = new Set<string>()
 let full = false
