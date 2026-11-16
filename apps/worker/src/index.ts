@@ -93,6 +93,14 @@ const testReconcile = async (request: Request) => {
   return Response.json({ sent: true })
 }
 
+/**
+ * A build file, or a 404 nobody keeps. Files are named by content, so a missing one belongs to another version: a deploy
+ * still reaching this location, or a page from an older release. The single-page fallback would answer with the app's
+ * page, and /assets/*'s year-long cache would keep that browser from ever loading the real file.
+ */
+const builtFile = (response: Response) =>
+  response.headers.get("content-type")?.startsWith("text/html") ? new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } }) : response
+
 const handlers = {
   /** API, auth discovery, and MCP reach the Worker; static assets serve the SPA. */
   fetch(request: Request): Promise<Response> | Response {
@@ -103,6 +111,8 @@ const handlers = {
     if (moved) return moved
 
     if (pathname === "/data-deletion") return env.ASSETS.fetch(request)
+
+    if (pathname.startsWith("/assets/")) return env.ASSETS.fetch(request).then(builtFile)
 
     if (pathname.startsWith("/api/auth/")) return withRetryAfter(auth.handler(request))
 

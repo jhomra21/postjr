@@ -7,6 +7,8 @@
  * - Retry leaves the page failed after the API becomes healthy
  * - a 503 write is automatically replayed and duplicated
  * - a lazy hashed chunk that fails once is not retried before showing its page
+ * - a build file missing from the version that answers (a deploy still on its way) comes back as the app's page under
+ *   the year-long /assets cache, so that browser never loads the real file; or a file that is there loses its cache
  * - screenshots of recovered Settings at desktop and phone widths are missing
  */
 import { mkdir } from "node:fs/promises"
@@ -113,4 +115,21 @@ test("a transient lazy Settings chunk failure retries and opens the page", async
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
   await expect(page.getByRole("alert").filter({ hasText: "Something went wrong loading this." })).toHaveCount(0)
   expect(requests).toBeGreaterThanOrEqual(2)
+})
+
+test("a build file that is not there is a 404 nobody keeps; one that is there stays cached for a year", async ({ page, request }) => {
+  await page.goto("/")
+  const entry = await page.locator("script[type=module][src*='/assets/']").first().getAttribute("src")
+
+  const missing = await request.get("/assets/Compose-notdeployedyet.js")
+
+  expect(missing.status()).toBe(404)
+  expect(missing.headers()["cache-control"]).toBe("no-store")
+  expect(missing.headers()["content-type"] ?? "").not.toContain("text/html")
+
+  const there = await request.get(entry!)
+
+  expect(there.status()).toBe(200)
+  expect(there.headers()["content-type"]).toContain("javascript")
+  expect(there.headers()["cache-control"]).toContain("immutable")
 })

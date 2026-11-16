@@ -83,7 +83,8 @@ export default Alchemy.Stack(
       assets: {
         directory: path.join(root, "apps/web/dist"),
         notFoundHandling: "single-page-application",
-        runWorkerFirst: ["/api/*", "/v1/*", "/mcp", "/.well-known/*", "/l/*", "/privacy", "/terms", "/data-deletion"],
+        // /assets/* so a missing build file is a 404 (apps/worker/src/index.ts), not the app's page under that path's year-long cache.
+        runWorkerFirst: ["/api/*", "/v1/*", "/mcp", "/.well-known/*", "/l/*", "/privacy", "/terms", "/data-deletion", "/assets/*"],
       },
       crons: [MAINTENANCE_CRON, ANALYTICS_CRON],
       // The e2e suite runs its own instance on another port.
