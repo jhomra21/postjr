@@ -47,6 +47,36 @@ if (action === "cap-fill") {
 } else if (action === "cap-age") {
   db.query("UPDATE oauthClient SET createdAt = ?1 WHERE id LIKE 'e2e-cap-%'").run(new Date(Date.now() - 86_400_001).toISOString())
   console.log(JSON.stringify({ aged: true }))
+} else if (action === "age-unused-consents") {
+  db.query(`UPDATE oauthConsent SET createdAt = ?1
+    WHERE NOT EXISTS (SELECT 1 FROM oauthAccessToken t WHERE t.clientId = oauthConsent.clientId AND t.userId = oauthConsent.userId AND t.referenceId = oauthConsent.referenceId)
+      AND NOT EXISTS (SELECT 1 FROM oauthRefreshToken t WHERE t.clientId = oauthConsent.clientId AND t.userId = oauthConsent.userId AND t.referenceId = oauthConsent.referenceId)`)
+    .run(new Date(Date.now() - 86_400_001).toISOString())
+  console.log(JSON.stringify({ aged: true }))
+} else if (action === "age-consent-tokens") {
+  const name = Bun.argv[3]
+
+  if (!name) throw new Error("OAuth client name is required")
+
+  const at = new Date(Date.now() - 31 * 86_400_000).toISOString()
+  db.query(`UPDATE oauthAccessToken SET createdAt = ?1 WHERE clientId IN (SELECT clientId FROM oauthClient WHERE name = ?2)`).run(at, name)
+  db.query(`UPDATE oauthRefreshToken SET createdAt = ?1 WHERE clientId IN (SELECT clientId FROM oauthClient WHERE name = ?2)`).run(at, name)
+  console.log(JSON.stringify({ aged: true }))
+} else if (action === "explain-connected-agents") {
+  const plan = db.query(`EXPLAIN QUERY PLAN SELECT a.id, c.name, a.createdAt,
+    (SELECT MAX(token_created_at) FROM (
+      SELECT t.createdAt AS token_created_at FROM oauthAccessToken t INDEXED BY oauthAccessToken_clientId_idx
+      WHERE t.clientId = a.clientId AND t.userId = a.userId AND t.referenceId = a.referenceId
+      UNION ALL
+      SELECT t.createdAt AS token_created_at FROM oauthRefreshToken t INDEXED BY oauthRefreshToken_clientId_idx
+      WHERE t.clientId = a.clientId AND t.userId = a.userId AND t.referenceId = a.referenceId
+    )) AS last_used_at
+    FROM oauthConsent a JOIN oauthClient c ON c.clientId = a.clientId
+    WHERE a.userId = ?1 AND a.referenceId = ?2
+    ORDER BY julianday(last_used_at) DESC, a.createdAt DESC, a.id`)
+    .all("e2e-user", "e2e-workspace")
+
+  console.log(JSON.stringify(plan))
 } else if (action === "cap-clean") {
   db.query("DELETE FROM oauthClient WHERE id LIKE 'e2e-cap-%'").run()
   console.log(JSON.stringify({ cleaned: true }))

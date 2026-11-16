@@ -847,6 +847,15 @@ export const ApiKey = Schema.Struct({
   lastUsedAt: Nullable(Millis),
 })
 
+export const ConnectedAgent = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  approvedAt: Millis,
+  lastUsedAt: Nullable(Millis),
+  softwareVersion: Nullable(Schema.String),
+  uri: Nullable(Schema.String),
+})
+
 /** What one member starts with: its own text (null keeps the group's), and for an X account the X Community its posts go to (the link or the number; saved as the number). */
 const GroupVariant = Schema.Struct({
   channelId: Schema.String,
@@ -1084,6 +1093,10 @@ export class Account extends HttpApiGroup.make("account")
   .add(
     HttpApiEndpoint.get("listKeys", "/api-keys", { success: Schema.Array(ApiKey), error: Forbidden })
       .annotateMerge(doc("List API keys", `The workspace's API keys, without their secrets. ${SESSION_ONLY}`)),
+  )
+  .add(
+    HttpApiEndpoint.get("listConnectedAgents", "/connected-agents", { success: Schema.Array(ConnectedAgent), error: Forbidden })
+      .annotateMerge(doc("List connected agent apps", `Lists approved MCP clients and their recent use. ${SESSION_ONLY}`)),
   )
   .add(
     HttpApiEndpoint.post("createKey", "/api-keys", {
@@ -1825,3 +1838,5 @@ export type BillingStatus = typeof BillingStatus.Type
 export type Media = typeof Media.Type
 
 export type ApiKey = typeof ApiKey.Type
+
+export type ConnectedAgent = typeof ConnectedAgent.Type

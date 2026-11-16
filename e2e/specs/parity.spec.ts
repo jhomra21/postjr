@@ -402,6 +402,7 @@ const SURFACES = {
   "system.health": ["web", "cli"],
   "account.me": ["web", "mcp", "cli"],
   "account.listKeys": ["web"],
+  "account.listConnectedAgents": ["web"],
   "account.createKey": ["web"],
   "account.revokeKey": ["web"],
   "support.send": ["web", "mcp", "cli"],

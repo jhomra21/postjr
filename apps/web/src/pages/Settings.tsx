@@ -1,6 +1,6 @@
 import { derivePasswordKey } from "@postjr/domain/password"
 import { useNavigate, useSearchParams } from "@solidjs/router"
-import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { createMemo, createSignal, For, Loading, Match, onCleanup, Show, Switch } from "solid-js"
 import { getBilling, getHealth, getMe } from "../api.ts"
 import { refresh } from "../freshness.ts"
 import { ApiKeys } from "../components/ApiKeys.tsx"
@@ -12,6 +12,7 @@ import { Feeds } from "../components/Feeds.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
+import { Skeleton } from "../ui/skeleton.tsx"
 import { authClient, takeLinkError } from "../session.ts"
 import { field, friendlyError, useLeaving } from "../form.ts"
 import type { JSX } from "@solidjs/web"
@@ -361,9 +362,9 @@ export const Settings = () => {
             <Match when={current() === "publishing"}><Feeds /></Match>
             <Match when={current() === "billing"}><BillingCard /></Match>
             <Match when={current() === "developer"}>
-              <ApiKeys />
-              <Webhooks />
-              <ConnectedAgents />
+              <Loading fallback={<Skeleton class="h-48 w-full" />}><ApiKeys /></Loading>
+              <Loading fallback={<Skeleton class="h-48 w-full" />}><Webhooks /></Loading>
+              <Loading fallback={<Skeleton class="h-48 w-full" />}><ConnectedAgents /></Loading>
             </Match>
           </Switch>
         </div>

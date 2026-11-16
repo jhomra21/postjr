@@ -144,6 +144,45 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
         return rows.map((r) => ({ id: r.id, name: r.name, prefix: r.prefix, createdAt: r.created_at, lastUsedAt: r.last_used_at }))
       }),
     )
+    .handle("listConnectedAgents", () =>
+      Effect.gen(function* () {
+        yield* sessionOnly
+        const { userId, workspaceId } = yield* CurrentWorkspace
+
+        const rows = yield* all<{
+          id: string
+          name: string | null
+          approved_at: string
+          last_used_at: string | null
+          software_version: string | null
+          uri: string | null
+        }>(
+          `SELECT a.id, c.name, a.createdAt AS approved_at, c.softwareVersion AS software_version, c.uri,
+             (SELECT MAX(token_created_at) FROM (
+               SELECT t.createdAt AS token_created_at FROM oauthAccessToken t INDEXED BY oauthAccessToken_clientId_idx
+               WHERE t.clientId = a.clientId AND t.userId = a.userId AND t.referenceId = a.referenceId
+               UNION ALL
+               SELECT t.createdAt AS token_created_at FROM oauthRefreshToken t INDEXED BY oauthRefreshToken_clientId_idx
+               WHERE t.clientId = a.clientId AND t.userId = a.userId AND t.referenceId = a.referenceId
+             )) AS last_used_at
+           FROM oauthConsent a
+           JOIN oauthClient c ON c.clientId = a.clientId
+           WHERE a.userId = ?1 AND a.referenceId = ?2
+           ORDER BY julianday(last_used_at) DESC, a.createdAt DESC, a.id`,
+          userId,
+          workspaceId,
+        )
+
+        return rows.map((row) => ({
+          id: row.id,
+          name: row.name || "Unnamed agent",
+          approvedAt: Date.parse(row.approved_at),
+          lastUsedAt: row.last_used_at === null ? null : Date.parse(row.last_used_at),
+          softwareVersion: row.software_version,
+          uri: row.uri,
+        }))
+      }),
+    )
     .handle("createKey", ({ payload }) =>
       Effect.gen(function* () {
         yield* sessionOnly

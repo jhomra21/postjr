@@ -1,5 +1,5 @@
 import { type Client, makeClient, toProblem } from "@postjr/client"
-import { type ApiKey, type BillingStatus, type Channel, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type SupportRequestInput, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput, type WebhookEndpoint } from "@postjr/domain/api"
+import { type ApiKey, type BillingStatus, type Channel, type ConnectedAgent, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type SupportRequestInput, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput, type WebhookEndpoint } from "@postjr/domain/api"
 import type { PlanChoice } from "@postjr/domain/billing"
 import { query } from "@solidjs/router"
 import { Array as Arr, Effect, Schema } from "effect"
@@ -235,6 +235,7 @@ export const getPinterestBoards = query(
 /** A Reddit channel's subreddits, and the flair rules of `subreddit` when one is chosen. */
 export const getRedditOptions = query((channelId: string, subreddit: string) => run((c) => c.channels.reddit({ params: { id: channelId }, query: subreddit === "" ? {} : { subreddit } })), "reddit-options")
 export const getApiKeys = kept((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
+export const getConnectedAgents = kept((): Promise<ReadonlyArray<ConnectedAgent>> => run((c) => c.account.listConnectedAgents()), "connected-agents")
 export const getWebhooks = kept((): Promise<ReadonlyArray<WebhookEndpoint>> => run((c) => c.webhooks.list()), "webhooks")
 
 const fullFeed = <E>(effect: Effect.Effect<Feed | typeof FeedBrief.Type, E>) => Effect.map(effect, (feed) => Schema.decodeUnknownSync(FeedSchema)(feed))
