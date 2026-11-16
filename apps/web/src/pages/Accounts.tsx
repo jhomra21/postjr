@@ -23,6 +23,7 @@ import { Input } from "../ui/input.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Switch } from "../ui/switch.tsx"
 import { Textarea } from "../ui/textarea.tsx"
+import { toast } from "../ui/toast.tsx"
 import { useNarrow } from "../viewport.ts"
 
 const menuItem = "t-body flex h-8 w-full items-center rounded-lg px-2.5 hover:bg-accent disabled:opacity-50"
@@ -555,13 +556,16 @@ export const Accounts = () => {
     return counts
   })
 
-  // Names the account that came back, so a sign-in as the wrong account is seen at once.
-  const outcome = () => {
+  // Names the account that came back, so a sign-in as the wrong account is seen at once. A toast, not a line in the page: it goes by itself and can be closed, and nothing under it moves.
+  const landedChannel = () => {
     const id = landed.reconnected ?? landed.connected
-    const channel = id ? channels().find((c) => c.id === id) : undefined
 
-    return channel ? `${landed.reconnected ? "Reconnected" : "Connected"} ${channelName(channel)}.` : null
+    return id ? channels().find((c) => c.id === id) : undefined
   }
+
+  createEffect(landedChannel, (channel, before) => {
+    if (channel && !before) toast({ key: "account-landed", title: `${landed.reconnected ? "Reconnected" : "Connected"} ${channelName(channel)}.`, networks: [channel.network] })
+  })
 
   const count = () => (
     <>
@@ -582,7 +586,6 @@ export const Accounts = () => {
       </PageHeader>
       <PageBody template="split" class="space-y-8">
         <Show when={landed.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
-        <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
         <Show when={discordPick()}>{(pick) => <DiscordChannels pick={pick()} onClose={() => setDiscordPick(undefined)} />}</Show>
         <Show when={slackChoose()} keyed>
           {(state) => <ChooseChannels network="slack" state={state} done={() => setSlackChoose(undefined)} />}
