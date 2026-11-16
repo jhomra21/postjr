@@ -122,10 +122,19 @@ const Channels = Schema.Struct({
           thumbnails: Schema.optional(Schema.Struct({ default: Schema.optional(Schema.Struct({ url: Schema.String })) })),
         }),
         contentDetails: Schema.Struct({ relatedPlaylists: Schema.Struct({ uploads: Schema.String }) }),
+        // YouTube sends every count as a string, and leaves the subscriber count out when the owner hides it.
+        statistics: Schema.optional(Schema.Struct({ subscriberCount: Schema.optional(Schema.String), hiddenSubscriberCount: Schema.optional(Schema.Boolean) })),
       }),
     ),
   ),
 })
+
+const Videos = Schema.Struct({
+  items: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, statistics: Schema.optional(Schema.Struct({ viewCount: Schema.optional(Schema.String), likeCount: Schema.optional(Schema.String), commentCount: Schema.optional(Schema.String) })) }))),
+})
+
+/** A count YouTube sends as a string; absent when it is missing or not a number. */
+const countOf = (s: string | undefined) => (s !== undefined && Number.isFinite(Number(s)) ? Number(s) : undefined)
 
 const UploadedVideo = Schema.Struct({ id: Schema.String })
 
@@ -209,21 +218,27 @@ export const youtubeAdapter = (config: YouTubeConfig): Adapter => {
 
   const call = <S extends Schema.Decoder<unknown>>(schema: S, url: string, init: RequestInit) => Effect.flatMap(exchange(url, init), ({ response, text }) => decoded(response, schema, text))
 
-  const channelOf = (accessToken: string) =>
+  /** The channel as the credentials keep it, and its subscriber count when the same answer carries one (the statistics part costs no more quota). */
+  const readChannel = (accessToken: string) =>
     Effect.gen(function* () {
-      const channels = yield* call(Channels, withQuery(api("/youtube/v3/channels"), { part: "snippet,contentDetails", mine: true }), { headers: bearer(accessToken) })
+      const channels = yield* call(Channels, withQuery(api("/youtube/v3/channels"), { part: "snippet,contentDetails,statistics", mine: true }), { headers: bearer(accessToken) })
       const channel = channels.items?.[0]
 
       if (!channel) return yield* new Rejected({ code: "no_channel", message: "This Google account has no YouTube channel. Create one at youtube.com, then connect again." })
 
       return {
-        channelId: channel.id,
-        handle: channel.snippet.customUrl ?? channel.snippet.title,
-        title: channel.snippet.title,
-        avatarUrl: channel.snippet.thumbnails?.default?.url ?? null,
-        uploads: channel.contentDetails.relatedPlaylists.uploads,
+        channel: {
+          channelId: channel.id,
+          handle: channel.snippet.customUrl ?? channel.snippet.title,
+          title: channel.snippet.title,
+          avatarUrl: channel.snippet.thumbnails?.default?.url ?? null,
+          uploads: channel.contentDetails.relatedPlaylists.uploads,
+        },
+        followers: channel.statistics?.hiddenSubscriberCount ? undefined : countOf(channel.statistics?.subscriberCount),
       }
     })
+
+  const channelOf = (accessToken: string) => Effect.map(readChannel(accessToken), (r) => r.channel)
 
   const token = (params: Readonly<Record<string, string>>) => call(TokenAnswer, `${config.tokenHost}/token`, form({ client_id: config.clientId, client_secret: config.clientSecret, ...params }))
 
@@ -466,6 +481,23 @@ export const youtubeAdapter = (config: YouTubeConfig): Adapter => {
         Effect.catchIf((e) => e instanceof Rejected && e.status === 404, () => Effect.void),
       ),
 
+    // One quota unit buys 50 videos. A video YouTube no longer lists (deleted or private) is missing from the answer. Comments are absent when the owner turned them off.
+    countsManyLimit: 50,
+    countsMany: (input) =>
+      Effect.map(
+        call(Videos, withQuery(api("/youtube/v3/videos"), { part: "statistics", id: input.externalIds.slice(0, 50).join(",") }), { headers: bearer(credentialsOf(input.credentials).accessToken) }),
+        (r) =>
+          new Map(
+            (r.items ?? []).map((v) => {
+              const views = countOf(v.statistics?.viewCount)
+              const likes = countOf(v.statistics?.likeCount)
+              const replies = countOf(v.statistics?.commentCount)
+
+              return [v.id, { ...(views !== undefined && { views }), ...(likes !== undefined && { likes }), ...(replies !== undefined && { replies }) }]
+            }),
+          ),
+      ),
+
     // Disconnecting ends the grant at Google, so PostJr no longer holds access to the channel. A grant that is already gone answers 400 invalid_token.
     revoke: (credentials) =>
       exchange(`${config.tokenHost}/revoke`, form({ token: credentialsOf(credentials).refreshToken })).pipe(Effect.asVoid, Effect.ignore),
@@ -485,8 +517,8 @@ export const youtubeAdapter = (config: YouTubeConfig): Adapter => {
     health: (credentials) => {
       const c = credentialsOf(credentials)
 
-      return channelOf(c.accessToken).pipe(
-        Effect.map((channel) => healthy(profileOf(channel))),
+      return readChannel(c.accessToken).pipe(
+        Effect.map(({ channel, followers }) => healthy({ ...profileOf(channel), ...(followers !== undefined && { followers }) })),
         // A spent quota says nothing about the connection.
         Effect.catchTag("RateLimited", () => Effect.succeed(healthy(profileOf(c)))),
         Effect.catch((e) => Effect.succeed(e instanceof Rejected && e.code === "no_channel" ? unhealthy(e.message) : unhealthyBy(e))),

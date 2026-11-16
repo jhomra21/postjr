@@ -23,7 +23,7 @@ type MastoCredentials = {
 }
 
 /** What Mastodon answers, as far as this adapter reads it. */
-const MastoAccount = Schema.Struct({ id: Schema.String, acct: Schema.String, display_name: Schema.String, avatar: Schema.String })
+const MastoAccount = Schema.Struct({ id: Schema.String, acct: Schema.String, display_name: Schema.String, avatar: Schema.String, followers_count: maybe(Schema.Finite) })
 const Id = Schema.Struct({ id: Schema.String })
 const Status = Schema.Struct({ id: Schema.String, url: Schema.String })
 
@@ -149,6 +149,7 @@ const toProfile = (domain: string, a: typeof MastoAccount.Type): Profile => ({
   handle: a.acct.includes("@") ? `@${a.acct}` : `@${a.acct}@${domain}`,
   displayName: a.display_name || null,
   avatarUrl: a.avatar || null,
+  ...(a.followers_count != null && { followers: a.followers_count }),
 })
 
 /** Exchanges the authorization code. Mastodon user tokens do not expire and have no refresh token. */
@@ -340,9 +341,13 @@ export const mastodonAdapter: Adapter = {
       const response = yield* send(`${origin(c.domain)}/api/v1/statuses/${encodeURIComponent(input.externalId)}`, { headers: auth(c) })
 
       if (!response.ok) return yield* failure(response, retryAt)
-      const status = yield* json(response, Schema.Struct({ favourites_count: maybe(Schema.Finite), replies_count: maybe(Schema.Finite) }))
+      const status = yield* json(response, Schema.Struct({ favourites_count: maybe(Schema.Finite), replies_count: maybe(Schema.Finite), reblogs_count: maybe(Schema.Finite) }))
 
-      return { likes: status.favourites_count ?? 0, replies: status.replies_count ?? 0 }
+      return {
+        ...(status.favourites_count != null && { likes: status.favourites_count }),
+        ...(status.replies_count != null && { replies: status.replies_count }),
+        ...(status.reblogs_count != null && { reposts: status.reblogs_count }),
+      }
     }),
 
   health: (credentials) => {

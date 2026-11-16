@@ -85,7 +85,7 @@ interface ItemsRef {
 }
 
 /** What Instagram answers, as far as this adapter reads it. */
-const IgUser = Schema.Struct({ id: Schema.String, username: Schema.String, name: Schema.optional(Schema.String), profile_picture_url: Schema.optional(Schema.String) })
+const IgUser = Schema.Struct({ id: Schema.String, username: Schema.String, name: Schema.optional(Schema.String), profile_picture_url: Schema.optional(Schema.String), followers_count: Schema.optional(Schema.Finite) })
 const Id = Schema.Struct({ id: Schema.String })
 
 /** A system-user token may carry no expiry, depending on the configuration. */
@@ -96,6 +96,7 @@ const profileOf = (user: typeof IgUser.Type): Profile => ({
   handle: `@${user.username}`,
   displayName: user.name ?? null,
   avatarUrl: user.profile_picture_url ?? null,
+  ...(user.followers_count !== undefined && { followers: user.followers_count }),
 })
 
 const profileUrl = (username: string) => `https://www.instagram.com/${username}/`
@@ -108,7 +109,7 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
     graph(schema, url, init, config.timeoutMs ?? timeoutMs)
 
   const user = (token: string, igUserId: string) =>
-    call(IgUser, withQuery(`${api}/${igUserId}`, { fields: "id,username,name,profile_picture_url", access_token: token }))
+    call(IgUser, withQuery(`${api}/${igUserId}`, { fields: "id,username,name,profile_picture_url,followers_count", access_token: token }))
 
   const container = (c: InstagramCredentials, params: Readonly<Record<string, string | number | boolean | undefined>>) =>
     Effect.map(call(Id, `${api}/${c.igUserId}/media`, form({ ...params, access_token: c.token })), (r) => r.id)
@@ -360,7 +361,10 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
     counts: (input) =>
       Effect.map(
         call(Schema.Struct({ like_count: Schema.optional(Schema.Finite), comments_count: Schema.optional(Schema.Finite) }), withQuery(`${api}/${input.externalId}`, { fields: "like_count,comments_count", access_token: credentialsOf(input.credentials).token })),
-        (r) => ({ likes: r.like_count ?? 0, replies: r.comments_count ?? 0 }),
+        (r) => ({
+          ...(r.like_count !== undefined && { likes: r.like_count }),
+          ...(r.comments_count !== undefined && { replies: r.comments_count }),
+        }),
       ),
 
     // Never called: the API refuses to delete copies on networks in CANNOT_DELETE.

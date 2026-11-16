@@ -8,6 +8,8 @@ export const PLAN = {
   trialDays: 7,
   /** How long a failed payment keeps scheduling and connecting open. */
   graceDays: 7,
+  /** The least time between two reads of one post's numbers, scheduled or asked for. A higher plan may lower it. */
+  metricsRefreshMinutes: 60,
 } as const
 
 export const DAY_MS = 24 * 60 * 60 * 1000

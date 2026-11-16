@@ -146,7 +146,7 @@ export const blueskyFake = (deps: Deps) => {
       const found = posts.filter((p) => uris.includes(uriOf(p)))
       deps.receipt({ method: req.method, path: "/xrpc/getPosts", handle: who.handle, status: 200, postIds: uris })
 
-      return Response.json({ posts: found.map((p) => ({ uri: p.id, cid: cidOf(p.id), likeCount: deps.countsOf(p.id).likes, replyCount: deps.countsOf(p.id).replies })) })
+      return Response.json({ posts: found.map((p) => ({ uri: p.id, cid: cidOf(p.id), likeCount: deps.countsOf(p.id).likes, replyCount: deps.countsOf(p.id).replies, repostCount: deps.countsOf(p.id).reposts ?? 0, quoteCount: deps.countsOf(p.id).quotes ?? 0 })) })
     }
 
     if (route === "POST com.atproto.repo.deleteRecord") {

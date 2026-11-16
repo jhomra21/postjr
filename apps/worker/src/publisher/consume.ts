@@ -1,13 +1,14 @@
 import { gateGapMs, gateGivenUp, gateReason, hasGate, ownRepliesOnFirst } from "@postjr/domain/networks"
 import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs, RATE_LIMIT_PATIENCE_MS } from "@postjr/domain/publication"
-import { type Adapter, Ambiguous, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
+import { type Counts, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
 import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
-import { adapterFor, applyChannelEvent, channelById, type ChannelRow, checkWithFreshCredentials, type Fresh, freshCredentials } from "../channels.ts"
+import { adapterFor, applyChannelEvent, channelById, type ChannelRow, checkWithFreshCredentials, freshCredentials } from "../channels.ts"
 import { all, batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce, armBefore } from "../events.ts"
 import { hasObject, imagesOf, mixedOf, videoOf } from "../media.ts"
+import { metricRow, readDueMetrics } from "../metrics.ts"
 import { removeWhenDeleted } from "../post-deletion.ts"
 import { PUBLICATION_SELECT, partsOf, type PublicationRow, snapshotOf } from "../publications.ts"
 import { sentText } from "../short-links.ts"
@@ -16,9 +17,7 @@ import { withChannelLease } from "./lease.ts"
 import { delaySeconds, MAX_DELAY_SECONDS, type Message } from "./messages.ts"
 import { type Fence, move, transition } from "./transitions.ts"
 import { lookEveryMs, patienceMs, settleMs } from "./due.ts"
-
-/** One provider interaction (publish or resume) may take this long before it counts as ambiguous. */
-const PROVIDER_BUDGET_MS = 60_000
+import { bounded, withTokenRetry } from "./provider-call.ts"
 
 /** Posts on one X account whose looks are due within this window of each other are read in one request, and the answer is reused. It compares due times, not the clock, so the test clock can step through looks. */
 const SHARED_LOOK_MS = 60_000
@@ -74,31 +73,6 @@ const replyToOf = (row: PublicationRow) =>
           return root && parent ? Effect.succeed<ReplyTo | null>({ rootId: root.external_id, parentId: parent.external_id }) : Effect.die(new Error(`Part ${row.part} of publication ${row.id} has no record to reply to`))
         },
       )
-
-/** Bounds one provider interaction; a hung provider becomes Ambiguous and goes through reconciliation. */
-const bounded = <A>(effect: Effect.Effect<A, PublishError>) =>
-  Effect.timeoutOrElse(effect, {
-    duration: PROVIDER_BUDGET_MS,
-    orElse: () => Effect.fail(new Ambiguous({ message: `The provider did not answer within ${PROVIDER_BUDGET_MS / 1000} seconds.` })),
-  })
-
-/**
- * Runs one provider call. An expired token means the provider did nothing, so
- * on Unauthorized the credentials are refreshed once and the call repeated.
- * The version is that of the credentials the answer came from, which a verdict
- * on the channel must name.
- */
-const withTokenRetry = <A>(adapter: Adapter, channelId: string, lease: string, fresh: Fresh, call: (c: Credentials) => Effect.Effect<A, PublishError>) =>
-  Effect.gen(function* () {
-    const result = yield* Effect.result(call(fresh.credentials))
-
-    if (Result.isSuccess(result) || !(result.failure instanceof Unauthorized) || !adapter.refresh) return { result, version: fresh.version }
-    const retried = yield* freshCredentials(adapter, (yield* channelById(channelId))!, lease, true)
-
-    return Result.isSuccess(retried)
-      ? { result: yield* Effect.result(call(retried.success.credentials)), version: retried.success.version }
-      : { result, version: fresh.version }
-  })
 
 /**
  * Back to scheduled for another try, or failed when the budget is spent. A rate limit is the network asking for time, so it
@@ -322,8 +296,9 @@ const gate = (row: PublicationRow, claimToken: string, lease: string) =>
     const root = yield* first<{ external_id: string }>("SELECT external_id FROM publication_part WHERE publication_id = ?1 AND idx = 0", row.id)
     const now = Date.now()
 
-    const reached = (counts: { readonly likes: number; readonly replies: number }) =>
-      (part.minLikes !== undefined && counts.likes >= part.minLikes) || (part.minReplies !== undefined && counts.replies - ownRepliesOnFirst(channel.network, row.part) >= part.minReplies)
+    // A count the network does not report is 0 here, as it always was.
+    const reached = (counts: Counts) =>
+      (part.minLikes !== undefined && (counts.likes ?? 0) >= part.minLikes) || (part.minReplies !== undefined && (counts.replies ?? 0) - ownRepliesOnFirst(channel.network, row.part) >= part.minReplies)
 
     const read = yield* Effect.gen(function* () {
       if (channel.status !== "active") return { stop: `${channel.handle} needs reconnecting, so PostJr cannot read this post's likes.` }
@@ -331,7 +306,7 @@ const gate = (row: PublicationRow, claimToken: string, lease: string) =>
       if (!(adapter.counts || adapter.countsMany) || !root) return { stop: `${channel.network} does not let PostJr read this post's likes.` }
 
       // Another post's look on this account read this one a moment ago: use that, read nothing.
-      if (row.gate_look_at !== null && Math.abs(row.due_at - row.gate_look_at) < SHARED_LOOK_MS) return { counts: { likes: row.gate_likes ?? 0, replies: row.gate_replies ?? 0 } }
+      if (row.gate_look_at !== null && Math.abs(row.due_at - row.gate_look_at) < SHARED_LOOK_MS) return { counts: { likes: row.gate_likes ?? 0, replies: row.gate_replies ?? 0 } satisfies Counts }
       const credentials = yield* freshCredentials(adapter, channel, lease)
 
       // A refresh that failed tells nothing about the post: look again later.
@@ -356,12 +331,17 @@ const gate = (row: PublicationRow, claimToken: string, lease: string) =>
       if (Result.isSuccess(answer.result)) {
         const found = answer.result.success
 
-        // Every post the request covered keeps what was read, so its own look inside the window reads nothing.
+        // Every post the request covered keeps what was read, so its own look inside the window reads nothing. The same numbers are
+        // stored as each post's latest metrics, so no network is asked twice for them.
+        const readAt = Date.now()
+
         yield* batch(
           [{ id: row.id, external_id: root.external_id }, ...watched].flatMap((w) => {
             const counts = found.get(w.external_id)
 
-            return counts ? [stmt("UPDATE publication SET gate_likes = ?2, gate_replies = ?3, gate_look_at = ?4 WHERE id = ?1", w.id, counts.likes, counts.replies, row.due_at)] : []
+            return counts
+              ? [stmt("UPDATE publication SET gate_likes = ?2, gate_replies = ?3, gate_look_at = ?4 WHERE id = ?1", w.id, counts.likes ?? 0, counts.replies ?? 0, row.due_at), metricRow(w.id, readAt, counts)]
+              : []
           }),
         )
 
@@ -674,6 +654,8 @@ const consume = (message: Message) =>
             return reconcile(message.publicationId, message.attemptId, message.at ?? 0, lease)
           case "delete":
             return deleteFromNetwork(message.publicationId, lease)
+          case "metrics":
+            return readDueMetrics(message.channelId, message.at, lease)
           case "refresh":
             return refresh(message.channelId, lease)
           case "health":

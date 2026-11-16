@@ -49,6 +49,8 @@ import { cancelPost, checkPost, createPost, createPosts, getPost, listPosts, sch
 import { claim } from "./publisher/cron.ts"
 import { addComment, createReviewLink, decide, getReview, openReview, resolveComment, revokeReviewLink, setNeedsApproval, toBriefReview } from "./review.ts"
 import { withChannelLease } from "./publisher/lease.ts"
+import { getAnalytics } from "./analytics.ts"
+import { refreshMetrics } from "./metrics.ts"
 import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion, waitForPublications } from "./publications.ts"
 import { cancelSeries, listSeries } from "./series-api.ts"
 import { siteUrl } from "./site.ts"
@@ -493,8 +495,11 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
         }),
       ),
     )
-    .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deleteFromNetworks(workspaceId, payload))),
+    .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deleteFromNetworks(workspaceId, payload)))
+    .handle("refreshMetrics", ({ params }) => inWorkspace((workspaceId) => refreshMetrics(workspaceId, params.id))),
 )
+
+const AnalyticsLive = HttpApiBuilder.group(Api, "analytics", (h) => h.handle("get", ({ query }) => inWorkspace((workspaceId) => getAnalytics(workspaceId, query))))
 
 const BillingLive = HttpApiBuilder.group(Api, "billing", (h) =>
   h
@@ -514,7 +519,7 @@ const SupportLive = HttpApiBuilder.group(Api, "support", (h) =>
 )
 
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(
-  Layer.provide([SystemLive, AccountLive, SupportLive, BillingLive, ChannelsLive, GroupsLive, FeedsLive, WebhooksLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive, SeriesLive]),
+  Layer.provide([SystemLive, AccountLive, SupportLive, BillingLive, ChannelsLive, GroupsLive, FeedsLive, WebhooksLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive, AnalyticsLive, SeriesLive]),
   Layer.provide(AuthenticatedLive),
   Layer.provide(HttpServer.layerServices),
 )
@@ -555,6 +560,7 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
       betweenParts: false,
       review: "none",
       media: { id: "startup", kind: "image" },
+      metrics: null,
       handle: "startup",
       revision: 1,
       text: "",

@@ -17,6 +17,8 @@ export type Message =
   | { readonly kind: "delete"; readonly channelId: string; readonly publicationId: string }
   /** One attempt to deliver a webhook event. Fenced on attempt_count, so duplicates do nothing. It touches no channel. */
   | { readonly kind: "webhook"; readonly deliveryId: string; readonly attempt: number }
+  /** Read the numbers of this channel's published posts that are due at `at` (the sweep's time). The rows in D1 say which, so a duplicate finds nothing due. */
+  | { readonly kind: "metrics"; readonly channelId: string; readonly at: number }
   | { readonly kind: "refresh"; readonly channelId: string }
   | { readonly kind: "health"; readonly channelId: string }
 

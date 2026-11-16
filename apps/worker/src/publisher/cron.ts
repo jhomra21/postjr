@@ -5,6 +5,7 @@ import { purgeStaleChannels } from "../channels.ts"
 import { all, run } from "../db.ts"
 import { announce, arm } from "../events.ts"
 import { sweepOrphanMedia } from "../media.ts"
+import { sweepMetrics } from "../metrics.ts"
 import { reseal } from "../rotation.ts"
 import { advanceSeries } from "../series.ts"
 import { ensureTelegramWebhook } from "../telegram.ts"
@@ -130,9 +131,12 @@ const maintenance = (now: number) =>
  * in time; those runs only catch up. The daily Cron Trigger also re-arms
  * every workspace and does maintenance. Each step runs on its own: one that fails is logged and the next still runs.
  */
-export const tick = (now: number, { maintain }: { readonly maintain: boolean }) =>
+export const tick = (now: number, { maintain, metrics = false }: { readonly maintain: boolean; readonly metrics?: boolean }) =>
   Effect.gen(function* () {
     yield* step("catch up", Effect.flatMap(catchUp(now), ({ changed }) => announce(changed.map((r) => r.id))))
+
+    // The hourly run only queues reads of posts' numbers; they never wait on, or hold up, publishing.
+    if (metrics) yield* step("queue due metric reads", sweepMetrics(now))
 
     if (!maintain) return
     yield* step("re-arm workspaces", rearm())

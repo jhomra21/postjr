@@ -15,7 +15,7 @@ import { followShortLink, SHORT_LINK_PATH } from "./short-links.ts"
 import { legalRedirect } from "./site.ts"
 import { handleTelegramWebhook } from "./telegram.ts"
 import { handleTikTokWebhook } from "./tiktok-webhook.ts"
-import { MAINTENANCE_CRON } from "@postjr/domain/publication"
+import { ANALYTICS_CRON, MAINTENANCE_CRON } from "@postjr/domain/publication"
 import { tick } from "./publisher/cron.ts"
 import type { Message } from "./publisher/messages.ts"
 
@@ -153,7 +153,7 @@ const handlers = {
   },
 
   async scheduled(controller: ScheduledController): Promise<void> {
-    await Effect.runPromise(tick(controller.scheduledTime, { maintain: controller.cron === MAINTENANCE_CRON }))
+    await Effect.runPromise(tick(controller.scheduledTime, { maintain: controller.cron === MAINTENANCE_CRON, metrics: controller.cron === ANALYTICS_CRON }))
   },
 
   async queue(batch: MessageBatch<Message>): Promise<void> {

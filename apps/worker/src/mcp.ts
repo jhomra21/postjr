@@ -1,6 +1,7 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@postjr/client"
 import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, PreviewFeedInput, ScheduleInput, SEARCH_CHARS, SupportRequestInput, type TooLarge, type TooManyRequests, type Unauthorized, UpdateFeedInput, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
-import { readableOn } from "@postjr/domain/networks"
+import { PLAN } from "@postjr/domain/billing"
+import { metricsReported, readableOn } from "@postjr/domain/networks"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -321,6 +322,14 @@ const TOOLS: ReadonlyArray<Tool> = [
     summary: "Resolve an unconfirmed publication with exactly one of url, retry: true or cancel: true. Required: id.",
   }),
   tool({ name: "delete_publication", annotations: changes("Delete a published copy from its network", { openWorld: true, idempotent: true }), group: "publications", endpoint: "delete", schema: Id, request: byId, summary: "Delete one published copy from its network; asynchronous. TikTok cannot be deleted through its API. Required: id." }),
+  tool({
+    name: "refresh_publication_metrics", annotations: adds("Read a post's numbers now", { openWorld: true, idempotent: true }), group: "publications", endpoint: "refreshMetrics", schema: Id, request: byId,
+    summary: `Ask the network for one published copy's numbers now, store them and return them (readAt, views, likes, replies, reposts, quotes, saves; null where the network does not report one). Reported: ${metricsReported()}. Once per ${PLAN.metricsRefreshMinutes} minutes per copy, a scheduled read counted; sooner returns 429 with retryAfter seconds. 422 for a network PostJr does not read. Every publication already carries its latest numbers in metrics. Required: id.`,
+  }),
+  tool({
+    name: "get_analytics", annotations: reads("Get analytics"), group: "analytics", endpoint: "get", schema: Schema.Struct({ from: Schema.optional(Schema.Finite), to: Schema.optional(Schema.Finite), channelIds: Schema.optional(Schema.String) }), request: (a) => ({ query: a }),
+    summary: `Stored numbers, no network call: per-account totals for posts published in the range, the 10 top posts by likes and by views, and each account's follower count by day. Optional from (inclusive) and to (exclusive), UTC ms, default the last 30 days; channelIds comma-separated, default every account. Numbers are read after a post goes out (1 hour, 6 hours, 1, 3, 7 and 30 days; X at 1, 7 and 30 days; Instagram at 2, 7 and 30 days), and readAt says how old they are. Reported: ${metricsReported()}.`,
+  }),
   tool({ name: "mark_publication_deleted", annotations: adds("Mark a TikTok copy as deleted", { idempotent: true }), group: "publications", endpoint: "markDeleted", schema: Id, request: byId, summary: "Record that a TikTok copy was deleted manually. Required: id." }),
   tool({
     name: "delete_from_networks", annotations: changes("Delete posts from their networks", { openWorld: true, idempotent: true }), group: "publications", endpoint: "deleteMany", schema: DeleteFromNetworksInput, request: (a) => ({ payload: a }),

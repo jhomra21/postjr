@@ -26,6 +26,7 @@ interface Deps {
   readonly behaviorOf: (handle: string) => { readonly rejectNth: number }
   readonly receipt: (entry: ReceiptEntry) => void
   readonly countsOf: (id: string) => Counts
+  readonly followersOf: (handle: string) => number
   readonly port: number
 }
 
@@ -149,7 +150,7 @@ export const mastodonFake = (deps: Deps) => {
 
       if (!owner) return oauthError(401, "invalid_token", "The access token is invalid")
 
-      return Response.json({ id: `id-${owner}`, acct: owner, display_name: `Fake ${owner}`, avatar: "" })
+      return Response.json({ id: `id-${owner}`, acct: owner, display_name: `Fake ${owner}`, avatar: "", followers_count: deps.followersOf(owner) })
     }
 
     const owner = server.tokens.get(req.headers.get("authorization")?.replace(/^Bearer /, "") ?? "")
@@ -201,7 +202,7 @@ export const mastodonFake = (deps: Deps) => {
       const found = server.statuses.find((s) => s.id === read[1])
       record(found ? 200 : 404)
 
-      return found ? Response.json({ id: found.id, url: found.url, favourites_count: deps.countsOf(found.id).likes, replies_count: deps.countsOf(found.id).replies }) : Response.json({ error: "Record not found" }, { status: 404 })
+      return found ? Response.json({ id: found.id, url: found.url, favourites_count: deps.countsOf(found.id).likes, replies_count: deps.countsOf(found.id).replies, reblogs_count: deps.countsOf(found.id).reposts ?? 0 }) : Response.json({ error: "Record not found" }, { status: 404 })
     }
 
     if (owner && route.startsWith("GET /api/v1/accounts/")) {

@@ -1,7 +1,7 @@
 import { Context, Schema } from "effect"
 import { ABUSE } from "./abuse.ts"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
-import { Networks, readableOn, TikTokModes, TikTokPrivacyLevels, VIDEO_TARGET, YouTubePrivacyLevels } from "./networks.ts"
+import { metricsReported, Networks, readableOn, TikTokModes, TikTokPrivacyLevels, VIDEO_TARGET, YouTubePrivacyLevels } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
 import { BillingStatuses, PLAN } from "./billing.ts"
 import { RepeatRule } from "./recurrence.ts"
@@ -292,6 +292,14 @@ export const SeriesState = Schema.Literals(["active", "ended", "cancelled", "sto
 /** The series a publication belongs to, when its post is one occurrence of a repeating post. */
 export const SeriesRef = Schema.Struct({ id: Schema.String, state: SeriesState, rule: RepeatRule })
 
+const Count = Nullable(Schema.Finite)
+
+/** What a network said about a post; null for a number the network does not report, which is not the same as 0. Reddit's `likes` is the post's score. */
+const MetricValues = { views: Count, likes: Count, replies: Count, reposts: Count, quotes: Count, saves: Count }
+
+/** The latest numbers read for a copy, and when the next read is due (null once reads have ended). */
+export const PostMetrics = Schema.Struct({ readAt: Millis, nextReadAt: Nullable(Millis), ...MetricValues })
+
 export const Publication = Schema.Struct({
   id: Schema.String,
   postId: Schema.String,
@@ -335,10 +343,51 @@ export const Publication = Schema.Struct({
   review: ReviewState,
   /** Its post's first media, for lists that draw a thumbnail: the file is at `/v1/media/{id}/file`. */
   media: Nullable(Schema.Struct({ id: Schema.String, kind: Schema.Literals(["image", "video"]) })),
+  /** The copy's latest numbers, or null when it has never been read (not published yet, on a network PostJr does not read, or the first read is not due). */
+  metrics: Nullable(PostMetrics),
   updatedAt: Millis,
 })
 
 export type Publication = typeof Publication.Type
+
+/** One account's numbers for the posts published in a range: the sum of each post's latest values, null where no post reported that number. */
+export const AnalyticsAccount = Schema.Struct({
+  channelId: Schema.String,
+  network: Network,
+  handle: Schema.String,
+  /** Posts published in the range, and how many of them have been read at least once. */
+  posts: Schema.Finite,
+  read: Schema.Finite,
+  ...MetricValues,
+})
+
+export const AnalyticsPost = Schema.Struct({
+  publicationId: Schema.String,
+  postId: Schema.String,
+  channelId: Schema.String,
+  network: Network,
+  handle: Schema.String,
+  /** The first part's text. */
+  text: Schema.String,
+  externalUrl: Nullable(Schema.String),
+  publishedAt: Millis,
+  ...PostMetrics.fields,
+})
+
+export const FollowerSeries = Schema.Struct({
+  channelId: Schema.String,
+  /** One point per UTC day the daily check read a count, oldest first. */
+  points: Schema.Array(Schema.Struct({ day: Schema.String, followers: Schema.Finite })),
+})
+
+export const Analytics = Schema.Struct({
+  from: Millis,
+  to: Millis,
+  accounts: Schema.Array(AnalyticsAccount),
+  topByLikes: Schema.Array(AnalyticsPost),
+  topByViews: Schema.Array(AnalyticsPost),
+  followers: Schema.Array(FollowerSeries),
+})
 
 export const WaitForPublicationsInput = Schema.Struct({
   ids: Schema.NonEmptyArray(Schema.String).check(Schema.isMaxLength(50)),
@@ -1414,6 +1463,12 @@ export class Publications extends HttpApiGroup.make("publications")
     )),
   )
   .add(
+    HttpApiEndpoint.post("refreshMetrics", "/publications/:id/metrics/refresh", { params: Id, success: PostMetrics, error: [NotFound, Invalid, TooManyRequests, BadGateway] }).annotateMerge(doc(
+      "Read a post's numbers now",
+      `Reads this published copy from its network now, stores what came back and returns it: ${metricsReported()}. A number a network does not report is null. Each copy can be read once every ${PLAN.metricsRefreshMinutes} minutes, a scheduled read counted; sooner answers 429 with \`retryAfter\` seconds. It does not change the schedule of later reads. 422 for a copy that is not published, one on a network PostJr does not read (Discord, Slack, Telegram, LinkedIn, TikTok, Pinterest), or one the network no longer returns. 502 when the network does not answer.`,
+    )),
+  )
+  .add(
     HttpApiEndpoint.post("markDeleted", "/publications/:id/mark-deleted", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }).annotateMerge(doc(
       "Mark a copy deleted",
       "Records that you deleted a published copy yourself, on a network whose API cannot delete posts (TikTok). Its PostJr post can then be deleted. 409 for any other copy.",
@@ -1423,6 +1478,19 @@ export class Publications extends HttpApiGroup.make("publications")
     HttpApiEndpoint.post("deleteMany", "/publications/delete", { payload: DeleteFromNetworksInput, success: DeleteFromNetworksResult, error: Invalid }).annotateMerge(doc(
       "Delete from the networks",
       "Keeps the PostJr posts: deletes publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with GET /v1/publications/:id until `deletion` is deleted or failed. TikTok copies are skipped: TikTok cannot delete through its API.",
+    )),
+  )
+  .middleware(Authenticated) {}
+
+export class AnalyticsGroup extends HttpApiGroup.make("analytics")
+  .add(
+    HttpApiEndpoint.get("get", "/analytics", {
+      query: { from: Schema.optional(Schema.FiniteFromString), to: Schema.optional(Schema.FiniteFromString), channelIds: Schema.optional(Schema.String) },
+      success: Analytics,
+      error: Invalid,
+    }).annotateMerge(doc(
+      "Get analytics",
+      `Reads only stored numbers, never a network. \`from\` (inclusive) and \`to\` (exclusive) are UTC milliseconds and default to the last 30 days; \`channelIds\` is a comma-separated list and defaults to every connected account. \`accounts\` sums the latest numbers of each account's posts published in the range (\`posts\` counts them, \`read\` those read at least once; a sum is null when no post reported that number). \`topByLikes\` and \`topByViews\` list up to 10 posts each. \`followers\` has one point per UTC day for each account, from its daily check. Posts are read on a fixed schedule after they go out (1 hour, 6 hours, 1, 3, 7 and 30 days; X at 1, 7 and 30 days; Instagram at 2, 7 and 30 days), so \`readAt\` tells how old a number is. Which numbers exist: ${metricsReported()}.`,
     )),
   )
   .middleware(Authenticated) {}
@@ -1724,6 +1792,7 @@ export class Api extends HttpApi.make("postjr")
   .add(Reviews)
   .add(ReviewPublic)
   .add(Publications)
+  .add(AnalyticsGroup)
   .add(SeriesGroup)
   .annotateMerge(OpenApi.annotations({
     description: `Limits: a workspace may make ${ABUSE.requestsPerMinute} requests a minute (${ABUSE.writesPerMinute} that are not GET or HEAD), ${ABUSE.postsPerDay} posts and ${ABUSE.uploadsPerDay} uploads (${ABUSE.uploadBytesPerDay / 1_000_000_000} GB) in 24 hours, and ${ABUSE.postsWaiting} scheduled posts waiting. A workspace with no plan may make ${ABUSE.postsPerDayNoPlan} posts and upload ${ABUSE.uploadBytesPerDayNoPlan / 1_000_000} MB a day. On 429, stop and wait \`retryAfter\` seconds (also the Retry-After header) before the next call.`,

@@ -94,6 +94,8 @@ const TokenAnswer = Schema.Struct({
 
 const Me = Schema.Struct({ name: Schema.String, id: Schema.String, icon_img: Schema.optional(Schema.NullOr(Schema.String)) })
 
+const Info = Schema.Struct({ data: Schema.Struct({ children: Schema.Array(Schema.Struct({ data: Schema.Struct({ name: Schema.String, score: Schema.Finite, num_comments: Schema.Finite }) })) }) })
+
 const Subscribed = Schema.Struct({ data: Schema.Struct({ children: Schema.Array(Schema.Struct({ data: Schema.Struct({ display_name: Schema.String }) })) }) })
 
 const Requirements = Schema.Struct({ is_flair_required: Schema.optional(Schema.Boolean) })
@@ -401,6 +403,14 @@ export const redditAdapter = (config: RedditConfig): Adapter => {
 
         return hits.length > 1 ? unknown("Several recent posts in that subreddit have this title.") : hits[0] ? found(hits[0]) : ABSENT
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask Reddit: ${e.message}`)))),
+
+    // /api/info takes up to 100 fullnames. Reddit calls the net votes the "score" and hides the exact number early on, so it is kept as likes. A removed or deleted post is missing from the answer.
+    countsManyLimit: 100,
+    countsMany: (input) =>
+      Effect.map(
+        get(Info, credentialsOf(input.credentials).accessToken, "/api/info", { id: input.externalIds.slice(0, 100).join(",") }),
+        (r) => new Map(r.data.children.map((c) => [c.data.name, { likes: c.data.score, replies: c.data.num_comments }])),
+      ),
 
     // /api/del answers 200 for a post that is already gone, which is the state asked for.
     delete: (input) => post(Schema.Unknown, credentialsOf(input.credentials).accessToken, "/api/del", { id: input.externalId }).pipe(Effect.asVoid),

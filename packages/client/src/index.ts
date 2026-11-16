@@ -96,6 +96,7 @@ export const makeClient = (options: ClientOptions) =>
       reviews: group("reviews"),
       reviewPublic: group("reviewPublic"),
       publications: group("publications"),
+      analytics: group("analytics"),
       series: group("series"),
       media: {
         get fromUrl() {

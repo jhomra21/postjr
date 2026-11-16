@@ -4,7 +4,7 @@ import { Config, Effect, Redacted, Schema } from "effect"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { ABUSE } from "../../packages/domain/src/abuse.ts"
-import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
+import { ANALYTICS_CRON, MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 
 const root = path.resolve(import.meta.dirname, "../..")
 const optional = (name: string) => Config.String(name).pipe(Config.withDefault(""))
@@ -85,7 +85,7 @@ export default Alchemy.Stack(
         notFoundHandling: "single-page-application",
         runWorkerFirst: ["/api/*", "/v1/*", "/mcp", "/.well-known/*", "/l/*", "/privacy", "/terms", "/data-deletion"],
       },
-      crons: [MAINTENANCE_CRON],
+      crons: [MAINTENANCE_CRON, ANALYTICS_CRON],
       // The e2e suite runs its own instance on another port.
       dev: { port: Number(process.env.DEV_PORT ?? 1337), strictPort: true },
       env: {

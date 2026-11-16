@@ -24,10 +24,17 @@ export interface Fetched {
   readonly alt: string
 }
 
-/** What a network's fake answers for a post's likes and replies; the test sets them with POST /__metrics. */
+/**
+ * What a network's fake answers for a post's numbers; the test sets them with POST /__metrics. Likes and replies are always
+ * answered; the others only once a test gave them, as a network that does not report a number leaves it out.
+ */
 export interface Counts {
   readonly likes: number
   readonly replies: number
+  readonly views?: number
+  readonly reposts?: number
+  readonly quotes?: number
+  readonly saves?: number
 }
 
 /** A post as GET /__posts lists it. */

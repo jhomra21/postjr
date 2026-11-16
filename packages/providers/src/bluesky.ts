@@ -125,12 +125,12 @@ const tid = (nowMs: number): string => {
   return out
 }
 
-const AppViewProfile = Schema.Struct({ displayName: maybe(Schema.String), avatar: maybe(Schema.String) })
+const AppViewProfile = Schema.Struct({ displayName: maybe(Schema.String), avatar: maybe(Schema.String), followersCount: maybe(Schema.Finite) })
 
 const profile = (did: string, handle: string): Effect.Effect<Profile> =>
   send(`${APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`, {}).pipe(
     Effect.flatMap((r) => (r.ok ? json(r, AppViewProfile) : Effect.succeed<typeof AppViewProfile.Type>({}))),
-    Effect.map((p) => ({ externalId: did, handle, displayName: p.displayName ?? null, avatarUrl: p.avatar ?? null })),
+    Effect.map((p) => ({ externalId: did, handle, displayName: p.displayName ?? null, avatarUrl: p.avatar ?? null, ...(p.followersCount != null && { followers: p.followersCount }) })),
     Effect.orElseSucceed(() => ({ externalId: did, handle, displayName: null, avatarUrl: null })),
   )
 
@@ -460,10 +460,17 @@ export const blueskyAdapter: Adapter = {
 
         const { posts } = yield* json(
           response,
-          Schema.Struct({ posts: Schema.Array(Schema.Struct({ uri: Schema.String, likeCount: maybe(Schema.Finite), replyCount: maybe(Schema.Finite) })) }),
+          Schema.Struct({ posts: Schema.Array(Schema.Struct({ uri: Schema.String, likeCount: maybe(Schema.Finite), replyCount: maybe(Schema.Finite), repostCount: maybe(Schema.Finite), quoteCount: maybe(Schema.Finite) })) }),
         )
 
-        return new Map(posts.map((p) => [p.uri, { likes: p.likeCount ?? 0, replies: p.replyCount ?? 0 }]))
+        return new Map(
+          posts.map((p) => [p.uri, {
+            ...(p.likeCount != null && { likes: p.likeCount }),
+            ...(p.replyCount != null && { replies: p.replyCount }),
+            ...(p.repostCount != null && { reposts: p.repostCount }),
+            ...(p.quoteCount != null && { quotes: p.quoteCount }),
+          }]),
+        )
       }),
     ),
 

@@ -68,7 +68,19 @@ export interface PublicationRow {
   readonly part: number
   /** The sent parts as JSON, in order: `[{index, externalId, externalUrl}]`, index from 1. */
   readonly parts_json: string
+  /** When the copy's numbers are next read; null once reads have ended or before the first is scheduled. */
+  readonly metrics_due_at: number | null
+  /** The latest read as JSON (`metricsOf`), or null when the copy was never read. */
+  readonly metrics_json: string | null
 }
+
+/** The latest read of a copy: the SELECT's column, which PUBLICATION_SELECT and the analytics queries share. */
+export const LATEST_METRIC_JSON = `(SELECT json_object('readAt', m.read_at, 'views', m.views, 'likes', m.likes, 'replies', m.replies, 'reposts', m.reposts, 'quotes', m.quotes, 'saves', m.saves)
+     FROM publication_metric m WHERE m.publication_id = p.id ORDER BY m.read_at DESC LIMIT 1)`
+
+export const metricsOf = (r: Pick<PublicationRow, "metrics_due_at" | "metrics_json">): Publication["metrics"] =>
+  // SAFETY: metrics_json is LATEST_METRIC_JSON's json_object of the publication_metric columns.
+  r.metrics_json === null ? null : { ...(JSON.parse(r.metrics_json) as Omit<NonNullable<Publication["metrics"]>, "nextReadAt">), nextReadAt: r.metrics_due_at }
 
 /** One part of a thread as the publisher sends it. */
 export interface SnapshotPart {
@@ -106,7 +118,8 @@ export const PUBLICATION_SELECT =
      m.id AS media_id, m.kind AS media_kind,
      (SELECT COUNT(*) FROM publication_part t WHERE t.publication_id = p.id) AS part,
      (SELECT json_group_array(json_object('index', n.idx + 1, 'externalId', n.external_id, 'externalUrl', n.external_url))
-        FROM (SELECT idx, external_id, external_url FROM publication_part WHERE publication_id = p.id ORDER BY idx) n) AS parts_json
+        FROM (SELECT idx, external_id, external_url FROM publication_part WHERE publication_id = p.id ORDER BY idx) n) AS parts_json,
+     ${LATEST_METRIC_JSON} AS metrics_json
    FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id LEFT JOIN series s ON s.id = o.series_id
    LEFT JOIN media_asset m ON m.id = json_extract(o.media_json, '$[0].assetId') AND m.workspace_id = o.workspace_id`
 
@@ -143,6 +156,7 @@ export const toPublication = (r: PublicationRow): Publication => {
     held: r.state === "scheduled" && r.needs_approval === 1 && r.review_state !== "approved",
     review: r.review_state,
     media: r.media_id === null ? null : { id: r.media_id, kind: r.media_kind! },
+    metrics: metricsOf(r),
     updatedAt: r.updated_at,
   }
 }

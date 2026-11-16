@@ -26,7 +26,8 @@
  *   X stores it: links as t.co, HTML-escaped, and with media a t.co link at
  *   the end.
  * - The account's timeline honors start_time, max_results and exclude.
- *   `readback: "down"` answers 503, and `lagMs` hides posts younger than that.
+ *   `readback: "down"` answers 503 (GET /2/tweets too), and `lagMs` hides posts younger than that.
+ *   GET /2/tweets answers every public metric; the profile answers `followers_count` (POST /__followers).
  *   `backdateMs` stamps new posts that much older. Its receipt carries the
  *   `startTime` asked for, and a post's receipt its `createdAt`.
  * - `reply.in_reply_to_tweet_id` must name a post that exists (else 403); the
@@ -66,6 +67,9 @@ interface Deps {
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
   readonly countsOf: (id: string) => Counts
+  readonly followersOf: (handle: string) => number
+  /** A post the network no longer returns by id (POST /__vanish), as one deleted there or made private. */
+  readonly vanished: (id: string) => boolean
 }
 
 const CLIENT_ID = "fake-x-client"
@@ -490,7 +494,7 @@ export const xFake = (deps: Deps) => {
     if (caller instanceof Response) return caller
 
     if (route === "GET /2/users/me") {
-      return Response.json({ data: { id: userId(caller), name: `Fake ${caller}`, username: caller, profile_image_url: `https://pbs.twimg.com/profile_images/${caller}_normal.jpg` } })
+      return Response.json({ data: { id: userId(caller), name: `Fake ${caller}`, username: caller, profile_image_url: `https://pbs.twimg.com/profile_images/${caller}_normal.jpg`, public_metrics: { followers_count: deps.followersOf(caller) } } })
     }
 
     if (route === "POST /2/media/upload") return uploadImage(req, caller)
@@ -521,13 +525,26 @@ export const xFake = (deps: Deps) => {
 
     if (route === "GET /2/tweets") {
       const ids = (url.searchParams.get("ids") ?? "").split(",").filter(Boolean)
-      const found = posts.filter((p) => ids.includes(p.id) && p.handle === caller)
+      const found = posts.filter((p) => ids.includes(p.id) && p.handle === caller && !deps.vanished(p.id))
+      const down = deps.behaviorOf(caller).readback === "down"
       // One receipt per request, with the ids asked for: X bills each post a read returns.
-      deps.receipt({ method: req.method, path: "/x/tweets/read", handle: caller, postIds: ids, status: 200 })
+      deps.receipt({ method: req.method, path: "/x/tweets/read", handle: caller, postIds: ids, status: down ? 503 : 200 })
+
+      if (down) return problem(503, "Service Unavailable", "Service Unavailable")
       const missing = ids.filter((id) => !found.some((p) => p.id === id))
 
       return Response.json({
-        ...(found.length > 0 && { data: found.map((p) => ({ id: p.id, text: p.xText, public_metrics: { like_count: deps.countsOf(p.id).likes, reply_count: deps.countsOf(p.id).replies } })) }),
+        ...(found.length > 0 && {
+          data: found.map((p) => {
+            const n = deps.countsOf(p.id)
+
+            return {
+              id: p.id,
+              text: p.xText,
+              public_metrics: { like_count: n.likes, reply_count: n.replies, retweet_count: n.reposts ?? 0, quote_count: n.quotes ?? 0, bookmark_count: n.saves ?? 0, impression_count: n.views ?? 0 },
+            }
+          }),
+        }),
         ...(missing.length > 0 && { errors: missing.map((id) => ({ resource_id: id, title: "Not Found Error", detail: `Could not find tweet with id: [${id}].` })) }),
       })
     }

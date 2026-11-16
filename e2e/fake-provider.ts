@@ -235,10 +235,17 @@ const createPost = (key: string | null, handle: string, content: Content) => {
 const metrics = new Map<string, Counts>()
 const countsOf = (id: string): Counts => metrics.get(id) ?? { likes: 0, replies: 0 }
 
+/** The followers a test has given a handle (POST /__followers); the profile answer of networks that report them. */
+const followers = new Map<string, number>()
+const followersOf = (handle: string) => followers.get(handle) ?? 0
+
+/** Posts a test made vanish (POST /__vanish): the network still has them in its timeline but no longer returns them by id. */
+const vanished = new Set<string>()
+
 const threads = threadsFake({ behaviorOf, receipt, hang, port, countsOf })
 const instagram = instagramFake({ behaviorOf, receipt, hang, port, countsOf })
 const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
-const x = xFake({ behaviorOf, receipt, hang, port, countsOf })
+const x = xFake({ behaviorOf, receipt, hang, port, countsOf, followersOf, vanished: (id) => vanished.has(id) })
 const linkedin = linkedinFake({ behaviorOf, receipt, hang, port })
 const youtube = youtubeFake({ behaviorOf, receipt, hang, port })
 const discord = discordFake({ behaviorOf, receipt, hang, port })
@@ -246,7 +253,7 @@ const telegram = telegramFake({ behaviorOf, receipt, hang })
 const pinterest = pinterestFake({ behaviorOf, receipt, hang, port })
 const slack = slackFake({ behaviorOf, receipt, hang, port })
 const reddit = redditFake({ behaviorOf, receipt, hang, port })
-const mastodon = mastodonFake({ behaviorOf, receipt, port, countsOf })
+const mastodon = mastodonFake({ behaviorOf, receipt, port, countsOf, followersOf })
 const bluesky = blueskyFake({ behaviorOf, receipt, countsOf })
 const feeds = feedsFake()
 const webhooks = webhooksFake()
@@ -310,6 +317,8 @@ const server = Bun.serve({
       personas.clear()
       posts = []
       metrics.clear()
+      followers.clear()
+      vanished.clear()
       threads.reset()
       instagram.reset()
       tiktok.reset()
@@ -337,10 +346,25 @@ const server = Bun.serve({
     }
 
     if (route === "POST /__metrics") {
-      const { id, ...counts } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String, likes: Schema.optional(Schema.Finite), replies: Schema.optional(Schema.Finite) }))(await req.json())
+      const number = Schema.optional(Schema.Finite)
+      const { id, ...counts } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String, likes: number, replies: number, views: number, reposts: number, quotes: number, saves: number }))(await req.json())
       metrics.set(id, { ...countsOf(id), ...counts })
 
       return Response.json({ id, ...countsOf(id) })
+    }
+
+    if (route === "POST /__vanish") {
+      const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(await req.json())
+      vanished.add(id)
+
+      return Response.json({ id })
+    }
+
+    if (route === "POST /__followers") {
+      const { handle, followers: count } = Schema.decodeUnknownSync(Schema.Struct({ handle: Schema.String, followers: Schema.Finite }))(await req.json())
+      followers.set(handle, count)
+
+      return Response.json({ handle, followers: count })
     }
 
     if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...youtube.posts(), ...discord.posts(), ...telegram.posts(), ...pinterest.posts(), ...slack.posts(), ...reddit.posts(), ...mastodon.posts(), ...bluesky.posts()] })

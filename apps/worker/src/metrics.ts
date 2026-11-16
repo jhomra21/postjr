@@ -1,0 +1,185 @@
+import { BadGateway, Invalid, NotFound, type Publication, TooManyRequests } from "@postjr/domain/api"
+import { PLAN } from "@postjr/domain/billing"
+import { ANALYTICS, nextRead, rulesFor } from "@postjr/domain/networks"
+import type { Counts } from "@postjr/providers/adapter"
+import { Effect, Result } from "effect"
+import { lapsedWorkspaces } from "./billing.ts"
+import { channelById, freshCredentials, registry } from "./channels.ts"
+import { all, batch, first, run, stmt } from "./db.ts"
+import { PUBLICATION_SELECT, type PublicationRow } from "./publications.ts"
+import { send } from "./publisher/due.ts"
+import { withChannelLease } from "./publisher/lease.ts"
+import { bounded, withTokenRetry } from "./publisher/provider-call.ts"
+
+const COLUMNS = ["views", "likes", "replies", "reposts", "quotes", "saves"] as const
+
+/** Requests one metrics message makes before it queues itself again for what is left: each is a subrequest of the invocation. */
+const MAX_REQUESTS = 20
+
+/** One stored read. A number the network did not report is null. */
+export const metricRow = (publicationId: string, readAt: number, counts: Counts) =>
+  stmt(
+    "INSERT INTO publication_metric (publication_id, read_at, views, likes, replies, reposts, quotes, saves) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT DO NOTHING",
+    publicationId, readAt, ...COLUMNS.map((c) => counts[c] ?? null),
+  )
+
+/** The reads of these copies end for good. */
+const endReads = (ids: ReadonlyArray<string>) =>
+  run("UPDATE publication SET metrics_due_at = NULL WHERE metrics_due_at IS NOT NULL AND id IN (SELECT value FROM json_each(?1))", JSON.stringify(ids))
+
+/**
+ * The hourly sweep: one indexed query for the copies whose read is due, and one message per channel. A channel that needs
+ * reconnecting is left out, so its posts stay due until it is connected again. D1 holds the schedule, so a lost message
+ * only means the next sweep finds the same rows.
+ */
+export const sweepMetrics = (now: number) =>
+  Effect.gen(function* () {
+    const channels = yield* all<{ channel_id: string }>(
+      `SELECT DISTINCT p.channel_id FROM publication p JOIN channel c ON c.id = p.channel_id
+       WHERE p.metrics_due_at <= ?1 AND c.status != 'needs_reconnect'`,
+      now,
+    )
+
+    yield* send(channels.map((c) => ({ kind: "metrics", channelId: c.channel_id, at: now })))
+  })
+
+interface DueRow {
+  readonly id: string
+  readonly external_id: string | null
+  readonly published_at: number | null
+  readonly metrics_step: number
+  readonly deletion: string | null
+}
+
+/**
+ * Reads one channel's due posts, in the adapter's batch size, and writes what came back in one D1 batch with each post's next
+ * step. A read never touches a publication's state. A failed read leaves its posts due for the next sweep. A post the network no
+ * longer returns, a deleted copy, a disconnected channel and a workspace without an active plan end the reads.
+ */
+export const readDueMetrics = (channelId: string, at: number, lease: string) =>
+  Effect.gen(function* () {
+    const channel = yield* channelById(channelId)
+
+    if (!channel || channel.status === "needs_reconnect") return
+
+    if (channel.status === "disconnected" || (yield* lapsedWorkspaces([channel.workspace_id])).length > 0) {
+      yield* run("UPDATE publication SET metrics_due_at = NULL WHERE channel_id = ?1 AND metrics_due_at <= ?2", channelId, at)
+
+      return
+    }
+
+    const adapter = registry.get(channel.network)
+    const countsMany = adapter?.countsMany
+    const countsOne = adapter?.counts
+
+    if (!adapter || !(countsMany || countsOne)) return
+    const perRequest = countsMany ? (adapter.countsManyLimit ?? 100) : 1
+    const credentials = yield* freshCredentials(adapter, channel, lease)
+
+    // A refresh that failed says nothing about the posts: they stay due.
+    if (Result.isFailure(credentials)) return
+
+    for (let request = 0; request < MAX_REQUESTS; request++) {
+      const rows = yield* all<DueRow>(
+        "SELECT id, external_id, published_at, metrics_step, deletion FROM publication WHERE channel_id = ?1 AND metrics_due_at <= ?2 ORDER BY metrics_due_at LIMIT ?3",
+        channelId, at, perRequest,
+      )
+
+      if (rows.length === 0) return
+      const gone = rows.filter((r) => r.external_id === null || r.deletion === "pending" || r.deletion === "deleted")
+      const readable = rows.filter((r) => !gone.includes(r))
+      const ids = readable.map((r) => r.external_id!)
+
+      const answer = readable.length === 0
+        ? undefined
+        : yield* withTokenRetry(adapter, channel.id, lease, credentials.success, (c) =>
+            countsMany ? bounded(countsMany({ credentials: c, externalIds: ids })) : Effect.map(bounded(countsOne!({ credentials: c, externalId: ids[0]! })), (counts) => new Map([[ids[0]!, counts]])),
+          )
+
+      // The whole request failed: nothing is written, and the next sweep asks again.
+      if (answer && Result.isFailure(answer.result)) return
+      const found = answer && Result.isSuccess(answer.result) ? answer.result.success : new Map<string, Counts>()
+      const readAt = Date.now()
+
+      yield* batch([
+        ...gone.map((r) => stmt("UPDATE publication SET metrics_due_at = NULL WHERE id = ?1", r.id)),
+        ...readable.flatMap((r) => {
+          const counts = found.get(r.external_id!)
+
+          // The network does not return the post any more (deleted there, or made private): there is nothing to read again.
+          if (!counts) return [stmt("UPDATE publication SET metrics_due_at = NULL WHERE id = ?1", r.id)]
+          const next = nextRead(channel.network, r.published_at ?? at, r.metrics_step + 1, at)
+
+          return [
+            metricRow(r.id, readAt, counts),
+            stmt("UPDATE publication SET metrics_step = ?2, metrics_due_at = ?3 WHERE id = ?1 AND metrics_step = ?4", r.id, next?.step ?? r.metrics_step + 1, next?.at ?? null, r.metrics_step),
+          ]
+        }),
+      ])
+    }
+
+    // The cap ended this message with posts still due: the next message, not a timer, carries on.
+    yield* send([{ kind: "metrics", channelId, at }])
+  })
+
+const values = (counts: Counts) => ({ views: counts.views ?? null, likes: counts.likes ?? null, replies: counts.replies ?? null, reposts: counts.reposts ?? null, quotes: counts.quotes ?? null, saves: counts.saves ?? null })
+
+/**
+ * Reads one published copy now and stores it. Limited to one read per PLAN.metricsRefreshMinutes, scheduled reads counted, and
+ * checked under the channel lease so two requests cannot both pass. The schedule of later reads is left as it was.
+ */
+export const refreshMetrics = (workspaceId: string, publicationId: string) =>
+  Effect.gen(function* () {
+    const row = yield* first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, workspaceId, publicationId)
+
+    if (!row) return yield* new NotFound({ message: "Publication not found." })
+    const label = rulesFor(row.network).label
+
+    if (!ANALYTICS[row.network]) return yield* new Invalid({ message: `PostJr does not read ${label} numbers yet.` })
+
+    if (row.state !== "published" || row.external_id === null) return yield* new Invalid({ message: "Only a published post has numbers to read." })
+
+    if (row.deletion === "pending" || row.deletion === "deleted") return yield* new Invalid({ message: "This post was deleted from its network, so there is nothing to read." })
+    const channel = (yield* channelById(row.channel_id))!
+
+    if (channel.status !== "active") return yield* new Invalid({ message: `Reconnect ${channel.handle} to read this post's numbers.` })
+    const adapter = registry.get(channel.network)
+    const countsMany = adapter?.countsMany
+    const countsOne = adapter?.counts
+
+    if (!adapter || !(countsMany || countsOne)) return yield* new Invalid({ message: `${label} is not set up on this PostJr, so its numbers cannot be read.` })
+    const externalId = row.external_id
+
+    return yield* withChannelLease(channel.id, (lease) =>
+      Effect.gen(function* () {
+        const now = Date.now()
+        const last = yield* first<{ read_at: number | null }>("SELECT MAX(read_at) AS read_at FROM publication_metric WHERE publication_id = ?1", publicationId)
+        const waitMs = (last?.read_at ?? -Infinity) + PLAN.metricsRefreshMinutes * 60_000 - now
+
+        if (waitMs > 0) {
+          return yield* new TooManyRequests({ message: `This post was read less than ${PLAN.metricsRefreshMinutes} minutes ago. Try again later.`, retryAfter: Math.ceil(waitMs / 1000) })
+        }
+
+        const credentials = yield* freshCredentials(adapter, channel, lease)
+
+        if (Result.isFailure(credentials)) return yield* new BadGateway({ message: `${label} refused PostJr's sign-in: ${credentials.failure.message}` })
+
+        const answer = yield* withTokenRetry(adapter, channel.id, lease, credentials.success, (c) =>
+          countsMany ? bounded(countsMany({ credentials: c, externalIds: [externalId] })) : Effect.map(bounded(countsOne!({ credentials: c, externalId })), (counts) => new Map([[externalId, counts]])),
+        )
+
+        if (Result.isFailure(answer.result)) return yield* new BadGateway({ message: `${label} did not give the numbers: ${answer.result.failure.message}` })
+        const counts = answer.result.success.get(externalId)
+
+        if (!counts) {
+          yield* endReads([publicationId])
+
+          return yield* new Invalid({ message: `${label} no longer returns this post, so PostJr stops reading it.` })
+        }
+
+        yield* batch([metricRow(publicationId, now, counts)])
+
+        return { readAt: now, nextReadAt: row.metrics_due_at, ...values(counts) } satisfies NonNullable<Publication["metrics"]>
+      }),
+    )
+  }).pipe(Effect.catchTag("ChannelBusy", () => Effect.fail(new TooManyRequests({ message: "PostJr is reading this account right now. Try again in a few seconds.", retryAfter: 10 }))))

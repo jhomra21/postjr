@@ -199,7 +199,11 @@ export const threadsFake = (deps: Deps) => {
       const counts = deps.countsOf(post.id)
       const asked = (params.get("metric") ?? "").split(",")
 
-      return Response.json({ data: asked.filter((m) => m === "likes" || m === "replies").map((name) => ({ name, period: "lifetime", values: [{ value: name === "likes" ? counts.likes : counts.replies }], id: `${post.id}/insights/${name}/lifetime` })) })
+      const values = new Map(Object.entries({ views: counts.views ?? 0, likes: counts.likes, replies: counts.replies, reposts: counts.reposts ?? 0, quotes: counts.quotes ?? 0 }))
+
+      deps.receipt({ method: "GET", path: "/threads/insights", handle: owner, postIds: [post.id], status: 200 })
+
+      return Response.json({ data: asked.filter((m) => values.has(m)).map((name) => ({ name, period: "lifetime", values: [{ value: values.get(name) }], id: `${post.id}/insights/${name}/lifetime` })) })
     }
 
     const object = api.match(/^\/([^/]+)$/)?.[1]

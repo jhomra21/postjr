@@ -106,7 +106,7 @@ export const backoffMs = (attempt: number, random: number): number => {
 }
 
 /**
- * The one Cron Trigger: daily maintenance (token refresh, channel health,
+ * The daily Cron Trigger: maintenance (token refresh, channel health,
  * expired OAuth states, and, when a week
  * has passed since the last, the removal of media nothing has named for a
  * week), plus re-arming the
@@ -114,3 +114,9 @@ export const backoffMs = (attempt: number, random: number): number => {
  * Publishing and feed checks run on the workspace alarms, never on this.
  */
 export const MAINTENANCE_CRON = "17 4 * * *"
+
+/**
+ * The hourly Cron Trigger: one indexed query for the published posts whose numbers are due, and a queue message for each
+ * channel that has any (docs/analytics.md). It reads no network itself and never touches a publication's state.
+ */
+export const ANALYTICS_CRON = "7 * * * *"

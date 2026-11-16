@@ -4,6 +4,7 @@ import {
   type Adapter,
   Ambiguous,
   checkDelayMs,
+  type Counts,
   type Credentials,
   done,
   found,
@@ -228,14 +229,18 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
         return unknown(matches.length === 0 ? "Threads published the post but it is not in the account's recent posts yet." : "Several recent Threads posts have the same text.")
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask Threads: ${e.message}`)))),
 
-    // One request per post: Threads insights have no batch form. A metric Threads leaves out counts as 0.
+    // One request per post: Threads insights have no batch form. A metric Threads leaves out stays absent.
     counts: (input) =>
       Effect.map(
-        call(Insights, withQuery(`${api}/${input.externalId}/insights`, { metric: "likes,replies", access_token: credentialsOf(input.credentials).token })),
+        call(Insights, withQuery(`${api}/${input.externalId}/insights`, { metric: "views,likes,replies,reposts,quotes", access_token: credentialsOf(input.credentials).token })),
         (r) => {
-          const valueOf = (name: string) => r.data.find((m) => m.name === name)?.values[0]?.value ?? 0
+          const metric = (name: string, key: keyof Counts) => {
+            const value = r.data.find((m) => m.name === name)?.values[0]?.value
 
-          return { likes: valueOf("likes"), replies: valueOf("replies") }
+            return value === undefined ? {} : { [key]: value }
+          }
+
+          return { ...metric("views", "views"), ...metric("likes", "likes"), ...metric("replies", "replies"), ...metric("reposts", "reposts"), ...metric("quotes", "quotes") }
         },
       ),
 

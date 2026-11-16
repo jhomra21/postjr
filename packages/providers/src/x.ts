@@ -118,7 +118,23 @@ const TokenAnswer = Schema.Struct({
   scope: Schema.String,
 })
 
-const XUser = Schema.Struct({ id: Schema.String, username: Schema.String, name: Schema.optional(Schema.String), profile_image_url: Schema.optional(Schema.String) })
+const XUser = Schema.Struct({
+  id: Schema.String,
+  username: Schema.String,
+  name: Schema.optional(Schema.String),
+  profile_image_url: Schema.optional(Schema.String),
+  public_metrics: Schema.optional(Schema.Struct({ followers_count: Schema.optional(Schema.Finite) })),
+})
+
+/** A post's public_metrics; a count X leaves out stays absent. */
+const PublicMetrics = Schema.Struct({
+  like_count: Schema.optional(Schema.Finite),
+  reply_count: Schema.optional(Schema.Finite),
+  retweet_count: Schema.optional(Schema.Finite),
+  quote_count: Schema.optional(Schema.Finite),
+  bookmark_count: Schema.optional(Schema.Finite),
+  impression_count: Schema.optional(Schema.Finite),
+})
 
 type XUser = typeof XUser.Type
 
@@ -183,6 +199,7 @@ const profileOf = (user: XUser): Profile => ({
   handle: `@${user.username}`,
   displayName: user.name || null,
   avatarUrl: user.profile_image_url ?? null,
+  ...(user.public_metrics?.followers_count !== undefined && { followers: user.public_metrics.followers_count }),
 })
 
 const publishedOf = (username: string, id: string): Published => ({ externalId: id, url: `https://x.com/${username}/status/${id}` })
@@ -236,7 +253,7 @@ export const xAdapter = (config: XConfig): Adapter => {
     })
 
   const me = (accessToken: string) =>
-    Effect.map(call(Schema.Struct({ data: XUser }), api("/2/users/me?user.fields=name,profile_image_url"), { headers: { authorization: `Bearer ${accessToken}` } }), (r) => r.data)
+    Effect.map(call(Schema.Struct({ data: XUser }), api("/2/users/me?user.fields=name,profile_image_url,public_metrics"), { headers: { authorization: `Bearer ${accessToken}` } }), (r) => r.data)
 
   const stored = (token: typeof TokenAnswer.Type, refreshToken: string, user: XUser): StoredCredentials => ({
     data: { accessToken: token.access_token, refreshToken, user } satisfies XCredentials,
@@ -501,11 +518,25 @@ export const xAdapter = (config: XConfig): Adapter => {
     countsMany: (input) =>
       Effect.map(
         call(
-          Schema.Struct({ data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, public_metrics: Schema.optional(Schema.Struct({ like_count: Schema.optional(Schema.Finite), reply_count: Schema.optional(Schema.Finite) })) }))) }),
+          Schema.Struct({ data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, public_metrics: Schema.optional(PublicMetrics) }))) }),
           api(`/2/tweets?ids=${input.externalIds.slice(0, 100).join(",")}&tweet.fields=public_metrics`),
           { headers: bearer(credentialsOf(input.credentials)) },
         ),
-        (r) => new Map((r.data ?? []).map((t) => [t.id, { likes: t.public_metrics?.like_count ?? 0, replies: t.public_metrics?.reply_count ?? 0 }])),
+        (r) =>
+          new Map(
+            (r.data ?? []).map((t) => {
+              const m = t.public_metrics
+
+              return [t.id, {
+                ...(m?.impression_count !== undefined && { views: m.impression_count }),
+                ...(m?.like_count !== undefined && { likes: m.like_count }),
+                ...(m?.reply_count !== undefined && { replies: m.reply_count }),
+                ...(m?.retweet_count !== undefined && { reposts: m.retweet_count }),
+                ...(m?.quote_count !== undefined && { quotes: m.quote_count }),
+                ...(m?.bookmark_count !== undefined && { saves: m.bookmark_count }),
+              }]
+            }),
+          ),
       ),
 
     // The refresh token is single-use: once X answers, the old one is dead, so the lease-fenced save must keep the new pair.

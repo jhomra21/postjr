@@ -461,6 +461,7 @@ const SURFACES = {
   "publications.wait": ["mcp", "cli"],
   "publications.resolve": ["web", "mcp", "cli"],
   "publications.delete": ["web", "mcp", "cli"],
+  "publications.refreshMetrics": ["web", "mcp", "cli"],
   "publications.markDeleted": ["web", "mcp", "cli"],
   "publications.deleteMany": ["web", "mcp", "cli"],
   "reviews.createLink": ["web", "mcp", "cli"],
@@ -472,6 +473,7 @@ const SURFACES = {
   "reviewPublic.page": ["web"],
   "reviewPublic.comment": ["web"],
   "reviewPublic.decide": ["web"],
+  "analytics.get": ["web", "mcp", "cli"],
   "series.list": ["mcp", "cli"],
   "series.cancel": ["web", "mcp", "cli"],
 } satisfies Record<string, ReadonlyArray<"web" | "mcp" | "cli">>

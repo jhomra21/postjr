@@ -18,6 +18,8 @@ export interface Profile {
   readonly handle: string
   readonly displayName: string | null
   readonly avatarUrl: string | null
+  /** How many people follow the account, when the call that read the profile also returned it. */
+  readonly followers?: number
   /** The id Meta's callbacks name the person by, when it is not `externalId` (Instagram: the system user's app-scoped id). */
   readonly metaUserId?: string
 }
@@ -117,10 +119,14 @@ export interface Published {
   readonly inbox?: boolean
 }
 
-/** What a published post has so far, for a later part that waits for it. */
+/** What a published post has so far. A number the network does not report is absent, never 0. */
 export interface Counts {
-  readonly likes: number
-  readonly replies: number
+  readonly views?: number
+  readonly likes?: number
+  readonly replies?: number
+  readonly reposts?: number
+  readonly quotes?: number
+  readonly saves?: number
 }
 
 export interface CountsManyInput {
@@ -282,7 +288,7 @@ export interface Adapter {
   readonly reconcile: (input: ReconcileInput) => Effect.Effect<Reconciled>
   /** Deletes a published post. A post that is already gone counts as deleted, so a repeat is harmless. */
   readonly delete: (input: DeleteInput) => Effect.Effect<void, PublishError>
-  /** Reads a published post's likes and replies. Only networks in PART_COUNTS have it, and only for the counts listed there. */
+  /** Reads a published post's numbers. Only networks in ANALYTICS have it, and only for the metrics listed there. */
   readonly counts?: (input: CountsInput) => Effect.Effect<Counts, PublishError>
   /** Reads many posts in one request, for a network that bills each request or post read (X). Takes the place of `counts`. */
   readonly countsMany?: (input: CountsManyInput) => Effect.Effect<ReadonlyMap<string, Counts>, PublishError>

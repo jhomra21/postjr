@@ -246,12 +246,22 @@ const checkChannel = (row: ChannelRow) =>
     if (result.ok) {
       const profile = storable(result.profile)
 
-      yield* run(
+      const now = Date.now()
+
+      const changed = yield* run(
         `UPDATE channel SET status = ?7, last_error = NULL, purge_after = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4,
            credential_version = credential_version + 1
          WHERE id = ?5 AND status != 'disconnected' AND credential_version = ?6`,
-        profile.handle, profile.displayName, profile.avatarUrl, Date.now(), row.id, row.credential_version, channelStep(row.status, "healthy"),
+        profile.handle, profile.displayName, profile.avatarUrl, now, row.id, row.credential_version, channelStep(row.status, "healthy"),
       )
+
+      // The same call that proved the account healthy also counted its followers: one row a day, the latest check of the day wins.
+      if (changed === 1 && profile.followers !== undefined) {
+        yield* run(
+          "INSERT INTO channel_daily (channel_id, day, followers) VALUES (?1, ?2, ?3) ON CONFLICT (channel_id, day) DO UPDATE SET followers = ?3",
+          row.id, new Date(now).toISOString().slice(0, 10), profile.followers,
+        )
+      }
     } else {
       yield* applyChannelEvent(row, result.kind === "auth" ? "auth_failed" : "unreachable", result.reason, row.credential_version)
     }
