@@ -59,6 +59,69 @@ Pinterest accepts no idempotency key, so a lost answer to `POST /v5/pins` must n
 
 "Delete from the network" calls `DELETE /v5/pins/{id}`. A Pin that is already gone (404) counts as deleted.
 
+## Request access to Pinterest analytics
+
+PostJr wants to read Pin analytics with `GET /v5/pins/{pin_id}/analytics` and account analytics with `GET /v5/user_account/analytics`. The Pin endpoint returns metrics for a date range; the account endpoint returns account-level metrics for a date range. Use the metrics Pinterest documents for each endpoint, and do not promise that every metric is available for every Pin or date range. [Pin analytics](https://developers.pinterest.com/docs/api/v5/pins-analytics/); [account analytics](https://developers.pinterest.com/docs/api/v5/user-account-analytics/).
+
+### Access and permissions
+
+- Pinterest's access-tier table says Pin Analytics is available in both **Trial** and **Standard** access. Trial analytics can be tested by the app owner. Trial-created Pins and boards are Sandbox entities visible only to their creator; use **Standard access** before offering the feature to other PostJr users. [Access tiers](https://developers.pinterest.com/docs/key-concepts/access-tiers/).
+- PostJr already requests `pins:read` and `user_accounts:read`. The existing OAuth scope list also includes `pins:write`, `boards:read`, and `boards:write`. No separate analytics scope is listed for these analytics endpoints in Pinterest's API references. The current scopes cover the documented read access; do not add a guessed scope.
+- The app must have Trial access before requesting an upgrade. Pinterest's Standard-access instructions say to use **My apps > Upgrade**, verify the submitted use case and privacy-policy details, and provide a recording of the app using the Pinterest API. Pinterest requires the recording to show the OAuth flow; recordings that omit OAuth or use wireframes are not accepted. [Access tiers](https://developers.pinterest.com/docs/key-concepts/access-tiers/).
+
+### Steps for the owner
+
+1. Sign in to the Pinterest developer portal with the business account that owns PostJr's app.
+2. Confirm the app has Trial access and that its developer profile and privacy-policy URL are current.
+3. Test the analytics endpoints using the app owner's own connected Pinterest business account and Pin. Trial access supports Pin Analytics, but its test Pins/boards are Sandbox entities. [Access tiers](https://developers.pinterest.com/docs/key-concepts/access-tiers/); [Pin analytics](https://developers.pinterest.com/docs/api/v5/pins-analytics/).
+4. In **My apps**, choose **Upgrade** on PostJr's app. Review the form's use case and privacy-policy information.
+5. Upload the screen recording described below and request Standard access.
+6. Wait for Pinterest's decision before making the feature available to other PostJr users. Pinterest's tier documentation describes Standard access as the tier for products offered to users and explains that Trial-created content is creator-only. [Access tiers](https://developers.pinterest.com/docs/key-concepts/access-tiers/).
+7. Keep the existing scopes. If the portal displays a permission error for either analytics endpoint, record the exact error and ask Pinterest whether the app needs additional account-level approval. **Unverified:** the analytics endpoint pages and access-tier page do not state a separate analytics-specific approval or extra OAuth scope.
+
+### Use case text to paste
+
+> PostJr is a social media scheduler. A person connects their Pinterest business account and chooses the Pins they want to review. PostJr reads Pin analytics for those Pins and account analytics for the connected account, then shows the available metrics and date range to that same account owner. PostJr uses the existing `pins:read` and `user_accounts:read` permissions. It does not use the data for advertising or sell it.
+
+### Demo video contents
+
+Record PostJr using the Pinterest API, not a mockup. Include the full OAuth flow:
+
+1. Start at PostJr and choose **Add account > Pinterest**.
+2. Show Pinterest's sign-in and consent screens, then return to PostJr.
+3. Choose a Pin and show its available date-ranged analytics.
+4. Show the connected account's analytics.
+5. Show how to disconnect Pinterest in PostJr.
+
+The OAuth flow and a recording of the app completing a Pinterest API action are stated in Pinterest's Standard-access instructions. The exact required duration and file format are **Unverified**; use any constraints shown by the live portal. [Access tiers](https://developers.pinterest.com/docs/key-concepts/access-tiers/).
+
+### Reviewer steps
+
+1. Sign in to PostJr with the supplied reviewer account.
+2. Open **Accounts** and connect the supplied Pinterest business account using the Pinterest sign-in and consent flow.
+3. Open the sample Pin's analytics and select a date range.
+4. Open account analytics and confirm the available account metrics.
+5. Disconnect Pinterest from PostJr.
+
+**Unverified:** Pinterest's public access-tier instructions do not specify a reviewer account field, reviewer credentials, or a particular test-user role. Follow the current form's private reviewer instructions; do not put passwords in public form fields.
+
+### Owner checklist
+
+- [ ] Confirm Trial access and test the Pin and account analytics endpoints with the app owner's account.
+- [ ] Confirm the app's current `pins:read` and `user_accounts:read` scopes are granted.
+- [ ] Record the API/OAuth demo showing both Pin and account analytics.
+- [ ] In My apps, choose **Upgrade** and request Standard access.
+- [ ] Submit the use case and privacy-policy information and attach the demo.
+- [ ] Wait for approval before enabling analytics for non-owner accounts.
+- [ ] Save Pinterest's approval or feedback with the app records.
+
+### Code changes after approval
+
+- Add calls to `GET /v5/pins/{id}/analytics` and `GET /v5/user_account/analytics` to `packages/providers/src/pinterest.ts`.
+- Parse the supported Pin and account metrics into PostJr's nullable analytics fields. Keep date range and metric availability explicit.
+- Reuse the existing `pins:read` and `user_accounts:read` scopes unless Pinterest gives PostJr a written, endpoint-specific requirement for another permission.
+- Add pagination, rate-limit handling and persistence for date-ranged analytics before exposing the metrics in PostJr.
+
 ## Developer Guidelines PostJr follows
 
 - It stores no API-returned data other than the ids it needs (board and section ids, Pin id), reading names fresh.
