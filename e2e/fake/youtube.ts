@@ -57,6 +57,8 @@ export interface YouTubeKnobs {
   loseAnswerOfChunk?: number
   /** A session ends after it has taken this many data chunk requests: every later PUT answers 404. */
   expireAfter?: number
+  /** Video ids omitted from videos.list until this knob is changed. */
+  missingVideoIds?: ReadonlyArray<string>
 }
 
 interface Deps {
@@ -486,8 +488,17 @@ export const youtubeFake = (deps: Deps) => {
       deps.receipt({ method: req.method, path: "/youtube/v3/channels", handle: caller.handle, status: 200 })
 
       return Response.json({
-        items: [{ id: channelOf(caller.handle), snippet: { title: `Fake ${caller.handle}`, customUrl: `@${caller.handle}` }, contentDetails: { relatedPlaylists: { uploads: uploadsOf(caller.handle) } } }],
+        items: [{ id: channelOf(caller.handle), snippet: { title: `Fake ${caller.handle}`, customUrl: `@${caller.handle}` }, contentDetails: { relatedPlaylists: { uploads: uploadsOf(caller.handle) } }, statistics: { subscriberCount: "120" } }],
       })
+    }
+
+    if (route === "GET /youtube/v3/videos") {
+      const ids = (url.searchParams.get("id") ?? "").split(",").filter(Boolean)
+      const hidden = new Set(knobsOf(caller.handle).missingVideoIds ?? [])
+      const items = videos.filter((video) => video.handle === caller.handle && ids.includes(video.id) && !hidden.has(video.id))
+      deps.receipt({ method: req.method, path: "/youtube/v3/videos/list", handle: caller.handle, status: 200, items: items.length, postIds: ids })
+
+      return Response.json({ items: items.map((video) => ({ id: video.id, statistics: { viewCount: "100", likeCount: "10", commentCount: "2" } })) })
     }
 
     if (route === "POST /upload/youtube/v3/videos") return initSession(req, caller.handle)

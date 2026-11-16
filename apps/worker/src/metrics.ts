@@ -107,7 +107,10 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
           const counts = found.get(r.external_id!)
 
           // The network does not return the post any more (deleted there, or made private): there is nothing to read again.
-          if (!counts) return [stmt("UPDATE publication SET metrics_due_at = NULL WHERE id = ?1", r.id)]
+          if (!counts) return [
+            stmt("DELETE FROM publication_metric WHERE publication_id = ?1", r.id),
+            stmt("UPDATE publication SET metrics_due_at = NULL WHERE id = ?1", r.id),
+          ]
           const next = nextRead(channel.network, r.published_at ?? at, r.metrics_step + 1, at)
 
           return [

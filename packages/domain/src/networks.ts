@@ -70,28 +70,33 @@ const HOUR_MS = 60 * 60 * 1000
 const DAY = 24 * HOUR_MS
 
 /**
- * The numbers PostJr keeps for a published post, and when it reads them: `reads` are the times after the post went out, and
- * after the last one the post is never read again. A network that is not listed is never read (Discord, Slack and Telegram
+ * The numbers PostJr keeps for a published post, and when it reads them: `reads` are the times after the post went out; any
+ * repeat interval follows those steps. A network that is not listed is never read (Discord, Slack and Telegram
  * report no counts a later read can use; LinkedIn, TikTok and Pinterest need permissions PostJr does not hold yet).
  * A metric a network does not list is absent for its posts, not 0. Reddit's `likes` is the post's score, its net votes.
  * X bills each post a read returns, so it is read three times; Instagram's insights can lag 48 hours.
  */
-export const ANALYTICS: Partial<Record<Network, { readonly metrics: ReadonlyArray<Metric>; readonly reads: ReadonlyArray<number> }>> = {
+export const ANALYTICS: Partial<Record<Network, { readonly metrics: ReadonlyArray<Metric>; readonly reads: ReadonlyArray<number>; readonly repeatMs?: number }>> = {
   bluesky: { metrics: ["likes", "replies", "reposts", "quotes"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
   mastodon: { metrics: ["likes", "replies", "reposts"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
   threads: { metrics: ["views", "likes", "replies", "reposts", "quotes"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
-  youtube: { metrics: ["views", "likes", "replies"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
+  youtube: { metrics: ["views", "likes", "replies"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY], repeatMs: 30 * DAY },
   reddit: { metrics: ["likes", "replies"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
   x: { metrics: ["views", "likes", "replies", "reposts", "quotes", "saves"], reads: [DAY, 7 * DAY, 30 * DAY] },
   instagram: { metrics: ["likes", "replies"], reads: [2 * DAY, 7 * DAY, 30 * DAY] },
 }
 
-/** When a post published at `publishedAt` is next read after `step` reads, skipping reads already in the past at `now`; null once the schedule is spent. */
+/** When a post published at `publishedAt` is next read after `step` reads, skipping scheduled reads already in the past at `now`. */
 export const nextRead = (network: Network, publishedAt: number, step: number, now: number) => {
-  const reads = ANALYTICS[network]?.reads ?? []
+  const schedule = ANALYTICS[network]
+  const reads = schedule?.reads ?? []
   const index = reads.findIndex((offset, i) => i >= step && publishedAt + offset > now)
 
-  return index === -1 ? null : { step: index, at: publishedAt + reads[index]! }
+  if (index !== -1) return { step: index, at: publishedAt + reads[index]! }
+
+  if (!schedule?.repeatMs || reads.length === 0 || step < reads.length) return null
+
+  return { step, at: publishedAt + reads[reads.length - 1]! + (step - reads.length + 1) * schedule.repeatMs }
 }
 
 /** The networks that report a metric, in words for API and tool descriptions: "X, Threads and YouTube". */

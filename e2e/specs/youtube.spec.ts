@@ -18,10 +18,12 @@
  * - an access token past its hour is used, a refresh does not keep the refresh token, or a revoked grant keeps posting instead of asking to reconnect
  */
 import { createHash } from "node:crypto"
+import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync } from "node:fs"
 import type { ChildProcess } from "node:child_process"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
+import { ANALYTICS_CRON } from "../../packages/domain/src/publication.ts"
 import { youtubeQuotaResetAfter } from "../../packages/domain/src/networks.ts"
 import type { YouTubeKnobs } from "../fake/youtube.ts"
 import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
@@ -29,7 +31,7 @@ import { instance } from "../instance.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
   addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
-  pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
+  pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, stateDir, test, tick, unique, untilState, type APIRequestContext, type Playwright,
 } from "../support.ts"
 
 const SCOPE = "https://www.googleapis.com/auth/youtube"
@@ -68,6 +70,16 @@ const DAY = 24 * 60 * 60 * 1000
 const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Sent)).filter((r) => r.handle === handle)
 
 const calls = (handle: string, path: string) => receipts(handle).filter((r) => r.path === path)
+
+const sql = (statement: string) => {
+  // SAFETY: each call below selects only columns from this concrete local D1 database, whose values are checked at each assertion.
+  return JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "sql", statement], {
+    cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() },
+  })) as Array<{ id: string; publication_id: string; channel_id: string; published_at: number; metrics_due_at: number | null }>
+}
+
+const metricsSweep = async (request: APIRequestContext, time: number) =>
+  expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(ANALYTICS_CRON)}&time=${time}`)).ok()).toBe(true)
 
 const YouTubeVideo = Schema.Struct({
   id: Schema.String,
@@ -589,6 +601,8 @@ test("disconnecting revokes the grant at Google and erases what the API gave Pos
   const id = await publishNow(request, channelId, `Stays ${handle}`, await vertical(request))
   const published = await untilState(request, id, ["published"], 60_000)
   expect(published.handle).toBe(`@${handle}`)
+  sql(`INSERT INTO publication_metric (publication_id, read_at, views, likes, replies) VALUES ('${id}', ${Date.now()}, 10, 2, 1)`)
+  sql(`INSERT INTO channel_daily (channel_id, day, followers) VALUES ('${channelId}', '${new Date().toISOString().slice(0, 10)}', 120)`)
 
   expect((await request.delete(`/v1/channels/${channelId}`)).ok()).toBe(true)
   // Google's revoke endpoint got the refresh token, so the grant is gone there too, not only in PostJr.
@@ -599,6 +613,8 @@ test("disconnecting revokes the grant at Google and erases what the API gave Pos
   expect(after.state).toBe("published")
   expect(after.handle).toBe("Deleted account")
   expect(after.externalUrl).toBe(published.externalUrl)
+  expect(sql(`SELECT publication_id FROM publication_metric WHERE publication_id = '${id}'`)).toHaveLength(0)
+  expect(sql(`SELECT channel_id FROM channel_daily WHERE channel_id = '${channelId}'`)).toHaveLength(0)
   await attachReceipts(handle)
 })
 
@@ -607,6 +623,8 @@ test("a channel Google stopped trusting is erased 30 days after, unless it recon
   await fakeFor(request, handle, { tokenTtlS: 60 })
   const channelId = await connectVia(request, "youtube", handle)
   const live = await untilState(request, await publishNow(request, channelId, `Kept ${handle}`, await vertical(request)), ["published"], 60_000)
+  sql(`INSERT INTO publication_metric (publication_id, read_at, views, likes, replies) VALUES ('${live.id}', ${Date.now()}, 10, 2, 1)`)
+  sql(`INSERT INTO channel_daily (channel_id, day, followers) VALUES ('${channelId}', '${new Date().toISOString().slice(0, 10)}', 120)`)
 
   // The owner removes PostJr at Google, so the next use is refused and the channel waits for a reconnect.
   expect((await request.post(`${FAKE()}/__youtube/revoke?handle=${handle}`)).ok()).toBe(true)
@@ -623,6 +641,44 @@ test("a channel Google stopped trusting is erased 30 days after, unless it recon
   expect(kept.state).toBe("published")
   expect(kept.handle).toBe("Deleted account")
   expect(kept.externalUrl).toBe(live.externalUrl)
+  expect(sql(`SELECT id FROM publication WHERE id = '${live.id}'`)).toHaveLength(1)
+  expect(sql(`SELECT publication_id FROM publication_metric WHERE publication_id = '${live.id}'`)).toHaveLength(0)
+  expect(sql(`SELECT channel_id FROM channel_daily WHERE channel_id = '${channelId}'`)).toHaveLength(0)
+})
+
+test("YouTube numbers are reread every 30 days after day 30, and erased when a later check cannot find the video", async ({ request }) => {
+  test.setTimeout(120_000)
+  const handle = unique("yt-metrics")
+  const channelId = await connectVia(request, "youtube", handle)
+  const id = await publishNow(request, channelId, `Numbers ${handle}`, await vertical(request))
+  await untilState(request, id, ["published"], 60_000)
+  const videoId = (await videosOf(request, handle))[0]!.id
+  const row = sql(`SELECT published_at FROM publication WHERE id = '${id}'`)[0]!
+  const publishedAt = Number(row.published_at)
+  const offsets = [60 * 60_000, 6 * 60 * 60_000, DAY, 3 * DAY, 7 * DAY, 30 * DAY]
+  const readPath = "/youtube/v3/videos/list"
+
+  for (let index = 0; index < offsets.length; index++) {
+    const before = calls(handle, readPath).length
+    await metricsSweep(request, publishedAt + offsets[index]! + 60_000)
+    await expect.poll(() => calls(handle, readPath).length, { timeout: 20_000 }).toBe(before + 1)
+  }
+
+  const afterDay30 = calls(handle, readPath).length
+  await metricsSweep(request, publishedAt + 60 * DAY + 60_000)
+  await expect.poll(() => calls(handle, readPath).length, { timeout: 20_000 }).toBe(afterDay30 + 1)
+  const nextDue = Number(sql(`SELECT metrics_due_at FROM publication WHERE id = '${id}'`)[0]!.metrics_due_at)
+  expect(nextDue).toBe(publishedAt + 90 * DAY)
+  expect(sql(`SELECT publication_id FROM publication_metric WHERE publication_id = '${id}'`)).toHaveLength(7)
+
+  await youtubeKnobs(request, handle, { missingVideoIds: [videoId] })
+  const beforeMissing = calls(handle, readPath).length
+  await metricsSweep(request, publishedAt + 90 * DAY + 60_000)
+  await expect.poll(() => calls(handle, readPath).length, { timeout: 20_000 }).toBe(beforeMissing + 1)
+  expect(sql(`SELECT publication_id FROM publication_metric WHERE publication_id = '${id}'`)).toHaveLength(0)
+  expect(sql(`SELECT metrics_due_at FROM publication WHERE id = '${id}'`)[0]!.metrics_due_at).toBeNull()
+  await metricsSweep(request, publishedAt + 120 * DAY + 60_000)
+  expect(calls(handle, readPath)).toHaveLength(beforeMissing + 1)
 })
 
 test("YouTube's own icon, unrecoloured, marks the account, and a published Short links to its video on YouTube", async ({ page, request }) => {

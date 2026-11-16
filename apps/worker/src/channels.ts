@@ -385,6 +385,10 @@ export const disconnectStatements = (channelId: string, now: number, forget = fa
   // cut off another connection. Disconnect forgets the token instead.
   [
     stmt(`UPDATE channel SET status = ?3, credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1${forget ? FORGET_PROFILE : ""} WHERE id = ?1`, channelId, now, channelStep(null, "disconnected")),
+    ...(forget ? [
+      stmt("DELETE FROM channel_daily WHERE channel_id = ?1", channelId),
+      stmt("DELETE FROM publication_metric WHERE publication_id IN (SELECT id FROM publication WHERE channel_id = ?1)", channelId),
+    ] : []),
     stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", channelId, now),
     stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
     // Parked work with nothing public yet stops too; a later reconnect must not publish it.
