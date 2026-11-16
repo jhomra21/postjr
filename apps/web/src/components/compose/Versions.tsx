@@ -100,49 +100,55 @@ const VersionTabs = (props: {
   })
 
   // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. The row scrolls, its edge fading while more sits behind it. On touch a "+N" chip follows the row, beside it and never over a tab.
+  // The fade is drawn over the row, not a mask on it: a masked row is drawn as its own picture, and at a display scale such as 125% its words went soft until the mask came off.
   return (
     <div class="flex items-start gap-1.5">
-      <div
-        ref={watch}
-        role="tablist"
-        aria-label="Versions"
-        class={`flex min-w-0 flex-1 snap-x gap-1.5 overflow-x-auto px-1.5 pt-1 pb-1 [scrollbar-width:none] ${hidden() > 0 ? "[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]" : ""}`}
-        onScroll={measure}
-        onKeyDown={onKeyDown}
-      >
-        <button class={tabClass(props.copyId() === undefined)} type="button" role="tab" tabindex={current() === "all" ? 0 : -1} aria-selected={props.copyId() === undefined ? "true" : "false"} onClick={() => props.onTab("all")}>
-          Shared
-        </button>
-        <For each={props.channels}>
-          {(c) => (
-            <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" title={c.handle} tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
-              <Avatar channel={c} size="sm" decorative />
-              <span class="shrink-0">{NETWORK_LABELS[c.network]}</span>
-              <span class={shared().has(c.network) ? "min-w-0 truncate font-normal opacity-80" : "sr-only"}>{c.handle}</span>
-              <Show when={props.overrides[c.id] !== undefined || props.mediaOverrides[c.id] !== undefined}>
-                <span class="sr-only"> · </span>
-                <CustomMark />
-                <span class="font-normal">custom</span>
-              </Show>
-              <Show when={goesAsDraft(c, props)}><DraftMark /></Show>
-              <Show when={c.network === "tiktok" && tiktokIssues(props.tiktok[c.id], false).length > 0}>
-                <span class="sr-only"> · </span>
-                <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
-                <span class="font-normal text-rust-ink">needs choices</span>
-              </Show>
-              <Show when={(c.network === "youtube" && youtubeChoicesMissing(props.youtube[c.id]).length > 0) || (c.network === "pinterest" && pinterestIssues(props.pinterest[c.id]).length > 0)}>
-                <span class="sr-only"> · </span>
-                <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
-                <span class="font-normal text-rust-ink">needs choices</span>
-              </Show>
-              <Show when={c.network === "reddit" && redditIssues(props.reddit[c.id]).length > 0}>
-                <span class="sr-only"> · </span>
-                <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
-                <span class="font-normal text-rust-ink">needs choices</span>
-              </Show>
-            </button>
-          )}
-        </For>
+      <div class="relative min-w-0 flex-1">
+        <div
+          ref={watch}
+          role="tablist"
+          aria-label="Versions"
+          class="flex snap-x gap-1.5 overflow-x-auto px-1.5 pt-1 pb-1 [scrollbar-width:none]"
+          onScroll={measure}
+          onKeyDown={onKeyDown}
+        >
+          <button class={tabClass(props.copyId() === undefined)} type="button" role="tab" tabindex={current() === "all" ? 0 : -1} aria-selected={props.copyId() === undefined ? "true" : "false"} onClick={() => props.onTab("all")}>
+            Shared
+          </button>
+          <For each={props.channels}>
+            {(c) => (
+              <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" title={c.handle} tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
+                <Avatar channel={c} size="sm" decorative />
+                <span class="shrink-0">{NETWORK_LABELS[c.network]}</span>
+                <span class={shared().has(c.network) ? "min-w-0 truncate font-normal opacity-80" : "sr-only"}>{c.handle}</span>
+                <Show when={props.overrides[c.id] !== undefined || props.mediaOverrides[c.id] !== undefined}>
+                  <span class="sr-only"> · </span>
+                  <CustomMark />
+                  <span class="font-normal">custom</span>
+                </Show>
+                <Show when={goesAsDraft(c, props)}><DraftMark /></Show>
+                <Show when={c.network === "tiktok" && tiktokIssues(props.tiktok[c.id], false).length > 0}>
+                  <span class="sr-only"> · </span>
+                  <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
+                  <span class="font-normal text-rust-ink">needs choices</span>
+                </Show>
+                <Show when={(c.network === "youtube" && youtubeChoicesMissing(props.youtube[c.id]).length > 0) || (c.network === "pinterest" && pinterestIssues(props.pinterest[c.id]).length > 0)}>
+                  <span class="sr-only"> · </span>
+                  <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
+                  <span class="font-normal text-rust-ink">needs choices</span>
+                </Show>
+                <Show when={c.network === "reddit" && redditIssues(props.reddit[c.id]).length > 0}>
+                  <span class="sr-only"> · </span>
+                  <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
+                  <span class="font-normal text-rust-ink">needs choices</span>
+                </Show>
+              </button>
+            )}
+          </For>
+        </div>
+        <Show when={hidden() > 0}>
+          <span class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-background to-transparent" aria-hidden="true" />
+        </Show>
       </div>
       <Show when={hidden() > 0}>
         <button
