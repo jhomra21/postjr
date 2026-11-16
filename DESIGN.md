@@ -107,8 +107,9 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **Every attachment tile (media and notes) shows its Remove button at all times: a 24px disc with a close icon, 4px inside the tile's top right corner, with a hit area of 32px for a mouse and 44px for touch, labelled "Remove image 1". Remove is not repeated in the tile's tools, and it is never drawn in rust.**
   Why: Remove waited behind a tap on the tile, at the end of the alt-text and crop tools, so people could not see how to take a file off a post.
   <!-- 2026-11-14: "There should visibly be a way to delete it, not just hidden in the three dots" -->
-- **Scroll bars are thin, with no track and no arrow buttons: a 28% ink thumb on whatever is behind it, set once for every element in styles.css.**
+- **Scroll bars are a soft rounded thumb (22% ink, 40% on hover) inset 3px from the edge, with no track and no arrow buttons, set once for every element in styles.css, where a mouse points. Phones keep their own overlay bars.**
   Why: the system's white track and arrows drew a strip of another app down the side of every sand and cream panel.
+  <!-- 2026-11-16: "I don't like how the scroll bar looks." Chrome's thin bar still drew arrows and a square thumb. -->
   <!-- 2026-11-16: "can we have our own and not have the default? That looks horrible ... not the actual background for the bar, the white background, make it thinner" -->
 - **On a phone, New post is a 44px icon button in the top bar beside Search. Nothing floats over the content.**
   Why: a floating button covers row menus and states while the list scrolls.
