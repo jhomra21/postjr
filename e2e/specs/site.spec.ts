@@ -267,7 +267,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     await expect(privacy.getByRole("link", { name: "YouTube Terms of Service" })).toHaveAttribute("href", "https://www.youtube.com/t/terms")
     await expect(privacy.getByRole("link", { name: "your Google Account's permissions page" })).toHaveAttribute("href", "https://security.google.com/settings/security/permissions")
 
-    for (const stored of ["channel's id, handle, name and picture", "ids of the videos PostJr uploaded", "Disconnect", "revokes PostJr's access at Google", "within 30 days", "at least every 30 days"]) await expect(privacy).toContainText(stored)
+    for (const stored of ["channel's id, handle, name and picture", "ids of the videos PostJr uploaded", "Disconnect", "revokes PostJr's access at Google", "within 30 days", "checks each video every 30 days"]) await expect(privacy).toContainText(stored)
     await expect(privacy.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
     await expect(privacy).not.toContainText("whoever runs this PostJr")
 
