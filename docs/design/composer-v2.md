@@ -1,6 +1,6 @@
 # Composer v2
 
-Status: design only, no code changed. Written 2026-11-15 for a Sonnet worker to build in two batches.
+Status: built. Batch 1 is `8316a04`, batch 2 (media per reply) is `b60a2c5`, and the follow-ups are `0cb999e` and `132211d`. DESIGN.md carries the rules from section 4.5. Written 2026-11-15 for a Sonnet worker to build in two batches.
 
 Sources: the owner's brief (quoted in section 0), the three screenshots attached to it, and the code as it stands at `8d92d8c`. Line numbers are from that commit. The hill-climb render was not run for this spec; batch 1 starts by rendering the "before" shots (`HILL_LABEL=composer-before`).
 

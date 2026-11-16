@@ -1,6 +1,6 @@
 # Analytics: design
 
-Status: approved by the owner on 2026-11-15. Built: the wider counts, the schedule table, storage (migration 0055), the hourly sweep, reply-trigger reads that store numbers, followers from the health check (X, Bluesky, Mastodon, Instagram, YouTube), the REST API, MCP tools and CLI commands. Not built: the web UI (section 7), Threads and Reddit followers (Threads needs a separate insights call; Reddit's profile call has none), and Instagram views and saves (a separate insights call). The owner's decisions are under "Decisions" at the end. Sources: [analytics-networks.md](research/analytics-networks.md) (what each network's API gives and costs) and [analytics-postiz.md](research/analytics-postiz.md) (how Postiz does it).
+Status: approved by the owner on 2026-11-15. Built: the wider counts, the schedule table, storage (migration 0055), the hourly sweep, reply-trigger reads that store numbers, followers from the health check (X, Bluesky, Mastodon, Instagram, YouTube), the REST API, MCP tools and CLI commands. The web UI (section 7) is built too (`f36b5d3`) and went live on 2026-11-16. Not built: Threads and Reddit followers (Threads needs a separate insights call; Reddit's profile call has none), and Instagram views and saves (a separate insights call). The owner's decisions are under "Decisions" at the end. Sources: [analytics-networks.md](research/analytics-networks.md) (what each network's API gives and costs) and [analytics-postiz.md](research/analytics-postiz.md) (how Postiz does it).
 
 ## What Postiz does, and what goes wrong
 
