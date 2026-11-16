@@ -1,6 +1,37 @@
 # Billing and plan limits
 
-One plan: $29 a month, up to 6 connected accounts per workspace, a 7-day free trial with the card taken at the start and charged on day 7. A workspace gets the trial once. Payment runs through Stripe Checkout and the Stripe customer portal. PostJr calls Stripe's REST API with `fetch` (form-encoded) and keeps no card data.
+Three plans, each monthly or yearly, and a 7-day free trial on whichever plan is chosen, with the card taken at the start and charged on day 7. A workspace gets the trial once. Payment runs through Stripe Checkout and the Stripe customer portal. PostJr calls Stripe's REST API with `fetch` (form-encoded) and keeps no card data.
+
+## Plans
+
+The only copy of these numbers is `PLANS` in `packages/domain/src/billing.ts` (owner decision, 2026-11-16); the worker, web, CLI and MCP all read it.
+
+| Plan | Monthly | Yearly | Connected accounts | One post goes to at most | Post numbers refresh at most every |
+| --- | --- | --- | --- | --- | --- |
+| Starter | $29 | $279 | 6 | 6 accounts | 60 min |
+| Pro | $49 | $470 | 30 | 30 accounts | 15 min |
+| Agency | $99 | $950 | 100 | 100 accounts | 5 min |
+
+The plan limits connected accounts. Unlimited connections were rejected: every connected account costs API reads (see "What an account costs" below). Existing subscribers have no price on their row and stay Starter monthly; `choiceOf` treats a missing or unknown price as Starter monthly.
+
+### Changing plan
+
+Settings > Billing shows the three plans with a Monthly/Yearly switch. `POST /v1/billing/plan` (`{ plan, interval }`) updates the running Stripe subscription's one item to the new price (`POST /v1/subscriptions/:id`, `stripe.ts` `changeSubscriptionPrice`), with `payment_behavior=error_if_incomplete` so a declined card leaves the plan as it was (409, in words).
+
+- **Upgrade** (a higher plan): `proration_behavior=always_invoice`. The unused part of the old price is credited and the new one charged at once, so the new limits start with the payment.
+- **Downgrade or interval-only change**: Stripe's default, `create_prorations`. The credit lands on the next invoice and nothing is charged now. There was no reason in these docs to refund at once or to wait for the period's end, so the Stripe default stands.
+- **During the trial** nothing is charged: the plan changes at once and the trial end stays.
+- Refused with 409: billing off, exempt workspace, no running plan (`trialing` or `active`; start one with Checkout), `past_due` (fix the card first), a plan this PostJr does not sell, or the plan it is already on.
+- The row's `price_id` is written at once and confirmed by the `customer.subscription.updated` webhook (`price_id`, migration `0056_subscription_price.sql`).
+
+### What a downgrade does
+
+Nothing is disconnected and nothing already scheduled is cancelled.
+
+- Connecting a new account stays refused while connected accounts are at or above the new limit (`account_limit`).
+- One post may go to at most the plan's number of accounts, any subset of the connected ones. `requirePostAccounts` (`billing.ts`) refuses a post with more with `402 PlanRequired`, reason `post_limit`: "Your Starter plan sends a post to up to 6 accounts. Choose 6 or fewer, or upgrade." It runs wherever a post gets recipients: create, schedule, update with a schedule, and bulk create (per item), so web, REST, CLI and MCP are covered by the one API. Feeds only make drafts, so they reach it when a draft is scheduled. The composer shows the same words beside the send control before it is pressed (`planHold`).
+- A post already scheduled to more accounts than the new plan allows is left alone: it publishes to every recipient and its text can still be edited (the check runs only when an edit names recipients and a time). Cancelling work the person had set up, or sending to a subset nobody chose, would both surprise them.
+- A recurring series whose next occurrence would go to more accounts than the plan allows is **stopped** with a visible reason ("Your plan sends a post to up to 6 accounts and this one goes to 8. Repeat it again with fewer accounts, or upgrade."), not sent to some of them and not continued silently. The occurrence already scheduled still publishes.
 
 ## Switching it on
 
@@ -10,10 +41,29 @@ Billing is off while `STRIPE_SECRET_KEY` is unset: every workspace may do everyt
 | --- | --- | --- |
 | `STRIPE_SECRET_KEY` | secret | Stripe API key. Its presence is the switch. |
 | `STRIPE_WEBHOOK_SECRET` | secret | Signing secret of the endpoint `POST <APP_URL>/v1/billing/webhook`. |
-| `STRIPE_PRICE_ID` | plain | The recurring $29 price Checkout subscribes to. |
+| `STRIPE_PRICE_ID` | plain | Starter monthly ($29): the price subscribers already have. |
+| `STRIPE_PRICE_STARTER_YEARLY` | plain, optional | Starter yearly ($279). |
+| `STRIPE_PRICE_PRO_MONTHLY` | plain, optional | Pro monthly ($49). |
+| `STRIPE_PRICE_PRO_YEARLY` | plain, optional | Pro yearly ($470). |
+| `STRIPE_PRICE_AGENCY_MONTHLY` | plain, optional | Agency monthly ($99). |
+| `STRIPE_PRICE_AGENCY_YEARLY` | plain, optional | Agency yearly ($950). |
 | `BILLING_EXEMPT_WORKSPACES` | plain | Comma-separated workspace ids that are always entitled (the owner's own workspaces). |
 
+A plan whose price id is unset is not offered (`offered` in `GET /v1/billing`, and the web app hides it); a Checkout or change for it is refused with 409. Prices are one recurring item each, in the same currency.
+
 Create the webhook endpoint in the Stripe dashboard for: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`. Turn on the customer portal (cancel, update card) in the dashboard's portal settings.
+
+### What an account costs
+
+Reads are what a connected account costs PostJr, and X is the dearest network (prices from `docs/research/analytics-networks.md`, 2026-11-15: $0.010 per user read, $0.005 per post read). Every connected X account has one daily health check that reads one user: 30 × $0.010 = **$0.30 a month while it does nothing**. Each published post adds three post reads (`ANALYTICS.x`: 1, 7 and 30 days) = $0.015, so an account posting daily adds $0.45. Publishing itself is about $0.015 a post (`docs/self-hosting.md`), $0.45 at a post a day. Worst case below means every connected account is an X account; the other networks' reads are free or far cheaper.
+
+| Plan (at its account limit, all X) | Idle ($0.30 each) | Share of monthly price | Share of yearly price per month | A post a day on every account: reads only ($0.75 each) | Reads and publishing ($1.20 each) |
+| --- | --- | --- | --- | --- | --- |
+| Starter, 6 | $1.80 | 6% of $29 | 8% of $23.25 | $4.50 (16%) | $7.20 (25%) |
+| Pro, 30 | $9.00 | 18% of $49 | 23% of $39.17 | $22.50 (46%) | $36.00 (73%) |
+| Agency, 100 | $30.00 | 30% of $99 | 38% of $79.17 | $75.00 (76%) | $120.00 (121%) |
+
+Price per account is $4.83, $1.63 and $0.99 a month, while the idle cost per X account stays $0.30. The limits stand (owner decision) and idle accounts are profitable on every plan. The exposure is Agency with most accounts on X and posting daily: it passes the price. If that shows up in real use, cut the cost before the limit: read an idle X account's health every 3 days instead of daily ($0.30 becomes $0.10, Agency idle $10), or cap X accounts per plan. Post numbers are bounded already: X bills a post once per UTC day however often it is refreshed.
 
 ## Entitlement
 
@@ -28,7 +78,7 @@ One pure function, `entitlement(subscription, now)` in `packages/domain/src/bill
 | exempt workspace | always allowed |
 | billing off | always allowed |
 
-Refusals are `402 PlanRequired` with a plain `message` and a `reason` (`no_plan`, `past_due`, `canceled`, `account_limit`); nothing is changed. The 7th account is refused with "Your plan includes 6 accounts. Disconnect one to add another." (`account_limit`). Reconnecting an account already counted is never refused for the limit, and a disconnected account does not count.
+Refusals are `402 PlanRequired` with a plain `message` and a `reason` (`no_plan`, `past_due`, `canceled`, `account_limit`, `post_limit`); nothing is changed. On Starter the 7th account is refused with "Your Starter plan includes 6 accounts. Disconnect one to add another, or upgrade." (`account_limit`). Reconnecting an account already counted is never refused for the limit, and a disconnected account does not count.
 
 Not gated, on purpose: drafts, reading anything, copies already scheduled (the publisher keeps sending them, also after the grace), feed drafts, and everything already published, which is never touched.
 
@@ -36,7 +86,7 @@ Recurring series stop with the plan: while the workspace is refused (`past_due` 
 
 ## One trial per card
 
-When `checkout.session.completed` arrives for a subscription that began with a trial, PostJr reads the subscription's default card from Stripe (`GET /v1/subscriptions/:id?expand[]=default_payment_method`, `stripe.ts` `trialCardOf`) and keeps the SHA-256 of its fingerprint in `subscription.card_hash` (migration `0041_trial_card.sql`). If another workspace's row holds the same hash, PostJr cancels the new subscription at Stripe, marks the row `canceled` with `trial_refused = 1`, and `GET /v1/billing` says `trialRefused: true`. The Billing section then says "This card has already had a free trial. Start the plan to continue; you will be charged $29 today." The next Checkout has no trial and charges at once; paying clears `trialRefused`. A subscription with no trial is never compared. The card is only known after Stripe has it, so the person has been through Checkout once before this shows.
+When `checkout.session.completed` arrives for a subscription that began with a trial, PostJr reads the subscription's default card from Stripe (`GET /v1/subscriptions/:id?expand[]=default_payment_method`, `stripe.ts` `trialCardOf`) and keeps the SHA-256 of its fingerprint in `subscription.card_hash` (migration `0041_trial_card.sql`). If another workspace's row holds the same hash, PostJr cancels the new subscription at Stripe, marks the row `canceled` with `trial_refused = 1`, and `GET /v1/billing` says `trialRefused: true`. The Billing section then says "This card has already had a free trial. Choose a plan to continue; you are charged today." The next Checkout has no trial and charges at once; paying clears `trialRefused`. A subscription with no trial is never compared. The card is only known after Stripe has it, so the person has been through Checkout once before this shows.
 
 ## Where state comes from
 
@@ -44,8 +94,9 @@ Only verified webhooks write the `subscription` row (`apps/worker/src/billing-we
 
 ## API
 
-- `GET /v1/billing`: plan state and what it allows (web, CLI `postjr billing`, MCP `get_billing`; read-only there).
-- `POST /v1/billing/checkout`: `{ url }` of a Checkout session (subscription mode, `trial_period_days=7` only when the workspace has not had a trial, card always collected). 409 when billing is off, the workspace is exempt, or its plan is running.
+- `GET /v1/billing`: plan state and what it allows: `plan`, `interval`, `accountLimit`, `accountsUsed`, `metricsRefreshMinutes`, and `offered` (the plans and intervals this PostJr sells). Web, CLI `postjr billing status`, MCP `get_billing` (read-only there).
+- `POST /v1/billing/checkout`: `{ plan, interval }`, returns `{ url }` of a Checkout session for that price (subscription mode, `trial_period_days=7` only when the workspace has not had a trial, card always collected). An open Checkout is reused only for the same price; another choice opens a new one. 409 when billing is off, the workspace is exempt, its plan is running, or the plan is not sold. CLI: `postjr billing start <plan> --interval month|year`.
+- `POST /v1/billing/plan`: `{ plan, interval }`, changes the running subscription as described under "Changing plan" and returns the new status. CLI: `postjr billing change <plan> --interval month|year`. Not an MCP tool: the app directories' rules keep money movement out of tools (`docs/directories/claude.md`).
 - `POST /v1/billing/portal`: `{ url }` of the customer portal.
 - `POST /v1/billing/webhook`: Stripe only, no session.
 

@@ -68,7 +68,7 @@ At 100 posts a day, that's about 600 row writes a day, far inside D1's free limi
 
 - Every publication gains `metrics`: the latest values, `readAt`, and `nextReadAt` (null once reads have ended). The existing lists and `get` return it, so every MCP tool and CLI command that shows a post shows its numbers with no new tool.
 - `GET /v1/analytics?from&to&channelIds`: totals per account, the top posts by likes and by views, and the follower series. Agents get one call that answers "how did last week go?"
-- `POST /v1/publications/{id}/metrics/refresh` reads one post now and returns its numbers. It's limited to once per post per `PLAN.metricsRefreshMinutes` (60 on today's plan; a higher plan can lower it). A refresh too soon answers 429 with `retryAfter`. A refresh doesn't change the schedule. On X a second read of a post on the same UTC day costs nothing, so hourly refreshes add little.
+- `POST /v1/publications/{id}/metrics/refresh` reads one post now and returns its numbers. It's limited to once per post per the plan's `metricsRefreshMinutes` (60 on Starter, 15 on Pro, 5 on Agency; `PLANS` in `packages/domain/src/billing.ts`). A refresh too soon answers 429 with `retryAfter`. A refresh doesn't change the schedule. On X a second read of a post on the same UTC day costs nothing, so hourly refreshes add little.
 - Everything else reads D1. `readAt` tells the caller how old the numbers are.
 
 ### 7. Web
