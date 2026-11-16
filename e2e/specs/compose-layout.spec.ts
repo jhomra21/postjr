@@ -13,6 +13,7 @@
  * - the card grows a second divider or a row of controls of its own under the text, the media drifts away from its text, a tile has no visible Remove, or the message bar breaks into several lines
  * - the arrow keys, Home and End do nothing on the copy tabs, or every tab is a tab stop
  * - focusing a field low in a long thread scrolls the stage, so the title slides off the top and the canvas stops short of the bottom
+ * - on a phone, pressing a button while typing brings the send bar back mid-press, so a button under it (Add reply) takes the press and never the click
  */
 import { addAccounts, connectFake, createPost, customizeFor, expect, ownerState, postNowButton, scheduleAt, settled, test, unique } from "../support.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
@@ -58,6 +59,32 @@ test("typing in a note with six accounts' previews taller than the window leaves
   expect(stage.bottom).toBe(900)
   await expect(page.getByRole("heading", { level: 1, name: "New post" })).toBeInViewport()
   await page.screenshot({ path: test.info().outputPath("stage-long-thread-1440.png") })
+})
+
+test("on a phone, Add reply works when it sits where the send bar comes back as the reply field loses focus", async ({ page, request }) => {
+  const handle = unique("bar")
+  await connectFake(request, handle)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/compose")
+  await addAccounts(page, handle)
+  await page.getByLabel("Text", { exact: true }).fill("The first post")
+  const add = page.getByRole("button", { name: "Add reply" })
+  await add.click()
+  await page.locator("#thread-part-0").fill("Reply 1")
+
+  // Typing hides the bar; a window that ends just under Add reply puts it where the bar comes back.
+  const at = (await add.boundingBox())!
+  await page.setViewportSize({ width: 390, height: Math.round(at.y + at.height + 20) })
+  const bar = (await page.getByTestId("send-control").boundingBox())!
+  const button = (await add.boundingBox())!
+
+  expect(button.y + button.height / 2, "Add reply sits under the send bar's place").toBeGreaterThan(bar.y)
+  await expect(page.locator("#thread-part-0")).toBeFocused()
+
+  await add.click()
+
+  await expect(page.getByTestId("thread-part")).toHaveCount(2)
+  await expect(page.locator("#thread-part-1")).toBeFocused()
 })
 
 test("a new post and an edit share one composer under a page heading", async ({ page, request }) => {

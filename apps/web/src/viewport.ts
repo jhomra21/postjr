@@ -41,17 +41,41 @@ const isTextField = (element: EventTarget | null) =>
 
 /**
  * True while a field that takes typing has focus. On a phone that is when the keyboard is up or on its way, before
- * the visual viewport reports it. Driven by focus events, so nothing polls.
+ * the visual viewport reports it. Driven by focus and pointer events, so nothing polls.
+ *
+ * A press that takes focus from a field ends the focus only when it is released: whatever appears once focus is gone
+ * (the composer's send bar) would otherwise come up under the pointer mid-press and take the release, so the button
+ * pressed never got its click.
  */
 export const useTextFocus = () => {
   const [focused, setFocused] = createSignal(isTextField(document.activeElement))
-  const into = (event: FocusEvent) => setFocused(isTextField(event.target))
-  const out = (event: FocusEvent) => setFocused(isTextField(event.relatedTarget))
+  let pressing = false
+
+  const settle = (field: boolean) => {
+    if (field) setFocused(true)
+    else if (!pressing) setFocused(false)
+  }
+
+  const into = (event: FocusEvent) => settle(isTextField(event.target))
+  const out = (event: FocusEvent) => settle(isTextField(event.relatedTarget))
+  const down = () => void (pressing = true)
+
+  const up = () => {
+    pressing = false
+    setFocused(isTextField(document.activeElement))
+  }
+
   document.addEventListener("focusin", into)
   document.addEventListener("focusout", out)
+  document.addEventListener("pointerdown", down, true)
+  document.addEventListener("pointerup", up, true)
+  document.addEventListener("pointercancel", up, true)
   onCleanup(() => {
     document.removeEventListener("focusin", into)
     document.removeEventListener("focusout", out)
+    document.removeEventListener("pointerdown", down, true)
+    document.removeEventListener("pointerup", up, true)
+    document.removeEventListener("pointercancel", up, true)
   })
 
   return focused
