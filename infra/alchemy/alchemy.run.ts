@@ -162,7 +162,9 @@ export default Alchemy.Stack(
         SMTP_PORT: optional("SMTP_PORT"),
         SMTP_USER: optional("SMTP_USER"),
         SMTP_PASSWORD: optionalSecret("SMTP_PASSWORD"),
-        ...fake,
+        // Only the fake network's settings that are set: a deploy has none, and each empty binding counted toward Workers Free's 64 variables.
+        ...Object.fromEntries(Object.entries(fake).filter(([, value]) => value !== "")),
+
       },
     })
 
