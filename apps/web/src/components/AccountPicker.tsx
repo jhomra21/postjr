@@ -3,6 +3,7 @@ import { createEffect, createSignal, For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Avatar } from "./Account.tsx"
+import { DraftMark } from "./compose/DraftMark.tsx"
 import { Icon } from "./Icons.tsx"
 
 /** Chips a window's "To" row shows before the rest fold into one "+N"; the chips wrap to further lines until then. */
@@ -30,6 +31,8 @@ export const AccountPicker = (props: {
   /** Accounts that can publish now. */
   active: ReadonlyArray<Channel>
   selected: ReadonlyArray<Channel>
+  /** True for an account whose copy goes as a draft: its chip says "Draft". */
+  asDraft: (channel: Channel) => boolean
   groups: ReadonlyArray<{ group: Group; members: ReadonlyArray<string> }>
   onToggle: (id: string) => void
   onToggleGroup: (group: Group, members: ReadonlyArray<string>) => void
@@ -121,6 +124,7 @@ export const AccountPicker = (props: {
           <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card pr-1 pl-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
             <Avatar channel={channel} size="xs" decorative />
             <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
+            <Show when={props.asDraft(channel)}><DraftMark /></Show>
             <button
               class="inline-flex size-6 shrink-0 items-center justify-center rounded-field text-muted-foreground [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
               type="button"

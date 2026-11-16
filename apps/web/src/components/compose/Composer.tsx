@@ -6,6 +6,7 @@ import { MediaStrip } from "../canvas/MediaStrip.tsx"
 import { Icon } from "../Icons.tsx"
 import { PreviewColumn } from "../previews/PreviewColumn.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
+import { draftSummary, goesAsDraft } from "../../compose/as-draft.ts"
 import { needsMedia } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
 import type { Composer as ComposerSession } from "../../compose/session.ts"
@@ -59,6 +60,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
     copyId() !== undefined ||
     selectedChannels().some((c) => ["x", "tiktok"].includes(c.network) || [draft.overrides, draft.mediaOverrides, draft.xCommunity, draft.later].some((own) => own[c.id] !== undefined))
 
+  /** Which chosen accounts get a draft, from the same TikTok and YouTube choices the tabs and chips read. */
+  const drafts = () => draftSummary(selectedChannels(), draft)
+
   const sendControl = () => (
     <>
       {/* YouTube's API Services terms ask that the person is told, before they send, what posting to YouTube confirms. */}
@@ -71,7 +75,11 @@ export const Composer = (props: { composer: ComposerSession }) => {
       </Show>
       {/* The plan's limit is told before the person presses Post, not after a refusal. */}
       <Show when={planHold()}>{(words) => <p class="t-meta mb-2 text-foreground" role="status" data-testid="plan-hold">{words()}</p>}</Show>
+      <Show when={drafts().line}>
+        {(line) => <p class="t-meta mb-2 text-foreground wrap-anywhere" role="status" data-testid="draft-line"><i class="mr-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-hidden="true" />{line()}</p>}
+      </Show>
       <SendControl
+        asDraft={drafts().all}
         at={draft.at}
         repeat={draft.repeat}
         pending={publishing()}
@@ -91,7 +99,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       <div class="space-y-3 md:p-3">
         {/* Who gets it: on the text's 16px inset. */}
         <div class="px-4">
-          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
+          <AccountPicker active={active()} selected={selectedChannels()} asDraft={(c) => goesAsDraft(c, draft)} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
           {/* The group's text never lands on words already typed; with text in the draft it waits here as a choice. */}
           <Show when={offered()}>
             {(group) => (

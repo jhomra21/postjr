@@ -34,6 +34,8 @@ const shortQuick = (kind: QuickTime) => `${formatWeekday(new Date(quickTime(kind
  * It reads its own width, so a phone's bar and a 420px dock wrap the same way.
  */
 export const SendControl = (props: {
+  /** Every chosen account gets a draft: the labels say "draft" instead of posting. */
+  asDraft: boolean
   at: string
   repeat: RepeatDraft
   /** Publishing is in flight: a spinner covers the label until it answers. */
@@ -102,8 +104,8 @@ export const SendControl = (props: {
                     <span class="@max-[26rem]:sr-only">Pick a time…</span>
                   </PopoverTrigger>
                 </div>
-                <Button class="ml-auto @max-[34rem]:w-full" type="button" pending={props.pending} disabled={props.disabled} title={props.disabled ? props.reason : "Posts right now"} onClick={props.onPost}>
-                  Post now
+                <Button class="ml-auto @max-[34rem]:w-full" type="button" pending={props.pending} disabled={props.disabled} title={props.disabled ? props.reason : props.asDraft ? "Sends the draft right now" : "Posts right now"} onClick={props.onPost}>
+                  {props.asDraft ? "Send draft now" : "Post now"}
                 </Button>
               </>
             }
@@ -119,7 +121,7 @@ export const SendControl = (props: {
                 onClick={props.onSchedule}
               >
                 <span class="min-w-0 truncate">
-                  Schedule · <span data-testid="send-time">{slot(props.at)}<span class="font-normal @max-[22rem]:hidden">{` ${zoneName()}`}</span></span>
+                  {props.asDraft ? "Schedule draft" : "Schedule"} · <span data-testid="send-time">{slot(props.at)}<span class="font-normal @max-[22rem]:hidden">{` ${zoneName()}`}</span></span>
                 </span>
               </Button>
               <PopoverTrigger
@@ -170,7 +172,7 @@ export const SendControl = (props: {
                   props.onPost()
                 }}
               >
-                Post now instead
+                {props.asDraft ? "Send draft now instead" : "Post now instead"}
               </button>
               <button
                 class="t-meta rounded-field px-2.5 py-1 font-medium text-muted-foreground hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"

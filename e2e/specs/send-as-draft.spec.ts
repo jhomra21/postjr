@@ -21,7 +21,7 @@ import { Post } from "../../packages/domain/src/api.ts"
 import { TIKTOK_INBOX_UNAVAILABLE_SHORT } from "../../packages/domain/src/networks.ts"
 import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
-import { connectFake, expect, fakeFor, fakePosts, fakePostsOf, json, later, test, tick, unique, untilState } from "../support.ts"
+import { addAccounts, connectFake, createPost, expect, fakeFor, fakePosts, fakePostsOf, json, later, test, tick, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Locator, Page } from "../support.ts"
 
 const SHOTS = fileURLToPath(new URL("../results/send-as-draft/", import.meta.url))
@@ -228,7 +228,6 @@ test("Upload to YouTube as private uploads it private at its time and reads Priv
   await choose(page, row(page, back.id), "Upload to YouTube as private")
   await expect.poll(async () => (await copyOf(request, back.id, secondId)).sendsAsDraft).toBe(true)
   await expect(row(page, back.id).getByTestId("state-chip")).toHaveText("Scheduled · private")
-  await expect(row(page, back.id).getByTestId("state-chip")).toHaveText("Scheduled · private")
   await choose(page, row(page, back.id), "Publish on YouTube as public")
   await expect.poll(async () => (await copyOf(request, back.id, secondId)).sendsAsDraft).toBe(false)
 
@@ -247,4 +246,88 @@ test("Upload to YouTube as private uploads it private at its time and reads Priv
   await page.reload()
   await expect(item.getByTestId("post-summary")).toHaveText("Private on YouTube")
   await shot(page, "youtube-private-history-390")
+})
+
+/** The composer's own words for a copy that goes as a draft, from a post with one video and these accounts added in the page. */
+const composeWith = async (page: Page, request: APIRequestContext, body: string, ...handles: Array<string>) => {
+  const post = await createPost(request, body, [{ assetId: await clip(request), alt: "A test pattern" }])
+  await page.goto(`/posts/${post.id}`)
+  await addAccounts(page, ...handles)
+}
+
+const chipOf = (page: Page, handle: string) => page.getByTestId("to-row").locator("span.t-meta").filter({ hasText: handle }).first()
+
+test("a composer with one TikTok account says it goes as a draft on the chip, the tab, above the send control and on the button", async ({ page, request }) => {
+  const handle = unique("draft-compose-tt")
+  await connectVia(request, "tiktok", handle)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await composeWith(page, request, `One draft ${handle}`, handle)
+
+  // Direct posting first: nothing says draft.
+  const chip = page.getByTestId("to-row").getByTestId("draft-mark")
+  await expect(chip).toHaveCount(0)
+  await expect(page.getByTestId("draft-line")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Post now", exact: true })).toBeVisible()
+
+  await page.getByRole("tab", { name: new RegExp(handle) }).click()
+  await page.getByTestId("tiktok-settings").getByRole("radio", { name: "Send to your TikTok inbox as a draft" }).check()
+  // The shared view (the Shared tab), not the account's own: this is where a person looks.
+  await page.getByRole("tab", { name: "Shared" }).click()
+
+  await expect(page.getByTestId("to-row").getByTestId("draft-mark")).toHaveText("Draft")
+  await expect(page.getByRole("tablist", { name: "Versions" }).getByTestId("draft-mark")).toHaveText("Draft")
+  await expect(page.getByTestId("draft-line")).toHaveText(`@${handle} gets this as a TikTok draft`)
+  await expect(page.getByRole("button", { name: "Send draft now", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Post now", exact: true })).toHaveCount(0)
+  await page.screenshot({ path: `${SHOTS}composer-one-tiktok-draft-1440.png`, fullPage: true })
+
+  await page.getByRole("button", { name: "In 1 hour" }).click()
+  await expect(page.getByRole("button", { name: /^Schedule draft · / })).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}composer-one-tiktok-scheduled-draft-1440.png`, fullPage: true })
+
+  await page.setViewportSize({ width: 390, height: 900 })
+  await expect(page.getByTestId("draft-line")).toBeVisible()
+  await expect(page.getByTestId("to-row").getByTestId("draft-mark")).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Schedule draft · / })).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}composer-one-tiktok-scheduled-draft-390.png` })
+
+  // The marker follows the choice: back to a direct post, it goes.
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.getByRole("tab", { name: new RegExp(handle) }).click()
+  await page.getByTestId("tiktok-settings").getByRole("radio", { name: "Post to your profile" }).check()
+  await expect(page.getByTestId("draft-mark")).toHaveCount(0)
+  await expect(page.getByTestId("draft-line")).toHaveCount(0)
+})
+
+test("a mixed composer marks only the chips and tabs that go as drafts and counts them above the send control", async ({ page, request }) => {
+  const [tt, yt, plain] = [unique("draft-mix-tt"), unique("draft-mix-yt"), unique("draft-mix-fake")]
+  await connectVia(request, "tiktok", tt)
+  await connectVia(request, "youtube", yt)
+  await connectFake(request, plain)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await composeWith(page, request, `Mixed drafts ${tt}`, tt, yt, plain)
+
+  await page.getByRole("tab", { name: new RegExp(tt) }).click()
+  await page.getByTestId("tiktok-settings").getByRole("radio", { name: "Send to your TikTok inbox as a draft" }).check()
+  await page.getByRole("tab", { name: "Shared" }).click()
+  await expect(page.getByTestId("draft-line")).toHaveText(`1 of 3 accounts get a draft: @${tt} on TikTok`)
+
+  await page.getByRole("tab", { name: new RegExp(yt) }).click()
+  await page.getByRole("combobox", { name: "Who can see this YouTube Short" }).first().selectOption("private")
+  await page.getByRole("tab", { name: "Shared" }).click()
+  await expect(page.getByTestId("draft-line")).toHaveText(`2 of 3 accounts get a draft: @${tt} on TikTok, @${yt} on YouTube (private)`)
+
+  // The marker sits on the two draft chips and tabs, not on the plain account's.
+  await expect(page.getByTestId("to-row").getByTestId("draft-mark")).toHaveCount(2)
+  await expect(page.getByRole("tablist", { name: "Versions" }).getByTestId("draft-mark")).toHaveCount(2)
+  await expect(page.getByRole("tab", { name: new RegExp(plain) }).getByTestId("draft-mark")).toHaveCount(0)
+  await expect(chipOf(page, plain).getByTestId("draft-mark")).toHaveCount(0)
+  // A plain account still posts, so the control does not call the whole post a draft.
+  await expect(page.getByRole("button", { name: "Post now", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Send draft now" })).toHaveCount(0)
+  await page.screenshot({ path: `${SHOTS}composer-mixed-drafts-1440.png`, fullPage: true })
+
+  await page.setViewportSize({ width: 390, height: 900 })
+  await expect(page.getByTestId("draft-line")).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}composer-mixed-drafts-390.png` })
 })

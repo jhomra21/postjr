@@ -1,5 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { goesAsDraft } from "../../compose/as-draft.ts"
 import type { Draft } from "../../compose/draft.ts"
 import { NETWORK_LABELS } from "../../format.ts"
 import { Avatar } from "../Account.tsx"
@@ -7,6 +8,7 @@ import { tiktokIssues } from "../TikTokSettings.tsx"
 import { pinterestIssues } from "../PinterestSettings.tsx"
 import { redditIssues } from "../RedditSettings.tsx"
 import { youtubeChoicesMissing } from "../YouTubeSettings.tsx"
+import { DraftMark } from "./DraftMark.tsx"
 
 const tabClass = (on: boolean) =>
   `t-meta relative inline-flex h-8 [@media(hover:none)]:h-11 max-w-[280px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-field px-2.5 font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
@@ -122,6 +124,7 @@ const VersionTabs = (props: {
                 <CustomMark />
                 <span class="font-normal">custom</span>
               </Show>
+              <Show when={goesAsDraft(c, props)}><DraftMark /></Show>
               <Show when={c.network === "tiktok" && tiktokIssues(props.tiktok[c.id], false).length > 0}>
                 <span class="sr-only"> · </span>
                 <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
