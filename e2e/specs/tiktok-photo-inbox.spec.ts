@@ -234,7 +234,8 @@ test("a draft sent to the TikTok inbox ends sent to the inbox, never published, 
   await expect(panel.getByRole("group", { name: "TikTok choices" })).toHaveCount(0)
   await expect(panel.getByRole("combobox")).toHaveCount(0)
   await expect(page.getByRole("combobox", { name: "Who can see this TikTok post" })).toHaveCount(0)
-  const publish = page.getByRole("button", { name: "Post now", exact: true })
+  // Every chosen account gets a draft, so the button says so.
+  const publish = page.getByRole("button", { name: "Send draft now", exact: true })
   await expect(publish).toBeEnabled()
   await expect(page.getByTestId("issues")).toHaveCount(0)
   await panel.screenshot({ path: `${SHOTS}inbox.png` })
