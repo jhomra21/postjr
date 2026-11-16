@@ -31,7 +31,7 @@
 import { Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
 import { connectFake, createPost, json, schedule, tick, unique, untilState } from "../support.ts"
-import { dateKey, dayStart } from "../dates.ts"
+import { dateKey, dayInThisWeek, dayStart } from "../dates.ts"
 
 const block = (page: Page, postId: string) => page.locator(`[data-testid=calendar-post][data-post="${postId}"]`)
 const day = (page: Page, ms: number) => page.locator(`[data-testid=calendar-day][data-date="${dateKey(ms)}"]`)
@@ -99,7 +99,7 @@ test("Week: the hour lines, day heads and skeletons show at once, and the next w
   const handle = unique("loadw")
   const channel = await connectFake(request, handle)
   const post = await createPost(request, `Week arrives later ${handle}`)
-  await schedule(request, post.id, [channel.id], dayStart(1) + 10 * 3_600_000)
+  await schedule(request, post.id, [channel.id], dayInThisWeek() + 10 * 3_600_000)
 
   const release = await holdPosts(page)
   await page.goto("/calendar/week")
