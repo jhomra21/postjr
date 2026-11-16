@@ -7,6 +7,11 @@ import { ABUSE } from "../../packages/domain/src/abuse.ts"
 import { ANALYTICS_CRON, MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 
 const root = path.resolve(import.meta.dirname, "../..")
+
+const webAssetDirectory = process.env.E2E_MAP && process.env.E2E_WEB_ASSET_DIR
+  ? process.env.E2E_WEB_ASSET_DIR
+  : path.join(root, "apps/web/dist")
+
 const optional = (name: string) => Config.String(name).pipe(Config.withDefault(""))
 const optionalSecret = (name: string) => Config.Redacted(name).pipe(Config.withDefault(Redacted.make("")))
 
@@ -59,7 +64,7 @@ export default Alchemy.Stack(
     // The web build writes its id beside index.html; the Worker reports it so an open tab can tell it is running an older bundle. Empty before a build: no tab reloads.
     const buildId = yield* Effect.sync(() => {
       try {
-        return readFileSync(path.join(root, "apps/web/dist/build-id.txt"), "utf8").trim()
+        return readFileSync(path.join(webAssetDirectory, "build-id.txt"), "utf8").trim()
       } catch {
         return ""
       }
@@ -81,7 +86,7 @@ export default Alchemy.Stack(
       // The local cost meter keeps each request's number in an AsyncLocalStorage (apps/worker/src/meter.ts); no other run has the flag.
       compatibility: { date: "2026-10-01", flags: fake.FAKE_METER === "1" ? ["nodejs_als"] : undefined },
       assets: {
-        directory: path.join(root, "apps/web/dist"),
+        directory: webAssetDirectory,
         notFoundHandling: "single-page-application",
         // /assets/* so a missing build file is a 404 (apps/worker/src/index.ts), not the app's page under that path's year-long cache.
         runWorkerFirst: ["/api/*", "/v1/*", "/mcp", "/.well-known/*", "/l/*", "/privacy", "/terms", "/data-deletion", "/assets/*"],

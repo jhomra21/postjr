@@ -28,7 +28,12 @@ const config: Parameters<typeof defineConfig>[0] = {
   retries: 0,
   timeout: 90_000,
   expect: { timeout: 15_000 },
-  reporter: [["list"], ["html", { open: "never", outputFolder: `report${suffix}` }], ["json", { outputFile: `results/run${suffix}.json` }]],
+  reporter: [
+    ["list"],
+    ["html", { open: "never", outputFolder: `report${suffix}` }],
+    ["json", { outputFile: `results/run${suffix}.json` }],
+    ...(process.env.E2E_MAP ? [["./map-reporter.ts"] as const] : []),
+  ],
   use: {
     // A trace and a screenshot are for reading a failure; the screenshots a check needs, specs save themselves (designShot, outputPath).
     trace: "retain-on-failure",

@@ -5,7 +5,6 @@ import { existsSync, readFileSync } from "node:fs"
 import { appendFile, mkdir, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { relative, resolve } from "node:path"
-import { SourceMapConsumer } from "source-map-js"
 import { stopProcessTree } from "./process-tree.ts"
 import { ApiKey, Channel, Post, PublicationDetail } from "../packages/domain/src/api.ts"
 import { derivePasswordKey } from "../packages/domain/src/password.ts"
@@ -57,7 +56,7 @@ const coveragePages = new Set<Page>()
 const coverageSessions = new Map<Page, Awaited<ReturnType<BrowserContext["newCDPSession"]>>>()
 const mapRunTag = process.env.E2E_MAP_RUN_ID ?? "uninitialized"
 let activeSpec: string | undefined
-const sourceAssets = new Map<string, { map: SourceMapConsumer; lineStarts: number[]; sourceRoot: string }>()
+const sourceAssets = new Map<string, { sourceFiles: Array<string> }>()
 
 const sourceAsset = (filename: string, mapPath: string) => {
   const cached = sourceAssets.get(filename)
@@ -71,38 +70,15 @@ const sourceAsset = (filename: string, mapPath: string) => {
     sourceRoot: Schema.optional(Schema.String),
   }))(JSON.parse(mapContent))
 
-  const source = readFileSync(filename, "utf8")
-  const lineStarts = [0]
-
-  for (let index = 0; index < source.length; index += 1) {
-    if (source[index] === "\n") lineStarts.push(index + 1)
-  }
-
   const asset = {
-    map: new SourceMapConsumer(JSON.parse(mapContent)),
-    lineStarts,
-    sourceRoot: sourceMap.sourceRoot ?? "",
+    sourceFiles: sourceMap.sources.map((source) =>
+      relative(resolve(import.meta.dirname, ".."), resolve(import.meta.dirname, "../apps/web/dist/assets", sourceMap.sourceRoot ?? "", source)).replace(/\\/g, "/"),
+    ),
   }
 
   sourceAssets.set(filename, asset)
 
   return asset
-}
-
-const generatedPosition = (lineStarts: number[], offset: number) => {
-  let low = 0
-  let high = lineStarts.length - 1
-
-  while (low <= high) {
-    const middle = Math.floor((low + high) / 2)
-
-    if (lineStarts[middle]! <= offset) low = middle + 1
-    else high = middle - 1
-  }
-
-  const lineIndex = Math.max(high, 0)
-
-  return { line: lineIndex + 1, column: offset - lineStarts[lineIndex]! }
 }
 
 const beginCoverage = async (page: Page, spec: string) => {
@@ -125,9 +101,15 @@ const beginCoverage = async (page: Page, spec: string) => {
 const finishCoverage = async (page: Page, session: Awaited<ReturnType<BrowserContext["newCDPSession"]>>, spec: string) => {
   try {
     const { result } = await session.send("Profiler.takePreciseCoverage")
+    const loadedAssets = await page.evaluate(() => performance.getEntriesByType("resource").map((entry) => entry.name)).catch(() => [])
 
-    for (const script of result) {
-      const url = script.url
+    // Source maps identify modules per bundle, not which module callbacks ran; loaded bundles are the conservative unit.
+    const usedAssets = new Set([
+      ...result.filter((script) => script.functions.some((fn) => fn.ranges.some((range) => range.count > 0))).map((script) => script.url),
+      ...loadedAssets,
+    ])
+
+    for (const url of usedAssets) {
 
       if (!url.includes("/assets/") || !url.includes("localhost")) continue
 
@@ -140,22 +122,11 @@ const finishCoverage = async (page: Page, session: Awaited<ReturnType<BrowserCon
 
       const asset = sourceAsset(filename, mapPath)
 
-      for (const fn of script.functions) {
-        if (!fn.ranges.some((range) => range.count > 0)) continue
-
-        const offset = fn.ranges[0]?.startOffset ?? 0
-        const original = asset.map.originalPositionFor(generatedPosition(asset.lineStarts, offset))
-
-        if (original.source) {
-          const sourcePath = resolve(import.meta.dirname, "../apps/web/dist/assets", asset.sourceRoot, original.source)
-          const sourceFile = relative(resolve(import.meta.dirname, ".."), sourcePath).replace(/\\/g, "/")
-
-          if (sourceFile.startsWith("apps/web/src/")) {
-            coverageResult.set(sourceFile, (coverageResult.get(sourceFile) ?? new Set()).add(spec))
-          }
+      for (const sourceFile of asset.sourceFiles) {
+        if (sourceFile.startsWith("apps/web/src/")) {
+          coverageResult.set(sourceFile, (coverageResult.get(sourceFile) ?? new Set()).add(spec))
         }
       }
-
     }
   } finally {
     await session.detach().catch(() => {})
@@ -238,6 +209,8 @@ export const test = playwrightTest.extend<{ coverage: void }, { workerStack: voi
       const part = [...coverageResult].flatMap(([file, specs]) => [...specs].map((spec) => ({ file, spec })))
 
       if (part.length) await appendFile(`${import.meta.dirname}/results/map-worker-${mapRunTag}-${testInfo.workerIndex}.jsonl`, `${JSON.stringify(part)}\n`)
+
+      if (activeSpec) await appendFile(`${import.meta.dirname}/results/map-specs-${mapRunTag}-${testInfo.workerIndex}.jsonl`, `${JSON.stringify(activeSpec)}\n`)
 
       coverageResult.clear()
       activeSpec = undefined
