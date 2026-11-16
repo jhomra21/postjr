@@ -16,6 +16,7 @@ import { Input } from "../ui/input.tsx"
 import type { MenuAction } from "./ActionMenu.tsx"
 import { isLive, isMarkable } from "./DeletePost.tsx"
 import { PostActions } from "./PostActions.tsx"
+import { PostNumbers } from "./PostNumbers.tsx"
 import { PartCount } from "./PartCount.tsx"
 import { PostThumb } from "./PostThumb.tsx"
 import { RepeatMark } from "./RepeatMark.tsx"
@@ -72,6 +73,8 @@ export const PostEntry = (props: {
   /** Parts of the post's thread; more than one adds a quiet "1/3" to the footer. */
   readonly parts?: number
   readonly meta?: JSX.Element
+  /** The post's numbers (`PostNumbers`): after the time at a wide row's footer, with the accounts on a narrow one. */
+  readonly numbers?: JSX.Element
   readonly accounts?: ReadonlyArray<AccountChannel>
   /** The post's state in words. */
   readonly badge?: JSX.Element
@@ -95,6 +98,7 @@ export const PostEntry = (props: {
           <div data-part="toggle">{props.toggle}</div>
         </div>
         <div data-part="meta">{props.meta}<PartCount parts={props.parts ?? 1} /></div>
+        <div data-part="numbers">{props.numbers}</div>
       </div>
       <div data-part="actions" class="relative z-10 items-center gap-2">{props.actions}</div>
       <div data-part="detail">{props.children}</div>
@@ -224,6 +228,8 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
 
   const extras = (
     <>
+      {/* A copy of several is a line, so its numbers sit under it; a post's one copy shows them in its row's footer. */}
+      <Show when={!single()}><div class="pl-1.5"><PostNumbers network={p().network} metrics={p().metrics} /></div></Show>
       <Show when={p().betweenParts}><p class="t-meta mt-1 text-muted-foreground" data-testid="parts-status" data-essential>{partsStatus(p())}</p></Show>
       <Show when={p().partsNote}>{(note) => <p class="t-meta mt-1 text-ochre-ink" data-testid="parts-note" data-essential>{note()}</p>}</Show>
       <Show when={p().partCount > 1}>
@@ -307,6 +313,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
               <RepeatMark series={p().series} words />
             </>
           }
+          numbers={<PostNumbers network={p().network} metrics={p().metrics} />}
           accounts={[props.accountOf(p())]}
           badge={<Badge variant={STATE_BADGES[shownState(p())]} data-testid="post-summary" data-essential>{stageLabel(p())}</Badge>}
           actions={p().state === "failed" ? undefined : actions()}

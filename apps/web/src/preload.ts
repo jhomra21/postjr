@@ -1,6 +1,6 @@
 import type { RoutePreloadFunc } from "@solidjs/router"
-import { getGroups, getHasCopies, getLatestPost, getPost, getPostsPage, getPublications, getPublicationsBetween, getPublicationsPage, HISTORY_STATES } from "./api.ts"
-import { calendarRange } from "./format.ts"
+import { getAnalytics, getGroups, getHasCopies, getLatestPost, getPost, getPostsPage, getPublications, getPublicationsBetween, getPublicationsPage, HISTORY_STATES } from "./api.ts"
+import { calendarRange, readDays } from "./format.ts"
 import { FIRST_RUN_DISMISSED_KEY, readStored } from "./storage.ts"
 
 /*
@@ -35,8 +35,15 @@ export const preloadHistory: RoutePreloadFunc = () => {
 }
 
 export const preloadAccounts: RoutePreloadFunc = () => {
+  void getAnalytics(7)
   void getGroups()
   void getPublications("published")
+}
+
+export const preloadAnalytics: RoutePreloadFunc = ({ location }) => {
+  // SAFETY: the page types `search.days` the same way; a repeated ?days= is an array there too, which readDays reads as the default.
+  const { days } = location.query as { days?: string | ReadonlyArray<string> }
+  void getAnalytics(readDays(days))
 }
 
 /** A new post reads no post; an edit reads the post, and the composer reads the groups. */

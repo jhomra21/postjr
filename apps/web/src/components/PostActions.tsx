@@ -2,9 +2,10 @@ import type { Publication } from "@postjr/domain/api"
 import type { JSX } from "@solidjs/web"
 import { useNavigate } from "@solidjs/router"
 import { createSignal, For, Show } from "solid-js"
-import { api, messageWithProblems } from "../api.ts"
+import { ANALYTICS } from "@postjr/domain/networks"
+import { api, ApiError, messageWithProblems } from "../api.ts"
 import { copyPost } from "../copyPost.ts"
-import { excerpt, fixLabel, formatDateTime, toLocalInput } from "../format.ts"
+import { excerpt, fixLabel, formatDateTime, formatWait, toLocalInput } from "../format.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
@@ -13,6 +14,21 @@ import { ActionMenu, byLabel, type MenuAction } from "./ActionMenu.tsx"
 import { deleteAction, DeletePostDialog } from "./DeletePost.tsx"
 
 const failedToast = (title: string) => (cause: unknown) => void toast({ title, description: messageWithProblems(cause) })
+
+const useIdSet = () => {
+  const [ids, setIds] = createSignal<ReadonlySet<string>>(new Set())
+
+  return [ids, (id: string, on: boolean) => setIds((all) => new Set(on ? [...all, id] : [...all].filter((other) => other !== id)))] as const
+}
+
+/** A refresh refused as too soon says when to try again; any other refusal says its reason (the network did not answer, the post is gone). */
+const refreshFailed = (cause: unknown) =>
+  cause instanceof ApiError && cause.status === 429
+    ? void toast({ title: "Numbers were read recently", description: `Try again in ${formatWait(cause.retryAfter ?? 3600)}.` })
+    : failedToast("Could not refresh numbers")(cause)
+
+/** Whether a copy's numbers can be read from its network now. */
+const readable = (c: Publication) => c.state === "published" && c.deletion !== "deleted" && ANALYTICS[c.network] !== undefined
 
 const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
   const [at, setAt] = createSignal(toLocalInput(props.dueAt))
@@ -84,9 +100,9 @@ export const PostActions = (props: {
   const [moving, setMoving] = createSignal(false)
   const [confirming, setConfirming] = createSignal(false)
   const [cancelling, setCancelling] = createSignal(false)
-  // Each failed copy keeps its own pending mark: retrying one never clears another's.
-  const [retrying, setRetrying] = createSignal<ReadonlySet<string>>(new Set())
-  const markRetrying = (id: string, on: boolean) => setRetrying((ids) => new Set(on ? [...ids, id] : [...ids].filter((other) => other !== id)))
+  // Each copy keeps its own pending mark: retrying or refreshing one never clears another's.
+  const [retrying, markRetrying] = useIdSet()
+  const [refreshing, markRefreshing] = useIdSet()
   const [duplicating, setDuplicating] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
   const navigate = useNavigate()
@@ -144,6 +160,14 @@ export const PostActions = (props: {
     return [
       { label: "Open", href: `/posts/${first().postId}` },
       ...(live && ofCopy ? [{ label: "View post", href: live.externalUrl!, external: true }] : []),
+      ...(ofCopy ? props.copies.filter(readable) : []).map((c, _, all): MenuAction => ({
+        label: all.length > 1 ? `Refresh numbers for ${c.handle}` : "Refresh numbers",
+        pending: refreshing().has(c.id),
+        onSelect: () => {
+          markRefreshing(c.id, true)
+          void api.refreshMetrics(c.id).catch(refreshFailed).finally(() => markRefreshing(c.id, false))
+        },
+      })),
       ...(ofCopy ? failed() : []).flatMap((c): ReadonlyArray<MenuAction> => {
         const many = failed().length > 1
 

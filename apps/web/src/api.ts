@@ -18,6 +18,8 @@ export class ApiError extends Error {
     message: string,
     /** Per-field or per-channel problems from a 422. */
     readonly problems: Record<string, ReadonlyArray<string>> = {},
+    /** On a 429: seconds until a retry can succeed. */
+    readonly retryAfter?: number,
   ) {
     super(message)
   }
@@ -59,7 +61,7 @@ const run = async <A, E>(call: (client: Client) => Effect.Effect<A, E>, keepaliv
   const { problem } = outcome
 
   if (problem.kind === "network") throw new NetworkError(problem.message)
-  throw new ApiError(problem.kind === "api" ? problem.status : 500, problem.message, problem.kind === "api" ? { ...problem.problems } : {})
+  throw new ApiError(problem.kind === "api" ? problem.status : 500, problem.message, problem.kind === "api" ? { ...problem.problems } : {}, problem.kind === "api" ? problem.retryAfter : undefined)
 }
 
 /** A save is sent with keepalive when its body fits the browser's limit. */
@@ -204,6 +206,19 @@ export const getUpcoming = kept(
   UPCOMING,
 )
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The stored numbers for the posts published in the last `days` days, every account. The range is cut from the clock when the
+ * read starts, so the cache key is the period alone; a post that publishes meanwhile refetches it (events.ts).
+ */
+export const getAnalytics = kept((days: number) => {
+  const now = Date.now()
+
+  // `to` is exclusive: a minute past now keeps a post that went out this second.
+  return run((c) => c.analytics.get({ query: { from: now - days * DAY_MS, to: now + 60_000 } }))
+}, "analytics")
+
 export const getGroups = kept((): Promise<ReadonlyArray<Group>> => run((c) => c.groups.list()), "groups")
 
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
@@ -309,6 +324,8 @@ export const api = {
   },
   resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
     mutate(CONTENT, () => run((c) => c.publications.resolve({ params: { id }, payload: resolution }))),
+  /** Reads the copy's numbers from its network now. A 429 carries `retryAfter`; the lists that draw numbers refetch on success. */
+  refreshMetrics: (id: string) => mutate([...CONTENT, "analytics"], () => run((c) => c.publications.refreshMetrics({ params: { id } }))),
   deletePublication: (id: string) => mutate(CONTENT, () => run((c) => c.publications.delete({ params: { id } }))),
   markDeleted: (id: string) => mutate(CONTENT, () => run((c) => c.publications.markDeleted({ params: { id } }))),
   deleteFromNetworks: (input: typeof DeleteFromNetworksInput.Type) =>

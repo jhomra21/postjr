@@ -3,7 +3,7 @@ import { lazy } from "solid-js"
 import { reloadForMissingChunk } from "./build.ts"
 import { Agenda } from "./pages/Agenda.tsx"
 import { NotFound } from "./pages/NotFound.tsx"
-import { preloadAccounts, preloadAgenda, preloadCalendar, preloadCompose, preloadHistory } from "./preload.ts"
+import { preloadAccounts, preloadAgenda, preloadAnalytics, preloadCalendar, preloadCompose, preloadHistory } from "./preload.ts"
 import { retryRead } from "./retry.ts"
 
 // The Agenda is where `/` lands, so it ships in the main bundle. The rest load on first visit; hovering or focusing a link starts the load and the data read.
@@ -16,6 +16,7 @@ const recoverMissingChunk = (failure: Error) => {
 const page = <T>(load: () => Promise<T>) => () => retryRead(load).catch(recoverMissingChunk)
 
 const Accounts = lazy(page(() => import("./pages/Accounts.tsx")), { export: "Accounts" })
+const Analytics = lazy(page(() => import("./pages/Analytics.tsx")), { export: "Analytics" })
 const Calendar = lazy(page(() => import("./pages/Calendar.tsx")), { export: "Calendar" })
 const ComposePage = lazy(page(() => import("./pages/Compose.tsx")), { export: "ComposePage" })
 const History = lazy(page(() => import("./pages/History.tsx")), { export: "History" })
@@ -46,6 +47,7 @@ export const Router = createRouter({
     // One route: a new draft's first save moves it to /posts/:id without remounting the composer.
     { path: ["/compose", "/posts/:id"], component: ComposePage, preload: preloadCompose },
     { path: "/history", component: History, preload: preloadHistory },
+    { path: "/analytics", component: Analytics, preload: preloadAnalytics },
     { path: "/accounts", component: Accounts, preload: preloadAccounts },
     { path: "/channels", component: redirect("/accounts") },
     { path: "/settings", component: Settings },

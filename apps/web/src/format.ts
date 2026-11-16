@@ -50,6 +50,46 @@ export const formatAgo = (ms: number, now = Date.now()) => {
   return formatDateTime(ms)
 }
 
+/** A wait in plain words: "a minute", "12 minutes", "1 hour". */
+export const formatWait = (seconds: number) => {
+  const minutes = Math.ceil(seconds / 60)
+
+  if (minutes <= 1) return "a minute"
+
+  if (minutes < 60) return `${minutes} minutes`
+  const hours = Math.ceil(minutes / 60)
+
+  return `${hours} ${hours === 1 ? "hour" : "hours"}`
+}
+
+const compact = new Intl.NumberFormat(undefined, { notation: "compact" })
+
+/** A count that may be large: "842", "1.2K", "3.4M". */
+export const formatCount = (n: number) => compact.format(n)
+
+const signed = new Intl.NumberFormat(undefined, { signDisplay: "exceptZero" })
+
+/**
+ * An account's followers from its daily points, oldest first: "1,204 followers · +12 in 7 days". The change is from the first point to the
+ * last and names the days between them, so a series that only began two days ago says "in 2 days". Null when there is no point.
+ */
+export const followersText = (points: ReadonlyArray<{ readonly day: string; readonly followers: number }>) => {
+  const first = points[0]
+  const last = points.at(-1)
+
+  if (!first || !last) return null
+  const now = `${last.followers.toLocaleString()} ${last.followers === 1 ? "follower" : "followers"}`
+  const days = Math.round((Date.parse(last.day) - Date.parse(first.day)) / 86_400_000)
+
+  return days < 1 ? now : `${now} · ${last.followers === first.followers ? "no change" : signed.format(last.followers - first.followers)} in ${days} ${days === 1 ? "day" : "days"}`
+}
+
+/** The periods the Analytics page offers, in days. */
+export const ANALYTICS_PERIODS = [7, 30, 90] as const
+
+/** The period a `?days=` names; anything else is the middle one. */
+export const readDays = (value: string | ReadonlyArray<string> | undefined) => ANALYTICS_PERIODS.find((days) => String(days) === value) ?? 30
+
 /** "Mar 10 – 16" inside a month, "Mar 30 – Apr 5" across two; the order of day and month follows the locale. */
 export const formatDayRange = (first: Date, last: Date) => dayMonth.formatRange(first, last)
 

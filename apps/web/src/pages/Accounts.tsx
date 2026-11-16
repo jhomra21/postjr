@@ -2,7 +2,7 @@ import type { Channel, Group } from "@postjr/domain/api"
 import { accountHint, RECONNECT_NOTICE_MS } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { api, getChannels, getGroups, getHealth, getPublications, getUpcoming } from "../api.ts"
+import { api, getAnalytics, getChannels, getGroups, getHealth, getPublications, getUpcoming } from "../api.ts"
 import { Account, Avatar } from "../components/Account.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
 import { NO_FILTER, saveFilter } from "../components/CalendarFilter.tsx"
@@ -13,7 +13,7 @@ import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { TelegramConnect } from "../components/TelegramConnect.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, excerpt, formatAgo, formatDateTime, formatDayMonth, isScheduled, comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks } from "../format.ts"
+import { channelName, excerpt, followersText, formatAgo, formatDateTime, formatDayMonth, isScheduled, comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -56,10 +56,11 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
   )
 }
 
-const WEEK = 7 * 24 * 60 * 60 * 1000
+const WEEK_DAYS = 7
+const WEEK = WEEK_DAYS * 24 * 60 * 60 * 1000
 
-/** `lastPost` is when the account's newest published copy went out, when the page has one; `failed` counts its copies that failed in the last week. */
-const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) => {
+/** `lastPost` is when the account's newest published copy went out, when the page has one; `failed` counts its copies that failed in the last week; `followers` is its daily follower count over the last week. */
+const Row = (props: { channel: Channel; lastPost?: number; failed?: number; followers?: ReadonlyArray<{ readonly day: string; readonly followers: number }> }) => {
   const { busy, error, run } = useAction()
   const [bluesky, setBluesky] = createSignal(false)
   const [telegram, setTelegram] = createSignal(false)
@@ -111,6 +112,10 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
 
   const activity = () => <Show when={health()}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
 
+  // What a broken connection last read is out of date, so it says nothing.
+  const followers = () => (broken() ? null : followersText(props.followers ?? []))
+  const followersLine = () => <Show when={followers()}>{(text) => <span data-testid="account-followers">{text()}</span>}</Show>
+
   // The calendar keeps its filter in this browser, so the link sets it to this account before it opens.
   const showScheduled = () => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })
 
@@ -143,12 +148,14 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
             <span data-essential class="font-medium text-ochre-ink" data-testid="account-reconnect-by">Reconnect by {formatDayMonth(new Date(c().reconnectBy!))}</span>
           </Show>
           <Show when={!narrow() && !broken()}>{!props.failed && activity()}{scheduledLink()}</Show>
+          <Show when={!narrow()}>{followersLine()}</Show>
         </p>
-        <Show when={narrow() && (props.failed || (!broken() && (health() !== null || scheduled().length > 0)))}>
+        <Show when={narrow() && (props.failed || followers() || (!broken() && (health() !== null || scheduled().length > 0)))}>
           <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
             {failedLink()}
             <Show when={!broken() && !props.failed}>{activity()}</Show>
             <Show when={!broken() && scheduled().length > 0}><span>{scheduled().length} scheduled</span></Show>
+            {followersLine()}
           </p>
         </Show>
       </Account>
@@ -535,6 +542,9 @@ export const Accounts = () => {
 
   // Failed copies per account in the last week, among the latest page of failed copies.
   const failed = createMemo(() => getPublications("failed"))
+  // One read of the stored numbers gives every account's follower series.
+  const analytics = createMemo(() => getAnalytics(WEEK_DAYS))
+  const followers = createMemo(() => new Map(analytics().followers.map((f) => [f.channelId, f.points])))
 
   const failedWeek = createMemo(() => {
     const since = Date.now() - WEEK
@@ -582,7 +592,7 @@ export const Accounts = () => {
           <div class="min-w-0 space-y-8">
             <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
               <ul class="divide-y divide-rule overflow-hidden card-surface">
-                <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} failed={failedWeek().get(c().id)} />}</For>
+                <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} failed={failedWeek().get(c().id)} followers={followers().get(c().id)} />}</For>
               </ul>
             </Show>
             <Show when={groups().length > 0}><Groups groups={groups()} channels={channels()} /></Show>

@@ -7,7 +7,7 @@ import { refresh, setLive } from "./freshness.ts"
 import { departed, toast } from "./ui/toast.tsx"
 
 /** What a publication event can change. */
-const KEYS = ["publications", "post", "posts", "channels", "groups", "review", "billing"]
+const KEYS = ["publications", "post", "posts", "channels", "groups", "review", "billing", "analytics"]
 
 /** After a reconnect or a return to the tab anything may have failed meanwhile, including the sidebar's "me" and "health": all of it refetches, so failed areas recover together. */
 const RECOVER = [...KEYS, "me", "health"]
@@ -38,7 +38,7 @@ const isBuild = Schema.is(Build)
 const IN_FLIGHT_KEYS = [...IN_FLIGHT_LISTS, "post", "posts", "review"]
 
 /** A copy that was scheduled again, or that settled: any publication list can gain or lose it. */
-const SETTLED_KEYS = ["publications", "post", "posts", "review"]
+const SETTLED_KEYS = ["publications", "post", "posts", "review", "analytics"]
 
 /** A copy that failed, went unconfirmed or published may have turned its channel to needing a reconnect (a failed deletion does so on a published one). */
 const CHANNEL_KEYS = [...SETTLED_KEYS, "channels"]

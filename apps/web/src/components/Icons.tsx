@@ -5,6 +5,7 @@ const PATHS = {
   agenda: () => <><path d="M3 4h10M3 8h10M3 12h7" /><circle cx="1.8" cy="4" r=".6" /><circle cx="1.8" cy="8" r=".6" /><circle cx="1.8" cy="12" r=".6" /></>,
   compose: () => <><path d="M9.5 3.5 12.5 6.5 6 13H3v-3z" /><path d="M2.5 14.5h11" /></>,
   history: () => <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2.2 1.3" /></>,
+  analytics: () => <path d="M3.5 13V8.5M8 13V3M12.5 13V6" />,
   settings: () => <><path d="M2.5 5h11M2.5 11h11" /><circle cx="6" cy="5" r="1.6" fill="var(--color-background)" /><circle cx="10" cy="11" r="1.6" fill="var(--color-background)" /></>,
   menu: () => <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
   more: () => <><circle cx="3.5" cy="8" r=".9" /><circle cx="8" cy="8" r=".9" /><circle cx="12.5" cy="8" r=".9" /></>,

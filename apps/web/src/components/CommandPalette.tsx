@@ -146,6 +146,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
       },
       { id: "new-post", group: "Go to", label: "New post", icon: "compose", ...go("/compose") },
       { id: "history", group: "Go to", label: "History", icon: "history", ...go("/history") },
+      { id: "analytics", group: "Go to", label: "Analytics", icon: "analytics", ...go("/analytics") },
       { id: "accounts", group: "Go to", label: "Accounts", icon: "accounts", ...go("/accounts") },
       { id: "settings", group: "Go to", label: "Settings", icon: "settings", ...go("/settings") },
       ...recent.map((post): Command => {

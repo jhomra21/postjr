@@ -22,6 +22,7 @@ const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]>
   ["/calendar", "Calendar", "calendar"],
   ["/agenda", "Agenda", "agenda"],
   ["/history", "History", "history"],
+  ["/analytics", "Analytics", "analytics"],
   ["/accounts", "Accounts", "accounts"],
   ["/settings", "Settings", "settings"],
 ]

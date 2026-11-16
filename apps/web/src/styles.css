@@ -399,7 +399,7 @@ nav:not([data-own-current]) a[data-active] svg {
  * A post row's anatomy (components/PublicationItem.tsx `PostEntry`). The parts are `lead`, `thumb`, `title`, `foot`, `actions` and `detail`;
  * `foot` is one cluster under the words, left-aligned at every width: the `state`, 12px, the `accounts` (or the `toggle`, which is the
  * account stack as a button, so a row has one or the other), then `meta` (the time, the repeat mark). Only `actions` sits at the right
- * edge. The words stop at 72ch. A row picks its layout by its own width, not the screen's. Narrow: a header line (lead, actions) and then
+ * edge; `numbers` (`PostNumbers`) follows the time. The words stop at 72ch. A row picks its layout by its own width, not the screen's. Narrow: a header line (lead, actions) and then
  * the words; a row with no lead puts the actions beside the words. Wide: lead, words, picture, then the actions track at the far right.
  * The state and the accounts never wrap apart: when they do not fit one line the account block shrinks first, and its handle drops to a
  * line of its own inside it. Narrow, a footer with both a `meta` and a cluster is two lines: the state and the `meta`, then the
@@ -529,6 +529,23 @@ nav:not([data-own-current]) a[data-active] svg {
       [data-part="toggle"] {
         order: 3;
         flex-basis: 100%;
+      }
+    }
+    /* With numbers the second line is the accounts and then the numbers, which wrap together: the break keeps them off the state's line, and the accounts stop filling the line so the numbers can follow them. */
+    [data-part="foot"]:has(> [data-part="numbers"]:not(:empty)):has(> [data-part="meta"]:not(:empty)) {
+      &::after {
+        content: "";
+        order: 2;
+        flex-basis: 100%;
+        height: 0;
+        margin-top: -4px;
+      }
+      > [data-part="numbers"] {
+        order: 3;
+      }
+      [data-part="accounts"],
+      [data-part="toggle"] {
+        flex-basis: auto;
       }
     }
     [data-slot="entry-grid"]:has([data-part="lead"]:empty) {
