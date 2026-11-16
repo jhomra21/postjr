@@ -17,6 +17,7 @@ interface Playbook {
   /** The one-line outcome on the index card. */
   readonly outcome: string
   readonly card: readonly [headline: string, line: string]
+  readonly imageAlt: string
   readonly sources: ReadonlyArray<Source>
   /** The sections after the byline and before Sources. */
   readonly body: string
