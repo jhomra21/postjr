@@ -85,9 +85,23 @@ const beginCoverage = async (page: Page, spec: string) => {
   if (!process.env.E2E_MAP || coveragePages.has(page)) return
 
   coveragePages.add(page)
-  const session = await page.context().newCDPSession(page)
-  await session.send("Profiler.enable")
-  await session.send("Profiler.startPreciseCoverage", { callCount: true, detailed: true })
+  let session: Awaited<ReturnType<BrowserContext["newCDPSession"]>> | undefined
+
+  try {
+    session = await page.context().newCDPSession(page)
+    await session.send("Profiler.enable")
+    await session.send("Profiler.startPreciseCoverage", { callCount: true, detailed: true })
+  } catch (error) {
+    coveragePages.delete(page)
+
+    if (session) await session.detach().catch(() => {})
+
+    if (page.isClosed() || String(error).includes("Target.attachToTarget")) return
+
+    throw error
+  }
+
+  if (!session) return
   coverageSessions.set(page, session)
 
   const originalClose = page.close.bind(page)
@@ -210,7 +224,9 @@ export const test = playwrightTest.extend<{ coverage: void }, { workerStack: voi
 
       if (part.length) await appendFile(`${import.meta.dirname}/results/map-worker-${mapRunTag}-${testInfo.workerIndex}.jsonl`, `${JSON.stringify(part)}\n`)
 
-      if (activeSpec) await appendFile(`${import.meta.dirname}/results/map-specs-${mapRunTag}-${testInfo.workerIndex}.jsonl`, `${JSON.stringify(activeSpec)}\n`)
+      if (activeSpec && testInfo.status !== "skipped") {
+        await appendFile(`${import.meta.dirname}/results/map-specs-${mapRunTag}-${testInfo.workerIndex}.jsonl`, `${JSON.stringify(activeSpec)}\n`)
+      }
 
       coverageResult.clear()
       activeSpec = undefined
