@@ -103,6 +103,11 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  /* Thin bars with no track or arrows: the system's white track and arrow buttons sat on sand and cream panels like a strip of another app. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-foreground) 28%, transparent) transparent;
+  }
   /* One focus ring for keyboard focus; fields draw their own on the border. */
   :focus-visible {
     outline: 2px solid var(--color-ring);
