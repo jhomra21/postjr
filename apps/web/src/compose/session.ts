@@ -5,7 +5,8 @@ import { Array as Arr } from "effect"
 import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
-import { ApiError, getChannels, getGroups } from "../api.ts"
+import { postLimitMessage } from "@postjr/domain/billing"
+import { ApiError, getBilling, getChannels, getGroups } from "../api.ts"
 import { dropTargetAt } from "../canvas/gestures.ts"
 import { type StageHandle } from "../components/canvas/Stage.tsx"
 import { isDraft, isMarkable } from "../components/DeletePost.tsx"
@@ -162,7 +163,16 @@ export const createComposer = (props: ComposerProps) => {
   /** Images and videos may share the list only when every network it goes to takes them together (Instagram's carousel). */
   const mixedMedia = (part: number) => holding(part).length > 0 && holding(part).every((c) => rulesOf(c).mixedMedia === true)
 
-  const blocked = () => selectedChannels().some((c) => issuesOf(c, draft).length > 0)
+  /** The plan's refusal of this many accounts, known before Post is pressed; shown beside the send control. Drafts keep any number. */
+  const billing = createMemo(() => getBilling())
+
+  const planHold = () => {
+    const { accountLimit, plan } = billing()
+
+    return accountLimit !== null && selectedChannels().length > accountLimit ? postLimitMessage(plan) : undefined
+  }
+
+  const blocked = () => planHold() !== undefined || selectedChannels().some((c) => issuesOf(c, draft).length > 0)
 
   const toggle = (id: string) =>
     setDraft((d) => {
@@ -509,6 +519,8 @@ export const createComposer = (props: ComposerProps) => {
   /** Why Publish is off, in words, or undefined while it is on. */
   const holdup = () => {
     if (selectedChannels().length === 0) return "Choose an account to post to."
+
+    if (planHold()) return planHold()
     const first = blockers()[0]
 
     return first ? `${first.channel.handle}: ${first.issue}` : undefined
@@ -605,7 +617,7 @@ export const createComposer = (props: ComposerProps) => {
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, waitingForMedia, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput: (input: HTMLInputElement) => pickFor(input, pickPart()), edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
-    addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, onOpenTime, issues, holdup, everywhere, copies, markable, shortLinks, deleting, setDeleting,
+    addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, onOpenTime, issues, holdup, planHold, everywhere, copies, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setYouTube, setPinterest, setReddit, setAlt, removeMedia, offered, setOffered, useStarting,
     bodyInput: () => bodyInput, mediaFull, openFilePicker,

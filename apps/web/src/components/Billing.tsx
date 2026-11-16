@@ -1,5 +1,5 @@
 import type { BillingStatus } from "@postjr/domain/api"
-import { DAY_MS, PLAN } from "@postjr/domain/billing"
+import { DAY_MS, PLANS, TRIAL_DAYS } from "@postjr/domain/billing"
 import type { JSX } from "@solidjs/web"
 import { useLocation } from "@solidjs/router"
 import { createMemo, Errored, Show } from "solid-js"
@@ -8,13 +8,12 @@ import { formatDayShort } from "../format.ts"
 import { useAction } from "../form.ts"
 import { Button } from "../ui/button.tsx"
 import { PageBody, PageHeader } from "./PageHeader.tsx"
+import { PlanPicker } from "./PlanPicker.tsx"
 import { SettingRow, SettingsCard } from "./SettingsCard.tsx"
 
 type Billing = BillingStatus
 
 export const BILLING_HREF = "/settings?section=billing"
-
-const PRICE = `$${PLAN.priceCents / 100}`
 
 /** The link a refused connect or schedule shows beside its plain message. */
 export const BillingLink = () => <a class="t-meta text-primary underline underline-offset-3 hover:text-primary-hover" href={BILLING_HREF}>Open Billing</a>
@@ -62,40 +61,32 @@ export const ActionError = (props: { readonly error: string | null; readonly ref
 /** The charge line: the day the card is charged when a trial comes first, today when the workspace had its trial already. */
 const chargeLine = (b: Billing) =>
   b.trialRefused
-    ? `This card has already had a free trial. Start the plan to continue; you will be charged ${PRICE} today.`
+    ? "This card has already had a free trial. Choose a plan to continue; you are charged today."
     : b.trialAvailable
-      ? `Card required; you are charged ${PRICE} on ${formatDayShort(Date.now() + PLAN.trialDays * DAY_MS)} unless you cancel.`
-      : `Your free trial was already used; you are charged ${PRICE} today.`
+      ? `Card required; your first charge is on ${formatDayShort(Date.now() + TRIAL_DAYS * DAY_MS)} unless you cancel.`
+      : "Your free trial was already used; you are charged today."
 
-const Plan = () => (
-  <p class="t-body">
-    {PLAN.name} · {PRICE} per month · up to {PLAN.accounts} accounts
-  </p>
-)
-
-const StartButton = (props: { readonly billing: Billing; readonly size?: "lg" }) => {
-  const checkout = useLeave(api.startCheckout)
+/** The plan the workspace is on, as one line; Starter until it has started one. */
+const Plan = (props: { readonly billing: Billing }) => {
+  const plan = () => PLANS[props.billing.plan]
+  const cents = () => (props.billing.interval === "year" ? plan().yearlyCents : plan().monthlyCents)
 
   return (
-    <div class="space-y-2">
-      <Button size={props.size} pending={checkout.busy()} onClick={checkout.leave}>
-        {props.billing.trialAvailable ? `Start your ${PLAN.trialDays}-day free trial` : `Subscribe for ${PRICE} a month`}
-      </Button>
-      <ActionError error={checkout.error()} />
-    </div>
+    <p class="t-body" data-testid="billing-plan">
+      {plan().name} · ${cents() / 100} per {props.billing.interval} · up to {plan().accounts} accounts
+    </p>
   )
 }
 
-/** The step a workspace without a plan sees: the plan, what it costs and when, and the one button to Checkout. */
+/** The step a workspace without a plan sees: the plans, what they cost and when, and a button to Checkout on each. */
 const TrialStep = (props: { readonly billing: Billing }) => (
   <>
-    <PageHeader title={`Start your ${PLAN.trialDays}-day free trial`} narrow />
-    <PageBody narrow>
-      <section class="card space-y-4" aria-labelledby="trial-plan">
-        <h2 class="t-head" id="trial-plan">{PLAN.name} plan</h2>
-        <Plan />
+    <PageHeader title={`Start your ${TRIAL_DAYS}-day free trial`} narrow="rail" />
+    <PageBody template="rail">
+      <section class="space-y-4" aria-labelledby="trial-plan">
+        <h2 class="t-head" id="trial-plan">Choose a plan</h2>
+        <PlanPicker billing={props.billing} mode="start" />
         <p class="t-meta text-muted-foreground">{chargeLine(props.billing)}</p>
-        <StartButton billing={props.billing} size="lg" />
       </section>
     </PageBody>
   </>
@@ -177,27 +168,34 @@ export const BillingCard = () => {
   const finishing = () => billing().status === "incomplete" || (billing().status === "none" && new URLSearchParams(location.search).get("checkout") === "success")
 
   return (
-    <SettingsCard id="billing" heading="billing-heading" title="Billing" help="One plan for the whole workspace.">
-      <SettingRow compact label="Plan">
-        <Plan />
-      </SettingRow>
+    <SettingsCard id="billing" heading="billing-heading" title="Billing" help="Your plan covers the whole workspace.">
+      <Show when={managed()}>
+        <SettingRow compact label="Plan">
+          <Plan billing={billing()} />
+        </SettingRow>
+      </Show>
       <SettingRow compact label="Status">
         <p class="t-body" data-testid="billing-status">{statusLine(billing(), finishing())}</p>
       </SettingRow>
       <SettingRow compact label="Accounts">
         <p class="t-body" data-testid="billing-accounts">
-          {billing().accountsUsed} of {billing().accountLimit ?? PLAN.accounts} used
+          {billing().accountsUsed} of {billing().accountLimit ?? PLANS[billing().plan].accounts} used
         </p>
       </SettingRow>
       <Show when={billing().enabled && !billing().exempt && !finishing()}>
-        <SettingRow compact label={managed() ? "Manage" : "Start"} help={managed() ? "Change your card, see invoices or cancel." : chargeLine(billing())}>
-          <Show when={managed()} fallback={<StartButton billing={billing()} />}>
+        <Show when={billing().status !== "past_due"}>
+          <SettingRow label={managed() ? "Change plan" : "Choose a plan"} help={managed() ? "Upgrades start now. Switching between monthly and yearly is prorated." : chargeLine(billing())}>
+            <PlanPicker billing={billing()} mode={managed() ? "change" : "start"} />
+          </SettingRow>
+        </Show>
+        <Show when={managed()}>
+          <SettingRow compact label="Manage" help="Change your card, see invoices or cancel.">
             <div class="space-y-2">
               <Button variant="secondary" pending={portal.busy()} onClick={portal.leave}>Manage billing</Button>
               <ActionError error={portal.error()} />
             </div>
-          </Show>
-        </SettingRow>
+          </SettingRow>
+        </Show>
       </Show>
     </SettingsCard>
   )

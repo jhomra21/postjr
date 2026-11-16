@@ -26,7 +26,7 @@ const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
 export const Composer = (props: { composer: ComposerSession }) => {
   const {
     toggleNote, draft, setDraft, files, error, refused, busy, publishing, setTab, mediaFull, blocked, toggle, toggleGroup, pickInput, save, onOpenTime,
-    narrow, selectedChannels, copyId, removeItem, addToStrip, inPost, togglePost, setOverride, slashMenu, issues, holdup, markable, shortLinks,
+    narrow, selectedChannels, copyId, removeItem, addToStrip, inPost, togglePost, setOverride, slashMenu, issues, holdup, planHold, markable, shortLinks,
     active, targets, setFileInput, keyboard, useOwnMedia, shareOwnMedia, setTikTok, setYouTube, setPinterest, setReddit, timeLater, addMediaFor, offered, setOffered, useStarting,
   } = props.composer
 
@@ -69,6 +69,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
           <a class="link" href="https://www.youtube.com/howyoutubeworks/policies/community-guidelines/" target="_blank" rel="noopener noreferrer">Community Guidelines</a>.
         </p>
       </Show>
+      {/* The plan's limit is told before the person presses Post, not after a refusal. */}
+      <Show when={planHold()}>{(words) => <p class="t-meta mb-2 text-foreground" role="status" data-testid="plan-hold">{words()}</p>}</Show>
       <SendControl
         at={draft.at}
         repeat={draft.repeat}
