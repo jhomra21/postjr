@@ -1,5 +1,6 @@
 import { BUILD_HEADER } from "@postjr/domain/api"
 import { Effect, Predicate, Schema } from "effect"
+import { TestTimings } from "./test-timings.ts"
 import { handleWebhook } from "./billing-webhook.ts"
 import { auth, resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
@@ -122,6 +123,19 @@ const testAlarm = async (request: Request) => {
   return Response.json(await events.testAlarm(Schema.decodeUnknownSync(TestAlarm)(await request.json()).time))
 }
 
+/** POST sets the caller's workspace's waits (test-timings.ts), replacing any set before; GET says whether nothing the workspace owns can still run. */
+const testTimingsRoute = async (request: Request) => {
+  const caller = await Effect.runPromise(resolveCaller(request.headers))
+
+  if (!caller) return new Response("Sign in first.", { status: 401 })
+  const events = env.EVENTS.getByName(caller.workspaceId)
+
+  if (request.method === "GET") return Response.json({ idle: await events.idle() })
+  await events.setTestTimings(Schema.decodeUnknownSync(TestTimings)(await request.json()))
+
+  return Response.json({ set: true })
+}
+
 /**
  * A build file, or a 404 nobody keeps. Files are named by content, so a missing one belongs to another version: a deploy
  * still reaching this location, or a page from an older release. The single-page fallback would answer with the app's
@@ -187,6 +201,8 @@ const handlers = {
     if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/check" && request.method === "POST") return testCheck(request)
 
     if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/alarm" && (request.method === "GET" || request.method === "POST")) return testAlarm(request)
+
+    if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/timings" && (request.method === "GET" || request.method === "POST")) return testTimingsRoute(request)
 
     if (pathname.startsWith("/v1/")) return withBuild(withRetryAfter(apiHandler.handler(request)))
 

@@ -7,6 +7,7 @@ import { env, type Env } from "./env.ts"
 import { checkDueFeeds } from "./feed-check.ts"
 import { meterObject, meterStorage } from "./meter.ts"
 import { catchUp, type ChangedRow, HELD_SQL, MIN_GAP_MS } from "./publisher/due.ts"
+import type { TestTimings } from "./test-timings.ts"
 import { emitDeleted, emitPublications, EVENT_STATES } from "./webhook-events.ts"
 
 /** What the browser hears: one publication changed, a post was deleted, or a reviewer commented or decided. It refetches; D1 stays the source of truth. */
@@ -35,6 +36,8 @@ const alarmRetryMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_ALARM_RETRY_MS ? N
 
 /** Storage key of the count of failed alarms in a row. */
 const FAILURES_KEY = "alarmFailures"
+
+const TEST_TIMINGS_KEY = "testTimings"
 
 /**
  * Longer than any request takes from arming to its commit. A wake-up armed
@@ -166,13 +169,44 @@ export class WorkspaceEvents extends DurableObject<Env> {
     return this.#storage.getAlarm()
   }
 
+  /** Local end-to-end runs only: sets the waits of this workspace (see test-timings.ts), replacing any set before. */
+  async setTestTimings(timings: TestTimings): Promise<void> {
+    if (!this.env.FAKE_PROVIDER_URL) throw new Error("setTestTimings is for local end-to-end runs")
+    await this.#storage.put(TEST_TIMINGS_KEY, timings)
+  }
+
+  /** The waits set by setTestTimings; nothing is set in production, where it is never called. */
+  async testTimings(): Promise<TestTimings> {
+    return (await this.#storage.get<TestTimings>(TEST_TIMINGS_KEY)) ?? {}
+  }
+
+  /**
+   * Local end-to-end runs only: whether nothing this workspace owns can still run. True when the alarm is unarmed or armed for later
+   * and no copy is claimed or publishing, none waits on a look or check that is already due, and no deletion is pending. Work armed
+   * for a later time is future work, which a spec moves to with the alarm routes.
+   */
+  async idle(): Promise<boolean> {
+    if (!this.env.FAKE_PROVIDER_URL) throw new Error("idle is for local end-to-end runs")
+    const now = Date.now()
+    const alarm = await this.#storage.getAlarm()
+
+    if (alarm !== null && alarm <= now) return false
+
+    const busy = await this.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND (
+         state IN ('claimed', 'publishing') OR deletion = 'pending' OR (state IN ('processing', 'unconfirmed') AND next_check_at <= ?2))`,
+    ).bind(this.ctx.id.name, now).first<{ n: number }>()
+
+    return busy?.n === 0
+  }
+
   async #run(now: number): Promise<void> {
     const workspaceId = this.ctx.id.name
 
     if (!workspaceId) return console.error("workspace alarm without a name")
 
     try {
-      const { changed, next } = await Effect.runPromise(catchUp(now, workspaceId))
+      const { changed, next } = await Effect.runPromise(catchUp(now, workspaceId, await this.testTimings()))
       // What the sweep ended (an expired unconfirmed copy, a stuck publish) is told to the owner's endpoints like any other ending.
       await Effect.runPromise(emitEndings(changed))
       // Publications are claimed and queued above, so the feed reads below, which take seconds, never delay one.
@@ -189,7 +223,7 @@ export class WorkspaceEvents extends DurableObject<Env> {
       await this.#storage.put(FAILURES_KEY, failures)
 
       if (failures >= ALARM_GIVE_UP_AFTER) return console.error(`workspace alarm failed ${failures} times in a row; it waits for the daily run`, error)
-      const wait = Math.min(alarmRetryMs() * 2 ** (failures - 1), ALARM_RETRY_MAX_MS)
+      const wait = Math.min(((await this.testTimings()).alarmRetryMs ?? alarmRetryMs()) * 2 ** (failures - 1), ALARM_RETRY_MAX_MS)
       console.error(`workspace alarm failed ${failures} times in a row; trying again in ${Math.round(wait / 1000)} seconds`, error)
       await this.#wakeBy(now + wait)
     }

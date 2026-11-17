@@ -11,6 +11,7 @@ import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { withChannelLease } from "./publisher/lease.ts"
 import { transition } from "./publisher/transitions.ts"
+import { testTimings } from "./test-timings.ts"
 
 /** The one switch for Meta's networks: the owner sets META_APPS_LIVE=true after app review. e2e/start-worker.ts sets it for local runs. */
 export const metaLive = env.META_APPS_LIVE === "true"
@@ -25,9 +26,9 @@ const telegramSeen = (chatId: string, sinceMs: number) =>
     (rows) => rows.map((r) => ({ messageId: r.message_id, groupId: r.group_id, textKey: r.text_key })),
   )
 
-export const registry = adapters({
+const buildRegistry = (fakeTimeoutMs: number | undefined) => adapters({
   fakeProviderUrl: env.FAKE_PROVIDER_URL,
-  fakeTimeoutMs: env.FAKE_PROVIDER_TIMEOUT_MS ? Number(env.FAKE_PROVIDER_TIMEOUT_MS) : undefined,
+  fakeTimeoutMs,
   threads: metaLive && env.THREADS_APP_ID && env.THREADS_APP_SECRET ? { id: env.THREADS_APP_ID, secret: env.THREADS_APP_SECRET } : undefined,
   instagram: metaLive && env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
     ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET, configId: env.INSTAGRAM_CONFIG_ID }
@@ -43,13 +44,29 @@ export const registry = adapters({
   reddit: env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET ? { id: env.REDDIT_CLIENT_ID, secret: env.REDDIT_CLIENT_SECRET, username: env.REDDIT_USERNAME || "postjr" } : undefined,
 })
 
-export const adapterFor = (network: Network) => {
-  const adapter = registry.get(network)
+export const registry = buildRegistry(env.FAKE_PROVIDER_TIMEOUT_MS ? Number(env.FAKE_PROVIDER_TIMEOUT_MS) : undefined)
+
+/** Local end-to-end runs only: the registries a workspace's own provider timeout asks for, built once per value. */
+const timeoutRegistries = new Map<number, typeof registry>()
+
+export const adapterFor = (network: Network, providerTimeoutMs?: number) => {
+  let set = registry
+
+  if (providerTimeoutMs !== undefined) {
+    set = timeoutRegistries.get(providerTimeoutMs) ?? buildRegistry(providerTimeoutMs)
+    timeoutRegistries.set(providerTimeoutMs, set)
+  }
+
+  const adapter = set.get(network)
 
   if (!adapter) throw new Error(`No adapter for ${network}`)
 
   return adapter
 }
+
+/** The adapter for a channel's network, with its workspace's provider timeout when a local end-to-end run set one (test-timings.ts). */
+export const adapterOf = (channel: Pick<ChannelRow, "network" | "workspace_id">) =>
+  Effect.map(testTimings(channel.workspace_id), (t) => adapterFor(channel.network, t.providerTimeoutMs))
 
 export interface ChannelRow {
   readonly id: string

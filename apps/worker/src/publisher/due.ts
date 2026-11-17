@@ -6,6 +6,7 @@ import { ulid } from "ulid"
 import { stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { advanceSeries } from "../series.ts"
+import type { TestTimings } from "../test-timings.ts"
 import { WEBHOOK_ATTEMPT_LEASE_MS, WEBHOOK_MAX_ATTEMPTS } from "@postjr/domain/webhook"
 import { HELD_SQL } from "./held.ts"
 import { type Message, QUEUE_BATCH } from "./messages.ts"
@@ -25,14 +26,15 @@ const WEBHOOK_SWEEP_LIMIT = 50
 /** Production always uses RECONCILE_SETTLE_MS and RECONCILE_EVERY_MS; only an instance wired to the fake network can shorten both. */
 const fakeReconcileMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_RECONCILE_MS ? Number(env.FAKE_RECONCILE_MS) : null)
 
+/** The three waits below take the workspace's test timings first (test-timings.ts); with none set, the environment's and then production's apply. */
 /** How long after an answer was lost the first look waits. */
-export const settleMs = () => fakeReconcileMs() ?? RECONCILE_SETTLE_MS
+export const settleMs = (t: TestTimings = {}) => t.reconcileMs ?? fakeReconcileMs() ?? RECONCILE_SETTLE_MS
 
 /** How long an unconfirmed copy is looked at before it ends as failed. */
-export const patienceMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_UNCONFIRMED_PATIENCE_MS ? Number(env.FAKE_UNCONFIRMED_PATIENCE_MS) : UNCONFIRMED_PATIENCE_MS)
+export const patienceMs = (t: TestTimings = {}) => t.unconfirmedPatienceMs ?? (env.FAKE_PROVIDER_URL && env.FAKE_UNCONFIRMED_PATIENCE_MS ? Number(env.FAKE_UNCONFIRMED_PATIENCE_MS) : UNCONFIRMED_PATIENCE_MS)
 
 /** How long after a look that learned nothing the next one waits. */
-export const lookEveryMs = () => fakeReconcileMs() ?? RECONCILE_EVERY_MS
+export const lookEveryMs = (t: TestTimings = {}) => t.reconcileMs ?? fakeReconcileMs() ?? RECONCILE_EVERY_MS
 
 /**
  * Soonest an alarm re-arms after running: a workspace with more than
@@ -100,7 +102,7 @@ const EXPIRED_MESSAGE = "PostJr could not confirm for 2 days whether this post w
  * The lease sweeps repeat the publication_lease index's own predicate, which
  * SQLite needs before it uses a partial index; without it they scan the table.
  */
-const sweepStatements = (now: number, workspaceId?: string) => {
+const sweepStatements = (now: number, workspaceId: string | undefined, timings: TestTimings) => {
   /** Binds the statement's own parameters, then the workspace as the next one when scoped. */
   const scoped = (sql: string, ...params: Array<unknown>) =>
     workspaceId ? stmt(sql.replace("{scope}", `AND workspace_id = ?${params.length + 1}`), ...params, workspaceId) : stmt(sql.replace("{scope}", ""), ...params)
@@ -120,12 +122,12 @@ const sweepStatements = (now: number, workspaceId?: string) => {
     stuck: scoped(
       `${unconfirm.set}, updated_at = ?1, error_message = 'The publisher stopped before recording a result.', next_check_at = ?2, unconfirmed_since = ?1
        WHERE state IN ('claimed', 'publishing') AND ${unconfirm.from} AND lease_until < ?1 {scope} RETURNING ${RETURNED}`,
-      now, now + settleMs(),
+      now, now + settleMs(timings),
     ),
     expired: scoped(
       `${expire.set}, updated_at = ?1, error_code = 'unconfirmed_expired', error_message = ?3, content_rejected = 0
        WHERE ${expire.from} AND unconfirmed_since <= ?2 {scope} RETURNING ${RETURNED}`,
-      now, now - patienceMs(), EXPIRED_MESSAGE,
+      now, now - patienceMs(timings), EXPIRED_MESSAGE,
     ),
     stalled: scoped(
       `UPDATE publication SET deletion = 'failed', error_code = 'deletion_stalled', error_message = 'Deleting did not finish. Try again.', updated_at = ?1
@@ -196,10 +198,10 @@ const nextDeadlineStatement = (workspaceId: string) =>
  * batch, and queues the work. For one workspace it also returns when to wake
  * next: now again when the claim hit its limit, so the rest drains.
  */
-export const catchUp = (now: number, workspaceId?: string) =>
+export const catchUp = (now: number, workspaceId?: string, timings: TestTimings = {}) =>
   Effect.gen(function* () {
     const token = ulid()
-    const sweep = sweepStatements(now, workspaceId)
+    const sweep = sweepStatements(now, workspaceId, timings)
 
     // The order is the statements' meaning: the attempts are closed before their rows move, and expiry runs before the overdue looks.
     const results = yield* Effect.promise(() =>

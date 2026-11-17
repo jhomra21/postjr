@@ -3,7 +3,7 @@ import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs, RATE
 import { type Counts, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
 import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
-import { adapterFor, applyChannelEvent, channelById, type ChannelRow, checkWithFreshCredentials, freshCredentials } from "../channels.ts"
+import { adapterFor, adapterOf, applyChannelEvent, channelById, type ChannelRow, checkWithFreshCredentials, freshCredentials } from "../channels.ts"
 import { all, batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce, armBefore } from "../events.ts"
@@ -12,6 +12,7 @@ import { metricRow, readDueMetrics } from "../metrics.ts"
 import { removeWhenDeleted } from "../post-deletion.ts"
 import { PUBLICATION_SELECT, partsOf, type PublicationRow, snapshotOf } from "../publications.ts"
 import { sentText } from "../short-links.ts"
+import { testTimings } from "../test-timings.ts"
 import { attempt as attemptWebhook } from "../webhook-delivery.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, MAX_DELAY_SECONDS, type Message } from "./messages.ts"
@@ -132,11 +133,8 @@ const failPublication = (id: string, attemptId: string, code: string, message: s
  * write whose answer was lost can still be committing: "nothing there yet" is not "never posted". The look comes from the row's
  * own deadline (next_check_at); `lookLater` also queues it, so it runs on time.
  */
-const toUnconfirmed = (id: string, attemptId: string, message: string) => {
-  const now = Date.now()
-
-  return move("unconfirm", id, { attempt: attemptId }, "error_message = ?4, next_check_at = ?5, unconfirmed_since = ?3", truncate(message), now + settleMs())
-}
+const toUnconfirmed = (id: string, attemptId: string, message: string, settle: number) =>
+  move("unconfirm", id, { attempt: attemptId }, "error_message = ?4, next_check_at = ?5, unconfirmed_since = ?3", truncate(message), Date.now() + settle)
 
 /**
  * Queues the look at an unconfirmed copy for when it is due; the sweep sends it again if this message is lost, and for waits longer
@@ -257,9 +255,10 @@ const record = (row: PublicationRow, channel: ChannelRow, version: number, attem
 /** Ends the attempt as ambiguous and parks the copy as unconfirmed; the look comes after the settle wait. */
 const unconfirm = (row: PublicationRow, attemptId: string, fields: { status?: number | undefined; code?: string; detail?: string }, message: string) =>
   Effect.gen(function* () {
-    const [, moved] = yield* batch([finishAttempt(attemptId, "ambiguous", fields), toUnconfirmed(row.id, attemptId, message)])
+    const settle = settleMs(yield* testTimings(row.workspace_id))
+    const [, moved] = yield* batch([finishAttempt(attemptId, "ambiguous", fields), toUnconfirmed(row.id, attemptId, message, settle)])
 
-    if (moved === 1) yield* lookLater(row, attemptId, settleMs())
+    if (moved === 1) yield* lookLater(row, attemptId, settle)
   })
 
 /** Nothing reached the provider, so a failed refresh is never ambiguous. */
@@ -292,7 +291,7 @@ const gate = (row: PublicationRow, claimToken: string, lease: string) =>
   Effect.gen(function* () {
     const part = partOf(row)
     const channel = (yield* channelById(row.channel_id))!
-    const adapter = adapterFor(channel.network)
+    const adapter = yield* adapterOf(channel)
     const root = yield* first<{ external_id: string }>("SELECT external_id FROM publication_part WHERE publication_id = ?1 AND idx = 0", row.id)
     const now = Date.now()
 
@@ -408,7 +407,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
       return
     }
 
-    const adapter = adapterFor(channel.network)
+    const adapter = yield* adapterOf(channel)
     const snapshot = snapshotOf(row)
     const part = partOf(row)
     const text = yield* sentText(row, snapshot, part)
@@ -475,7 +474,7 @@ const check = (publicationId: string, checkCount: number, sentFor: number, lease
 
     if (taken === 0) return
     const current: PublicationRow = { ...row, state: "publishing" }
-    const adapter = adapterFor(channel.network)
+    const adapter = yield* adapterOf(channel)
     const credentials = yield* freshCredentials(adapter, channel, lease)
 
     if (Result.isFailure(credentials)) {
@@ -543,10 +542,10 @@ const reconcile = (publicationId: string, attemptId: string, sentFor: number, le
 
     // Without working credentials, or with an answer that settles nothing, the owner is told and the look comes again. The last look is at the expiry.
     const waitForOwner = (reason: string) =>
-      lookAt(Math.min(Date.now() + lookEveryMs(), row.unconfirmed_since! + patienceMs()), truncate(labeled(row, `Needs review: ${reason}`)))
+      Effect.andThen(testTimings(row.workspace_id), (t) => lookAt(Math.min(Date.now() + lookEveryMs(t), row.unconfirmed_since! + patienceMs(t)), truncate(labeled(row, `Needs review: ${reason}`))))
 
     if (channel.status !== "active") return yield* waitForOwner(`reconnect ${channel.handle} so PostJr can check whether this was published.`)
-    const adapter = adapterFor(channel.network)
+    const adapter = yield* adapterOf(channel)
     const credentials = yield* freshCredentials(adapter, channel, lease)
 
     if (Result.isFailure(credentials)) return yield* waitForOwner(credentials.failure.message)
@@ -602,7 +601,7 @@ const deleteFromNetwork = (publicationId: string, lease: string) =>
       )
 
     if (channel.status !== "active") return yield* finish("channel_needs_reconnect", `Reconnect ${channel.handle} to delete this post.`)
-    const adapter = adapterFor(channel.network)
+    const adapter = yield* adapterOf(channel)
     const credentials = yield* freshCredentials(adapter, channel, lease)
 
     if (Result.isFailure(credentials)) return yield* finish("refresh_failed", credentials.failure.message)
