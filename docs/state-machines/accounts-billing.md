@@ -39,10 +39,10 @@ State is in D1 `subscription` (`migrations/0027_billing.sql:4-16`, `0041_trial_c
 |---|---|
 | `status` | `CHECK IN (trialing, active, past_due, canceled, incomplete)`. No row means "none" (`packages/domain/src/billing.ts:20-21`). |
 | `stripe_customer_id` (NOT NULL UNIQUE), `stripe_subscription_id` (nullable UNIQUE) | Link to Stripe. |
-| `trial_end`, `current_period_end`, `cancel_at_period_end` | Display only. Never read by `entitlement`. |
+| `trial_end`, `current_period_end`, `cancel_at_period_end` | Display only: `entitlement` never reads them. While `status = 'trialing'`, the trial protections read `trial_end` (`trialOf` in `billing.ts`): it ends the daily-copies count and dates the accounts counted for the trial (`trial_end - 7 days`). |
 | `past_due_since` | Start of the grace clock. Meaningful only while `status = 'past_due'`. |
 | `trial_used` | Sticky "this workspace had its trial". |
-| `card_hash`, `trial_refused` | One trial per card (0041). `trial_refused` is meaningful only while `status = 'canceled'` (`billing.ts:68`). |
+| `card_hash`, `trial_refused` | One trial per card (0041). `trial_refused` is meaningful only while `status = 'canceled'` (`billing.ts:68`), and holds the reason: 1 the card already had a trial (`TRIAL_REFUSED.card_reused`), 2 the card failed the $1 check (`TRIAL_REFUSED.card_check_failed`; `trial_used` is then 0, so the trial is still on offer). |
 | `event_created` | Newest Stripe event time that moved the row. Used as a fence. |
 
 Billing is off when `STRIPE_SECRET_KEY` is unset, and for ids in `BILLING_EXEMPT_WORKSPACES` (`billing.ts:30-35`). Then everything is allowed (`billing.ts:47-48`). So there is a second, env-driven axis: `enforced = on && !exempt`.
@@ -73,6 +73,9 @@ Entitlement is computed on read (`packages/domain/src/billing.ts:44-58`), so the
 | past_due, grace over | `status='past_due' AND now >= past_due_since + 7d` | no (`past_due`) |
 | canceled | `status='canceled'` | no (`canceled`) |
 | canceled, trial refused | `status='canceled' AND trial_refused=1` | no |
+| canceled, card check failed | `status='canceled' AND trial_refused=2` | no |
+
+Within `trialing`, the trial protections apply (see "Trial protections" below); the status itself does not change.
 
 Representation gaps, all reachable:
 
@@ -91,6 +94,9 @@ Stripe status mapping: `billing-webhook.ts:49-65` (`unpaid` becomes `past_due`; 
 |---|---|---|---|---|---|
 | none | `checkout.session.completed` (mode=subscription, has client_reference_id and customer) | incomplete (`trial_used=1`, `card_hash` if a trial) | workspace exists (`WHERE EXISTS`, `:109`) | `:107-112` | calls Stripe `GET subscriptions/:id` (`stripe.ts:71`), `announceBilling`, `advanceSeries` (`:192-196`) |
 | none / any | same, but another workspace already holds this `card_hash` | canceled, `trial_refused=1`, `trial_used=1` | `repeated` (`:87`) | `:94-99` | Stripe `DELETE subscriptions/:id` (`stripe.ts:43`), before the write |
+| none / any | same, a trial, the card is not a repeat, and the $1 check fails (declined, needs authentication, any Stripe error on the create) | canceled, `trial_refused=2`, `trial_used` unchanged | `passesCardCheck` in `billing-webhook.ts` | `refusal()` | Stripe PaymentIntent create (`card-check-<subscription id>`), `DELETE subscriptions/:id`, then `POST payment_methods/:id/detach`: each its own step, each failure logged with the subscription id; a failed cancel fails the event so Stripe retries |
+| none / any | same, the check passes (`requires_capture`) | as the normal row | same | same | the PaymentIntent is cancelled at once, never captured |
+| trialing | `POST /v1/billing/trial/end` (`endTrial`) | active | status is `trialing`, Stripe accepts `trial_end=now` (a declined card leaves it trialing, 409) | `billing.ts` `endTrial`, then the `subscription.updated` webhook | Stripe charges the first period at once; the trial protections stop |
 | incomplete / none | `subscription.created/updated` | trialing / active / past_due / canceled / incomplete per `statusOf` | `event_created` not older, and (row has no subscription id, or same id, or row is canceled/incomplete) (`:136-137`) | `:127-139` | announce, advance series |
 | any | `subscription.updated` with `cancel_at_period_end` | unchanged status, flag set | same | same | none |
 | trialing/active/past_due | `invoice.payment_failed` | past_due, `past_due_since` kept if already past_due | `status IN (...)` and event not older (`:158`) | `:156-159` | announce |
@@ -550,6 +556,8 @@ No stored machine. Each limit derives a verdict from rows or counters:
 | support requests | in the insert statement (`support.ts:47-52`) | `sendSupportRequest` | **CAS** |
 | accounts per plan | in the insert statement (`channels.ts:198`) | `upsertChannel` | **CAS** |
 | sign-up, mail, delete-user, register | Better Auth `rateLimit` table (`auth.ts:193-203`) | Better Auth | handled by Better Auth |
+
+`trialing` also turns on, in the same read-time way: the distinct-accounts limit (`requireTrialRoom`), 20 copies per UTC day (`scheduleLimits`), no X reads (`sweepMetrics`, `refreshMetrics`, `checkChannel`) and 20 AI descriptions in 24 hours (`requireDescriptionRoom`). All of them read `trialOf`, so one status change moves them together; `docs/billing.md` lists them.
 
 Which cap applies flips on entitlement (`post-limits.ts:21`, `media-upload.ts:89`), and the X cap flips on `onTrial` (`post-limits.ts:91`). So billing state changes the abuse limits with no event, only at read time. That is a hidden link: the two machines must change together.
 

@@ -1,3 +1,4 @@
+import { TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
 import { readFileSync } from "node:fs"
 import { logo } from "./layout.ts"
 import { isComingSoon, liveNetworkNames, soonNetworkNames } from "./network-pages.ts"
@@ -27,7 +28,7 @@ const networkChips = () => `<ul class="chips">${NETWORK_PAGES.map((n) => `<li><a
 
 const HOME_FAQ: Faq = [
   ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes at that time."],
-  ["How much does PostJr cost?", `${PLANS_SENTENCE} You start with 7 days free on any plan. A card is required, and it is charged on day 7.`],
+  ["How much does PostJr cost?", `${PLANS_SENTENCE} You start with 7 days free on any plan. A card is required: $1 is held to check it and released at once, and the card is charged on day 7.`],
   ["Which networks does PostJr publish to?", `${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr.`],
   ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude, Claude Code, Codex or ChatGPT, sign in once, and ask. The same API is open to scripts through API keys."],
   ["Does PostJr post when my computer is off?", "Yes. Publishing runs on Cloudflare, so no tab or laptop has to be open at the time."],
@@ -143,7 +144,7 @@ export const homePage = (): Page => ({
 })
 
 const PRICING_FAQ: Faq = [
-  ["How does the free trial work?", "You start for $0 today. A card is required at the start, and PostJr charges it on day 7 unless you cancel first. A workspace gets one trial."],
+  ["How does the free trial work?", `You start for $0 today. A card is required. PostJr holds $1 on it to check it works and releases the hold at once; it never takes that dollar. If the card does not pass, the trial does not start and you can try another card. PostJr charges the card on day 7 unless you cancel first. A workspace gets one trial, and so does a card. During the trial you can connect up to your plan's number of different accounts, up to ${TRIAL_POSTS_PER_DAY} posts go out a day, and X numbers (post metrics and followers) start when your plan starts. You can start your plan early from Settings, Billing.`],
   ["What counts as a connected account?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile. A disconnected account does not count. At your plan's limit, a new account is refused until you disconnect one or move to a bigger plan. One post can go to as many accounts as your plan allows."],
   ["Is there a limit on posts?", "No. A plan limits connected accounts and how often post numbers refresh, not how many posts you schedule."],
   ["Can I change plan?", "Yes. In Settings, then Billing, you can move to another plan or switch between monthly and yearly. A downgrade disconnects nothing, but a post can then go to only as many accounts as the smaller plan allows."],
@@ -168,7 +169,7 @@ export const pricingPage = (): Page => ({
       <p class="lede">The plans differ in how many accounts you connect and how often post numbers refresh. Every feature is in every plan. You start with 7 days free.</p>
 
       ${planCards(`${APP}/`)}
-      <p class="price">$0 today. Card required, charged on day 7. Pay monthly or yearly. No limit on posts, and you cancel any time in the billing portal.</p>
+      <p class="price">$0 today. Card required ($1 held to check it, released at once), charged on day 7. Pay monthly or yearly. No limit on posts, and you cancel any time in the billing portal.</p>
 
       <section aria-labelledby="every">
         <h2 id="every">In every plan</h2>

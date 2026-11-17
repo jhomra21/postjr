@@ -1,6 +1,6 @@
 # Billing and plan limits
 
-Three plans, each monthly or yearly, and a 7-day free trial on whichever plan is chosen, with the card taken at the start and charged on day 7. A workspace gets the trial once. Payment runs through Stripe Checkout and the Stripe customer portal. PostJr calls Stripe's REST API with `fetch` (form-encoded) and keeps no card data.
+Three plans, each monthly or yearly, and a 7-day free trial on whichever plan is chosen, with the card checked at the start by a $1 hold that is released at once, and charged on day 7. A workspace gets the trial once, with the limits under "Trial protections". Payment runs through Stripe Checkout and the Stripe customer portal. PostJr calls Stripe's REST API with `fetch` (form-encoded) and keeps no card data.
 
 ## Plans
 
@@ -66,7 +66,7 @@ Stripe keeps test and live data apart: no product, price, customer, subscription
 
 ### What an account costs
 
-Reads are what a connected account costs PostJr, and X is the dearest network (prices from `docs/research/analytics-networks.md`, 2026-11-15: $0.010 per user read, $0.005 per post read). Every connected X account has one daily health check that reads one user: 30 × $0.010 = **$0.30 a month while it does nothing**. Each published post adds three post reads (`ANALYTICS.x`: 1, 7 and 30 days) = $0.015, so an account posting daily adds $0.45. Publishing itself is about $0.015 a post (`docs/self-hosting.md`), $0.45 at a post a day. Worst case below means every connected account is an X account; the other networks' reads are free or far cheaper.
+Reads are what a connected account costs PostJr, and X is the dearest network (prices from `docs/research/analytics-networks.md`, 2026-11-15: $0.010 per user read, $0.005 per post read). Every connected X account has one daily health check that reads one user: 30 × $0.010 = **$0.30 a month while it does nothing** (none of it during the free trial, which reads no X numbers). Each published post adds three post reads (`ANALYTICS.x`: 1, 7 and 30 days) = $0.015, so an account posting daily adds $0.45. Publishing itself is about $0.015 a post (`docs/self-hosting.md`), $0.45 at a post a day. Worst case below means every connected account is an X account; the other networks' reads are free or far cheaper.
 
 | Plan (at its account limit, all X) | Idle ($0.30 each) | Share of monthly price | Share of yearly price per month | A post a day on every account: reads only ($0.75 each) | Reads and publishing ($1.20 each) |
 | --- | --- | --- | --- | --- | --- |
@@ -97,7 +97,26 @@ Recurring series stop with the plan: while the workspace is refused (`past_due` 
 
 ## One trial per card
 
-When `checkout.session.completed` arrives for a subscription that began with a trial, PostJr reads the subscription's default card from Stripe (`GET /v1/subscriptions/:id?expand[]=default_payment_method`, `stripe.ts` `trialCardOf`) and keeps the SHA-256 of its fingerprint in `subscription.card_hash` (migration `0041_trial_card.sql`). If another workspace's row holds the same hash, PostJr cancels the new subscription at Stripe, marks the row `canceled` with `trial_refused = 1`, and `GET /v1/billing` says `trialRefused: true`. The Billing section then says "This card has already had a free trial. Choose a plan to continue; you are charged today." The next Checkout has no trial and charges at once; paying clears `trialRefused`. A subscription with no trial is never compared. The card is only known after Stripe has it, so the person has been through Checkout once before this shows.
+When `checkout.session.completed` arrives for a subscription that began with a trial, PostJr reads the subscription's default card from Stripe (`GET /v1/subscriptions/:id?expand[]=default_payment_method`, `stripe.ts` `trialCardOf`) and keeps the SHA-256 of its fingerprint in `subscription.card_hash` (migration `0041_trial_card.sql`). If another workspace's row holds the same hash, PostJr cancels the new subscription at Stripe, marks the row `canceled` with `trial_refused = 1`, and `GET /v1/billing` says `trialRefused: true`. The Billing section then says "This card has already had a free trial. Choose a plan to continue; you are charged today." The next Checkout has no trial and charges at once; paying clears `trialRefused`. A subscription with no trial is never compared. The card is only known after Stripe has it, so the person has been through Checkout once before this shows. `trial_refused` holds the reason: 1 for this refusal, 2 for a failed card check.
+
+## The $1 card check
+
+After the one-trial-per-card refusal (which comes first and places no hold), `checkout.session.completed` for a subscription that began with a trial runs a card check (`stripe.ts` `checkCard`): a PaymentIntent of 100 US cents on the customer's default card, `capture_method=manual`, `confirm=true`, `off_session=true`, with the idempotency key `card-check-<subscription id>`.
+
+- `requires_capture`: the card is good. PostJr cancels the PaymentIntent at once, never captures it (not on a retry either), and the trial goes on. A cancel Stripe refuses is retried by the webhook's own retry, which finds the same intent through the idempotency key and cancels it.
+- Any other status (declined, needs authentication) or any Stripe error on the create: PostJr cancels the subscription and detaches the card, each its own step, and logs each failure with the subscription id. A cancel that fails fails the event, so Stripe sends it again. The row is written `canceled` with `trial_refused = 2` (1 is the reused card). The trial is not used up (`trialAvailable` stays true), `GET /v1/billing` says `cardCheckFailed: true`, and the Billing section says "Your card did not pass the $1 check, so the trial did not start. The check is released at once. Try another card." The next Checkout, with another card, has the trial again.
+
+A repeated delivery of the same event finds its id in `stripe_event` and places no second hold.
+
+## Trial protections
+
+A workspace in `trialing` (`trialOf` in `billing.ts`) has these limits. They end when the status turns `active`, whether Stripe charges at day 7 or the person starts the plan early.
+
+- **Accounts.** A trial connects at most as many different accounts as its plan allows (6, 30 or 100), counted over the whole trial. The count is the channel rows created since the trial began (`trial_end` minus `TRIAL_DAYS`); a disconnect keeps the row, so disconnecting and connecting another does not free a place. Signing in again with an account the workspace already has (same network and account, connected or needing a reconnect) is always allowed. Refused with 402 `trial_limit` and "During the free trial you can connect up to N different accounts. Start your plan now to connect more." A plan that is full still answers `account_limit` first. Known edge: a YouTube account removed with "forget" gets a new external id, so reconnecting it counts as a new account.
+- **Copies a day.** At most 20 copies (`TRIAL_POSTS_PER_DAY`, beside `TRIAL_DAYS` in `packages/domain/src/billing.ts`) are due on one UTC day. A schedule counts the other posts' scheduled and published copies due that day, plus its own, and is refused with 422 "During the free trial, up to 20 posts go out a day. Pick another day, or start your plan now." Only days before the trial ends are counted, and a copy due after the trial ends is not counted. API, CLI and MCP share the handler. Recurring series occurrences insert their copies without this check (open gap).
+- **X numbers.** PostJr reads no X numbers while the trial runs: the hourly sweep skips X posts (they stay due), the daily account check skips X (no follower count), and a manual refresh answers 422 "X numbers start when your plan starts." Bluesky, Mastodon and the other free reads go on. When the plan is active, the next sweep reads the due X posts, the 1, 7 and 30 day steps that passed during the trial included, with nothing for the person to do. Analytics and the Accounts row say the same sentence.
+- **AI alt text.** 20 descriptions in 24 hours (`TRIAL_DESCRIPTIONS_PER_DAY`), counted from `media_asset.described_at` (migration `0058_ai_descriptions.sql`). Over that, the schedule or `POST /media/:id/describe` answers 422 "During the free trial, PostJr writes alt text for up to 20 images a day. Write the rest yourself, or start your plan now." Alt text the person types is never limited.
+- **Start the plan now.** `POST /v1/billing/trial/end` (CLI `postjr billing end-trial`, the Billing section's "Start plan now") sets `trial_end=now` on the Stripe subscription with `payment_behavior=error_if_incomplete`. Stripe charges the first period at once; a declined card leaves the trial as it was (409, in words). Not an MCP tool, for the same reason as plan changes.
 
 ## Where state comes from
 
@@ -108,6 +127,7 @@ Only verified webhooks write the `subscription` row (`apps/worker/src/billing-we
 - `GET /v1/billing`: plan state and what it allows: `plan`, `interval`, `accountLimit`, `accountsUsed`, `metricsRefreshMinutes`, and `offered` (the plans and intervals this PostJr sells). Web, CLI `postjr billing status`, MCP `get_billing` (read-only there).
 - `POST /v1/billing/checkout`: `{ plan, interval }`, returns `{ url }` of a Checkout session for that price (subscription mode, `trial_period_days=7` only when the workspace has not had a trial, card always collected). An open Checkout is reused only for the same price; another choice opens a new one. 409 when billing is off, the workspace is exempt, its plan is running, or the plan is not sold. CLI: `postjr billing start <plan> --interval month|year`.
 - `POST /v1/billing/plan`: `{ plan, interval }`, changes the running subscription as described under "Changing plan" and returns the new status. CLI: `postjr billing change <plan> --interval month|year`. Not an MCP tool: the app directories' rules keep money movement out of tools (`docs/directories/claude.md`).
+- `POST /v1/billing/trial/end`: ends the free trial now and charges the first period; 409 when the workspace is not trialing or the card is declined. CLI: `postjr billing end-trial`.
 - `POST /v1/billing/portal`: `{ url }` of the customer portal.
 - `POST /v1/billing/webhook`: Stripe only, no session.
 
