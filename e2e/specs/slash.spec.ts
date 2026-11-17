@@ -12,6 +12,7 @@
  * - with a long text the menu is pinned to the top of the whole text box and ends up off screen, instead of by the caret line
  * - Tab leaves the text box and the menu stays open over the next control
  * - a reply card ignores slash commands, or a command typed in it edits or leaves its text in the post's body
+ * - a reply is offered /note, which would attach a post-level note from a card that cannot hold one
  * - a command run from a reply leaves the typed command in the reply, jumps the cursor to the post's card, or saves it
  */
 import { mkdir } from "node:fs/promises"
@@ -116,11 +117,20 @@ test("slash commands work in a reply card and keep their text out of it", async 
   await expect(reply).toBeFocused()
   await expect(body).toHaveValue("First post")
 
-  await reply.pressSequentially("/note")
-  await page.keyboard.press("Enter")
-  await expect(page.getByLabel("Text of note.txt")).toBeFocused()
-  await expect(reply).toHaveValue("Reply words ")
-  await expect(body).toHaveValue("First post")
+  // A note belongs to the post, so a reply is not offered /note and typing it does nothing.
+  await reply.pressSequentially("/")
+  await expect(page.getByRole("option", { name: "/reply" })).toBeVisible()
+  await expect(page.getByRole("option", { name: "/note" })).toHaveCount(0)
+  await reply.pressSequentially("note")
+  await expect(page.getByRole("listbox", { name: "Composer commands" })).toHaveCount(0)
+  await expect(page.getByTestId("note-tile")).toHaveCount(0)
+  await reply.fill("Reply words ")
+  await body.press("End")
+  await body.pressSequentially(" /")
+  await expect(page.getByRole("option", { name: "/note" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await body.fill("First post")
+  await reply.focus()
 
   await reply.pressSequentially("/reply")
   await page.keyboard.press("Enter")
@@ -133,7 +143,7 @@ test("slash commands work in a reply card and keep their text out of it", async 
   expect(saved.body).toBe("First post")
   expect(saved.thread.map((part) => part.body)).toEqual(["Reply words ", ""])
   expect(saved.channelIds).toEqual([channel.id])
-  expect(saved.notes).toHaveLength(1)
+  expect(saved.notes).toHaveLength(0)
 })
 
 test("the menu closes when focus leaves the text box", async ({ page }) => {

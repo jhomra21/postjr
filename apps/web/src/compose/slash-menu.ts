@@ -34,6 +34,9 @@ export const createSlashMenu = (deps: {
   const [rangeAnchor, setRangeAnchor] = createSignal<number | null>(null)
   const [arrowSinceInput, setArrowSinceInput] = createSignal(false)
 
+  /** A note belongs to the post, not to a reply, so a reply card is not offered /note. */
+  const offered = (part: number) => (part === 0 ? commands : commands.filter(({ command }) => command !== "note"))
+
   const options = createMemo<ReadonlyArray<SlashOption>>(() => {
     const current = state()
 
@@ -41,7 +44,7 @@ export const createSlashMenu = (deps: {
     const { command, query, token } = current
     const draft = deps.draft()
 
-    if (!command) return commands.filter((item) => matches(item.label, token)).map((item) => ({ id: item.command, label: item.label }))
+    if (!command) return offered(field()?.part ?? 0).filter((item) => matches(item.label, token)).map((item) => ({ id: item.command, label: item.label }))
 
     if (command === "to") return deps.channels().filter((channel) => matches(`${channel.handle} ${channel.displayName ?? ""}`, query)).map((channel) => ({
       id: channel.id, label: channel.handle, detail: `${NETWORK_LABELS[channel.network]}${draft.selected.includes(channel.id) ? " · Chosen" : ""}${channel.status !== "active" ? " · Needs reconnect" : ""}`,
@@ -84,7 +87,7 @@ export const createSlashMenu = (deps: {
 
     const recognized = parsed !== null && (
       parsed.command === "" ||
-      commands.some(({ command }) => command.startsWith(parsed.command))
+      offered(part).some(({ command }) => command.startsWith(parsed.command))
     )
 
     const noArguments = ["now", "draft", "attach", "note", "reply"].includes(parsed?.command ?? "")
