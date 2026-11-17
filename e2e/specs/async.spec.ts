@@ -8,7 +8,7 @@
  *   a check sent before the give-up time must still park again, not fail early
  */
 import { expect, test } from "../support.ts"
-import { connectFake, createPost, fake, fakeFor, fakePosts, publication, receiptsFor, schedule, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fake, fakeFor, fakePosts, pause, publication, receiptsFor, schedule, tick, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
@@ -60,7 +60,7 @@ test("a network that never finishes processing is given up on", async ({ request
 test("disconnecting a channel stops its parked work, and reconnecting does not publish it", async ({ request }) => {
   const handle = unique("disc")
   const channel = await connectFake(request, handle)
-  await fakeFor(request, handle, { processMs: 5000 })
+  await fakeFor(request, handle, { processMs: 2000 })
   const post = await createPost(request, "Disconnect while processing")
   const { publications } = await schedule(request, post.id, [channel.id])
   const id = publications[0]!.id
@@ -69,8 +69,8 @@ test("disconnecting a channel stops its parked work, and reconnecting does not p
   const failed = await untilState(request, id, ["failed"])
   expect(failed.errorCode).toBe("channel_disconnected")
   await connectFake(request, handle)
-  // Negative: the parked publish takes 5 s to finish (processMs); 7 s outlasts that, so a stale publish would have landed.
-  await new Promise((r) => setTimeout(r, 7000))
+  // Negative: the parked publish takes 2 s to finish (processMs); 3 s outlasts that, so a stale publish would have landed.
+  await pause(3000)
   expect((await publication(request, id)).state).toBe("failed")
   expect(await fakePosts(request, handle)).toHaveLength(0)
 })

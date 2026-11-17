@@ -40,7 +40,7 @@ import { fileURLToPath } from "node:url"
 import { Conflict, CreateFeedInput, Feed, FeedBrief, FeedPreview, FEED_INTERVAL_MS, FEED_PAUSE_AFTER, Group, Invalid } from "../../packages/domain/src/api.ts"
 import { backdate, entries, feedDrafts, feedHits, feedUrl, maintenance, rss, runDue, setFeed } from "../feed-fixtures.ts"
 import type { APIRequestContext } from "../support.ts"
-import { armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, pause, receiptsFor, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState, signUp, newAccount } from "../support.ts"
+import { armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, receiptsFor, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilIdle, untilState, signUp, newAccount } from "../support.ts"
 
 const Feeds = Schema.Array(Feed)
 
@@ -231,13 +231,13 @@ test("the alarm reads a due feed with the validators; a feed not due is left alo
 
   // Not due: the daily run arms nothing for it and no request is made.
   await maintenance(request)
-  await pause(2500)
+  await untilIdle(request)
   expect(await feedHits(request, name)).toHaveLength(1)
 
   // Due with its alarm lost: nothing reads it, there is no cron and no timer, until the daily run re-arms the workspace.
   const since = Date.now()
   await backdate(request, [feed.id])
-  await pause(2500)
+  await untilIdle(request)
   expect(await feedHits(request, name)).toHaveLength(1)
   await maintenance(request)
   await expect.poll(async () => (await feedOf(request, feed.id)).lastSuccessAt ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(since)
@@ -268,7 +268,7 @@ test("the alarm reads a due feed with the validators; a feed not due is left alo
   await backdate(request, [feed.id])
   await Promise.all([maintenance(request), maintenance(request), maintenance(request)])
   await expect.poll(async () => (await feedOf(request, feed.id)).lastSuccessAt ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(third)
-  await pause(2500)
+  await untilIdle(request)
   expect((await feedHits(request, name)).length).toBe(before + 1)
   expect(await titles(request)).toContain("c 7 https://example.com/c/7")
   expect(await feedDrafts(request)).toHaveLength(5)
@@ -290,7 +290,7 @@ test("a manual check is once a minute, and racing the alarm still reads once and
   const [manual] = await Promise.all([request.post(`/v1/feeds/${feed.id}/check`), maintenance(request)])
   expect([200, 409]).toContain(manual.status())
   await expect.poll(async () => (await feedOf(request, feed.id)).drafts, { timeout: 30_000 }).toBe(2)
-  await pause(2500)
+  await untilIdle(request)
   expect((await feedHits(request, name)).length).toBe(before + 1)
   expect(await titles(request)).toEqual(["m 2 https://example.com/m/2", "m 3 https://example.com/m/3"])
 })
@@ -349,7 +349,7 @@ test("a failing feed shows its error, backs off to a day, recovers, a paused fee
   await fireAlarm(request, wake)
   await untilState(request, publications[0]!.id, ["published"])
   await maintenance(request)
-  await pause(2500)
+  await untilIdle(request)
   expect(await feedHits(request, name)).toHaveLength(hitsBefore)
 
   // Paused: due, and not read, even when the daily run re-arms the workspace for everything else.
@@ -358,7 +358,7 @@ test("a failing feed shows its error, backs off to a day, recovers, a paused fee
   const paused = await json(await request.patch(`/v1/feeds/${feed.id}`, { data: { status: "paused", expectedRevision: 1 } }), Feed)
   expect(paused).toMatchObject({ status: "paused", revision: 2, failures: 8 })
   await runDue(request, [feed.id])
-  await pause(2500)
+  await untilIdle(request)
   expect(await feedHits(request, name)).toHaveLength(hitsBefore)
 
   // Resumed and recovered with a new item: resuming arms the alarm itself (no maintenance run here) for about a minute on,
@@ -394,7 +394,7 @@ test("a feed that fails ten checks in a row is paused, says so, is left alone, a
 
   const hits = (await feedHits(request, name)).length
   await runDue(request, [feed.id])
-  await pause(2500)
+  await untilIdle(request)
   expect(await feedHits(request, name)).toHaveLength(hits)
 
   // Resumed once the address works: the count starts again and the next check is now.

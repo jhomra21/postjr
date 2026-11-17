@@ -107,7 +107,10 @@ test("a look delivered before the copy's deadline does nothing: no provider call
 
   // A duplicate or delayed message arrives inside the settle window; the network would answer "absent" and authorize a retry.
   for (let i = 0; i < 3; i++) expect((await request.post("/v1/__test/reconcile", { data: { publicationId: id } })).ok()).toBe(true)
-  await pause(8000)
+  // The queue delivers in order: once a copy queued after the looks has published, the looks have been handled.
+  const sentinel = await setup(request, "early-look-after")
+  const { publications: [after] } = await schedule(request, sentinel.post.id, [sentinel.channel.id])
+  await untilState(request, after!.id, ["published"])
 
   const held = await publication(request, id)
   await receipt("early-look", request, [id], handle)
