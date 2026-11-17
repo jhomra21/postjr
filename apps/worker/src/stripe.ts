@@ -1,6 +1,6 @@
 import { BadGateway } from "@postjr/domain/api"
 import { CARD_CHECK_CENTS } from "@postjr/domain/billing"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { env } from "./env.ts"
 import { outboundSignal } from "./outbound.ts"
 
@@ -16,7 +16,7 @@ const Session = Schema.Struct({ id: Schema.String, url: Schema.String })
 
 const unavailable = new BadGateway({ message: "Stripe did not answer. Try again in a moment." })
 
-/** POST /v1/<path> with a form body: the JSON Stripe answers, or undefined when it refused (logged). Only a call that could not be made fails. */
+/** POST /v1/<path> with a form body: the JSON Stripe answers, or undefined when it refused the request (a 4xx, logged). A call that could not be made, was rate limited or met a Stripe error (5xx) fails, so its caller can retry. */
 const post = (path: string, form: ReadonlyArray<readonly [string, string]>, idempotencyKey?: string) =>
   Effect.tryPromise({
     try: async () => {
@@ -28,6 +28,8 @@ const post = (path: string, form: ReadonlyArray<readonly [string, string]>, idem
       })
 
       if (!response.ok) console.error(`Stripe refused ${path}: ${response.status} ${await response.text()}`)
+
+      if (response.status === 429 || response.status >= 500) throw new Error(`Stripe answered ${response.status}`)
 
       return response.ok ? await response.json() : undefined
     },
@@ -123,8 +125,9 @@ const releaseHold = (intentId: string) =>
  * https://docs.stripe.com/api/payment_intents/create : the trial's card check, a hold of CARD_CHECK_CENTS that is
  * cancelled at once and never captured. The key comes from the subscription, so a replayed webhook finds the intent it
  * made instead of holding again. Answers whether the card passed (the hold was placed). A hold that was placed is
- * always released, including on a retry, and a release that fails fails the call so the webhook is retried. Any
- * answer but a placed hold (a decline, a card that needs authentication, an error) is a card that did not pass.
+ * always released, including on a retry, and a release that fails fails the call so the webhook is retried. A refusal
+ * (a decline, a card that needs authentication) is a card that did not pass; Stripe not answering fails the call
+ * instead, so an outage retries the webhook rather than cancelling a good card's trial.
  */
 export const checkCard = (o: { readonly subscriptionId: string; readonly customerId: string; readonly paymentMethodId: string }) =>
   post("payment_intents", [
@@ -136,13 +139,14 @@ export const checkCard = (o: { readonly subscriptionId: string; readonly custome
     ["confirm", "true"],
     ["off_session", "true"],
   ], `card-check-${o.subscriptionId}`).pipe(
-    Effect.flatMap((body) => Schema.decodeUnknownEffect(PaymentIntent)(body)),
-    Effect.option,
-    Effect.flatMap(Option.match({
-      onNone: () => Effect.succeed(false),
-      // An intent that is not a placed hold (it wants authentication) still ends here, so nothing is left open on the card.
-      onSome: (intent) => Effect.as(releaseHold(intent.id), intent.status === "requires_capture"),
-    })),
+    Effect.flatMap((body) =>
+      body === undefined
+        ? Effect.succeed(false)
+        : Schema.decodeUnknownEffect(PaymentIntent)(body).pipe(
+          Effect.mapError(() => unavailable),
+          // An intent that is not a placed hold (it wants authentication) is released too, so nothing is left open on the card.
+          Effect.flatMap((intent) => Effect.as(releaseHold(intent.id), intent.status === "requires_capture")),
+        )),
   )
 
 /** https://docs.stripe.com/api/payment_methods/detach : takes a card off its customer. */

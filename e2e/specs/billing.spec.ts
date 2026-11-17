@@ -814,6 +814,53 @@ test.describe.serial("billing on an instance with Stripe", () => {
     await setStripe(request, { card: "" })
   })
 
+  test("Stripe not answering the $1 check retries the event instead of cancelling a good card's trial", async ({ playwright, request }) => {
+    // Failure modes: a 5xx read as a decline (trial cancelled, card detached); the retry placing a second hold; the hold captured.
+    const { api, workspaceId } = await newTenant(playwright, "outage")
+    await setStripe(request, { card: unique("fp_outage"), outageHold: true })
+
+    try {
+      await startsTrial(api, request).catch(() => undefined)
+    } finally {
+      await setStripe(request, { outageHold: false })
+    }
+
+    const before = await holds(request, workspaceId)
+    expect(before.intents, "no hold was placed").toEqual([])
+    expect(before.subs.map((s) => s.status), "the trial was not cancelled").toEqual(["trialing"])
+    expect(before.state.detached, "the card stays").not.toContain(`pm_${before.subs[0]!.fingerprint}`)
+    const event = before.state.events.find((e) => e.type === "checkout.session.completed" && e.workspaceId === workspaceId)!
+    expect((await json(await request.post(`${FAKE()}/__stripe/replay`, { data: { eventId: event.id } }), Handled)).status).toBe(200)
+    expect(await plan(api, "outage", "after the retry")).toMatchObject({ status: "trialing", cardCheckFailed: false })
+    const after = await holds(request, workspaceId)
+    expect(after.intents).toMatchObject([{ status: "canceled" }])
+    expect(after.captured).toBe(0)
+    await setStripe(request, { card: "" })
+  })
+  test("Start plan now asks before it charges, and Confirm ends the trial", async ({ browser, request }) => {
+    // Failure modes: one click charges the card; Cancel still ends the trial; Confirm leaves the trial running.
+    const { context, page, request: api } = await freshUser(browser, inst.base)
+    await setStripe(request, { card: unique("fp_endnow") })
+
+    try {
+      await startsTrial(api, request)
+      await page.goto("/settings?section=billing")
+      await page.getByRole("button", { name: "Start plan now" }).click()
+      const confirm = page.getByTestId("end-trial-confirm")
+      await expect(confirm).toContainText("Your card is charged today")
+      expect(await plan(api, "end-now", "asked, not confirmed")).toMatchObject({ status: "trialing" })
+      await confirm.getByRole("button", { name: "Cancel" }).click()
+      await expect(confirm).toBeHidden()
+      expect(await plan(api, "end-now", "cancelled")).toMatchObject({ status: "trialing" })
+      await page.getByRole("button", { name: "Start plan now" }).click()
+      await confirm.getByRole("button", { name: "Confirm" }).click()
+      await expect(confirm).toBeHidden()
+      await expect.poll(async () => (await plan(api, "end-now", "confirmed")).status).toBe("active")
+    } finally {
+      await setStripe(request, { card: "" })
+      await context.close()
+    }
+  })
   test("a card that fails the $1 check cancels the plan, comes off the customer, keeps the trial available and says why", async ({ browser, request }) => {
     const { context, page, request: api } = await freshUser(browser, inst.base)
     const me = await json(await api.get("/v1/me"), Me)

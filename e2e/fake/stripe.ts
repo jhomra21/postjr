@@ -96,6 +96,7 @@ const Control = Schema.Struct({
   refuseCancel: Schema.optional(Schema.Boolean),
   declineChange: Schema.optional(Schema.Boolean),
   failHold: Schema.optional(Schema.Boolean),
+  outageHold: Schema.optional(Schema.Boolean),
   refuseRelease: Schema.optional(Schema.Boolean),
   hold: Schema.optional(Schema.Boolean),
   gateReads: Schema.optional(Schema.Boolean),
@@ -163,6 +164,8 @@ export const stripeFake = (deps: Deps) => {
   let declineChange = false
   /** While on, the $1 hold is declined (402), as a card that fails the check is. */
   let failHold = false
+  /** While on, the $1 hold answers 500 and holds nothing, as Stripe does when it has an error of its own. */
+  let outageHold = false
   /** While on, cancelling a PaymentIntent answers 500 and releases nothing. */
   let refuseRelease = false
   /** Each hold PostJr placed (by id), and the Idempotency-Key that made it: the same key answers the same intent. */
@@ -299,7 +302,7 @@ export const stripeFake = (deps: Deps) => {
 
   /**
    * The trial's card check: a hold of 100 US cents on the customer's card (manual capture, confirmed, off session) with
-   * an Idempotency-Key, which answers the intent the first call made. `failHold` declines it (402). The receipt's handle is the key.
+   * an Idempotency-Key, which answers the intent the first call made. `failHold` declines it (402); `outageHold` answers 500. The receipt's handle is the key.
    */
   const createIntent = async (req: Request) => {
     const body = await form(req)
@@ -318,11 +321,13 @@ export const stripeFake = (deps: Deps) => {
 
     if (!key) problems.push("an Idempotency-Key")
     const replay = key ? intentAnswers.get(key) : undefined
-    const status = problems.length ? 400 : replay || !failHold ? 200 : 402
+    const status = problems.length ? 400 : outageHold ? 500 : replay || !failHold ? 200 : 402
 
     deps.receipt({ method: "POST", path: "/v1/payment_intents", handle: key, form: body, problems, status })
 
     if (problems.length) return failure(400, problems.join("; "))
+
+    if (outageHold) return failure(500, "An error occurred with our connection to Stripe.")
 
     if (replay) return Response.json(replay)
 
@@ -510,6 +515,7 @@ export const stripeFake = (deps: Deps) => {
       refuseCancel = body.refuseCancel ?? refuseCancel
       declineChange = body.declineChange ?? declineChange
       failHold = body.failHold ?? failHold
+      outageHold = body.outageHold ?? outageHold
       refuseRelease = body.refuseRelease ?? refuseRelease
       card = body.card ?? card
       hold = body.hold ?? hold
@@ -587,6 +593,7 @@ export const stripeFake = (deps: Deps) => {
       hold = false
       declineChange = false
       failHold = false
+      outageHold = false
       refuseRelease = false
       intents.clear()
       intentAnswers.clear()

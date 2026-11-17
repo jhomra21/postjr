@@ -19,6 +19,8 @@ export interface StripeSetup {
   readonly declineChange?: boolean
   /** Declines the trial's $1 hold, as a card that fails the check is. */
   readonly failHold?: boolean
+  /** Makes the $1 hold answer 500, as Stripe does when it has an error of its own. */
+  readonly outageHold?: boolean
   /** Makes cancelling a hold answer 500, so the hold stays until a retry releases it. */
   readonly refuseRelease?: boolean
   /** Holds a paid Checkout's webhooks back until `releaseWebhooks`. */
