@@ -102,6 +102,8 @@ test("a stale tab with a file still uploading never reloads", async ({ page }) =
   await page.waitForURL("**/history")
   expect(await marked(page), "navigation stayed in the page").toBe(true)
   open()
+  // The held upload finishes before the test does; a route handler still running when the page closes fails the test.
+  await page.unrouteAll({ behavior: "wait" })
 })
 
 test("no reload when the Worker names no build", async ({ page }) => {
