@@ -14,7 +14,7 @@
  * - the Classic / Agentic tabs stop switching, lose arrow-key support, or hide both panels without JavaScript; the Agentic or Classic video is missing, is not MP4, is too big, autoplays under reduced motion, does not start with its tab, or keeps playing behind the other tab
  * - /agents loses the MCP address or a client's setup step, or a script/media source is blocked by the Content-Security-Policy
  * - the header's start button wraps off the screen at 390
- * - the header or footer loses its Playbooks link, or the home page's Playbooks block lists fewer than five playbooks or links to one that does not exist
+ * - the header or footer loses its Playbooks link, or the home page's Playbooks block lists other than two playbooks or links to one that does not exist
  * - the extra nav item wraps the header at 390 (Playbooks is hidden on a phone, like Features)
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
  */
@@ -85,7 +85,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
 
       await expect(page.locator("footer").getByRole("link", { name: "Playbooks" })).toHaveAttribute("href", "/playbooks")
       const playbooks = page.getByRole("region", { name: "Playbooks" }).getByRole("heading", { level: 3 }).getByRole("link")
-      expect(await playbooks.count(), "home Playbooks block").toBe(5)
+      expect(await playbooks.count(), "home Playbooks block").toBe(2)
 
       for (const href of await playbooks.evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""))) {
         expect(href, "home Playbooks link").toMatch(/^\/playbooks\/[a-z0-9-]+$/)

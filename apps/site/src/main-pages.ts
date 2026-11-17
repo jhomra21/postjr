@@ -114,7 +114,7 @@ const homeBody = () => {
         <p class="signin-note">Signing in with Google or GitHub is only used to create and sign in to your PostJr account. PostJr sees your name and email, and has no access to your Gmail, Drive or contacts.</p>
       </section>
 
-      <section class="about" aria-labelledby="playbooks-title">
+      <section class="about playbook-picks" aria-labelledby="playbooks-title">
         <h2 id="playbooks-title" class="about-title">Playbooks</h2>
         <ul>
           ${playbookLinks()

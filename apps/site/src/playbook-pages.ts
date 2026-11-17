@@ -431,8 +431,11 @@ const playbookPage = (p: Playbook): Page => {
 
 export const playbookPages = (): ReadonlyArray<Page> => PLAYBOOKS.map(playbookPage)
 
-/** The home page's short block: each playbook's headline and outcome. */
-export const playbookLinks = () => PLAYBOOKS.map((p) => ({ path: `/playbooks/${p.slug}`, headline: p.headline, outcome: p.outcome }))
+/** The two the home page shows, the closest to what PostJr does; the rest are one link away. */
+const HOME_PLAYBOOKS = new Set(["how-often-to-post", "cross-posting-by-format"])
+
+/** The home page's short block: the chosen playbooks' headlines and outcomes. */
+export const playbookLinks = () => PLAYBOOKS.filter((p) => HOME_PLAYBOOKS.has(p.slug)).map((p) => ({ path: `/playbooks/${p.slug}`, headline: p.headline, outcome: p.outcome }))
 
 export const playbooksPage = (): Page => ({
   path: "/playbooks",
