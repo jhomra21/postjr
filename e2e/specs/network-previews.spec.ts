@@ -23,7 +23,7 @@ import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectDiscord, connectSlack, connectVia } from "../oauth.ts"
 import { connectTelegram } from "../telegram.ts"
-import { addAccounts, expect, FAKE, json, test, unique, type APIRequestContext } from "../support.ts"
+import { expect, FAKE, json, test, unique, type APIRequestContext } from "../support.ts"
 
 const OUT = fileURLToPath(new URL(`../results/previews-v4/${process.env.PREVIEWS_LABEL ?? "after"}/`, import.meta.url))
 const WIDTHS = [1440, 390] as const
@@ -32,8 +32,6 @@ interface Account {
   readonly network: string
   /** What the composer's picker and the preview name the account by. */
   readonly handle: string
-  /** What the composer's picker is searched by, when the handle alone is not unique. */
-  readonly pick?: string
   readonly channelId: string
 }
 
@@ -72,8 +70,7 @@ const connectDiscordChannel = async (request: APIRequestContext): Promise<Accoun
   const server = unique("pv-discord")
   const [channelId] = await connectDiscord(request, server)
 
-  // Every server has a #general, so the picker is told apart by the server's name.
-  return { network: "discord", handle: "#general", pick: `Server ${server}`, channelId: channelId! }
+  return { network: "discord", handle: "#general", channelId: channelId! }
 }
 
 const connectTelegramAccount = async (request: APIRequestContext): Promise<Account> => {
@@ -110,29 +107,29 @@ const SCENARIOS = {
 const ALT_NETWORKS = new Set(["x", "bluesky", "mastodon", "threads", "discord"])
 const THREAD_NETWORKS = new Set(["x", "bluesky", "mastodon", "threads", "discord"])
 
-for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as const) {
-  test(`every network's preview mirrors its post: ${scenario}`, async ({ page, request }) => {
-    test.setTimeout(90_000)
-    mkdirSync(OUT, { recursive: true })
-    await page.addInitScript(() => localStorage.setItem("j-post.previews-compare", "1"))
+// The accounts are connected once and each scenario is a step: the post is saved addressed to all 13, as the picker would leave it.
+test("every network's preview mirrors its post", async ({ page, request }) => {
+  mkdirSync(OUT, { recursive: true })
+  await page.addInitScript(() => localStorage.setItem("j-post.previews-compare", "1"))
 
-    const accounts: ReadonlyArray<Account> = [
-      await connectOAuth(request, "x"),
-      await connectBluesky(request),
-      await connectMastodon(request),
-      await connectOAuth(request, "threads"),
-      await connectOAuth(request, "instagram"),
-      await connectOAuth(request, "linkedin"),
-      await connectOAuth(request, "tiktok"),
-      await connectOAuth(request, "youtube"),
-      await connectDiscordChannel(request),
-      await connectTelegramAccount(request),
-      await connectOAuth(request, "pinterest"),
-      await connectSlackAccount(request),
-      await connectOAuth(request, "reddit"),
-    ]
+  const accounts: ReadonlyArray<Account> = [
+    await connectOAuth(request, "x"),
+    await connectBluesky(request),
+    await connectMastodon(request),
+    await connectOAuth(request, "threads"),
+    await connectOAuth(request, "instagram"),
+    await connectOAuth(request, "linkedin"),
+    await connectOAuth(request, "tiktok"),
+    await connectOAuth(request, "youtube"),
+    await connectDiscordChannel(request),
+    await connectTelegramAccount(request),
+    await connectOAuth(request, "pinterest"),
+    await connectSlackAccount(request),
+    await connectOAuth(request, "reddit"),
+  ]
 
-    const created = await request.post("/v1/posts", { data: await SCENARIOS[scenario](request) })
+  for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as const) await test.step(scenario, async () => {
+    const created = await request.post("/v1/posts", { data: { ...(await SCENARIOS[scenario](request)), channelIds: accounts.map((a) => a.channelId) } })
     expect(created.ok(), await created.text()).toBe(true)
     const { id } = await json(created, Post)
     const receipt: Array<{ readonly width: number; readonly network: string; readonly box: { readonly width: number; readonly height: number }; readonly overflowing: number }> = []
@@ -140,7 +137,6 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`/posts/${id}`)
-      await addAccounts(page, ...accounts.map((a) => a.pick ?? a.handle))
 
       // A phone folds the previews under one button, which starts open.
       if (width < 768) await expect(page.getByRole("button", { name: /^Preview/ })).toHaveAttribute("aria-expanded", "true")
@@ -277,4 +273,4 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
 
     writeFileSync(`${OUT}${scenario}.json`, `${JSON.stringify(receipt, null, 2)}\n`)
   })
-}
+})
