@@ -71,7 +71,8 @@ const Sent = Schema.Struct({
   range: Schema.optional(Schema.String),
   grant: Schema.optional(Schema.String),
   refreshToken: Schema.optional(Schema.String),
-  code: Schema.optional(Schema.String),
+  // The file holds every earlier spec of this worker, some with a code that is not a string (Instagram's -1).
+  code: Schema.optional(Schema.Unknown),
 })
 
 /** The fake network's receipts for one handle. */
