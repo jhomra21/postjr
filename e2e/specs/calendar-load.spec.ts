@@ -30,7 +30,7 @@
  */
 import { Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
-import { connectFake, createPost, json, schedule, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, freshUser, json, schedule, tick, unique, untilState } from "../support.ts"
 import { dateKey, dayStart, laterThisWeek } from "../dates.ts"
 
 const block = (page: Page, postId: string) => page.locator(`[data-testid=calendar-post][data-post="${postId}"]`)
@@ -70,7 +70,9 @@ const centre = async (target: Locator) => {
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
-test("Month: the frame is drawn before the posts arrive, with cell skeletons, then the posts land in their cells", async ({ page, request }) => {
+test("Month: the frame is drawn before the posts arrive, with cell skeletons, then the posts land in their cells", async ({ browser, baseURL }) => {
+  // Its own workspace: other specs' posts in the shared month can fold this one behind a "+N" in its cell.
+  const { context, request, page } = await freshUser(browser, baseURL!)
   const handle = unique("load")
   const channel = await connectFake(request, handle)
   const post = await createPost(request, `Arrives later ${handle}`)
@@ -93,6 +95,7 @@ test("Month: the frame is drawn before the posts arrive, with cell skeletons, th
   await expect(month.getByTestId("calendar-skeleton")).toHaveCount(0)
   await expect(block(page, post.id)).toContainText("09:00")
   await page.screenshot({ path: test.info().outputPath("calendar-month-loaded.png") })
+  await context.close()
 })
 
 test("Week: the hour lines, day heads and skeletons show at once, and the next week keeps its frame", async ({ page, request }) => {

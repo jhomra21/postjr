@@ -10,7 +10,7 @@
 import { expect, test } from "../support.ts"
 import { Schema } from "effect"
 import { Channel, Invalid, Media, Post } from "../../packages/domain/src/api.ts"
-import { attachReceipts, connectFake, createPost, fake, fakePosts, json, later, publication, schedule, tick, tickAll, unique, untilState } from "../support.ts"
+import { attachReceipts, connectFake, createPost, fake, fakePosts, freshUser, json, later, publication, schedule, tick, tickAll, unique, untilState } from "../support.ts"
 import { LANDSCAPE_PNG } from "../fixtures.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
@@ -104,7 +104,9 @@ test("a permanent rejection fails with the provider's message", async ({ request
   expect((await attachReceipts(handle)).filter((r) => r.status === 400)).toHaveLength(1)
 })
 
-test("a 401 fails the publication and marks the channel for reconnecting", async ({ request, page }) => {
+test("a 401 fails the publication and marks the channel for reconnecting", async ({ browser, baseURL }) => {
+  // Its own workspace: the sidebar notice names the shared workspace's other reconnects first and folds this one into "and 1 more".
+  const { context, request, page } = await freshUser(browser, baseURL!)
   const { handle, channel, post } = await setup(request, "unauth")
   await fake(request, "unauthorized")
   const { publications } = await schedule(request, post.id, [channel.id])
@@ -119,6 +121,7 @@ test("a 401 fails the publication and marks the channel for reconnecting", async
   await fake(request, "ok")
   const again = await connectFake(request, handle)
   expect(again.id).toBe(channel.id)
+  await context.close()
 })
 
 test("five provider errors fail the publication after five attempts", async ({ request }) => {
