@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process"
 
-const commands = ["typecheck", "lint"]
+const commands = ["typecheck", "lint", "migrations"]
 
 const results = await Promise.all(commands.map((name) => new Promise<{ name: string; code: number; output: string }>((done) => {
   const child = spawn("bun", ["run", name], { stdio: ["ignore", "pipe", "pipe"], env: process.env })

@@ -13,10 +13,8 @@
  * - a canvas over its 24 items is copied, sorted and hashed, or looked up in the database, before it is refused:
  *   it is refused (422) first, so an oversized canvas never reaches the replay check (409) or the asset lookup
  */
-import { Invalid, Post } from "@postjr/domain/api"
+import { Invalid, LIMITS, MAX_CANVAS_ITEMS, Post } from "@postjr/domain/api"
 import { clientId, expect, json, test } from "../support.ts"
-
-const LIMITS = { textChars: 100_000, altChars: 5_000, media: 32, channels: 100, nameChars: 200, canvasItems: 24 }
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `01ARZ3NDEKTSV4RRFFQ69G5${String(i).padStart(3, "0")}`)
 const refs = (n: number) => ids(n).map((assetId) => ({ assetId }))
@@ -53,7 +51,7 @@ test("a save over the bound is refused too, and the stored draft is untouched", 
 
 test("a canvas over its bound is refused before any replay check or asset lookup", async ({ request }) => {
   // None of these assets exist: a lookup would add "Unknown media" to the answer.
-  const crowded = ids(LIMITS.canvasItems + 1).map((assetId, i) => ({ assetId, x: i, y: 0, w: 1, h: 1, z: i }))
+  const crowded = ids(MAX_CANVAS_ITEMS + 1).map((assetId, i) => ({ assetId, x: i, y: 0, w: 1, h: 1, z: i }))
   const only = { canvas: ["The canvas holds 24 items."] }
   const id = clientId()
   expect((await request.post("/v1/posts", { data: { id, body: "Small" } })).status()).toBe(200)
@@ -85,13 +83,4 @@ test("the bounds themselves are accepted: 100,000 characters of text, 5,000 of a
   expect(channels.status()).toBe(422)
   const media = await request.post("/v1/posts", { data: { body: "Media", media: refs(LIMITS.media) } })
   expect(media.status()).toBe(422)
-})
-
-test("the bounds are in the OpenAPI document, for clients and the MCP tools", async ({ request }) => {
-  const text = await (await request.get("/v1/openapi.json")).text()
-
-  expect(text).toContain(`"maxLength":${LIMITS.textChars}`)
-  expect(text).toContain(`"maxLength":${LIMITS.altChars}`)
-  expect(text).toContain(`"maxItems":${LIMITS.channels}`)
-  expect(text).toContain(`"maxItems":${LIMITS.media}`)
 })

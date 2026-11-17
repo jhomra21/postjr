@@ -61,6 +61,7 @@
     "backup": "bun run --cwd infra/alchemy backup",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "lint": "effect-tsgo oxlint --type-aware --deny-warnings",
+    "migrations": "cd e2e && bun check-migrations.ts",
     "e2e": "bun run --cwd e2e test",
     "e2e:map": "E2E_MAP=1 bun run --cwd e2e test",
     "e2e:changed": "bun e2e/changed.ts",

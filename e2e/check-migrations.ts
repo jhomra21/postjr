@@ -2,7 +2,7 @@
  * Applies every migration in order to an in-memory SQLite with foreign keys
  * on, like D1, after seeding the data an instance that has already published
  * would hold. Catches migrations that only work on an empty database.
- * Run by specs/migrations.spec.ts. Exits non-zero on failure.
+ * Run by `bun run check` (the migrations step). Exits non-zero on failure.
  */
 import { Database } from "bun:sqlite"
 import { readdirSync, readFileSync } from "node:fs"
