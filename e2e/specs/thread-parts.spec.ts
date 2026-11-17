@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { fixture, uploadImage } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
-import { addAccounts, expect, FAKE, fakeFor, fakePostsOf, json, MINUTE, ownerState, publication, receiptsFile, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { addAccounts, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, MINUTE, publication, receiptsFile, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const DAY = 24 * 60 * MINUTE
 
@@ -126,7 +126,9 @@ test("a reply gate counts other people's replies, not the author's own earlier p
   expect((await sentBy(request, account.handle)).map((p) => p.text)).toEqual([`Main ${tag}`, `Second ${tag}`, `Third ${tag}`])
 })
 
-test("a part that never gets its likes is dropped after 7 days, with the reason, and the post stays published", async ({ request }) => {
+// The 7 days take dozens of far-ahead clock steps, each of which wakes every copy the workspace still holds: a workspace of its own keeps them to this test's.
+test("a part that never gets its likes is dropped after 7 days, with the reason, and the post stays published", async ({ browser, baseURL }) => {
+  const { context, request } = await freshUser(browser, baseURL!)
   const account = await connectBluesky(request)
   const tag = unique("t")
   const id = await publishNow(request, account.channelId, `Main ${tag}`, [{ body: `Rest ${tag}`, minLikes: 50 }, { body: `Last ${tag}` }])
@@ -136,6 +138,7 @@ test("a part that never gets its likes is dropped after 7 days, with the reason,
   expect(done.partsNote).toContain("Did not reach 50 likes in 7 days")
   expect(done.errorMessage).toBeNull()
   expect((await sentBy(request, account.handle)).map((p) => p.text)).toEqual([`Main ${tag}`])
+  await context.close()
 })
 
 test("a part that waits 5 minutes does not go before then, and goes on its own after", async ({ request }) => {
@@ -209,7 +212,8 @@ test("a comment Instagram refuses leaves the post published, with the reason", a
   expect((await sentBy(request, handle)).map((p) => p.text)).toEqual([`Main ${tag}`])
 })
 
-test("the composer sets when the rest goes, for the post and per account; previews and rows show the parts and what each is waiting for", async ({ browser, baseURL, request }) => {
+test("the composer sets when the rest goes, for the post and per account; previews and rows show the parts and what each is waiting for", async ({ browser, baseURL }) => {
+  const { context: owner, request } = await freshUser(browser, baseURL!)
   const bluesky = await connectBluesky(request)
   const instagram = unique("ui-ig")
   const instagramId = await connectVia(request, "instagram", instagram)
@@ -220,8 +224,8 @@ test("the composer sets when the rest goes, for the post and per account; previe
   const tag = unique("ui")
 
   for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport })
-    const page = await context.newPage()
+    const page = await owner.newPage()
+    await page.setViewportSize(viewport)
     const reply = (n: number) => page.getByRole("textbox", { name: `Reply ${n}`, exact: true })
 
     try {
@@ -291,9 +295,11 @@ test("the composer sets when the rest goes, for the post and per account; previe
       await page.screenshot({ path: `${dir}/history-${name}.png` })
       expect(waiting.thread).toHaveLength(1)
     } finally {
-      await context.close()
+      await page.close()
     }
   }
+
+  await owner.close()
 })
 
 const Read = Schema.Struct({ path: Schema.String, handle: Schema.String, postIds: Schema.Array(Schema.String) })
