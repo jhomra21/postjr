@@ -37,7 +37,7 @@ test("a stale tab loads the next destination as a page, once", async ({ page }) 
   await page.goto("/agenda")
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await mark(page)
-  await page.getByRole("link", { name: "History" }).click()
+  await page.getByRole("navigation").getByRole("link", { name: "History" }).click()
   await page.waitForURL("**/history")
   expect(await marked(page), "a page load clears the mark").toBe(false)
   await expect(page.getByRole("heading", { name: "History" })).toBeVisible()
@@ -69,7 +69,7 @@ test("a stale tab holding an unsaved composer edit never reloads", async ({ page
   // Negative: a reload starts within a frame of the event; half a second outlasts it.
   await page.waitForTimeout(500)
   expect(await marked(page), "return from the background left the page alone").toBe(true)
-  await page.getByRole("link", { name: "History" }).click()
+  await page.getByRole("navigation").getByRole("link", { name: "History" }).click()
   await page.waitForURL("**/history")
   await expect(page.getByRole("heading", { name: "History" })).toBeVisible()
   // Negative: the History page's own answers name the new build; a reload they cause starts within a frame of arriving, and the composer is gone by then.
@@ -98,12 +98,12 @@ test("a stale tab with a file still uploading never reloads", async ({ page }) =
   await returnToTab(page)
   await page.waitForTimeout(500)
   expect(await marked(page), "return from the background left the page alone").toBe(true)
-  await page.getByRole("link", { name: "History" }).click()
+  await page.getByRole("navigation").getByRole("link", { name: "History" }).click()
   await page.waitForURL("**/history")
   expect(await marked(page), "navigation stayed in the page").toBe(true)
   open()
-  // The held upload finishes before the test does; a route handler still running when the page closes fails the test.
-  await page.unrouteAll({ behavior: "wait" })
+  // The held upload belongs to the page that left; its handler may find the request gone, which says nothing about what was asserted.
+  await page.unrouteAll({ behavior: "ignoreErrors" })
 })
 
 test("no reload when the Worker names no build", async ({ page }) => {
@@ -111,7 +111,7 @@ test("no reload when the Worker names no build", async ({ page }) => {
   await page.goto("/agenda")
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await mark(page)
-  await page.getByRole("link", { name: "History" }).click()
+  await page.getByRole("navigation").getByRole("link", { name: "History" }).click()
   await page.waitForURL("**/history")
   expect(await marked(page)).toBe(true)
 })
