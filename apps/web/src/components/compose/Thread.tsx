@@ -146,7 +146,7 @@ export const Thread = (props: {
   strip?: JSX.Element
 }) => {
   const {
-    draft, setDraft, selectedChannels, copyId, slashMenu, shortcut, setBodyInput, setOverride, addPart, editPart, timePart, timeRest, removePart,
+    draft, setDraft, selectedChannels, copyId, slashMenu, shortcut, setOverride, addPart, editPart, timePart, timeRest, removePart,
     listOf, noteOpen, setNoteOpen, altOpen, setAltOpen, altIndex, editNote, removeNote, moveNote, setAlt, edit, retry, retryDescribe, move, removeMedia,
     onDragAt, onDrop, onNoteDragAt, onNoteDrop, addFiles, openFilePicker, dropping,
   } = props.composer
@@ -171,7 +171,7 @@ export const Thread = (props: {
         <SlashMenu
           open={!!slashMenu.state()}
           presenceRef={slashPresence.ref}
-          field={props.composer.bodyInput()}
+          field={slashMenu.field()!}
           caret={slashMenu.state()?.end ?? 0}
           options={slashMenu.options()}
           active={slashMenu.active()}
@@ -185,7 +185,6 @@ export const Thread = (props: {
         keyed
         fallback={
           <textarea
-            ref={setBodyInput}
             class={bodyClass}
             aria-label="Text"
             aria-autocomplete={slashMenu.state() ? "list" : undefined}
@@ -196,7 +195,7 @@ export const Thread = (props: {
             onInput={(e) => {
               const value = e.currentTarget.value
               setDraft((d) => void (d.body = value))
-              slashMenu.onInput(value, e.currentTarget.selectionStart)
+              slashMenu.onInput(e.currentTarget, 0)
             }}
             onKeyDown={shortcut}
             onBlur={slashMenu.close}
@@ -299,8 +298,12 @@ export const Thread = (props: {
                   class={replyClass}
                   placeholder="Write a reply"
                   value={part.body}
-                  onInput={(e) => editPart(i(), e.currentTarget.value)}
+                  onInput={(e) => {
+                    editPart(i(), e.currentTarget.value)
+                    slashMenu.onInput(e.currentTarget, i() + 1)
+                  }}
                   onKeyDown={shortcut}
+                  onBlur={slashMenu.close}
                 />
                 {media(i() + 1)}
               </PostCard>

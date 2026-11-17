@@ -10,6 +10,9 @@ import { parseWhen } from "./when.ts"
 
 type SlashState = NonNullable<ReturnType<typeof slashAt>>
 
+/** The writing card a command is typed in: 0 is the post, 1 its first reply. */
+type Field = { readonly element: HTMLTextAreaElement; readonly part: number }
+
 type Target = { readonly group: { readonly id: string; readonly name: string }; readonly members: ReadonlyArray<string> }
 
 export const createSlashMenu = (deps: {
@@ -23,9 +26,9 @@ export const createSlashMenu = (deps: {
   readonly addPart: () => void
   readonly openFilePicker: () => void
   readonly addNote: (note: typeof Note.Type) => boolean
-  readonly focusBody: (start: number) => void
 }) => {
   const [state, setState] = createSignal<SlashState | null>(null)
+  const [field, setField] = createSignal<Field | null>(null)
   const [active, setActive] = createSignal(0)
   const [ticks, setTicks] = createSignal<string[]>([])
   const [rangeAnchor, setRangeAnchor] = createSignal<number | null>(null)
@@ -69,8 +72,15 @@ export const createSlashMenu = (deps: {
     setRangeAnchor(null)
   }
 
-  const onInput = (value: string, caret: number) => {
-    const parsed = slashAt(value, caret)
+  const write = (part: number, edit: (text: string) => string) => deps.setDraft((draft) => {
+    const card = part === 0 ? draft : draft.thread[part - 1]
+
+    if (card) card.body = edit(card.body)
+  })
+
+  const onInput = (element: HTMLTextAreaElement, part: number) => {
+    const parsed = slashAt(element.value, element.selectionStart)
+    setField({ element, part })
 
     const recognized = parsed !== null && (
       parsed.command === "" ||
@@ -88,9 +98,13 @@ export const createSlashMenu = (deps: {
   }
 
   const replaceCommandText = (current: SlashState) => {
-    deps.setDraft((draft) => { draft.body = draft.body.slice(0, current.start) + draft.body.slice(current.end) })
+    const target = field()
+    write(target?.part ?? 0, (text) => text.slice(0, current.start) + text.slice(current.end))
     close()
-    queueMicrotask(() => deps.focusBody(current.start))
+    queueMicrotask(() => {
+      target?.element.focus()
+      target?.element.setSelectionRange(current.start, current.start)
+    })
   }
 
   const perform = (command: SlashCommand, current: SlashState) => {
@@ -132,9 +146,8 @@ export const createSlashMenu = (deps: {
       const picked = option.id
 
       if (["to", "group", "copy", "schedule"].includes(picked)) {
-        const rest = deps.draft().body.slice(current.end)
         const typed = `/${picked} `
-        deps.setDraft((draft) => { draft.body = `${draft.body.slice(0, current.start)}${typed}${rest}` })
+        write(field()?.part ?? 0, (text) => `${text.slice(0, current.start)}${typed}${text.slice(current.end)}`)
         setState({ start: current.start, end: current.start + typed.length, command: picked, query: "", token: `${picked} ` })
         setActive(0)
       } else perform(picked, current)
@@ -209,5 +222,5 @@ export const createSlashMenu = (deps: {
     return false
   }
 
-  return { state, options, active, onInput, onKeyDown, choose, hover: setActive, close }
+  return { state, field: () => field()?.element, options, active, onInput, onKeyDown, choose, hover: setActive, close }
 }

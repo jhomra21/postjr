@@ -11,6 +11,8 @@
  * - a long handle and its detail run into each other or past the menu's edge
  * - with a long text the menu is pinned to the top of the whole text box and ends up off screen, instead of by the caret line
  * - Tab leaves the text box and the menu stays open over the next control
+ * - a reply card ignores slash commands, or a command typed in it edits or leaves its text in the post's body
+ * - a command run from a reply leaves the typed command in the reply, jumps the cursor to the post's card, or saves it
  */
 import { mkdir } from "node:fs/promises"
 import { addAccounts, customizeFor, connectFake, designShot, expect, json, ownerState, settled, test, unique } from "../support.ts"
@@ -96,6 +98,42 @@ test("with a long text the menu sits by the caret line, inside the screen", asyn
   // The caret is on the last line, far below the text box's top edge, which is off screen.
   expect(Math.abs(box.y + box.height - (field.y + field.height))).toBeLessThan(80)
   await page.screenshot({ path: "results/round3-compose/slash-long-text-1024x420.png" })
+})
+
+test("slash commands work in a reply card and keep their text out of it", async ({ page, request }) => {
+  const handle = unique("slash-reply")
+  const channel = await connectFake(request, handle)
+  await page.goto("/compose")
+  const body = page.getByLabel("Text", { exact: true })
+  await body.fill("First post")
+  await page.getByRole("button", { name: "Add reply" }).click()
+  const reply = page.getByLabel("Reply 1", { exact: true })
+  await reply.pressSequentially("Reply words /to " + handle)
+  await expect(page.getByRole("listbox", { name: "Composer commands" })).toBeVisible()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("to-row").getByText(handle).first()).toBeVisible()
+  await expect(reply).toHaveValue("Reply words ")
+  await expect(reply).toBeFocused()
+  await expect(body).toHaveValue("First post")
+
+  await reply.pressSequentially("/note")
+  await page.keyboard.press("Enter")
+  await expect(page.getByLabel("Text of note.txt")).toBeFocused()
+  await expect(reply).toHaveValue("Reply words ")
+  await expect(body).toHaveValue("First post")
+
+  await reply.pressSequentially("/reply")
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("thread-part")).toHaveCount(2)
+  await expect(reply).toHaveValue("Reply words ")
+
+  await page.getByRole("button", { name: "Save draft" }).click()
+  await expect(page.getByText("Draft saved")).toBeVisible()
+  const saved = await json(await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").at(-1)!}`), Post)
+  expect(saved.body).toBe("First post")
+  expect(saved.thread.map((part) => part.body)).toEqual(["Reply words ", ""])
+  expect(saved.channelIds).toEqual([channel.id])
+  expect(saved.notes).toHaveLength(1)
 })
 
 test("the menu closes when focus leaves the text box", async ({ page }) => {

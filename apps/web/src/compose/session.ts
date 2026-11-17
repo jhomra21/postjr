@@ -122,7 +122,6 @@ export const createComposer = (props: ComposerProps) => {
   /** The thumbnail being dragged towards the stage, drawn under the pointer. */
   const [ghost, setGhost] = createSignal<{ media: Media; x: number; y: number } | null>(null)
   let fileInput!: HTMLInputElement
-  let bodyInput!: HTMLTextAreaElement
   let stage: StageHandle | undefined
   /** Below md the stage and its previews give way to the strip and the folded previews; the composer is the page. */
   const narrow = useNarrow()
@@ -466,10 +465,6 @@ export const createComposer = (props: ComposerProps) => {
 
       return true
     },
-    focusBody: (start) => {
-      bodyInput?.focus()
-      bodyInput?.setSelectionRange(start, start)
-    },
   })
 
   // The canvas saves through its own handlers, as each edit lands; everything else in the payload autosaves after a pause.
@@ -490,7 +485,7 @@ export const createComposer = (props: ComposerProps) => {
   const onOpenTime = (open: () => void) => { openTime = open }
 
   const shortcut = (e: KeyboardEvent) => {
-    if (e.currentTarget === bodyInput && slashMenu.onKeyDown(e)) return
+    if (e.currentTarget === slashMenu.field() && slashMenu.onKeyDown(e)) return
 
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return
     e.preventDefault()
@@ -609,7 +604,6 @@ export const createComposer = (props: ComposerProps) => {
   }
 
   const setStage = (handle: StageHandle) => { stage = handle }
-  const setBodyInput = (element: HTMLTextAreaElement) => { bodyInput = element }
   const setFileInput = (element: HTMLInputElement) => { fileInput = element }
 
   return {
@@ -618,9 +612,9 @@ export const createComposer = (props: ComposerProps) => {
     setNoteOpen, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput: (input: HTMLInputElement) => pickFor(input, pickPart()), edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, onOpenTime, issues, holdup, planHold, everywhere, copies, markable, shortLinks, deleting, setDeleting,
-    active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
+    active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setYouTube, setPinterest, setReddit, setAlt, removeMedia, offered, setOffered, useStarting,
-    bodyInput: () => bodyInput, mediaFull, openFilePicker,
+    mediaFull, openFilePicker,
   }
 }
 
