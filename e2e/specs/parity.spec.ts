@@ -32,7 +32,7 @@ import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { entries, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
-import { clientId, connectFake, createPost, CreatedKey, expect, FAKE, fakePosts, json, jsonLine, schedule, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { clientId, connectFake, createPost, CreatedKey, expect, FAKE, fakePosts, freshUser, json, jsonLine, schedule, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 type PostInput = {
@@ -293,7 +293,9 @@ test("REST, MCP and CLI return the identical wait body for a finished publicatio
   }
 })
 
-test("REST, MCP and CLI return the same brief bodies", async ({ request, baseURL }) => {
+test("REST, MCP and CLI return the same brief bodies", async ({ browser, baseURL }) => {
+  // Its own workspace: the lists it compares would otherwise gain other specs' posts between one surface's read and the next.
+  const { context, request } = await freshUser(browser, baseURL!)
   const channel = await connectFake(request, unique("brief-parity"))
   const key = await json(await request.post("/v1/api-keys", { data: { name: "brief parity" } }), CreatedKey)
   const id = clientId()
@@ -390,7 +392,7 @@ test("REST, MCP and CLI return the same brief bodies", async ({ request, baseURL
     expect(restPub).not.toHaveProperty("attempts")
   } finally {
     await mcpClient.close()
-    await request.delete(`/v1/api-keys/${key.id}`)
+    await context.close()
   }
 })
 
