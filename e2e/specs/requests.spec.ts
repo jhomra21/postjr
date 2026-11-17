@@ -12,7 +12,7 @@
  * - a page loads a payload far larger than what it draws
  */
 import { mkdirSync, writeFileSync } from "node:fs"
-import { expect, test, connectFake, createPost, later, pause, schedule, unique, type Page } from "../support.ts"
+import { expect, test, connectFake, createPost, later, schedule, unique, type Page } from "../support.ts"
 
 const RESULTS = new URL("../results/requests/", import.meta.url)
 
@@ -166,6 +166,7 @@ test.describe("requests at 1440", () => {
   test("a session reads each thing once while nothing changes", async ({ request, page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await seed(request)
+    await page.clock.install()
     const session = record(page)
     await page.goto("/calendar")
     await settle(page)
@@ -174,7 +175,7 @@ test.describe("requests at 1440", () => {
     for (const path of ["/agenda", "/accounts", "/compose"]) await go(page, path)
 
     // Back to pages already seen, once the router's own five-second cache has expired: the socket is open and no event arrived, so nothing is read.
-    await pause(5_500)
+    await page.clock.fastForward(5_500)
     const revisits = record(page)
 
     for (const path of ["/calendar", "/agenda"]) await go(page, path)

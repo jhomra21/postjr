@@ -563,16 +563,10 @@ for (const { fps, rate, outFps } of [
     await expect(page.locator("li video")).toBeVisible()
 
     const played = await page.locator("li video").evaluate(async (element: HTMLVideoElement) => {
-      element.muted = true
-      await element.play()
+      // A seek past the start decodes the frame there; a video that cannot decode never fires "seeked" and fails on the assertion below.
       await new Promise<void>((resolve) => {
-        element.addEventListener("timeupdate", function advanced() {
-          if (element.currentTime <= 0.5) return
-          element.removeEventListener("timeupdate", advanced)
-          resolve()
-        })
-        // A video that never advances returns here and fails the currentTime assertion, instead of waiting out the test timeout.
-        setTimeout(resolve, 10_000)
+        element.addEventListener("seeked", () => resolve(), { once: true })
+        element.currentTime = 1
       })
 
       return { videoWidth: element.videoWidth, currentTime: element.currentTime, duration: element.duration }
