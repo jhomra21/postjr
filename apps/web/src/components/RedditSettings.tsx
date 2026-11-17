@@ -80,8 +80,11 @@ export const RedditSubredditInline = (props: { channelId: string; draft: RedditD
     }
   }
 
+  // A memo, so the effect runs when the name changes and not each time the answer below patches the draft (that looped).
+  const chosen = createMemo(() => redditSubredditOf(props.draft.subreddit))
+
   createEffect(
-    () => redditSubredditOf(props.draft.subreddit),
+    chosen,
     (name) => {
       if (name !== null) void read(name)
     },

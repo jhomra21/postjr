@@ -420,6 +420,32 @@ test("a revoked grant fails the post, marks the account as needing to reconnect 
   await attachReceipts(handle)
 })
 
+test("choosing a subreddit reads its flairs once and offers them at once, without the page looping on the answer", async ({ browser, baseURL }) => {
+  const { context, request, page } = await freshUser(browser, baseURL!, { width: 1440, height: 900 })
+  const handle = unique("rd-pick")
+  const channelId = await connectVia(request, "reddit", handle)
+  const other = unique("x-pick")
+  await connectVia(request, "x", other)
+  const draft = await json(await request.post("/v1/posts", { data: { body: "Flairs\nA body" } }), Post)
+  const reads: string[] = []
+  page.on("request", (r) => { if (r.url().includes(`/v1/channels/${channelId}/reddit?subreddit=`)) reads.push(r.url()) })
+
+  await page.goto(`/posts/${draft.id}`)
+  await addAccounts(page, handle, other)
+  await page.getByRole("tab", { name: new RegExp(handle) }).click()
+  const card = page.getByTestId(`preview-${channelId}`).first()
+  const subreddit = card.getByRole("combobox", { name: "Subreddit for this Reddit post" })
+  await subreddit.fill("r/flair_needed")
+  await subreddit.press("Tab")
+  // The answer takes milliseconds; the router's own 5 s cache is what a loop on it would wait for.
+  const flair = card.getByRole("combobox", { name: "Flair for this Reddit post" })
+  await expect(flair).toBeVisible({ timeout: 2_000 })
+  await flair.selectOption({ label: "Ask" }, { timeout: 2_000 })
+  await expect(flair).toHaveValue(/.+/)
+  expect(reads).toHaveLength(1)
+  await context.close()
+})
+
 test("screenshots: Add an account, the composer's Reddit tab and the Reddit preview, at 1440 and 390", async ({ browser, baseURL }) => {
   for (const [label, size] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
     const { context, request, page } = await freshUser(browser, baseURL!, size)
