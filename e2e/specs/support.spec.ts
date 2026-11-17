@@ -14,11 +14,10 @@
  * - the 11th request in an hour goes through, the limit counts another person's requests, or the refusal is not readable in the dialog
  * - the refused request still sends a mail
  */
-import { execFileSync } from "node:child_process"
 import { mkdirSync } from "node:fs"
 import { Schema } from "effect"
 import { Me, SUPPORT } from "../../packages/domain/src/api.ts"
-import { expect, FAKE, freshUser, json, settled, stateDir, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { localDb, expect, FAKE, freshUser, json, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
 
 const SUPPORT_INBOX = "support@postjr.com"
 
@@ -45,7 +44,7 @@ const inbox = async (request: APIRequestContext, needle: string) =>
 
 const rows = (workspaceId: string) =>
   Schema.decodeUnknownSync(Schema.Array(Row))(
-    JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "support-rows", workspaceId], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })),
+    localDb().supportRows(workspaceId),
   )
 
 const dialogOf = (page: Page) => page.getByRole("dialog", { name: "Help and feedback" })

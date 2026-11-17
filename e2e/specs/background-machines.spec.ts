@@ -14,11 +14,11 @@
  */
 import { Media, Post, Series, WebhookEndpoint } from "../../packages/domain/src/api.ts"
 import { Schema } from "effect"
-import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { LANDSCAPE_PNG, uploadImage, uploadRaw } from "../fixtures.ts"
 import { maintenance } from "../feed-fixtures.ts"
-import { armedAlarm, connectFake, createPost, expect, FAKE, fireAlarm, json, later, MINUTE, pause, publication, schedule, setTimings, stateDir, test, tick, unique, untilState } from "../support.ts"
+import { localState } from "../local-state.ts"
+import { localDb, armedAlarm, connectFake, createPost, expect, FAKE, fireAlarm, json, later, MINUTE, pause, publication, schedule, setTimings, stateDir, test, tick, unique, untilState } from "../support.ts"
 import type { APIRequestContext } from "../support.ts"
 
 const DAY = 24 * MINUTE * 60
@@ -32,8 +32,7 @@ interface SqlRow {
 }
 
 /** One statement on the local D1 of the stack a test runs against; answers the rows. */
-const sql = (statement: string, state = stateDir()): ReadonlyArray<SqlRow> =>
-  JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "sql", statement], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: state } }))
+const sql = (statement: string, state = stateDir()) => localState(state).sql<SqlRow>(statement)
 
 const receiverUrl = (name: string) => `${FAKE()}/__webhook/${name}`
 
@@ -129,7 +128,7 @@ test("uploading an old orphan again keeps it through the next sweep", async ({ r
   const again = await uploadImage(request, LANDSCAPE_PNG, "image/png")
   expect(again.id).toBe(first.id)
 
-  execFileSync("bun", ["--no-env-file", "local-state.ts", "sweep-record", "none"], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+  localDb().setSweep(null)
   await maintenance(request, Date.now())
   await pause(1000)
   expect((await request.get(`/v1/media/${first.id}`)).status()).toBe(200)

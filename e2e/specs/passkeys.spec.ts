@@ -6,8 +6,7 @@
  * - deletion does not persist, or a deleted credential can still sign in
  * - a stolen session older than 10 minutes registers its own passkey, and with it a fresh sign-in at will
  */
-import { expect, openAccountMenu, test, stateDir, signUp, newAccount } from "../support.ts"
-import { execFileSync } from "node:child_process"
+import { localDb, expect, openAccountMenu, test, signUp, newAccount } from "../support.ts"
 import { OWNER, SIGNED_OUT, unique } from "../support.ts"
 import { workerPorts } from "../ports.ts"
 
@@ -105,7 +104,7 @@ test("adding a passkey on an older session asks to sign in again first", async (
 
   try {
     await signUp(context.request, baseURL!, { ...OWNER, email, password })
-    execFileSync("bun", ["--no-env-file", "local-state.ts", "age-sessions", email, "11"], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+    localDb().ageSessions(email, 11)
 
     const options = await context.request.get("/api/auth/passkey/generate-register-options")
     expect(options.status()).toBe(403)

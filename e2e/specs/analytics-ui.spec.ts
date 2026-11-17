@@ -20,20 +20,16 @@
  * - the sidebar or the command palette has no way to Analytics, or the sidebar's icons move off their centre line
  */
 import { Schema } from "effect"
-import { execFileSync } from "node:child_process"
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import type { Browser, BrowserContext } from "@playwright/test"
 import { Analytics, Channel } from "../../packages/domain/src/api.ts"
 import { connectVia } from "../oauth.ts"
-import { connectFake, createPost, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, schedule, stateDir, test, unique, untilState, type APIRequestContext, type Page } from "../support.ts"
+import { localDb, connectFake, createPost, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, schedule, test, unique, untilState, type APIRequestContext, type Page } from "../support.ts"
 
 const DAY = 24 * 60 * 60 * 1000
 const OUT = fileURLToPath(new URL("../results/analytics-ui/", import.meta.url))
 const Sent = Schema.Struct({ id: Schema.String, handle: Schema.String, text: Schema.String })
-
-const sql = (statement: string) =>
-  execFileSync("bun", ["--no-env-file", "local-state.ts", "sql", statement], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })
 
 const connectBluesky = async (request: APIRequestContext) => {
   const handle = unique("ui-bsky")
@@ -119,12 +115,12 @@ test.beforeAll(async ({ browser, baseURL }) => {
 
   // Three is left unread, and so is the second X post: the rows' menus read them.
   for (const read of [old, one, two, onX]) await refresh(request, read.id)
-  sql(`UPDATE publication SET published_at = published_at - ${20 * DAY} WHERE id = '${old.id}'`)
+  localDb().sql(`UPDATE publication SET published_at = published_at - ${20 * DAY} WHERE id = '${old.id}'`)
 
   // Followers: one count a day from the profile check; two earlier days come from the same table.
   expect((await request.post(`${FAKE()}/__followers`, { data: { handle: x.handle, followers: 120 } })).ok()).toBe(true)
   expect((await request.post(`/v1/channels/${x.channelId}/check`)).ok()).toBe(true)
-  sql(`INSERT INTO channel_daily (channel_id, day, followers) VALUES ('${x.channelId}', '${day(5)}', 100), ('${x.channelId}', '${day(20)}', 80)`)
+  localDb().sql(`INSERT INTO channel_daily (channel_id, day, followers) VALUES ('${x.channelId}', '${day(5)}', 100), ('${x.channelId}', '${day(20)}', 80)`)
 
   seed = { context, request, page, tag, bsky, x, fake, copies: { old: old.id, one: one.id, two: two.id, three: three.id, x: onX.id, x2: onX2.id, fake: copy!.id } }
 })

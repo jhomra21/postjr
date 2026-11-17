@@ -50,12 +50,11 @@
  * - the dark and light runs share a page that kept the other theme: each (theme, width) gets its own context
  */
 import { Schema } from "effect"
-import { execFileSync } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { CreatePostInput, Media, Post, Publication } from "../../packages/domain/src/api.ts"
 import { HILL_CLIMB_PHOTOS } from "../fixtures.ts"
-import { connectFake, expect, FAKE, fakeFor, json, OWNER, publication, SIGNED_OUT, stateDir, test, tick, signUp } from "../support.ts"
+import { localDb, connectFake, expect, FAKE, fakeFor, json, OWNER, publication, SIGNED_OUT, test, tick, signUp } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 
 const LABEL = process.env.HILL_LABEL
@@ -401,11 +400,7 @@ interface Seed {
 /** Moves every time the Worker has stamped to a fixed value, so labels such as "Saved 06:26" match the frozen browser clock. */
 const freeze = () => {
   const handleNetworks = Object.fromEntries(Object.entries(HANDLES).map(([network, handle]) => [handle, network]))
-  execFileSync("bun", ["--no-env-file", "local-state.ts", "hill-climb-freeze", String(NOW), JSON.stringify({ networks: handleNetworks, publishing: [id(30)] })], {
-    cwd: `${import.meta.dirname}/..`,
-    encoding: "utf8",
-    env: { ...process.env, E2E_STATE_DIR: stateDir() },
-  })
+  localDb().hillClimbFreeze(NOW, { networks: handleNetworks, publishing: [id(30)] })
 }
 
 /** Seeds one workspace; every time the Worker stamps is then moved to a fixed value. */

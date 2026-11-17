@@ -16,10 +16,9 @@
  * - an image uploaded again after the sweep deleted its row is stored under the key the sweep is about to delete the file of
  *   (the sweep deletes the row, then the file; a re-upload in between would be left with a row and no file)
  */
-import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, expect, json, pause, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { localDb, connectFake, expect, json, pause, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { CLIP_MP4, LOCATION_PNG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { maintenance } from "../feed-fixtures.ts"
 
@@ -31,11 +30,11 @@ const sweep = (request: APIRequestContext, time: number) => maintenance(request,
 
 /** Forgets when the instance last swept (other specs' maintenance runs count), so the next run is due. */
 const forgetSweeps = () =>
-  execFileSync("bun", ["--no-env-file", "local-state.ts", "sweep-record", "none"], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+  localDb().setSweep(null)
 
 /** When the instance last swept, as maintenance_task records it; D1 holds it before the run answers. */
 const lastSweep = (): number | null =>
-  JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "sweep-record", "show"], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })).lastRunAt
+  localDb().lastSweep()
 
 /** Sweeps the dev log has recorded; the log trails the run by a moment. */
 const sweepsLogged = () =>
@@ -108,7 +107,7 @@ test("the weekly sweep deletes week-old media nothing names and keeps the rest",
 })
 
 const keyOf = (id: string): string | null =>
-  JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "asset-key", id], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })).key
+  localDb().assetKey(id)
 
 test("an image uploaded again after the sweep removed it is stored under a new key", async ({ request, request: user }) => {
   // A new user's workspace has no earlier upload of these bytes to deduplicate against.

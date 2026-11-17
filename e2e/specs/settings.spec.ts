@@ -11,8 +11,7 @@
  */
 import { Schema } from "effect"
 import { ApiKey } from "../../packages/domain/src/api.ts"
-import { execFileSync } from "node:child_process"
-import { expect, json, OWNER, SIGNED_OUT, stateDir, test, unique, signUp } from "../support.ts"
+import { localDb, expect, json, OWNER, SIGNED_OUT, test, unique, signUp } from "../support.ts"
 
 const OFFLINE = "Can't reach PostJr. Check your connection."
 const fits = (page: import("@playwright/test").Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
@@ -157,7 +156,7 @@ test("an account with a GitHub or Google sign-in is not offered the other one", 
   }
 
   const { user } = await (await request.get("/api/auth/get-session")).json()
-  execFileSync("bun", ["--no-env-file", "local-state.ts", "link-provider", user.email, "google"], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+  localDb().linkProvider(user.email, "google")
   await page.reload()
   await expect(methods.getByText("Linked", { exact: true })).toHaveCount(1)
   await expect(methods.getByText("Google", { exact: true })).toBeVisible()

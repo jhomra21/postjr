@@ -1,11 +1,12 @@
 import { type APIRequestContext, type APIResponse, type Browser, type BrowserContext, expect, type Locator, type Page, type PlaywrightWorkerArgs, type Route, test as playwrightTest, type TestInfo } from "@playwright/test"
 import { Schema } from "effect"
-import { execFileSync, spawn, type ChildProcess } from "node:child_process"
+import { spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { appendFile, mkdir, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { relative, resolve } from "node:path"
 import { stopProcessTree } from "./process-tree.ts"
+import { localState } from "./local-state.ts"
 import { workerPorts, workerTag } from "./ports.ts"
 import { ApiKey, Channel, Post, PublicationDetail } from "../packages/domain/src/api.ts"
 import { derivePasswordKey } from "../packages/domain/src/password.ts"
@@ -34,6 +35,9 @@ const workerPaths = (index: number) => ({
 export const FAKE = () => workerPaths(parallelIndex()).fake
 export const receiptsFile = () => workerPaths(parallelIndex()).receipts
 export const stateDir = () => workerPaths(parallelIndex()).state
+
+/** The local D1 and R2 files of this worker's stack (local-state.ts). */
+export const localDb = () => localState(stateDir())
 
 const sessions = new WeakMap<TestInfo, StorageState>()
 
@@ -482,15 +486,6 @@ const Idle = Schema.Struct({ idle: Schema.Boolean })
 export const untilIdle = (request: APIRequestContext, timeout = 30_000) =>
   expect.poll(async () => (await json(await request.get("/v1/__test/timings"), Idle)).idle, { timeout, message: "the workspace never went idle" }).toBe(true)
 
-const Cloned = Schema.Struct({ posts: Schema.Array(Schema.String), publications: Schema.Array(Schema.String) })
-
-/**
- * Adds `count` copies of a post the caller made through the API (its variants and publications too) straight to the local D1, as
- * "<prefix> <from + n>". For a test that reads long lists, where creating each row through the API would cost minutes. `state` and `due`
- * replace the template's state and due time (the first copy's, and the gap between copies). Answers the new post and publication ids.
- */
-export const clonePosts = (options: { readonly template: string; readonly count: number; readonly prefix: string; readonly from?: number; readonly state?: string; readonly due?: { readonly first: number; readonly step: number } }) =>
-  Schema.decodeUnknownSync(Cloned)(JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "clone-posts", JSON.stringify(options)], { cwd: import.meta.dirname, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })))
 
 /** A fresh fake channel per test keeps posts and receipts apart. */
 export const connectFake = async (request: APIRequestContext, handle: string) => {

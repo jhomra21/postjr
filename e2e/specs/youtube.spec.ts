@@ -19,7 +19,6 @@
  * - an access token past its hour is used, a refresh does not keep the refresh token, or a revoked grant keeps posting instead of asking to reconnect
  */
 import { createHash } from "node:crypto"
-import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync } from "node:fs"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
@@ -29,7 +28,7 @@ import type { YouTubeKnobs } from "../fake/youtube.ts"
 import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, stateDir, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, localDb, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
 
 const SCOPE = "https://www.googleapis.com/auth/youtube"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -68,12 +67,7 @@ const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split(
 
 const calls = (handle: string, path: string) => receipts(handle).filter((r) => r.path === path)
 
-const sql = (statement: string) => {
-  // SAFETY: each call below selects only columns from this concrete local D1 database, whose values are checked at each assertion.
-  return JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "sql", statement], {
-    cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() },
-  })) as Array<{ id: string; publication_id: string; channel_id: string; published_at: number; metrics_due_at: number | null }>
-}
+const sql = (statement: string) => localDb().sql<{ id: string; publication_id: string; channel_id: string; published_at: number; metrics_due_at: number | null }>(statement)
 
 const metricsSweep = async (request: APIRequestContext, time: number) =>
   expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(ANALYTICS_CRON)}&time=${time}`)).ok()).toBe(true)

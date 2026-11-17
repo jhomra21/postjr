@@ -9,15 +9,11 @@
  * - the password check on deletion can be guessed faster than sign-in allows
  * - a table that points at the workspace (series, channel groups, feeds, a subscription) blocks the delete with a foreign-key 500, or its rows stay behind
  */
-import { expect, test, type APIRequestContext, type Browser, type Playwright, stateDir, signUp, OWNER } from "../support.ts"
-import { execFileSync } from "node:child_process"
+import { localDb, expect, test, type APIRequestContext, type Browser, type Playwright, signUp, OWNER } from "../support.ts"
 import { Me, Media } from "../../packages/domain/src/api.ts"
 import { connectFake, CreatedKey, createPost, FAKE, fakeFor, fakePosts, json, later, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 import { CLIP_MP4, LANDSCAPE_PNG, uploadVideo } from "../fixtures.ts"
 import { entries, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
-
-const localState = (...args: Array<string>) =>
-  JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", ...args], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } }))
 
 interface Account {
   readonly email: string
@@ -70,8 +66,8 @@ test("deleting an account removes everything in it, and nothing of another accou
   const kept = await signUpUser(playwright, baseURL!, "192.0.2.62")
   const { handle, key } = await fill(doomed)
   await fill(kept)
-  const keptBefore = localState("footprint", kept.userId, kept.workspaceId)
-  expect(localState("footprint", doomed.userId, doomed.workspaceId)).toMatchObject({ user: 1, channel: 1, post: 1, publication: 1, media: 2, apiKey: 1, files: 2 })
+  const keptBefore = localDb().footprint(kept.userId, kept.workspaceId)
+  expect(localDb().footprint(doomed.userId, doomed.workspaceId)).toMatchObject({ user: 1, channel: 1, post: 1, publication: 1, media: 2, apiKey: 1, files: 2 })
 
   const { context, page } = await signInPage(browser, baseURL!, doomed, "192.0.2.63")
   await page.getByRole("link", { name: "Settings" }).click()
@@ -101,12 +97,12 @@ test("deleting an account removes everything in it, and nothing of another accou
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible()
   await context.close()
 
-  expect(localState("footprint", doomed.userId, doomed.workspaceId)).toEqual({
+  expect(localDb().footprint(doomed.userId, doomed.workspaceId)).toEqual({
     user: 0, session: 0, account: 0, passkey: 0, member: 0, workspace: 0, channel: 0, post: 0,
     variant: 0, publication: 0, attempt: 0, media: 0, apiKey: 0, oauthState: 0, reviewLink: 0, reviewEntry: 0,
     series: 0, group: 0, groupMember: 0, feed: 0, feedItem: 0, webhook: 0, webhookDelivery: 0, subscription: 0, files: 0,
   })
-  expect(localState("footprint", kept.userId, kept.workspaceId)).toEqual(keptBefore)
+  expect(localDb().footprint(kept.userId, kept.workspaceId)).toEqual(keptBefore)
   expect((await doomed.api.get("/v1/me")).status()).toBe(401)
   const byKey = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${key}` } })
   expect((await byKey.get("/v1/posts")).status()).toBe(401)
@@ -132,11 +128,11 @@ test("an account with a recurring series, a channel group and a feed deletes, an
   expect(feed.status(), await feed.text()).toBe(200)
   const hook = await account.api.post("/v1/webhooks", { data: { url: `${FAKE()}/__webhook/${unique("gone")}` } })
   expect(hook.status(), await hook.text()).toBe(200)
-  expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({ series: 1, group: 1, groupMember: 1, feed: 1, post: 2, webhook: 1 })
+  expect(localDb().footprint(account.userId, account.workspaceId)).toMatchObject({ series: 1, group: 1, groupMember: 1, feed: 1, post: 2, webhook: 1 })
 
   const removed = await account.api.post("/api/auth/delete-user", { data: { password: (await passwordAccount({ ...OWNER, email: account.email, password: account.password }, baseURL!)).password } })
   expect(removed.status(), await removed.text()).toBe(200)
-  expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({
+  expect(localDb().footprint(account.userId, account.workspaceId)).toMatchObject({
     user: 0, workspace: 0, member: 0, channel: 0, post: 0, publication: 0, series: 0, group: 0, groupMember: 0, feed: 0, feedItem: 0, webhook: 0, webhookDelivery: 0,
   })
 
@@ -157,11 +153,11 @@ test("without the password only a recent sign-in can delete, and a raw or wrong 
   expect(wrong.status()).toBe(400)
   expect((await wrong.json()).code).toBe("INVALID_PASSWORD")
 
-  expect(localState("age-sessions", account.email, "11").changed).toBeGreaterThan(0)
+  expect(localDb().ageSessions(account.email, 11)).toBeGreaterThan(0)
   const stale = await account.api.post("/api/auth/delete-user", { data: {} })
   expect(stale.status()).toBe(403)
   expect((await stale.json()).code).toBe("SIGN_IN_AGAIN")
-  expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({ user: 1, workspace: 1 })
+  expect(localDb().footprint(account.userId, account.workspaceId)).toMatchObject({ user: 1, workspace: 1 })
   // Three tries per 10 seconds per address, as for sign-in.
   expect((await account.api.post("/api/auth/delete-user", { data: {} })).status()).toBe(429)
 
@@ -169,7 +165,7 @@ test("without the password only a recent sign-in can delete, and a raw or wrong 
   const fresh = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.65" } })
   expect((await fresh.post("/api/auth/sign-in/email", { data: await passwordAccount({ ...OWNER, email: account.email, password: account.password }, baseURL!) })).status()).toBe(200)
   expect((await fresh.post("/api/auth/delete-user", { data: {} })).status()).toBe(200)
-  expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({ user: 0, workspace: 0, session: 0, account: 0 })
+  expect(localDb().footprint(account.userId, account.workspaceId)).toMatchObject({ user: 0, workspace: 0, session: 0, account: 0 })
 
   for (const c of [account.api, fresh]) await c.dispose()
 })

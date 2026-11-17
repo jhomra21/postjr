@@ -3,11 +3,10 @@
  * decoration, the screencast capture of one continuous take, and the "published on time" row screenshots.
  */
 import { Schema } from "effect"
-import { execFileSync } from "node:child_process"
 import { mkdir, rm, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { Media, Post } from "../packages/domain/src/api.ts"
-import { connectFake, expect, FAKE, json, OWNER, pause, SIGNED_OUT, signUp, stateDir, tick } from "./support.ts"
+import { localDb, connectFake, expect, FAKE, json, OWNER, pause, SIGNED_OUT, signUp, tick } from "./support.ts"
 import type { APIRequestContext, Browser, Locator, Page } from "./support.ts"
 
 export const NOW = Date.UTC(2031, 2, 12, 10, 0, 0)
@@ -36,11 +35,7 @@ export type Network = (typeof NETWORKS)[number]
 export const upload = async (api: APIRequestContext, bytes: Buffer) => json(await api.post("/v1/media", { data: bytes, headers: { "content-type": "image/jpeg" } }), Media)
 
 export const drawAs = (handle: string, network: string) =>
-  execFileSync("bun", ["--no-env-file", "local-state.ts", "channel-network", handle, network], {
-    cwd: import.meta.dirname,
-    encoding: "utf8",
-    env: { ...process.env, E2E_STATE_DIR: stateDir() },
-  })
+  localDb().channelNetwork(handle, network)
 
 export const signUpDemo = async (browser: Browser, baseURL: string, email: string, ip: string) => {
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })

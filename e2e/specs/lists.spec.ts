@@ -17,7 +17,7 @@
 import type { APIResponse } from "@playwright/test"
 import { Schema } from "effect"
 import { BulkCreateResult, Post } from "../../packages/domain/src/api.ts"
-import { clonePosts, connectFake, createPost, expect, json, later, MINUTE, quietEvents, test, unique, type APIRequestContext } from "../support.ts"
+import { connectFake, createPost, expect, json, later, localDb, MINUTE, quietEvents, test, unique, type APIRequestContext } from "../support.ts"
 
 /** Schedules `count` posts, one minute apart from `first`, in bulk requests of up to 20; answers their ids. */
 const scheduleMany = async (request: APIRequestContext, channelId: string, count: number, first: number, prefix: string) => {
@@ -35,7 +35,7 @@ const scheduleMany = async (request: APIRequestContext, channelId: string, count
 /** Like scheduleMany, but only the first post goes through the API; the rest are copies of it written to the database, which is what these lists need and a fraction of the cost. */
 const scheduleCopies = async (request: APIRequestContext, channelId: string, count: number, first: number, prefix: string, state?: string) => {
   const [template] = await scheduleMany(request, channelId, 1, first, prefix)
-  const copies = clonePosts({ template: template!, count: count - 1, prefix, from: 1, state, due: { first: first + MINUTE, step: MINUTE } })
+  const copies = localDb().clonePosts({ template: template!, count: count - 1, prefix, from: 1, state, due: { first: first + MINUTE, step: MINUTE } })
 
   return [template!, ...copies.posts]
 }
@@ -104,7 +104,7 @@ test("Load more shows a draft that moved to the top after the first page was rea
 
   // The first draft is the oldest, and the copies sort after it.
   const zebra = await createPost(request, "Zebra needle")
-  clonePosts({ template: zebra.id, count: 204, prefix: "Moving draft", from: 1 })
+  localDb().clonePosts({ template: zebra.id, count: 204, prefix: "Moving draft", from: 1 })
 
   // A live event would refetch the first page, and a refetch that lands while Load more is in flight drops that read; the refresh comes when the test asks for it.
   // page.route does not intercept a WebSocket, so the socket must be mocked: the real one delivers the edit below as an event.

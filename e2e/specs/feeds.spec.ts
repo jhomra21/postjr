@@ -35,12 +35,12 @@
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
-import { execFile, execFileSync } from "node:child_process"
+import { execFile } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { Conflict, CreateFeedInput, Feed, FeedBrief, FeedPreview, FEED_INTERVAL_MS, FEED_PAUSE_AFTER, Group, Invalid } from "../../packages/domain/src/api.ts"
 import { backdate, entries, feedDrafts, feedHits, feedUrl, maintenance, rss, runDue, setFeed } from "../feed-fixtures.ts"
 import type { APIRequestContext } from "../support.ts"
-import { armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, receiptsFor, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilIdle, untilState, signUp, newAccount } from "../support.ts"
+import { localDb, armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, receiptsFor, schedule, SIGNED_OUT, test, tick, unique, untilIdle, untilState, signUp, newAccount } from "../support.ts"
 
 const Feeds = Schema.Array(Feed)
 
@@ -387,7 +387,7 @@ test("a feed that fails ten checks in a row is paused, says so, is left alone, a
   expect(renamed.nextCheckAt).toBe(before.nextCheckAt)
 
   // Nine failures are on record; the tenth ends it.
-  execFileSync("bun", ["--no-env-file", "local-state.ts", "sql", `UPDATE feed SET failures = ${FEED_PAUSE_AFTER - 1} WHERE id = '${feed.id}'`], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+  localDb().sql(`UPDATE feed SET failures = ${FEED_PAUSE_AFTER - 1} WHERE id = '${feed.id}'`)
   await runDue(request, [feed.id])
   await expect.poll(async () => (await feedOf(request, feed.id)).status, { timeout: 30_000 }).toBe("paused")
   expect(await feedOf(request, feed.id)).toMatchObject({ failures: FEED_PAUSE_AFTER, lastError: "The feed answered 503." })

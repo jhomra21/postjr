@@ -25,12 +25,12 @@
  */
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Predicate, Schema } from "effect"
-import { execFile, execFileSync } from "node:child_process"
+import { execFile } from "node:child_process"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Analytics, Channel, Post, PostMetrics } from "../../packages/domain/src/api.ts"
 import { ANALYTICS_CRON } from "../../packages/domain/src/publication.ts"
-import { connectFake, CreatedKey, expect, FAKE, fakeFor, fakePostsOf, json, MINUTE, pause, publication, receiptsFile, stateDir, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { connectFake, CreatedKey, expect, FAKE, localDb, fakeFor, fakePostsOf, json, MINUTE, pause, publication, receiptsFile, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { connectVia } from "../oauth.ts"
 
 const HOUR = 60 * MINUTE
@@ -43,7 +43,7 @@ const Sent = Schema.Struct({ id: Schema.String, handle: Schema.String, text: Sch
 const sentBy = (request: APIRequestContext, handle: string) => fakePostsOf(request, handle, Sent)
 
 const sql = <S extends Schema.ConstraintDecoder<unknown>>(row: S, statement: string): ReadonlyArray<S["Type"]> =>
-  Schema.decodeUnknownSync(Schema.Array(row))(JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "sql", statement], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })))
+  Schema.decodeSync(Schema.Array(row))(localDb().sql<S["Encoded"]>(statement))
 
 const inList = (ids: ReadonlyArray<string>) => ids.map((id) => `'${id}'`).join(",")
 

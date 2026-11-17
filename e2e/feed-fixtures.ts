@@ -1,8 +1,7 @@
 import { Feed, Post } from "../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../packages/domain/src/publication.ts"
 import { Schema } from "effect"
-import { execFileSync } from "node:child_process"
-import { expect, FAKE, json, stateDir, type APIRequestContext } from "./support.ts"
+import { expect, FAKE, json, localDb, type APIRequestContext } from "./support.ts"
 
 export interface Entry {
   readonly title: string
@@ -57,10 +56,7 @@ export const maintenance = async (request: APIRequestContext, time = Date.now())
 export const backdate = async (request: APIRequestContext, ids?: ReadonlyArray<string>, at = Date.now() - 1000) => {
   const feeds = ids ?? (await json(await request.get("/v1/feeds"), Schema.Array(Feed))).map((f) => f.id)
 
-  execFileSync("bun", ["--no-env-file", "local-state.ts", "feed-due", String(at), ...feeds], {
-    cwd: import.meta.dirname,
-    env: { ...process.env, E2E_STATE_DIR: stateDir() },
-  })
+  localDb().feedDue(at, feeds)
 }
 
 /** Makes feeds due and lets the maintenance run re-arm their workspaces: the alarm that fires is what reads them. */

@@ -25,18 +25,15 @@
 import { makeClient } from "@postjr/client"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect, Predicate, Schema } from "effect"
-import { execFile, execFileSync } from "node:child_process"
+import { execFile } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { Me, Media, Post, PublicReview, Review, ReviewComment, ReviewCommentInput, ReviewDecisionInput, ReviewLinkCreated, ReviewStatus } from "../../packages/domain/src/api.ts"
 import { LANDSCAPE_PNG } from "../fixtures.ts"
 import {
-  attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, fakePosts, freshUser, json, jsonLine, later, MINUTE, OWNER, pause, passwordAccount, publication, schedule, SIGNED_OUT, untilIdle,
-  stateDir, test, tick, unique, untilState,
+  attachReceipts, clientId, localDb, connectFake, CreatedKey, designShot, expect, fakePosts, freshUser, json, jsonLine, later, MINUTE, OWNER, pause, passwordAccount, publication, schedule, SIGNED_OUT, untilIdle,
+  test, tick, unique, untilState,
 } from "../support.ts"
 import type { APIRequestContext, Browser, Page, Playwright } from "../support.ts"
-
-const localState = (...args: Array<string>) =>
-  JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", ...args], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } }))
 
 const CLI = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
 
@@ -123,7 +120,7 @@ test("F2 the token is stored only as its hash and is never returned again", asyn
   for (const { token, url } of [first, second]) {
     expect(token).toMatch(/^jpr_[A-Za-z0-9_-]{43}$/)
     expect(url).toBe(`${baseURL}/review/${token}`)
-    expect(localState("review-audit", token)).toEqual({ hashed: true, plaintext: false })
+    expect(localDb().reviewAudit(token)).toEqual({ hashed: true, plaintext: false })
   }
 
   expect(first.token).not.toBe(second.token)
@@ -147,7 +144,7 @@ test("F3 a link expires in 14 days unless told otherwise, refuses 0 and 91 days,
   for (const expiresInDays of [0, 91, -1, 1.5]) expect((await request.post(`/v1/posts/${post.id}/review-links`, { data: { expiresInDays } })).status(), String(expiresInDays)).toBe(400)
   expect((await comment(guest, short.token, { author: "Early", body: "Still fine" })).status()).toBe(200)
 
-  expect(localState("review-expire", short.token)).toEqual({ changed: 1 })
+  expect(localDb().reviewExpire(short.token)).toBe(1)
   expect((await page(guest, short.token)).status()).toBe(404)
   expect((await comment(guest, short.token, { author: "Late", body: "Too late" })).status()).toBe(404)
   expect((await decide(guest, short.token, { decision: "approved", author: "Late", revision: 1 })).status()).toBe(404)
@@ -238,7 +235,7 @@ test("F6 names, comments, ids and counts are bounded", async ({ request, playwri
 
   // 200 comments a post: filled to 198 directly (the per-link rate limit would take ten minutes), then two more through the API.
   const before = (await reviewOf(request, post.id)).comments.length
-  localState("review-fill", post.id, "comment", String(198 - before))
+  localDb().reviewFill(post.id, "comment", 198 - before)
   expect((await comment(guest, token, { author: "Ana", body: "The 199th" })).status()).toBe(200)
   expect((await comment(guest, token, { author: "Ana", body: "The 200th" })).status()).toBe(200)
   const over = await comment(guest, token, { author: "Ana", body: "The 201st" })
@@ -247,7 +244,7 @@ test("F6 names, comments, ids and counts are bounded", async ({ request, playwri
   expect((await reviewOf(request, post.id)).comments).toHaveLength(200)
 
   // 100 decisions a post.
-  localState("review-fill", post.id, "changes_requested", "100")
+  localDb().reviewFill(post.id, "changes_requested", 100)
   const { revision } = await viewOf(guest, token)
   const capped = await decide(guest, token, { decision: "approved", author: "Ana", revision })
   expect(capped.status()).toBe(422)
@@ -275,7 +272,7 @@ test("F6 a post at its decision limit takes decisions again once the owner chang
   const handle = unique("cap-edit")
   const { post, channel } = await draft(request, handle)
   const { token } = await share(request, post.id)
-  localState("review-fill", post.id, "changes_requested", "100")
+  localDb().reviewFill(post.id, "changes_requested", 100)
   const { revision } = await viewOf(guest, token)
   expect((await decide(guest, token, { decision: "approved", author: "Ana", revision })).status()).toBe(422)
 
@@ -615,20 +612,20 @@ test("F15 deleting a post, and deleting an account, removes its links and commen
   await comment(guest, token, { author: "Ana", body: "Soon gone" })
   const { revision } = await viewOf(guest, token)
   await decide(guest, token, { decision: "approved", author: "Ana", revision })
-  expect(localState("footprint", me.userId, me.workspaceId)).toMatchObject({ post: 1, reviewLink: 1, reviewEntry: 2 })
+  expect(localDb().footprint(me.userId, me.workspaceId)).toMatchObject({ post: 1, reviewLink: 1, reviewEntry: 2 })
 
   const removed = await user.request.delete(`/v1/posts/${post.id}`)
   expect(removed.status(), await removed.text()).toBeLessThan(300)
-  expect(localState("footprint", me.userId, me.workspaceId)).toMatchObject({ post: 0, reviewLink: 0, reviewEntry: 0 })
+  expect(localDb().footprint(me.userId, me.workspaceId)).toMatchObject({ post: 0, reviewLink: 0, reviewEntry: 0 })
   expect((await page(guest, token)).status()).toBe(404)
 
   const kept = await draft(user.request, unique("gone-account"))
   const second = await share(user.request, kept.post.id)
   await comment(guest, second.token, { author: "Ben", body: "Goes with the account" })
-  expect(localState("footprint", me.userId, me.workspaceId)).toMatchObject({ post: 1, reviewLink: 1, reviewEntry: 1 })
+  expect(localDb().footprint(me.userId, me.workspaceId)).toMatchObject({ post: 1, reviewLink: 1, reviewEntry: 1 })
   const deleted = await user.request.post("/api/auth/delete-user", { data: { password: (await passwordAccount({ ...OWNER, email: me.email, password: OWNER.password }, baseURL!)).password }, headers: { origin: baseURL! } })
   expect(deleted.status(), await deleted.text()).toBe(200)
-  expect(localState("footprint", me.userId, me.workspaceId)).toMatchObject({ user: 0, workspace: 0, post: 0, reviewLink: 0, reviewEntry: 0 })
+  expect(localDb().footprint(me.userId, me.workspaceId)).toMatchObject({ user: 0, workspace: 0, post: 0, reviewLink: 0, reviewEntry: 0 })
   expect((await page(guest, second.token)).status()).toBe(404)
   await user.context.close()
   await guest.dispose()

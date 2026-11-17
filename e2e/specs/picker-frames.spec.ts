@@ -21,7 +21,6 @@ const out = fileURLToPath(new URL("../results/ux-pass/picker/", import.meta.url)
 const label = process.env.PICKER_LABEL ?? "after"
 
 interface Sample {
-  readonly phase: string
   readonly state: string | undefined
   readonly opacity: number
   readonly scale: string
@@ -33,35 +32,50 @@ interface Sample {
   readonly anchorY: number
 }
 
-declare global {
-  interface Window {
-    pickerSamples: Array<Sample>
-    pickerPhase: string
-  }
+/**
+ * The panel as it looks at fixed moments of its animation. `act` makes it turn `wanted`; the moment it does, its animations are paused
+ * and set to each moment in turn, so no frame has to be caught (a busy machine drops frames, never animation time). They are then
+ * finished, so the panel ends where it would have. Its layout box (what placement decides) is read with the transform it is drawn with.
+ */
+const sample = async (page: Page, wanted: "open" | "closed", act: () => Promise<void>): Promise<Array<Sample>> => {
+  const sampled = page.evaluate(
+    (state) =>
+      new Promise<Array<Sample>>((resolve) => {
+        const anchor = document.querySelector("[data-testid=time-trigger]")
+
+        const check = () => {
+          const panel = document.querySelector<HTMLElement>("[data-slot=popover-content][aria-label='When to post']")
+
+          if (!panel?.matches(":popover-open") || panel.dataset.state !== state) return
+          observer.disconnect()
+          document.removeEventListener("toggle", check, true)
+          const animations = panel.getAnimations({ subtree: true })
+
+          for (const animation of animations) animation.pause()
+          const length = Math.max(0, ...animations.map((animation) => Number(animation.effect?.getComputedTiming().endTime ?? 0)))
+
+          const frames = [0, 0.25, 0.5, 0.75].map((fraction): Sample => {
+            for (const animation of animations) animation.currentTime = length * fraction
+            const style = getComputedStyle(panel)
+
+            return { state: panel.dataset.state, opacity: Number(style.opacity), scale: style.scale, origin: style.transformOrigin, width: panel.offsetWidth, left: panel.offsetLeft, bottom: panel.offsetTop + panel.offsetHeight, scrollY: window.scrollY, anchorY: anchor?.getBoundingClientRect().y ?? 0 }
+          })
+
+          for (const animation of animations) animation.finish()
+          resolve(frames)
+        }
+
+        const observer = new MutationObserver(check)
+        observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-state"] })
+        document.addEventListener("toggle", check, true)
+      }),
+    wanted,
+  )
+
+  await act()
+
+  return sampled
 }
-
-/** Samples the panel on every frame: its layout box (what placement decides) and the transform it is drawn with. */
-const record = (page: Page) =>
-  page.evaluate(() => {
-    window.pickerSamples = []
-    window.pickerPhase = "idle"
-    const anchor = document.querySelector("[data-testid=time-trigger]")
-
-    const tick = () => {
-      const panel = document.querySelector("[data-slot=popover-content][aria-label='When to post']")
-
-      if (panel instanceof HTMLElement && panel.matches(":popover-open")) {
-        const style = getComputedStyle(panel)
-        window.pickerSamples.push({ phase: window.pickerPhase, state: panel.dataset.state, opacity: Number(style.opacity), scale: style.scale, origin: style.transformOrigin, width: panel.offsetWidth, left: panel.offsetLeft, bottom: panel.offsetTop + panel.offsetHeight, scrollY: window.scrollY, anchorY: anchor?.getBoundingClientRect().y ?? 0 })
-      }
-
-      requestAnimationFrame(tick)
-    }
-
-    requestAnimationFrame(tick)
-  })
-
-const mark = (page: Page, phase: string) => page.evaluate((p) => void (window.pickerPhase = p), phase)
 
 for (const keyboardUp of [false, true]) {
   const name = keyboardUp ? "placed by hand (the visual viewport is shorter than the layout one)" : "anchored"
@@ -91,45 +105,36 @@ for (const keyboardUp of [false, true]) {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
       const choose = page.getByTestId("time-trigger")
       await expect(choose).toBeVisible()
-      mkdirSync(out, { recursive: true })
-      await record(page)
-      await page.waitForTimeout(300)
-      await mark(page, "enter")
-      await choose.tap()
       const panel = page.getByRole("dialog", { name: "When to post" })
+      const entering = await sample(page, "open", () => choose.tap())
       await expect(panel).toHaveAttribute("data-state", "open")
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
-      await page.waitForTimeout(300)
-      await mark(page, "open")
+      await expect(panel, "it ends opaque").toHaveCSS("opacity", "1")
       const tag = `${label}-${keyboardUp ? "hand" : "anchored"}`
       await page.screenshot({ path: `${out}${tag}-open.png` })
-      await mark(page, "exit")
-      await choose.tap()
-      await expect(panel).toBeHidden()
-      await page.waitForTimeout(100)
-      const samples = (await page.evaluate(() => window.pickerSamples)).filter((s) => s.phase !== "idle")
-      writeFileSync(`${out}${tag}-samples.json`, JSON.stringify(samples, null, 2))
 
-      const entering = samples.filter((s) => s.phase === "enter")
+      const settled = await panel.evaluate((el: HTMLElement) => ({ left: el.offsetLeft, width: el.offsetWidth, bottom: el.offsetTop + el.offsetHeight, scrollY: window.scrollY }))
+      const leaving = await sample(page, "closed", () => choose.tap())
+      await expect(panel).toBeHidden()
+      const samples = [...entering, ...leaving]
+      mkdirSync(out, { recursive: true })
+      writeFileSync(`${out}${tag}-samples.json`, JSON.stringify({ entering, settled, leaving }, null, 2))
+
       const view = page.viewportSize()!
       expect(entering[0]?.opacity, "the first frame is not yet opaque").toBeLessThan(1)
-      expect(entering.at(-1)?.opacity).toBe(1)
       const opacities = entering.map((s) => s.opacity)
       expect(opacities, "opacity only ramps up").toEqual([...opacities].sort((a, b) => a - b))
       expect(entering[0]?.origin.split(" ")[1], "grows from the bottom edge, at the button").not.toBe("0px")
-      expect(new Set(entering.map((s) => `${s.left}/${s.bottom}/${s.width}`)).size, "one layout box for the whole entrance").toBe(1)
-      const settled = entering.at(-1)!
+      expect(new Set([...entering, settled].map((s) => `${s.left}/${s.bottom}/${s.width}`)).size, "one layout box for the whole entrance").toBe(1)
       expect(settled.left, "inside the screen (left)").toBeGreaterThanOrEqual(0)
       expect(settled.left + settled.width, "inside the screen (right)").toBeLessThanOrEqual(view.width)
       expect(settled.bottom, "above the send bar's button, not over it").toBeLessThanOrEqual(await choose.evaluate((el) => el.getBoundingClientRect().top))
 
-      const leaving = samples.filter((s) => s.phase === "exit" && s.state === "closed")
-      expect(leaving.length, "it is drawn while it leaves").toBeGreaterThan(0)
+      expect(leaving.every((s) => s.state === "closed"), "it is drawn while it leaves").toBe(true)
       expect(Math.min(...leaving.map((s) => s.opacity)), "it fades out").toBeLessThan(1)
-      expect(new Set(samples.map((s) => s.scrollY)).size, "the page never scrolls").toBe(1)
+      expect(new Set([...samples.map((s) => s.scrollY), settled.scrollY]).size, "the page never scrolls").toBe(1)
       expect(new Set(samples.map((s) => s.anchorY)).size, "nothing behind it ever moves").toBe(1)
       // The bottom edge stays level with the button while the panel is open and through the exit.
-      expect(new Set(samples.map((s) => s.bottom)).size, "the panel keeps its place while it is open and when it leaves").toBe(1)
+      expect(new Set([...samples.map((s) => s.bottom), settled.bottom]).size, "the panel keeps its place while it is open and when it leaves").toBe(1)
     } finally {
       await browser.close()
     }

@@ -24,10 +24,16 @@ type Measure = "menu" | "column" | "sheet" | "rail"
 
 type Frame = Record<"t" | "left" | "right" | "bottom" | "width" | "trigger" | "triggerLeft" | "column" | "linkMax" | "overflow", number>
 
-/** Clicks `target`, then reads `measure` on every animation frame for `ms`. Test-only polling: the frames are the thing under test. */
-const sample = (page: Page, target: string, measure: Measure, ms = 700): Promise<Frame[]> =>
+const STEPS = 20
+
+/**
+ * Clicks `target`, pauses the animations it starts and reads `measure` at STEPS + 1 evenly spaced moments of them (then lets them run on),
+ * so no frame has to be caught: a busy machine drops frames, never animation time. Under reduced motion nothing animates and the
+ * read is the same at every moment.
+ */
+const sample = (page: Page, target: string, measure: Measure): Promise<Frame[]> =>
   page.evaluate(
-    ([selector, kind, duration]) =>
+    ([selector, kind, steps]) =>
       new Promise<Frame[]>((resolve) => {
         const rect = (query: string) => document.querySelector(query)?.getBoundingClientRect()
 
@@ -54,21 +60,32 @@ const sample = (page: Page, target: string, measure: Measure, ms = 700): Promise
           return { width: document.querySelector("[data-testid=drafts-rail]")?.parentElement?.getBoundingClientRect().width ?? 0 }
         }
 
-        const frames: Frame[] = []
-        const start = performance.now()
-        document.querySelector<HTMLElement>(selector)?.click()
+        const blank = { left: 0, right: 0, bottom: 0, width: 0, trigger: 0, triggerLeft: 0, column: 0, linkMax: 0, overflow: 0 }
 
-        const tick = () => {
-          const t = performance.now() - start
-          frames.push({ t, left: 0, right: 0, bottom: 0, width: 0, trigger: 0, triggerLeft: 0, column: 0, linkMax: 0, overflow: 0, ...read() })
+        const measure = async () => {
+          const frames: Frame[] = []
+          const animations = document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)))
 
-          if (t < duration) requestAnimationFrame(tick)
-          else resolve(frames)
+          for (const animation of animations) animation.pause()
+          const length = Math.max(0, ...animations.map((a) => Number(a.effect?.getComputedTiming().endTime)))
+
+          for (let step = 0; step <= steps; step++) {
+            const t = (length * step) / steps
+
+            for (const animation of animations) animation.currentTime = t
+            frames.push({ t, ...blank, ...read() })
+          }
+
+          for (const animation of animations) animation.play()
+          await Promise.allSettled(animations.map((animation) => animation.finished))
+          resolve(frames)
         }
 
-        requestAnimationFrame(tick)
+        document.querySelector<HTMLElement>(selector)?.click()
+        // Timer justified: two frames let the click's update reach the DOM and start its transitions; they measure nothing.
+        requestAnimationFrame(() => requestAnimationFrame(measure))
       }),
-    [target, measure, ms] as const,
+    [target, measure, STEPS] as const,
   )
 
 const save = (name: string, frames: readonly Frame[]) => writeFileSync(`${dir}/${name}.json`, JSON.stringify(frames, null, 1))
@@ -89,7 +106,7 @@ test("the account menu opens in its final place, beside its trigger, with only a
   await scenario(browser, baseURL, { width: 1440, height: 900 }, "account-menu-1440", async (page) => {
     await page.goto("/calendar")
     await expect(page.getByRole("button", { name: "Account menu" })).toContainText("@")
-    const frames = (await sample(page, '[aria-label="Account menu"]', "menu", 500)).filter((f) => f.width > 0)
+    const frames = (await sample(page, '[aria-label="Account menu"]', "menu")).filter((f) => f.width > 0)
     save("account-menu-1440", frames)
     expect(frames.length).toBeGreaterThan(5)
     const last = frames.at(-1)!
@@ -111,8 +128,8 @@ test("the sidebar column eases between 220px and 48px with its labels clipped, n
   await scenario(browser, baseURL, { width: 1440, height: 900 }, "sidebar-1440", async (page) => {
     await page.goto("/calendar")
     await expect(page.getByRole("button", { name: "Account menu" })).toContainText("@")
-    const collapse = await sample(page, TOGGLE, "column", 700)
-    const expand = await sample(page, TOGGLE, "column", 700)
+    const collapse = await sample(page, TOGGLE, "column")
+    const expand = await sample(page, TOGGLE, "column")
     save("sidebar-1440-collapse", collapse)
     save("sidebar-1440-expand", expand)
 
@@ -134,7 +151,7 @@ test("the phone's menu sheet slides in from the left edge and out again", async 
   await scenario(browser, baseURL, { width: 390, height: 800 }, "sheet-390", async (page) => {
     await page.goto("/calendar")
     await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible()
-    const open = await sample(page, "[aria-label=Menu]", "sheet", 600)
+    const open = await sample(page, "[aria-label=Menu]", "sheet")
     save("sheet-390-open", open)
     expect(open[0]!.right).toBeLessThanOrEqual(1)
     expect(open.at(-1)!.left).toBeGreaterThan(-1)
@@ -151,8 +168,9 @@ test("the drafts rail eases its width open and shut and leaves the page once clo
     await page.addInitScript(() => localStorage.setItem("j-post.drafts-rail", "0"))
     await page.goto("/compose")
     await expect(page.getByRole("button", { name: "Show drafts" })).toBeVisible()
-    const open = await sample(page, '[aria-label="Show drafts"]', "rail", 600)
-    const shut = await sample(page, '[aria-label="Hide drafts"]', "rail", 600)
+    const open = await sample(page, '[aria-label="Show drafts"]', "rail")
+    await expect(page.getByRole("button", { name: "Hide drafts" })).toBeVisible()
+    const shut = await sample(page, '[aria-label="Hide drafts"]', "rail")
     save("drafts-1440-open", open)
     save("drafts-1440-close", shut)
     expect(open.filter((f) => f.width > 10 && f.width < 262).length, "open frames mid-width").toBeGreaterThanOrEqual(3)
@@ -171,7 +189,7 @@ test("with reduced motion the sidebar column changes in at most one frame", asyn
     async (page) => {
       await page.goto("/calendar")
       await expect(page.getByRole("button", { name: "Account menu" })).toContainText("@")
-      const frames = await sample(page, TOGGLE, "column", 500)
+      const frames = await sample(page, TOGGLE, "column")
       save("reduced-sidebar", frames)
       expect(frames.filter((f) => f.column > 52 && f.column < 216).length).toBeLessThanOrEqual(1)
       expect(frames.at(-1)!.column).toBeLessThan(52)

@@ -10,9 +10,8 @@
  * - a copy marked published by its link alone, which PostJr cannot delete from its network, keeps the post forever
  * - any storage failure while deleting is reported as 409 "publishing", so the owner waits for a publish that is not happening
  */
-import { execFileSync } from "node:child_process"
 import { DeletePostsResult, Post } from "../../packages/domain/src/api.ts"
-import { expect, stateDir, test, signUp, newAccount } from "../support.ts"
+import { localDb, expect, test, signUp, newAccount } from "../support.ts"
 import { connectFake, createPost, fakeFor, fakePosts, json, later, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 test("a draft or a scheduled post is deleted with its publications, and never publishes", async ({ request }) => {
@@ -59,10 +58,7 @@ test("a storage failure while deleting is an error, not a post that is publishin
   const channel = await connectFake(request, unique("del-fail"))
   const created = await json(await request.post("/v1/posts", { data: { body: "Draft whose delete fails", variants: [{ channelId: channel.id, body: "A variant" }] } }), Post)
 
-  const localState = (mode: "on" | "off") =>
-    execFileSync("bun", ["--no-env-file", "local-state.ts", "fail-variant-deletes", mode], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
-
-  localState("on")
+  localDb().failVariantDeletes(true)
 
   try {
     const single = await request.delete(`/v1/posts/${created.id}`)
@@ -70,7 +66,7 @@ test("a storage failure while deleting is an error, not a post that is publishin
     const bulk = await request.post("/v1/posts/delete", { data: { postIds: [created.id] } })
     expect(bulk.status()).toBe(500)
   } finally {
-    localState("off")
+    localDb().failVariantDeletes(false)
   }
 
   expect((await request.get(`/v1/posts/${created.id}`)).status()).toBe(200)

@@ -18,7 +18,7 @@
 import type { APIResponse } from "@playwright/test"
 import { Schema } from "effect"
 import { BulkCreateResult, Post, Publication } from "../../packages/domain/src/api.ts"
-import { clonePosts, connectFake, createPost, expect, json, later, quietEvents, test, unique, untilState, type APIRequestContext, type Page } from "../support.ts"
+import { connectFake, createPost, expect, json, later, localDb, quietEvents, test, unique, untilState, type APIRequestContext, type Page } from "../support.ts"
 
 const NEXT = "x-next-cursor"
 
@@ -253,7 +253,7 @@ test("Delete account counts every published copy, not only the first page the Ag
   // Without a due time a post is published now, through the fake network. The first goes that way; the rest are copies of it, published as it is.
   const first = await json(await request.post("/v1/posts", { data: { body: "Published 0", schedule: { channelIds: [channel.id] } } }), Post)
   await untilState(request, first.publications[0]!.id, ["published"])
-  clonePosts({ template: first.id, count: 204, prefix: "Published", from: 1 })
+  localDb().clonePosts({ template: first.id, count: 204, prefix: "Published", from: 1 })
   expect((await readPages(request, "/v1/publications?state=published", Schema.Array(Publication), 500)).reduce((n, p) => n + p.rows.length, 0)).toBe(205)
 
   // The Agenda reads the first page of published copies; Settings then opens on the same list.
@@ -272,7 +272,7 @@ test("a post saved while Load more is in flight shows once, and Load more still 
   test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const [first] = await postsIn(request, 1, "Held read")
-  const ids = [first!, ...clonePosts({ template: first!, count: 204, prefix: "Held read", from: 1 }).posts]
+  const ids = [first!, ...localDb().clonePosts({ template: first!, count: 204, prefix: "Held read", from: 1 }).posts]
 
   const events = await quietEvents(page)
   // The first Load more read is held until a newer post has refreshed the first page.

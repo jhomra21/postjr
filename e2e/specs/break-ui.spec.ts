@@ -21,12 +21,11 @@
  * - a screen throws, or a public page (review) fails for the worst text
  * Soft steps (a menu that is not there at a width) are listed in notes-<state>.json instead of failing the run.
  */
-import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
 import { Schema } from "effect"
 import { CreatePostInput, Media, Post, Publication } from "../../packages/domain/src/api.ts"
 import { HILL_CLIMB_PHOTOS } from "../fixtures.ts"
-import { connectFake, expect, FAKE, fakeFor, freshUser, json, stateDir, test, tick } from "../support.ts"
+import { localDb, connectFake, expect, FAKE, fakeFor, freshUser, json, test, tick } from "../support.ts"
 import type { APIRequestContext, Browser, Page } from "../support.ts"
 
 const NOW = Date.UTC(2031, 2, 12, 10, 0, 0)
@@ -130,11 +129,7 @@ const connect = async (api: APIRequestContext, accounts: ReadonlyArray<Account>)
 
 const applyNetworks = (accounts: ReadonlyArray<Account>) => {
   for (const a of accounts) {
-    execFileSync("bun", ["--no-env-file", "local-state.ts", "channel-network", a.handle, a.network], {
-      cwd: `${import.meta.dirname}/..`,
-      encoding: "utf8",
-      env: { ...process.env, E2E_STATE_DIR: stateDir() },
-    })
+    localDb().channelNetwork(a.handle, a.network)
   }
 }
 
