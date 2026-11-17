@@ -418,8 +418,8 @@ test("a revoked grant fails the post, marks the account as needing to reconnect 
   await attachReceipts(handle)
 })
 
-test("choosing a subreddit reads its flairs once and offers them at once, without the page looping on the answer", async ({ browser, baseURL }) => {
-  const { context, request, page } = await freshUser(browser, baseURL!, { width: 1440, height: 900 })
+test("choosing a subreddit reads its flairs once and offers them at once, without the page looping on the answer", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const handle = unique("rd-pick")
   const channelId = await connectVia(request, "reddit", handle)
   const other = unique("x-pick")
@@ -441,5 +441,4 @@ test("choosing a subreddit reads its flairs once and offers them at once, withou
   await flair.selectOption({ label: "Ask" }, { timeout: 2_000 })
   await expect(flair).toHaveValue(/.+/)
   expect(reads).toHaveLength(1)
-  await context.close()
 })
