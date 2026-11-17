@@ -18,7 +18,7 @@
 import type { APIResponse } from "@playwright/test"
 import { Schema } from "effect"
 import { BulkCreateResult, Post, Publication } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, expect, freshUser, json, later, quietEvents, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { clonePosts, connectFake, createPost, expect, freshUser, json, later, quietEvents, test, unique, untilState, type APIRequestContext, type Page } from "../support.ts"
 
 const NEXT = "x-next-cursor"
 
@@ -259,16 +259,11 @@ test("Delete account counts every published copy, not only the first page the Ag
   const { context, request, page } = await freshUser(browser, baseURL!)
   const channel = await connectFake(request, unique("published"))
 
-  // Without a due time a post is published now; the copies go out through the fake network.
-  for (let start = 0; start < 205; start += 20) {
-    const posts = Array.from({ length: Math.min(20, 205 - start) }, (_, i) => ({ body: `Published ${start + i}`, schedule: { channelIds: [channel.id] } }))
-    const response = await request.post("/v1/posts/bulk", { data: { posts } })
-    expect(response.ok(), await response.text()).toBe(true)
-  }
-
-  await expect
-    .poll(async () => (await readPages(request, "/v1/publications?state=published", Schema.Array(Publication), 500)).reduce((n, p) => n + p.rows.length, 0), { timeout: 200_000, intervals: [1000] })
-    .toBe(205)
+  // Without a due time a post is published now, through the fake network. The first goes that way; the rest are copies of it, published as it is.
+  const first = await json(await request.post("/v1/posts", { data: { body: "Published 0", schedule: { channelIds: [channel.id] } } }), Post)
+  await untilState(request, first.publications[0]!.id, ["published"])
+  clonePosts({ template: first.id, count: 204, prefix: "Published", from: 1 })
+  expect((await readPages(request, "/v1/publications?state=published", Schema.Array(Publication), 500)).reduce((n, p) => n + p.rows.length, 0)).toBe(205)
 
   // The Agenda reads the first page of published copies; Settings then opens on the same list.
   const errors: Array<Error> = []
@@ -286,7 +281,8 @@ test("Delete account counts every published copy, not only the first page the Ag
 test("a post saved while Load more is in flight shows once, and Load more still continues from the refreshed list", async ({ browser, baseURL }) => {
   test.setTimeout(180_000)
   const { context, request, page } = await freshUser(browser, baseURL!)
-  const ids = await postsIn(request, 205, "Held read")
+  const [first] = await postsIn(request, 1, "Held read")
+  const ids = [first!, ...clonePosts({ template: first!, count: 204, prefix: "Held read", from: 1 }).posts]
 
   const events = await quietEvents(page)
   // The first Load more read is held until a newer post has refreshed the first page.

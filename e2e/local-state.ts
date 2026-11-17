@@ -13,6 +13,7 @@
  *   bun local-state.ts review-audit <token>               whether a review link's token is stored only as its SHA-256, and appears in no review column
  *   bun local-state.ts review-expire <token>              moves the link's expiry into the past
  *   bun local-state.ts review-fill <postId> <kind> <n>    inserts n comments (kind "comment") or decisions (kind "approved" or "changes_requested") on the post
+ *   bun local-state.ts clone-posts <json>                 copies a post, with its variants and publications, many times: {template, count, prefix, from?, state?, due?: {first, step}}
  *   bun local-state.ts sql <statement>                    runs one statement on the local D1 and prints the rows it answers
  *   bun local-state.ts hill-climb-freeze <epochMs> <json> fixes the server's stamped times and the channels' networks for e2e/specs/hill-climb.spec.ts
  *   bun local-state.ts support-rows <workspaceId>         prints the workspace's stored support requests
@@ -165,6 +166,51 @@ if (command === "footprint" && a && b) {
     for (let i = 0; i < Number(Bun.argv[5]); i++) insert.run(crypto.randomUUID().replaceAll("-", "").slice(0, 26).toUpperCase(), link.workspace_id, a, link.id, b, Date.now())
   })()
   console.log(JSON.stringify({ filled: Number(Bun.argv[5]) }))
+} else if (command === "clone-posts" && a) {
+  // Copies one post, with its variants and publications, `count` times in one transaction: the way to put hundreds of rows in a list
+  // when the test is about reading them, not about creating them. Each copy takes the template's times (so it sorts beside it, after
+  // anything saved before the template and before anything saved after), a body of `<prefix> <from + n>`, and an id that rises with n.
+  // SAFETY: the argument is written by clonePosts in e2e/support.ts, the only caller, in this shape.
+  const { template, count, prefix, from = 0, state, due } = JSON.parse(a) as { template: string; count: number; prefix: string; from?: number; state?: string; due?: { first: number; step: number } }
+  const d1 = open("d1", "post", false)
+  const rowsOf = (table: string, column: string) => d1.query<Record<string, unknown>, [string]>(`SELECT * FROM ${table} WHERE ${column} = ?1`).all(template)
+  const post = rowsOf("post", "id")[0]!
+  const variants = rowsOf("post_variant", "post_id")
+  const copies = rowsOf("publication", "post_id")
+  const insert = (table: string, row: Record<string, unknown>) =>
+    d1.query(`INSERT INTO ${table} (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`).run(...(Object.values(row) as Array<string | number | null>))
+  const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+  const encode = (n: number, length: number) => Array.from({ length }, (_, i) => CROCKFORD[Math.floor(n / 32 ** (length - 1 - i)) % 32]).join("")
+  const stamp = encode(Date.now(), 10)
+  // A rising counter after random digits: the ids sort in the order they were made, as ULIDs of one run do.
+  const newId = (n: number, salt: string) => `${stamp}${salt}${encode(n, 6)}`
+  const posts: Array<string> = []
+  const publications: Array<string> = []
+
+  d1.transaction(() => {
+    for (let n = 0; n < count; n++) {
+      const id = newId(n, "P000000000")
+      const body = `${prefix} ${from + n}`
+      posts.push(id)
+      insert("post", { ...post, id, body, mutation_key: null, mutation_token: null })
+
+      for (const variant of variants) insert("post_variant", { ...variant, post_id: id })
+
+      for (const copy of copies) {
+        const publication = newId(n, "C000000000")
+        publications.push(publication)
+        insert("publication", {
+          ...copy,
+          id: publication,
+          post_id: id,
+          state: state ?? copy.state,
+          due_at: due ? due.first + n * due.step : copy.due_at,
+          snapshot_json: String(copy.snapshot_json).replaceAll(JSON.stringify(post.body).slice(1, -1), JSON.stringify(body).slice(1, -1)),
+        })
+      }
+    }
+  })()
+  console.log(JSON.stringify({ posts, publications }))
 } else if (command === "sql" && a) {
   // Runs one statement against the local D1 and prints the rows it answers: for setting up or reading a state no endpoint can reach.
   console.log(JSON.stringify(open("d1", "workspace", false).query(a).all()))
@@ -213,5 +259,5 @@ if (command === "footprint" && a && b) {
   d1.query(`INSERT INTO account (id, accountId, providerId, userId, createdAt, updatedAt) SELECT ?1, ?2, ?3, id, ?4, ?4 FROM "user" WHERE email = ?5`).run(crypto.randomUUID(), crypto.randomUUID(), b, now, a)
   console.log(JSON.stringify({ linked: b }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | fail-workspace-create <on|off> | workspace-rows <email> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | sql <statement> | hill-climb-freeze <epochMs> <json> | support-rows <workspaceId> | channel-network <handle> <network> | link-provider <email> <providerId>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | fail-workspace-create <on|off> | workspace-rows <email> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | clone-posts <json> | sql <statement> | hill-climb-freeze <epochMs> <json> | support-rows <workspaceId> | channel-network <handle> <network> | link-provider <email> <providerId>")
 }

@@ -1,6 +1,6 @@
 import { type APIRequestContext, type APIResponse, type Browser, type BrowserContext, expect, type Locator, type Page, type PlaywrightWorkerArgs, test as playwrightTest } from "@playwright/test"
 import { Schema } from "effect"
-import { spawn, type ChildProcess } from "node:child_process"
+import { execFileSync, spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { appendFile, mkdir, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
@@ -443,6 +443,16 @@ export const fireAlarm = async (request: APIRequestContext, time?: number) => {
 /** When the caller's workspace alarm is armed, or null. */
 export const armedAlarm = async (request: APIRequestContext) =>
   (await json(await request.get("/v1/__test/alarm"), Schema.Struct({ armed: Schema.NullOr(Schema.Finite) }))).armed
+
+const Cloned = Schema.Struct({ posts: Schema.Array(Schema.String), publications: Schema.Array(Schema.String) })
+
+/**
+ * Adds `count` copies of a post the caller made through the API (its variants and publications too) straight to the local D1, as
+ * "<prefix> <from + n>". For a test that reads long lists, where creating each row through the API would cost minutes. `state` and `due`
+ * replace the template's state and due time (the first copy's, and the gap between copies). Answers the new post and publication ids.
+ */
+export const clonePosts = (options: { readonly template: string; readonly count: number; readonly prefix: string; readonly from?: number; readonly state?: string; readonly due?: { readonly first: number; readonly step: number } }) =>
+  Schema.decodeUnknownSync(Cloned)(JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "clone-posts", JSON.stringify(options)], { cwd: import.meta.dirname, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })))
 
 /** A fresh fake channel per test keeps posts and receipts apart. */
 export const connectFake = async (request: APIRequestContext, handle: string) => {

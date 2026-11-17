@@ -17,7 +17,7 @@
 import type { APIResponse } from "@playwright/test"
 import { Schema } from "effect"
 import { BulkCreateResult, Post } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, expect, freshUser, json, later, MINUTE, quietEvents, test, unique, type APIRequestContext } from "../support.ts"
+import { clonePosts, connectFake, createPost, expect, freshUser, json, later, MINUTE, quietEvents, test, unique, type APIRequestContext } from "../support.ts"
 
 /** Schedules `count` posts, one minute apart from `first`, in bulk requests of up to 20; answers their ids. */
 const scheduleMany = async (request: APIRequestContext, channelId: string, count: number, first: number, prefix: string) => {
@@ -32,12 +32,20 @@ const scheduleMany = async (request: APIRequestContext, channelId: string, count
   return ids
 }
 
+/** Like scheduleMany, but only the first post goes through the API; the rest are copies of it written to the database, which is what these lists need and a fraction of the cost. */
+const scheduleCopies = async (request: APIRequestContext, channelId: string, count: number, first: number, prefix: string, state?: string) => {
+  const [template] = await scheduleMany(request, channelId, 1, first, prefix)
+  const copies = clonePosts({ template: template!, count: count - 1, prefix, from: 1, state, due: { first: first + MINUTE, step: MINUTE } })
+
+  return [template!, ...copies.posts]
+}
+
 test("the Agenda lists the nearest departure and every draft with more than 200 posts scheduled", async ({ browser, baseURL }) => {
   test.setTimeout(180_000)
   const { context, request, page } = await freshUser(browser, baseURL!)
   const channel = await connectFake(request, unique("lists"))
   const drafts = await Promise.all([1, 2, 3].map((n) => createPost(request, `Old draft ${n}`)))
-  await scheduleMany(request, channel.id, 210, later(600), "Far copy")
+  await scheduleCopies(request, channel.id, 210, later(600), "Far copy")
   const [nearest] = await scheduleMany(request, channel.id, 1, later(30), "Nearest copy")
 
   await page.goto("/agenda")
@@ -72,12 +80,12 @@ test("History pages past 200 copies with Load more", async ({ browser, baseURL }
   test.setTimeout(180_000)
   const { context, request, page } = await freshUser(browser, baseURL!)
   const channel = await connectFake(request, unique("history-pages"))
-  const ids = [...(await scheduleMany(request, channel.id, 1, later(60), "Earliest copy")), ...(await scheduleMany(request, channel.id, 205, later(120), "Later copy"))]
+  const [earliest] = await scheduleMany(request, channel.id, 1, later(60), "Earliest copy")
+  // The copies are written already cancelled: cancelling 205 through the API costs minutes and the test reads them, it does not cancel them.
+  const [firstOfRest] = await scheduleCopies(request, channel.id, 205, later(120), "Later copy", "cancelled")
 
-  // Cancelled copies are history; ten cancels at a time keeps the run short without flooding the worker.
-  for (let start = 0; start < ids.length; start += 10) {
-    await Promise.all(ids.slice(start, start + 10).map(async (id) => expect((await request.post(`/v1/posts/${id}/cancel`)).ok()).toBe(true)))
-  }
+  // Cancelled copies are history.
+  await Promise.all([earliest!, firstOfRest!].map(async (id) => expect((await request.post(`/v1/posts/${id}/cancel`)).ok()).toBe(true)))
 
   await page.goto("/history")
   // Newest due first: the earliest copy is the 206th row.
@@ -96,9 +104,9 @@ test("Load more shows a draft that moved to the top after the first page was rea
   test.setTimeout(180_000)
   const { context, request, page } = await freshUser(browser, baseURL!)
 
-  for (let start = 0; start < 205; start += 20) {
-    await Promise.all(Array.from({ length: Math.min(20, 205 - start) }, (_, i) => createPost(request, start + i === 0 ? "Zebra needle" : `Moving draft ${start + i}`)))
-  }
+  // The first draft is the oldest, and the copies sort after it.
+  const zebra = await createPost(request, "Zebra needle")
+  clonePosts({ template: zebra.id, count: 204, prefix: "Moving draft", from: 1 })
 
   // A live event would refetch the first page, and a refetch that lands while Load more is in flight drops that read; the refresh comes when the test asks for it.
   // page.route does not intercept a WebSocket, so the socket must be mocked: the real one delivers the edit below as an event.
@@ -136,7 +144,7 @@ test("the Agenda lists every copy when one leaves the first 500-row read before 
   test.setTimeout(240_000)
   const { context, request, page } = await freshUser(browser, baseURL!)
   const channel = await connectFake(request, unique("agenda-shift"))
-  const ids = await scheduleMany(request, channel.id, 510, later(600), "Shift copy")
+  const ids = await scheduleCopies(request, channel.id, 510, later(600), "Shift copy")
 
   // A live event would refetch the whole list and hide the gap; the shift must come from the cancel alone.
   await page.route("**/v1/events", (route) => route.abort())
