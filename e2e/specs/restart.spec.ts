@@ -1,5 +1,5 @@
 import { FAKE, type APIRequestContext, expect, test, signUp } from "../support.ts"
-import { connectFake, createPost, fake, fakePosts, parallelIndex, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fake, fakePosts, parallelIndex, publication, schedule, setTimings, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 import type { ChildProcess } from "node:child_process"
 import { instance } from "../instance.ts"
 
@@ -13,12 +13,7 @@ test("an attempt cut off by a restart is reconciled, then published once", async
   const inst = instance("restart", 0)
 
   // Its own stage, so its local queue is not shared with the main e2e instance.
-  // A long provider timeout, so the kill always lands while the request is open.
-  // A short channel lease, so the one the killed instance leaves behind expires in seconds, not minutes.
-  const options = {
-    stage: `e2e-restart-${parallelIndex()}`,
-    env: { FAKE_PROVIDER_URL: FAKE(), FAKE_PROVIDER_TIMEOUT_MS: "60000", FAKE_CHANNEL_LEASE_MS: "15000" },
-  }
+  const options = { stage: `e2e-restart-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE() } }
 
   const api: APIRequestContext = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
   let worker: ChildProcess | undefined
@@ -26,6 +21,8 @@ test("an attempt cut off by a restart is reconciled, then published once", async
   try {
     worker = await inst.start(options)
     await signUp(api, inst.base)
+    // A long provider timeout, so the kill always lands while the request is open; a short channel lease, so the one the killed instance leaves behind expires in seconds, not minutes. Both live in the workspace's storage and outlive the restart.
+    await setTimings(api, { providerTimeoutMs: 60_000, channelLeaseMs: 15_000 })
     const handle = unique("restart")
     const channel = await connectFake(api, handle)
     const post = await createPost(api, "Survives a restart")

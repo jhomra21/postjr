@@ -15,6 +15,8 @@ export const TestTimings = Schema.Struct({
   unconfirmedPatienceMs: Schema.optional(Schema.Finite),
   /** The first wait after the workspace's alarm fails. */
   alarmRetryMs: Schema.optional(Schema.Finite),
+  /** How long a channel's lease lasts: what a killed instance leaves behind. */
+  channelLeaseMs: Schema.optional(Schema.Finite),
 })
 
 export type TestTimings = typeof TestTimings.Type
