@@ -53,6 +53,30 @@ test("a copy that publishes while the agenda is open says Departed, the ferry sa
   await page.screenshot({ path: test.info().outputPath("toast-departed.png") })
 })
 
+test("a copy that finishes before the live socket opens shows as published once it does", async ({ page, request }) => {
+  const handle = unique("gap")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `Finished in the gap ${handle}`)
+  const due = later()
+  await schedule(request, post.id, [channel.id], due)
+  // Hold the socket closed: the page loads its data, the copy publishes, and only then does the socket open.
+  let open!: () => void
+  const gate = new Promise<void>((resolve) => (open = resolve))
+
+  await page.routeWebSocket(/\/v1\/events/, async (ws) => {
+    await gate
+    ws.connectToServer()
+  })
+
+  const row = page.locator(`[data-testid=publication][data-handle="${handle}"]`)
+  await page.goto("/agenda")
+  await expect(row).toHaveAttribute("data-state", "scheduled")
+  await tick(request, due)
+  await expect.poll(async () => (await (await request.get(`/v1/posts/${post.id}`)).json()).publications[0].state).toBe("published")
+  open()
+  await expect(row).toHaveAttribute("data-state", "published")
+})
+
 test("under reduced motion the Departed toast appears, the ferry still", async ({ browser, baseURL, request }) => {
   const handle = unique("still")
   const channel = await connectFake(request, handle)

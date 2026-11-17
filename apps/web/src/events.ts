@@ -73,8 +73,6 @@ export const useLiveEvents = () => {
   let reconnect: ReturnType<typeof setTimeout> | undefined
   let failures = 0
   let closed = false
-  /** The first connection opens while the page is still loading its data, so it has nothing to catch up on. */
-  let reconnecting = false
 
   const wanted = new Set<string>()
   /** Copies last heard as claimed. Their next event, publishing, draws the same as claimed, so it refetches nothing. */
@@ -106,9 +104,8 @@ export const useLiveEvents = () => {
       claimed.clear()
       setLive(true)
 
-      if (reconnecting) refetch(RECOVER)
-
-      reconnecting = true
+      // Copies that finished between the page's reads and this open sent no event to it, and reads stay cached while the socket is open.
+      refetch(RECOVER)
       // Timer justified: keep-alive for proxies; cleared on close and cleanup.
       ping = setInterval(() => socket?.send("ping"), PING_MS)
     }
@@ -139,8 +136,6 @@ export const useLiveEvents = () => {
     socket.onclose = () => {
       clearInterval(ping)
       setLive(false)
-      // A first connection that failed also missed events, so its successor catches up.
-      reconnecting = true
 
       if (closed) return
       // Timer justified: reconnect with capped exponential backoff; cleared on cleanup.
