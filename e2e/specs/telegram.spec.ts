@@ -23,7 +23,7 @@ import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4 as CLIP, LANDSCAPE_PNG, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { addChat, age, channelFor, connectTelegram, echo, moveBot, say, startTelegram } from "../telegram.ts"
 import {
-  addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, json, jsonLine, pause, postNow, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext,
+  addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, json, jsonLine, postNow, publication, Receipt, receiptsFile, test, tick, unique, untilIdle, untilState, type APIRequestContext,
 } from "../support.ts"
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -216,7 +216,7 @@ test("a refusal fails the post with the fix first and is not sent again; a rate 
   expect(waiting.dueAt).toBeGreaterThan(Date.now() + 44 * 60_000)
   expect(waiting.dueAt).toBeLessThan(Date.now() + 46 * 60_000)
   expect(waiting.errorMessage).toContain("Telegram asked PostJr to wait 2700 seconds.")
-  await pause(2500)
+  await untilIdle(request)
   expect(calls(handle, "sendMessage").map((r) => [r.status, r.retryAfter])).toEqual([[429, 2700]])
 
   await fakeFor(request, handle, { publish: "ok" })
@@ -240,7 +240,7 @@ test("a lost answer is unconfirmed, never sent again, and settles once Telegram'
 
   // The bot cannot read the chat back, so the look finds nothing and the copy stays unconfirmed: not failed, not sent again.
   await fakeFor(request, handle, { publish: "ok" })
-  await pause(3500)
+  await untilIdle(request)
   expect((await publication(request, id)).state).toBe("unconfirmed")
   expect(calls(handle, "sendMessage")).toHaveLength(1)
 
@@ -265,7 +265,7 @@ test("a lost answer where nothing was sent stays unconfirmed: Telegram cannot sa
   await untilState(request, id, ["unconfirmed"], 60_000)
   await fakeFor(request, handle, { publish: "ok" })
   expect((await echo(request, handle)).statuses).toEqual([])
-  await pause(3500)
+  await untilIdle(request)
   expect((await publication(request, id)).state).toBe("unconfirmed")
   expect(calls(handle, "sendMessage").map((r) => r.status)).toEqual([0])
   expect(await postsOf(request, handle)).toHaveLength(0)

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url"
 import { Schema } from "effect"
 import { Invalid, MAX_WEBHOOKS, Publication, WebhookEndpoint, WebhookTestResult } from "../../packages/domain/src/api.ts"
 import type { APIRequestContext } from "../support.ts"
-import { connectFake, createPost, expect, FAKE, fake, freshUser, json, later, MINUTE, pause, schedule, test, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, expect, FAKE, fake, freshUser, json, later, MINUTE, schedule, test, tick, unique, untilIdle, untilState } from "../support.ts"
 
 const Created = Schema.Struct({ ...WebhookEndpoint.fields, secret: Schema.String })
 const Event = Schema.Struct({ id: Schema.String, type: Schema.String, created: Schema.Finite, data: Schema.Unknown })
@@ -103,7 +103,7 @@ test("a 500 is retried after its backoff and then succeeds", async ({ request })
 
   // Before the backoff (one minute) nothing is sent.
   await tick(request, Date.now() + 10_000)
-  await pause(1500)
+  await untilIdle(request)
   expect(await hitsOf(request, name)).toHaveLength(1)
 
   await tick(request, Date.now() + 2 * MINUTE)
@@ -156,7 +156,7 @@ test("an endpoint that fails three deliveries in a row is disabled, says why, an
 
   const post = await createPost(request, `After ${unique("a")}`)
   await schedule(request, post.id, [channel.id], later(30))
-  await pause(2000)
+  await untilIdle(request)
   expect(await hitsOf(request, name)).toHaveLength(3)
 
   await receive(request, name, { status: 200 })
