@@ -10,20 +10,20 @@ import { Skeleton } from "../ui/skeleton.tsx"
 export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; narrow?: boolean | "split" | "rail" | "list"; children?: JSX.Element }) => (
   <>
     {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. `narrow` takes the width of a `narrow` PageBody, so the controls end at the cards' right edge. */}
-    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 page-x pt-5 pb-3 md:gap-x-4 md:pt-[22px] ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow === "list" ? "page-list" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
-      {/* An inline phone grid takes the title row, the wave and the facts line as its own cells (`contents`), so the controls sit beside the title and the facts run the full width under both. */}
-      <div class={`min-w-0 ${props.inline ? "max-md:contents" : ""}`}>
-        <div class="flex min-w-0 items-center gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0">
+    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 page-x pt-5 pb-3 md:grid md:grid-cols-[minmax(0,max-content)_minmax(0,1fr)] md:gap-x-4 md:gap-y-0 md:pt-[22px] ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow === "list" ? "page-list" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
+      {/* From md, and in an inline phone grid, the title row, the wave and the facts line are the header's own cells (`contents`): the controls sit beside the title, wrapping in their own column when tight, and the facts run the full width under both. A long facts line (Month's, with its time zone) so never pushes the controls under the title, and pages whose facts differ in length keep one header. */}
+      <div class={`min-w-0 md:contents ${props.inline ? "max-md:contents" : ""}`}>
+        <div class="flex min-w-0 items-center gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0 md:col-start-1 md:row-start-1">
           {props.before}
           {/* On a phone the title keeps one line and gives way (an ellipsis) before it runs under the controls; pages pass a shorter title there. */}
           <h1 class={`title ${props.inline ? "max-md:min-w-0 max-md:truncate" : ""}`}>{props.title}</h1>
           {props.after}
         </div>
         {/* Three of the wave's 28px tiles: an accent under the title itself, so it never lands under the page's controls. */}
-        <div class="wave mt-1 mb-1.5 w-[84px] opacity-45 max-md:col-start-1 max-md:row-start-2" aria-hidden="true" />
-        {props.finding && <div class="t-meta wrap-anywhere text-muted-foreground max-md:col-span-2 max-md:row-start-3">{props.finding}</div>}
+        <div class="wave mt-1 mb-1.5 w-[84px] opacity-45 max-md:col-start-1 max-md:row-start-2 md:col-start-1 md:row-start-2" aria-hidden="true" />
+        {props.finding && <div class="t-meta wrap-anywhere text-muted-foreground max-md:col-span-2 max-md:row-start-3 md:col-span-2 md:row-start-3">{props.finding}</div>}
       </div>
-      {props.children && <div class={`flex flex-wrap items-center gap-2 ${props.inline ? "max-md:col-start-2 max-md:row-start-1 max-md:flex-nowrap max-md:gap-1" : ""}`}>{props.children}</div>}
+      {props.children && <div class={`flex flex-wrap items-center gap-2 md:col-start-2 md:row-span-2 md:row-start-1 md:justify-end ${props.inline ? "max-md:col-start-2 max-md:row-start-1 max-md:flex-nowrap max-md:gap-1" : ""}`}>{props.children}</div>}
     </header>
   </>
 )
