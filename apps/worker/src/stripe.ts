@@ -1,5 +1,6 @@
 import { BadGateway } from "@postjr/domain/api"
-import { Effect, Schema } from "effect"
+import { CARD_CHECK_CENTS } from "@postjr/domain/billing"
+import { Effect, Option, Schema } from "effect"
 import { env } from "./env.ts"
 import { outboundSignal } from "./outbound.ts"
 
@@ -15,8 +16,8 @@ const Session = Schema.Struct({ id: Schema.String, url: Schema.String })
 
 const unavailable = new BadGateway({ message: "Stripe did not answer. Try again in a moment." })
 
-/** POST /v1/<path> with a form body; answers the `id` and `url` of the session it creates. */
-const createSession = (path: string, form: ReadonlyArray<readonly [string, string]>, idempotencyKey?: string) =>
+/** POST /v1/<path> with a form body: the JSON Stripe answers, or undefined when it refused (logged). Only a call that could not be made fails. */
+const post = (path: string, form: ReadonlyArray<readonly [string, string]>, idempotencyKey?: string) =>
   Effect.tryPromise({
     try: async () => {
       const response = await fetch(`${apiBase()}/v1/${path}`, {
@@ -31,7 +32,11 @@ const createSession = (path: string, form: ReadonlyArray<readonly [string, strin
       return response.ok ? await response.json() : undefined
     },
     catch: () => unavailable,
-  }).pipe(
+  })
+
+/** POST /v1/<path> with a form body; answers the `id` and `url` of the session it creates. */
+const createSession = (path: string, form: ReadonlyArray<readonly [string, string]>, idempotencyKey?: string) =>
+  post(path, form, idempotencyKey).pipe(
     Effect.flatMap((body) => Schema.decodeUnknownEffect(Session)(body)),
     Effect.mapError(() => unavailable),
   )
@@ -79,19 +84,72 @@ const read = (path: string) =>
 
 const TrialCard = Schema.Struct({
   trial_end: Schema.optional(Schema.NullOr(Schema.Finite)),
-  default_payment_method: Schema.optional(Schema.NullOr(Schema.Struct({ card: Schema.optional(Schema.NullOr(Schema.Struct({ fingerprint: Schema.optional(Schema.NullOr(Schema.String)) }))) }))),
+  default_payment_method: Schema.optional(Schema.NullOr(Schema.Struct({ id: Schema.optional(Schema.String), card: Schema.optional(Schema.NullOr(Schema.Struct({ fingerprint: Schema.optional(Schema.NullOr(Schema.String)) }))) }))),
 })
 
 /**
- * https://docs.stripe.com/api/subscriptions/retrieve : whether the subscription began with a trial, and the Stripe
- * fingerprint of its card (the same for one card number across customers). Checkout makes the card the subscription's
- * default payment method. A subscription Stripe no longer has leaves nothing to compare.
+ * https://docs.stripe.com/api/subscriptions/retrieve : whether the subscription began with a trial, and its card: the
+ * Stripe fingerprint (the same for one card number across customers) and the payment method's id. Checkout makes the
+ * card the subscription's default payment method. A subscription Stripe no longer has leaves nothing to compare.
  */
 export const trialCardOf = (subscriptionId: string) =>
   read(`subscriptions/${encodeURIComponent(subscriptionId)}?expand[]=default_payment_method`).pipe(
     Effect.flatMap((body) => (body === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(TrialCard)(body))),
     Effect.mapError(() => unavailable),
-    Effect.map((sub) => ({ trial: Boolean(sub?.trial_end), fingerprint: sub?.default_payment_method?.card?.fingerprint ?? null })),
+    Effect.map((sub) => ({ trial: Boolean(sub?.trial_end), fingerprint: sub?.default_payment_method?.card?.fingerprint ?? null, paymentMethodId: sub?.default_payment_method?.id ?? null })),
+  )
+
+const PaymentIntent = Schema.Struct({ id: Schema.String, status: Schema.String })
+
+/**
+ * https://docs.stripe.com/api/payment_intents/cancel : ends a hold, which returns the money to the card. A refusal is
+ * checked against the intent: one already cancelled (a retry after the first cancel landed) is what this wants.
+ */
+const releaseHold = (intentId: string) =>
+  post(`payment_intents/${encodeURIComponent(intentId)}/cancel`, []).pipe(
+    Effect.flatMap((body) =>
+      body !== undefined
+        ? Effect.void
+        : read(`payment_intents/${encodeURIComponent(intentId)}`).pipe(
+          Effect.flatMap((intent) => Schema.decodeUnknownEffect(PaymentIntent)(intent)),
+          Effect.filterOrFail((intent) => intent.status === "canceled", () => unavailable),
+          Effect.asVoid,
+        ),
+    ),
+    Effect.mapError(() => unavailable),
+  )
+
+/**
+ * https://docs.stripe.com/api/payment_intents/create : the trial's card check, a hold of CARD_CHECK_CENTS that is
+ * cancelled at once and never captured. The key comes from the subscription, so a replayed webhook finds the intent it
+ * made instead of holding again. Answers whether the card passed (the hold was placed). A hold that was placed is
+ * always released, including on a retry, and a release that fails fails the call so the webhook is retried. Any
+ * answer but a placed hold (a decline, a card that needs authentication, an error) is a card that did not pass.
+ */
+export const checkCard = (o: { readonly subscriptionId: string; readonly customerId: string; readonly paymentMethodId: string }) =>
+  post("payment_intents", [
+    ["amount", String(CARD_CHECK_CENTS)],
+    ["currency", "usd"],
+    ["customer", o.customerId],
+    ["payment_method", o.paymentMethodId],
+    ["capture_method", "manual"],
+    ["confirm", "true"],
+    ["off_session", "true"],
+  ], `card-check-${o.subscriptionId}`).pipe(
+    Effect.flatMap((body) => Schema.decodeUnknownEffect(PaymentIntent)(body)),
+    Effect.option,
+    Effect.flatMap(Option.match({
+      onNone: () => Effect.succeed(false),
+      // An intent that is not a placed hold (it wants authentication) still ends here, so nothing is left open on the card.
+      onSome: (intent) => Effect.as(releaseHold(intent.id), intent.status === "requires_capture"),
+    })),
+  )
+
+/** https://docs.stripe.com/api/payment_methods/detach : takes a card off its customer. */
+export const detachCard = (paymentMethodId: string) =>
+  post(`payment_methods/${encodeURIComponent(paymentMethodId)}/detach`, []).pipe(
+    Effect.filterOrFail((body) => body !== undefined, () => unavailable),
+    Effect.asVoid,
   )
 
 const Seconds = Schema.optional(Schema.NullOr(Schema.Finite))
@@ -128,27 +186,37 @@ export const readSubscription = (subscriptionId: string) =>
  * subscription in its free trial keeps the trial and is charged nothing yet.
  * https://docs.stripe.com/billing/subscriptions/upgrade-downgrade
  */
-export const changeSubscriptionPrice = (o: { readonly subscriptionId: string; readonly itemId: string; readonly priceId: string; readonly invoiceNow: boolean }) =>
+const updateSubscription = (subscriptionId: string, form: ReadonlyArray<readonly [string, string]>) =>
   Effect.tryPromise({
     try: async () => {
-      const response = await fetch(`${apiBase()}/v1/subscriptions/${encodeURIComponent(o.subscriptionId)}`, {
+      const response = await fetch(`${apiBase()}/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, {
         method: "POST",
         headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams([
-          ["items[0][id]", o.itemId],
-          ["items[0][price]", o.priceId],
-          ["proration_behavior", o.invoiceNow ? "always_invoice" : "create_prorations"],
-          ["payment_behavior", "error_if_incomplete"],
-        ]),
+        body: new URLSearchParams(form.map(([name, value]) => [name, value])),
         signal: outboundSignal(),
       })
 
-      if (!response.ok) console.error(`Stripe refused to change ${o.subscriptionId}: ${response.status} ${await response.text()}`)
+      if (!response.ok) console.error(`Stripe refused to change ${subscriptionId}: ${response.status} ${await response.text()}`)
 
       return response.status === 402 ? "declined" as const : response.ok ? "changed" as const : undefined
     },
     catch: () => unavailable,
   }).pipe(Effect.filterOrFail((answer) => answer !== undefined, () => unavailable))
+
+export const changeSubscriptionPrice = (o: { readonly subscriptionId: string; readonly itemId: string; readonly priceId: string; readonly invoiceNow: boolean }) =>
+  updateSubscription(o.subscriptionId, [
+    ["items[0][id]", o.itemId],
+    ["items[0][price]", o.priceId],
+    ["proration_behavior", o.invoiceNow ? "always_invoice" : "create_prorations"],
+    ["payment_behavior", "error_if_incomplete"],
+  ])
+
+/**
+ * https://docs.stripe.com/billing/subscriptions/trials#end-a-trial-immediately : `trial_end=now` ends the trial and
+ * invoices the first period at once. A card that is declined fails the call and leaves the trial running.
+ */
+export const endSubscriptionTrial = (subscriptionId: string) =>
+  updateSubscription(subscriptionId, [["trial_end", "now"], ["payment_behavior", "error_if_incomplete"]])
 
 const CheckoutStatus = Schema.Struct({ status: Schema.String, url: Schema.optional(Schema.NullOr(Schema.String)), metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))) })
 

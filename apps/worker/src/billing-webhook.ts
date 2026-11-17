@@ -1,11 +1,12 @@
 import type { SubscriptionStatus } from "@postjr/domain/billing"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Result, Schema } from "effect"
+import { TRIAL_REFUSED } from "./billing.ts"
 import { sha256Hex } from "./crypto.ts"
 import { batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, announceBilling } from "./events.ts"
 import { advanceSeries } from "./series.ts"
-import { cancelSubscription, Subscription, trialCardOf, verifySignature } from "./stripe.ts"
+import { cancelSubscription, checkCard, detachCard, Subscription, trialCardOf, verifySignature } from "./stripe.ts"
 
 /**
  * POST /v1/billing/webhook: Stripe's signed events, and the daily reconcile (billing-reconcile.ts), are the only things
@@ -103,6 +104,43 @@ export const subscriptionWrite = (workspaceId: string, sub: Subscription, status
     sub.cancel_at_period_end || sub.cancel_at ? 1 : 0, sub.trial_end ? 1 : 0, now, at, sub.items?.data[0]?.price?.id ?? null,
   )
 
+/**
+ * A checkout whose subscription was cancelled at once (`why`: TRIAL_REFUSED). Written at the event's time like a
+ * subscription event, so an older event for the cancelled subscription cannot bring it back.
+ */
+const refusal = (workspaceId: string, customerId: string, subscriptionId: string, why: number, at: number, now: number): Handled => ({
+  workspaceId,
+  statements: [stmt(
+    `INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, trial_used, trial_refused, event_created, updated_at)
+     SELECT ?1, ?2, ?3, 'canceled', 1, ?6, ?5, ?4 WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1 AND deleting_since IS NULL)
+     ON CONFLICT (workspace_id) DO UPDATE SET stripe_customer_id = ?2, stripe_subscription_id = ?3, status = 'canceled', trial_end = NULL, past_due_since = NULL, trial_used = 1, trial_refused = ?6, event_created = ?5, updated_at = ?4
+     WHERE ?5 >= subscription.event_created
+       AND (subscription.stripe_subscription_id IS NULL OR subscription.stripe_subscription_id = ?3 OR subscription.status IN ('canceled', 'incomplete'))`,
+    workspaceId, customerId, subscriptionId, now, at, why,
+  )],
+})
+
+/**
+ * Holds and releases $1 on the trial's card. A card that does not pass has its subscription cancelled and the card
+ * taken off the customer, each on its own so a failure of one does not skip the other; both are logged with the
+ * subscription id. A subscription that could not be cancelled fails the event so Stripe sends it again (the hold is
+ * keyed by the subscription, so it is not placed twice).
+ */
+const passesCardCheck = (subscriptionId: string, customerId: string, paymentMethodId: string | null) =>
+  Effect.gen(function* () {
+    if (paymentMethodId !== null && (yield* checkCard({ subscriptionId, customerId, paymentMethodId }))) return true
+    const cancelled = yield* Effect.result(cancelSubscription(subscriptionId))
+    const detached = paymentMethodId === null ? null : yield* Effect.result(detachCard(paymentMethodId))
+
+    if (Result.isFailure(cancelled)) console.error(`Card check failed and subscription ${subscriptionId} could not be cancelled`, cancelled.failure)
+
+    if (detached && Result.isFailure(detached)) console.error(`Card check failed and the card of subscription ${subscriptionId} could not be detached`, detached.failure)
+
+    if (Result.isFailure(cancelled)) return yield* cancelled.failure
+
+    return false
+  })
+
 /** The workspace an event is about and the statements that record it (a null workspace needs no announcement); null for an event that is not about a workspace's plan. */
 const plan = (type: string, raw: string, at: number, now: number) =>
   Effect.gen(function* () {
@@ -122,18 +160,12 @@ const plan = (type: string, raw: string, at: number, now: number) =>
       if (repeated && session.subscription) {
         yield* cancelSubscription(session.subscription)
 
-        // Written at the event's time like a subscription event, so an older event for the cancelled subscription cannot bring it back.
-        return {
-          workspaceId,
-          statements: [stmt(
-            `INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, trial_used, trial_refused, event_created, updated_at)
-             SELECT ?1, ?2, ?3, 'canceled', 1, 1, ?5, ?4 WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1 AND deleting_since IS NULL)
-             ON CONFLICT (workspace_id) DO UPDATE SET stripe_customer_id = ?2, stripe_subscription_id = ?3, status = 'canceled', trial_end = NULL, past_due_since = NULL, trial_used = 1, trial_refused = 1, event_created = ?5, updated_at = ?4
-             WHERE ?5 >= subscription.event_created
-               AND (subscription.stripe_subscription_id IS NULL OR subscription.stripe_subscription_id = ?3 OR subscription.status IN ('canceled', 'incomplete'))`,
-            workspaceId, session.customer, session.subscription, now, at,
-          )],
-        }
+        return refusal(workspaceId, session.customer, session.subscription, TRIAL_REFUSED.card_reused, at, now)
+      }
+
+      // The card check comes after the one-trial-per-card refusal, so a card that is refused anyway is not held. A card that fails it starts no trial and uses none up.
+      if (trial?.trial && session.subscription && !(yield* passesCardCheck(session.subscription, session.customer, trial.paymentMethodId))) {
+        return refusal(workspaceId, session.customer, session.subscription, TRIAL_REFUSED.card_check_failed, at, now)
       }
 
       // The session ties the customer and subscription to the workspace; the subscription events fill in the status.

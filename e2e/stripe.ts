@@ -17,6 +17,10 @@ export interface StripeSetup {
   readonly refuseCancel?: boolean
   /** Makes a plan change answer 402, as a declined card does. */
   readonly declineChange?: boolean
+  /** Declines the trial's $1 hold, as a card that fails the check is. */
+  readonly failHold?: boolean
+  /** Makes cancelling a hold answer 500, so the hold stays until a retry releases it. */
+  readonly refuseRelease?: boolean
   /** Holds a paid Checkout's webhooks back until `releaseWebhooks`. */
   readonly hold?: boolean
   /** Makes the fake's subscription reads wait (a webhook handler stops mid-way) until set false. */
