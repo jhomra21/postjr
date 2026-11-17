@@ -225,6 +225,59 @@ h1 {
 .see {
   margin-bottom: 56px;
 }
+
+/*
+ * The home page's arrival, once per load: the hero's parts rise into place one after another, then the demo.
+ * CSS animations, so they stay smooth while the page is still loading. The headline leads and travels furthest;
+ * the gaps shrink as the group goes on (60, 50, 40, 30ms...) so it settles instead of ticking; the wave and the
+ * price line only fade. The last part starts at 300ms. Nothing waits on it: every link can be pressed at once.
+ */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 8px));
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.hero > *,
+.see {
+  animation: rise 600ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.hero > h1 {
+  --rise: 16px;
+}
+.hero > .wave,
+.hero > .price {
+  animation-name: appear;
+}
+.hero > .wave {
+  animation-delay: 60ms;
+}
+.hero > .lede {
+  animation-delay: 110ms;
+}
+.hero > .actions {
+  animation-delay: 150ms;
+}
+.hero > .price {
+  animation-delay: 180ms;
+}
+.hero > .networks {
+  --rise: 6px;
+  animation-delay: 210ms;
+}
+.hero > .door {
+  --rise: 6px;
+  animation-delay: 250ms;
+}
+.see {
+  --rise: 12px;
+  animation-delay: 300ms;
+}
 .tabs {
   display: none;
   gap: 4px;
@@ -894,5 +947,10 @@ h1 {
   .faq details::details-content,
   .faq summary::after {
     transition: none;
+  }
+  /* Fewer and gentler: the parts fade in place, keeping their short delays, and nothing moves. */
+  .hero > *,
+  .see {
+    animation: appear 200ms ease-out both;
   }
 }
