@@ -1,7 +1,7 @@
 import { BadGateway, Invalid, NotFound, type Publication, TooManyRequests } from "@postjr/domain/api"
 import { PLANS } from "@postjr/domain/billing"
 import { ANALYTICS, nextRead, rulesFor } from "@postjr/domain/networks"
-import type { Counts } from "@postjr/providers/adapter"
+import { type Counts, type PublishError, Rejected } from "@postjr/providers/adapter"
 import { Effect, Result } from "effect"
 import { lapsedWorkspaces, planOf } from "./billing.ts"
 import { channelById, freshCredentials, registry } from "./channels.ts"
@@ -27,16 +27,21 @@ export const metricRow = (publicationId: string, readAt: number, counts: Counts)
 const endReads = (ids: ReadonlyArray<string>) =>
   run("UPDATE publication SET metrics_due_at = NULL WHERE metrics_due_at IS NOT NULL AND id IN (SELECT value FROM json_each(?1))", JSON.stringify(ids))
 
+/** The network said the account never gave (or took back) the permission to read: it is marked so its reads wait for a reconnect. Any other failure changes nothing. */
+const markUnreadable = (channelId: string, failure: PublishError) =>
+  failure instanceof Rejected && failure.code === "read_scope_missing" ? run("UPDATE channel SET reads_numbers = 0 WHERE id = ?1", channelId) : Effect.void
+
 /**
  * The hourly sweep: one indexed query for the copies whose read is due, and one message per channel. A channel that needs
- * reconnecting is left out, so its posts stay due until it is connected again. D1 holds the schedule, so a lost message
+ * reconnecting is left out, so its posts stay due until it is connected again; so is one that lacks the permission to read
+ * (`reads_numbers`), which a reconnect gives it. D1 holds the schedule, so a lost message
  * only means the next sweep finds the same rows.
  */
 export const sweepMetrics = (now: number) =>
   Effect.gen(function* () {
     const channels = yield* all<{ channel_id: string }>(
       `SELECT DISTINCT p.channel_id FROM publication p JOIN channel c ON c.id = p.channel_id
-       WHERE p.metrics_due_at <= ?1 AND c.status != 'needs_reconnect'`,
+       WHERE p.metrics_due_at <= ?1 AND c.status != 'needs_reconnect' AND c.reads_numbers = 1`,
       now,
     )
 
@@ -46,6 +51,7 @@ export const sweepMetrics = (now: number) =>
 interface DueRow {
   readonly id: string
   readonly external_id: string | null
+  readonly external_url: string | null
   readonly published_at: number | null
   readonly metrics_step: number
   readonly deletion: string | null
@@ -72,7 +78,17 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
     const countsMany = adapter?.countsMany
     const countsOne = adapter?.counts
 
-    if (!adapter || !(countsMany || countsOne)) return
+    if (!adapter) return
+
+    // An adapter that reads nothing here (TikTok with TIKTOK_READS off) ends the reads instead of leaving them due at every sweep.
+    if (!(countsMany || countsOne)) {
+      yield* run("UPDATE publication SET metrics_due_at = NULL WHERE channel_id = ?1 AND metrics_due_at <= ?2", channelId, at)
+
+      return
+    }
+
+    // The account lacks the permission to read (a message queued before it was found out): it is not asked, and its posts stay due.
+    if (channel.reads_numbers !== 1) return
     const perRequest = countsMany ? (adapter.countsManyLimit ?? 100) : 1
     const credentials = yield* freshCredentials(adapter, channel, lease)
 
@@ -81,14 +97,16 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
 
     for (let request = 0; request < MAX_REQUESTS; request++) {
       const rows = yield* all<DueRow>(
-        "SELECT id, external_id, published_at, metrics_step, deletion FROM publication WHERE channel_id = ?1 AND metrics_due_at <= ?2 ORDER BY metrics_due_at LIMIT ?3",
+        "SELECT id, external_id, external_url, published_at, metrics_step, deletion FROM publication WHERE channel_id = ?1 AND metrics_due_at <= ?2 ORDER BY metrics_due_at LIMIT ?3",
         channelId, at, perRequest,
       )
 
       if (rows.length === 0) return
-      const gone = rows.filter((r) => r.external_id === null || r.deletion === "pending" || r.deletion === "deleted")
+      // What the network knows the copy by; null for a copy with nothing to read (no id, or TikTok's no public video).
+      const keyOf = (r: DueRow) => (r.external_id === null ? null : adapter.readId ? adapter.readId({ externalId: r.external_id, externalUrl: r.external_url }) : r.external_id)
+      const gone = rows.filter((r) => keyOf(r) === null || r.deletion === "pending" || r.deletion === "deleted")
       const readable = rows.filter((r) => !gone.includes(r))
-      const ids = readable.map((r) => r.external_id!)
+      const ids = readable.map((r) => keyOf(r)!)
 
       const answer = readable.length === 0
         ? undefined
@@ -97,14 +115,19 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
           )
 
       // The whole request failed: nothing is written, and the next sweep asks again.
-      if (answer && Result.isFailure(answer.result)) return
+      if (answer && Result.isFailure(answer.result)) {
+        yield* markUnreadable(channel.id, answer.result.failure)
+
+        return
+      }
+
       const found = answer && Result.isSuccess(answer.result) ? answer.result.success : new Map<string, Counts>()
       const readAt = Date.now()
 
       yield* batch([
         ...gone.map((r) => stmt("UPDATE publication SET metrics_due_at = NULL WHERE id = ?1", r.id)),
         ...readable.flatMap((r) => {
-          const counts = found.get(r.external_id!)
+          const counts = found.get(keyOf(r)!)
 
           // The network does not return the post any more (deleted there, or made private): there is nothing to read again.
           if (!counts) return [
@@ -138,7 +161,12 @@ export const refreshMetrics = (workspaceId: string, publicationId: string) =>
     if (!row) return yield* new NotFound({ message: "Publication not found." })
     const label = rulesFor(row.network).label
 
-    if (!ANALYTICS[row.network]) return yield* new Invalid({ message: `PostJr does not read ${label} numbers yet.` })
+    const adapter = registry.get(row.network)
+    const countsMany = adapter?.countsMany
+    const countsOne = adapter?.counts
+
+    // An adapter that reads nothing here (TikTok with TIKTOK_READS off) is a network PostJr does not read.
+    if (!ANALYTICS[row.network] || (adapter && !(countsMany || countsOne))) return yield* new Invalid({ message: `PostJr does not read ${label} numbers yet.` })
 
     if (row.state !== "published" || row.external_id === null) return yield* new Invalid({ message: "Only a published post has numbers to read." })
 
@@ -146,12 +174,13 @@ export const refreshMetrics = (workspaceId: string, publicationId: string) =>
     const channel = (yield* channelById(row.channel_id))!
 
     if (channel.status !== "active") return yield* new Invalid({ message: `Reconnect ${channel.handle} to read this post's numbers.` })
-    const adapter = registry.get(channel.network)
-    const countsMany = adapter?.countsMany
-    const countsOne = adapter?.counts
 
-    if (!adapter || !(countsMany || countsOne)) return yield* new Invalid({ message: `${label} is not set up on this PostJr, so its numbers cannot be read.` })
-    const externalId = row.external_id
+    if (!adapter) return yield* new Invalid({ message: `${label} is not set up on this PostJr, so its numbers cannot be read.` })
+
+    if (channel.reads_numbers !== 1) return yield* new Invalid({ message: `Reconnect ${label} to let PostJr read its numbers.` })
+    const externalId = adapter.readId ? adapter.readId({ externalId: row.external_id, externalUrl: row.external_url }) : row.external_id
+
+    if (externalId === null) return yield* new Invalid({ message: `${label} has no public video for this post, so there is nothing to read.` })
 
     return yield* withChannelLease(channel.id, (lease) =>
       Effect.gen(function* () {
@@ -172,7 +201,12 @@ export const refreshMetrics = (workspaceId: string, publicationId: string) =>
           countsMany ? bounded(countsMany({ credentials: c, externalIds: [externalId] })) : Effect.map(bounded(countsOne!({ credentials: c, externalId })), (counts) => new Map([[externalId, counts]])),
         )
 
-        if (Result.isFailure(answer.result)) return yield* new BadGateway({ message: `${label} did not give the numbers: ${answer.result.failure.message}` })
+        if (Result.isFailure(answer.result)) {
+          yield* markUnreadable(channel.id, answer.result.failure)
+
+          return yield* new BadGateway({ message: `${label} did not give the numbers: ${answer.result.failure.message}` })
+        }
+
         const counts = answer.result.success.get(externalId)
 
         if (!counts) {

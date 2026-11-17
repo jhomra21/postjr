@@ -72,7 +72,8 @@ const DAY = 24 * HOUR_MS
 /**
  * The numbers PostJr keeps for a published post, and when it reads them: `reads` are the times after the post went out; any
  * repeat interval follows those steps. A network that is not listed is never read (Discord, Slack and Telegram
- * report no counts a later read can use; LinkedIn, TikTok and Pinterest need permissions PostJr does not hold yet).
+ * report no counts a later read can use; LinkedIn and Pinterest need permissions PostJr does not hold yet). TikTok is listed
+ * but read only where the owner set TIKTOK_READS, and only for channels that granted video.list and user.info.stats.
  * A metric a network does not list is absent for its posts, not 0. Reddit's `likes` is the post's score, its net votes.
  * X bills each post a read returns, so it is read three times; Instagram's insights can lag 48 hours.
  */
@@ -84,6 +85,7 @@ export const ANALYTICS: Partial<Record<Network, { readonly metrics: ReadonlyArra
   reddit: { metrics: ["likes", "replies"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
   x: { metrics: ["views", "likes", "replies", "reposts", "quotes", "saves"], reads: [DAY, 7 * DAY, 30 * DAY] },
   instagram: { metrics: ["likes", "replies"], reads: [2 * DAY, 7 * DAY, 30 * DAY] },
+  tiktok: { metrics: ["views", "likes", "replies", "reposts"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
 }
 
 /** When a post published at `publishedAt` is next read after `step` reads, skipping scheduled reads already in the past at `now`. */
@@ -253,6 +255,9 @@ export const TIKTOK_INBOX_UNAVAILABLE =
 
 /** `TIKTOK_INBOX_UNAVAILABLE` where there is room for one line only. */
 export const TIKTOK_INBOX_UNAVAILABLE_SHORT = "Reconnect TikTok and allow uploads (video.upload) first."
+
+/** What an account says when it was connected before PostJr asked TikTok for the permissions to read numbers (video.list, user.info.stats). */
+export const TIKTOK_READS_UNAVAILABLE = "Reconnect TikTok to let PostJr read its numbers."
 
 /** Who can see a YouTube Short: videos.insert's status.privacyStatus. */
 export const YouTubePrivacyLevels = ["public", "unlisted", "private"] as const

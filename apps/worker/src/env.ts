@@ -42,7 +42,10 @@ export interface Env {
   readonly TIKTOK_CLIENT_SECRET?: string
   /** "true" once the owner has set <APP_URL>/v1/tiktok/webhook as the app's callback URL in the TikTok developer portal: status checks then wait 60 s instead of a few seconds, because TikTok's events carry the fast path. */
   readonly TIKTOK_WEBHOOKS?: string
+  /** "true" once the TikTok app's portal settings carry video.upload: PostJr then asks for it, and posts can go to the creator's inbox. */
   readonly TIKTOK_INBOX?: string
+  /** "true" once the TikTok app's portal settings carry video.list and user.info.stats: PostJr then asks for them and reads each public video's numbers and the account's followers. */
+  readonly TIKTOK_READS?: string
   /** The token OpenAI's apps portal shows for domain verification; served as text/plain at /.well-known/openai-apps-challenge. 404 when empty. */
   readonly OPENAI_APPS_CHALLENGE?: string
   /**

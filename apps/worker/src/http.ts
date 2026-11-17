@@ -109,6 +109,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       mail: mailEnabled(),
       networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x"), linkedin: registry.has("linkedin"), youtube: registry.has("youtube"), discord: registry.has("discord"), telegram: registry.has("telegram"), pinterest: registry.has("pinterest"), slack: registry.has("slack"), reddit: registry.has("reddit") },
       metaLive,
+      tiktokReads: registry.get("tiktok")?.countsMany !== undefined,
       siteUrl,
       testNetwork: registry.has("fake"),
       captchaSiteKey: env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SITE_KEY ? env.TURNSTILE_SITE_KEY : null,

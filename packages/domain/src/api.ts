@@ -93,6 +93,8 @@ export const Channel = Schema.Struct({
   lastError: Nullable(Schema.String),
   /** The day the sign-in ends, on networks that cannot renew it (LinkedIn); null elsewhere. */
   reconnectBy: Nullable(Millis),
+  /** False for a TikTok account connected before PostJr asked for the permissions to read its numbers (it must reconnect); true elsewhere. */
+  readsNumbers: Schema.Boolean,
   limits: ChannelLimits,
 })
 
@@ -1073,6 +1075,8 @@ export const Health = Schema.Struct({
   networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean, discord: Schema.Boolean, telegram: Schema.Boolean, pinterest: Schema.Boolean, slack: Schema.Boolean, reddit: Schema.Boolean }),
   /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Coming soon". */
   metaLive: Schema.Boolean,
+  /** PostJr reads TikTok's numbers on this instance (TIKTOK_READS). False keeps TikTok among the networks it reads none from. */
+  tiktokReads: Schema.Boolean,
   /** Origin of the public site that holds the privacy, terms and data-deletion pages. */
   siteUrl: Schema.String,
   /** True only in local end-to-end runs. */
@@ -1482,7 +1486,7 @@ export class Publications extends HttpApiGroup.make("publications")
   .add(
     HttpApiEndpoint.post("refreshMetrics", "/publications/:id/metrics/refresh", { params: Id, success: PostMetrics, error: [NotFound, Invalid, TooManyRequests, BadGateway] }).annotateMerge(doc(
       "Read a post's numbers now",
-      `Reads this published copy from its network now, stores what came back and returns it: ${metricsReported()}. A number a network does not report is null. Each copy can be read once every ${METRICS_REFRESH_WORDS}, a scheduled read counted; sooner answers 429 with \`retryAfter\` seconds. It does not change the schedule of later reads. 422 for a copy that is not published, one on a network PostJr does not read (Discord, Slack, Telegram, LinkedIn, TikTok, Pinterest), or one the network no longer returns. 502 when the network does not answer.`,
+      `Reads this published copy from its network now, stores what came back and returns it: ${metricsReported()}. A number a network does not report is null. Each copy can be read once every ${METRICS_REFRESH_WORDS}, a scheduled read counted; sooner answers 429 with \`retryAfter\` seconds. It does not change the schedule of later reads. 422 for a copy that is not published, one on a network PostJr does not read (Discord, Slack, Telegram, LinkedIn, Pinterest, and TikTok unless this instance sets TIKTOK_READS), a TikTok account that has not given PostJr the permissions to read (it must reconnect), a TikTok copy with no public video (a draft in the inbox, or a private post), or one the network no longer returns. 502 when the network does not answer.`,
     )),
   )
   .add(

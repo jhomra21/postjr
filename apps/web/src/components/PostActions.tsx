@@ -1,11 +1,11 @@
 import type { Publication } from "@postjr/domain/api"
 import type { JSX } from "@solidjs/web"
 import { useNavigate } from "@solidjs/router"
-import { createSignal, For, Show } from "solid-js"
-import { ANALYTICS, TIKTOK_INBOX_UNAVAILABLE_SHORT } from "@postjr/domain/networks"
-import { api, ApiError, getTikTokCreator, messageWithProblems } from "../api.ts"
+import { createMemo, createSignal, For, Show } from "solid-js"
+import { TIKTOK_INBOX_UNAVAILABLE_SHORT } from "@postjr/domain/networks"
+import { api, ApiError, getHealth, getTikTokCreator, messageWithProblems } from "../api.ts"
 import { copyPost } from "../copyPost.ts"
-import { excerpt, fixLabel, formatDateTime, formatWait, NETWORK_LABELS, toLocalInput } from "../format.ts"
+import { excerpt, fixLabel, formatDateTime, formatWait, NETWORK_LABELS, readsNumbers, toLocalInput } from "../format.ts"
 import { canSendAsDraft, NeedsChoice, setSendAsDraft } from "../sendAsDraft.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
@@ -29,7 +29,7 @@ const refreshFailed = (cause: unknown) =>
     : failedToast("Could not refresh numbers")(cause)
 
 /** Whether a copy's numbers can be read from its network now. */
-const readable = (c: Publication) => c.state === "published" && c.deletion !== "deleted" && ANALYTICS[c.network] !== undefined
+const readable = (c: Publication, health: Parameters<typeof readsNumbers>[1]) => c.state === "published" && c.deletion !== "deleted" && readsNumbers(c.network, health)
 
 const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
   const [at, setAt] = createSignal(toLocalInput(props.dueAt))
@@ -104,6 +104,7 @@ export const PostActions = (props: {
   // Each copy keeps its own pending mark: retrying or refreshing one never clears another's.
   const [retrying, markRetrying] = useIdSet()
   const [refreshing, markRefreshing] = useIdSet()
+  const health = createMemo(() => getHealth())
   const [duplicating, setDuplicating] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
   const navigate = useNavigate()
@@ -214,7 +215,7 @@ export const PostActions = (props: {
     return [
       { label: "Open", href: `/posts/${first().postId}` },
       ...(live && ofCopy ? [{ label: "View post", href: live.externalUrl!, external: true }] : []),
-      ...(ofCopy ? props.copies.filter(readable) : []).map((c, _, all): MenuAction => ({
+      ...(ofCopy ? props.copies.filter((c) => readable(c, health())) : []).map((c, _, all): MenuAction => ({
         label: all.length > 1 ? `Refresh numbers for ${c.handle}` : "Refresh numbers",
         pending: refreshing().has(c.id),
         onSelect: () => {

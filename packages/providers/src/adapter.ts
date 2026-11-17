@@ -294,6 +294,10 @@ export interface Adapter {
   readonly countsMany?: (input: CountsManyInput) => Effect.Effect<ReadonlyMap<string, Counts>, PublishError>
   /** How many ids one `countsMany` request takes; 100 when absent. */
   readonly countsManyLimit?: number
+  /** Whether the credentials were granted what reading needs (TikTok's video.list and user.info.stats). Absent: they always were. */
+  readonly canRead?: (credentials: Credentials) => boolean
+  /** The id `countsMany` takes for a copy when it is not `externalId`; null for a copy with nothing to read (TikTok: no public video yet). */
+  readonly readId?: (post: { readonly externalId: string; readonly externalUrl: string | null }) => string | null
   /** Ends the owner's grant at the network when they disconnect the account (YouTube). Best effort: it never fails the disconnect. */
   readonly revoke?: (credentials: Credentials) => Effect.Effect<void>
   readonly refresh?: (credentials: Credentials) => Effect.Effect<StoredCredentials, Unauthorized | Ambiguous | RateLimited>

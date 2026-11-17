@@ -1,5 +1,5 @@
 import type { Channel, Group } from "@postjr/domain/api"
-import { accountHint, RECONNECT_NOTICE_MS } from "@postjr/domain/networks"
+import { accountHint, RECONNECT_NOTICE_MS, TIKTOK_READS_UNAVAILABLE } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getAnalytics, getChannels, getGroups, getHealth, getPublications, getUpcoming } from "../api.ts"
@@ -115,7 +115,16 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number; foll
 
   // What a broken connection last read is out of date, so it says nothing.
   const followers = () => (broken() ? null : followersText(props.followers ?? []))
-  const followersLine = () => <Show when={followers()}>{(text) => <span data-testid="account-followers">{text()}</span>}</Show>
+  // A TikTok account connected before PostJr asked for the permissions to read says so, where its followers would be.
+  const server = createMemo(() => getHealth())
+  const needsReads = () => !broken() && server().tiktokReads && c().network === "tiktok" && !c().readsNumbers
+
+  const followersLine = () => (
+    <>
+      <Show when={followers()}>{(text) => <span data-testid="account-followers">{text()}</span>}</Show>
+      <Show when={needsReads()}><span data-testid="account-reads">{TIKTOK_READS_UNAVAILABLE}</span></Show>
+    </>
+  )
 
   // The calendar keeps its filter in this browser, so the link sets it to this account before it opens.
   const showScheduled = () => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })
@@ -151,7 +160,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number; foll
           <Show when={!narrow() && !broken()}>{!props.failed && activity()}{scheduledLink()}</Show>
           <Show when={!narrow()}>{followersLine()}</Show>
         </p>
-        <Show when={narrow() && (props.failed || followers() || (!broken() && (health() !== null || scheduled().length > 0)))}>
+        <Show when={narrow() && (props.failed || followers() || needsReads() || (!broken() && (health() !== null || scheduled().length > 0)))}>
           <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
             {failedLink()}
             <Show when={!broken() && !props.failed}>{activity()}</Show>

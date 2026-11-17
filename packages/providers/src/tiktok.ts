@@ -1,9 +1,11 @@
-import { cannotDeleteMessage, TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PHOTO_FIT, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@postjr/domain/networks"
+import { cannotDeleteMessage, TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PHOTO_FIT, TIKTOK_READS_UNAVAILABLE, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@postjr/domain/networks"
 import { Effect, Predicate, Result, Schema } from "effect"
 import {
   ABSENT,
   type Adapter,
   Ambiguous,
+  type Counts,
+  type CountsManyInput,
   type Credentials,
   done,
   found,
@@ -23,7 +25,7 @@ import {
   type Video,
   wait,
 } from "./adapter.ts"
-import { decoded, parse, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
+import { decoded, maybe, parse, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 import { form, withQuery } from "./meta.ts"
 
 /**
@@ -61,9 +63,15 @@ export interface TikTokConfig {
   readonly singleChunkMaxBytes?: number
   /** Ask for video.upload too, so a post can go to the creator's inbox. Off until the TikTok app's portal settings carry that scope: TikTok refuses a consent that asks for one the app lacks. */
   readonly inbox?: boolean
+  /** Ask for video.list and user.info.stats too, so views, likes, comments, shares and followers can be read. Off until the TikTok app's portal settings carry both scopes: TikTok refuses a consent that asks for one the app lacks. */
+  readonly reads?: boolean
 }
 
 const SCOPES = "user.info.basic,video.publish"
+const READ_SCOPES = ["video.list", "user.info.stats"]
+
+/** video/query takes up to 20 video ids per request. */
+const QUERY_LIMIT = 20
 const CHECK_MS = 30_000
 
 /** With webhooks on, a check waits this long: TikTok's event (worker/src/tiktok-webhook.ts) triggers the early check, so polling only covers an event that was lost. */
@@ -103,6 +111,9 @@ type TikTokCredentials = {
 const credentialsOf = (c: Credentials) => c as TikTokCredentials
 
 const scopesOf = (c: TikTokCredentials) => (c.scope ?? SCOPES).split(",")
+
+/** The public video id in a copy's link (`/video/<id>`). A photo post, a draft in the inbox and a private post have none: video/query reads only videos, and only public ones have an id. */
+const videoIdOf = (url: string | null) => (url === null ? null : /\/video\/(\d+)$/.exec(url)?.[1] ?? null)
 
 /** What the publisher keeps between calls: the upload, and how far it got. */
 interface Ref {
@@ -154,6 +165,15 @@ const StatusAnswer = Schema.Struct({
 })
 
 type Status = typeof StatusAnswer.Type & { readonly postId: string | undefined }
+
+/** video/query's answer, for the fields PostJr asks for. A video TikTok does not return (not the account's, or gone) is absent from the list. */
+const VideosAnswer = Schema.Struct({
+  data: Schema.Struct({
+    videos: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, view_count: maybe(Schema.Finite), like_count: maybe(Schema.Finite), comment_count: maybe(Schema.Finite), share_count: maybe(Schema.Finite) }))),
+  }),
+})
+
+const UserStatsAnswer = Schema.Struct({ data: Schema.Struct({ user: Schema.Struct({ follower_count: maybe(Schema.Finite) }) }) })
 
 /** Codes whose own message is less helpful than this one. */
 const MESSAGES = new Map([
@@ -321,6 +341,30 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       postId: /"publicaly_available_post_id"\s*:\s*\[\s*"?(\d+)/.exec(text)?.[1],
     }))
 
+  /** The account's followers, or nothing when TikTok does not say: a check never fails for want of a number. */
+  const followers = (c: TikTokCredentials): Effect.Effect<number | undefined> =>
+    config.reads && scopesOf(c).includes("user.info.stats")
+      ? call(UserStatsAnswer, "/v2/user/info/?fields=follower_count", { headers: { authorization: `Bearer ${c.accessToken}` } }).pipe(
+          Effect.map((r) => r.body.data.user.follower_count ?? undefined),
+          Effect.catch(() => Effect.undefined),
+        )
+      : Effect.undefined
+
+  /** Views, likes, comments and shares of up to 20 public videos in one request; a video TikTok does not return is absent from the answer. */
+  const countsMany = (input: CountsManyInput): Effect.Effect<ReadonlyMap<string, Counts>, PublishError> =>
+    call(VideosAnswer, "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count", authed(credentialsOf(input.credentials).accessToken, { filters: { video_ids: [...input.externalIds] } })).pipe(
+      Effect.map((r) => new Map<string, Counts>((r.body.data.videos ?? []).map((v) => [v.id, {
+        ...(v.view_count != null && { views: v.view_count }),
+        ...(v.like_count != null && { likes: v.like_count }),
+        ...(v.comment_count != null && { replies: v.comment_count }),
+        ...(v.share_count != null && { reposts: v.share_count }),
+      }]))),
+      // A refusal for a missing read scope is the channel's to repair by reconnecting, not a token to refresh: Unauthorized would not say so.
+      Effect.catchTag("Unauthorized", (e) =>
+        Effect.fail(e.message === MESSAGES.get("scope_not_authorized") ? new Rejected({ code: "read_scope_missing", message: TIKTOK_READS_UNAVAILABLE }) : e),
+      ),
+    )
+
   const later = (ref: Ref, phase: "media" | "post", checkAfterMs: number) => wait({ ref: JSON.stringify(ref), phase, checkAfterMs, giveUpAt: ref.giveUpAt })
 
   /** What a status means once TikTok has every byte. */
@@ -399,7 +443,7 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       // "always displays the authorization page" (developers.tiktok.com/doc/login-kit-web),
       // so a returning owner sees Switch account instead of being signed in silently.
       authorizeUrl: ({ state, redirectUri }) =>
-        withQuery(`${config.authHost}/v2/auth/authorize/`, { client_key: config.clientKey, response_type: "code", scope: config.inbox ? `${SCOPES},video.upload` : SCOPES, redirect_uri: redirectUri, state, disable_auto_auth: 1 }),
+        withQuery(`${config.authHost}/v2/auth/authorize/`, { client_key: config.clientKey, response_type: "code", scope: [SCOPES, ...(config.inbox ? ["video.upload"] : []), ...(config.reads ? READ_SCOPES : [])].join(","), redirect_uri: redirectUri, state, disable_auto_auth: 1 }),
       exchange: ({ code, redirectUri }) =>
         Effect.gen(function* () {
           const token = yield* tokens({ grant_type: "authorization_code", code, redirect_uri: redirectUri })
@@ -583,12 +627,19 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       }
 
       return creator(c.accessToken).pipe(
-        Effect.map((account) => healthy(profileOf(c.openId, account))),
+        Effect.flatMap((account) => Effect.map(followers(c), (count) => healthy({ ...profileOf(c.openId, account), ...(count !== undefined && { followers: count }) }))),
         // A daily posting cap says nothing about the connection.
         Effect.catchTag("RateLimited", () => Effect.succeed(healthy(profileOf(c.openId, c)))),
         Effect.catch((e) => Effect.succeed(unhealthyBy(e))),
       )
     },
+
+    // Readable whatever the setting says, so a channel connected before it was switched on is known to lack the scopes.
+    canRead: (credentials) => READ_SCOPES.every((s) => scopesOf(credentialsOf(credentials)).includes(s)),
+
+    readId: ({ externalUrl }) => videoIdOf(externalUrl),
+
+    ...(config.reads && { countsManyLimit: QUERY_LIMIT, countsMany }),
 
     creatorInfo: (credentials) => {
       const c = credentialsOf(credentials)

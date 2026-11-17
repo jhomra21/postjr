@@ -1,14 +1,14 @@
 import type { Analytics as AnalyticsData } from "@postjr/domain/api"
-import { ANALYTICS, type Metric, Networks, type Network } from "@postjr/domain/networks"
+import { ANALYTICS, type Metric, Networks, type Network, TIKTOK_READS_UNAVAILABLE } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { getAnalytics } from "../api.ts"
+import { getAnalytics, getChannels, getHealth } from "../api.ts"
 import { Account } from "../components/Account.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { metricWord, NumberLine, numbersOf, PostNumbers } from "../components/PostNumbers.tsx"
 import { PostEntry, useAccountOf } from "../components/PublicationItem.tsx"
 import { Sparkline } from "../components/Sparkline.tsx"
-import { ANALYTICS_PERIODS, followersText, formatDateTime, NETWORK_LABELS, readDays, STATE_LABELS } from "../format.ts"
+import { ANALYTICS_PERIODS, followersText, formatDateTime, NETWORK_LABELS, readDays, readsNumbers, STATE_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
 import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
@@ -16,8 +16,6 @@ import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
 type Post = (typeof AnalyticsData.Type)["topByLikes"][number]
 
 const HOUR_MS = 60 * 60 * 1000
-
-const readable = (n: Network) => ANALYTICS[n] !== undefined
 
 /** "Bluesky", "Bluesky and X", "Bluesky, X and Threads". */
 const joined = (names: ReadonlyArray<string>) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join(""))
@@ -46,21 +44,27 @@ const arrival = (networks: ReadonlyArray<Network>) => {
     : `Numbers arrive after a post goes out: ${sorted.map(([wait, names]) => `${joined(names.map((n) => NETWORK_LABELS[n]))} after ${spanWords(wait)}`).join(", ")}.`
 }
 
-/** The networks PostJr reads no numbers from yet, said once under the title. */
-const SILENT = Networks.filter((n) => n !== "fake" && !readable(n)).map((n) => NETWORK_LABELS[n])
-const READABLE = Networks.filter(readable).map((n) => NETWORK_LABELS[n])
-
 const AnalyticsPage = () => {
   const [params] = useSearchParams<{ days?: string }>()
   const days = () => readDays(params.days)
   const data = createMemo(() => getAnalytics(days()))
+  const health = createMemo(() => getHealth())
+  const channelList = createMemo(() => getChannels())
+  const channels = createMemo(() => new Map(channelList().map((c) => [c.id, c])))
   const accountOf = useAccountOf()
   const [tab, setTab] = createSignal<"liked" | "viewed">("liked")
   usePageKeys(rowKeys)
 
+  const readable = (n: Network) => readsNumbers(n, health())
+  // The networks PostJr reads no numbers from, said once under the title.
+  const silent = () => Networks.filter((n) => n !== "fake" && !readable(n)).map((n) => NETWORK_LABELS[n])
+  const readableNames = () => Networks.filter(readable).map((n) => NETWORK_LABELS[n])
+
   const accounts = () => data().accounts
+  // An account that connected before PostJr asked for the permissions to read has posts to count and no numbers to show, and says to reconnect.
+  const mustReconnect = (a: { readonly channelId: string; readonly network: Network }) => readable(a.network) && channels().get(a.channelId)?.readsNumbers === false
   // An account on a network PostJr does not read has posts to count and no numbers to show.
-  const readableAccounts = () => accounts().filter((a) => readable(a.network))
+  const readableAccounts = () => accounts().filter((a) => readable(a.network) && !mustReconnect(a))
   const posts = () => accounts().reduce((n, a) => n + a.posts, 0)
   const read = () => accounts().reduce((n, a) => n + a.read, 0)
 
@@ -107,7 +111,7 @@ const AnalyticsPage = () => {
       <PageHeader
         narrow="list"
         title="Analytics"
-        finding={<span data-testid="analytics-note">Posts published in the last {days()} days. No numbers yet for {joined(SILENT)}.</span>}
+        finding={<span data-testid="analytics-note">Posts published in the last {days()} days. No numbers yet for {joined(silent())}.</span>}
       >
         <nav class="seg" aria-label="Period" data-own-current>
           <For each={ANALYTICS_PERIODS}>
@@ -146,7 +150,9 @@ const AnalyticsPage = () => {
                       <Account channel={accountOf(a())} size="sm" label class="t-task font-medium" />
                       {/* Under the handle: 24px mark + 10px gap. The numbers sit in their own box because a dot-list's lead is clipped at its own edge. */}
                       <div class="pl-[34px]"><NumberLine parts={[`${a().posts} ${a().posts === 1 ? "post" : "posts"}`, ...numbersOf(a().network, a())]} /></div>
-                      <Show when={readable(a().network) && a().read < a().posts}><p class="t-meta pl-[34px] text-muted-foreground">{a().read} of {a().posts} read so far</p></Show>
+                      <Show when={mustReconnect(a())} fallback={<Show when={readable(a().network) && a().read < a().posts}><p class="t-meta pl-[34px] text-muted-foreground">{a().read} of {a().posts} read so far</p></Show>}>
+                        <p class="t-meta pl-[34px] text-muted-foreground" data-testid="analytics-reconnect">{TIKTOK_READS_UNAVAILABLE}</p>
+                      </Show>
                       <Show when={followersText(followers(a().channelId))}>
                         {(text) => (
                           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-[34px]">
@@ -167,7 +173,7 @@ const AnalyticsPage = () => {
           when={readableAccounts().length > 0}
           fallback={
             <p class="t-body text-muted-foreground" data-testid="analytics-empty">
-              Numbers appear here once an account on {joined(READABLE)} is connected. <a class="link" href="/accounts">Connect an account</a>
+              Numbers appear here once an account on {joined(readableNames())} is connected. <a class="link" href="/accounts">Connect an account</a>
             </p>
           }
         >

@@ -32,7 +32,7 @@ export const registry = adapters({
   instagram: metaLive && env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
     ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET, configId: env.INSTAGRAM_CONFIG_ID }
     : undefined,
-  tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET, webhooks: env.TIKTOK_WEBHOOKS === "true", inbox: env.TIKTOK_INBOX === "true" } : undefined,
+  tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET, webhooks: env.TIKTOK_WEBHOOKS === "true", inbox: env.TIKTOK_INBOX === "true", reads: env.TIKTOK_READS === "true" } : undefined,
   x: env.X_CLIENT_ID && env.X_CLIENT_SECRET ? { id: env.X_CLIENT_ID, secret: env.X_CLIENT_SECRET } : undefined,
   linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? { id: env.LINKEDIN_CLIENT_ID, secret: env.LINKEDIN_CLIENT_SECRET } : undefined,
   youtube: env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET ? { id: env.YOUTUBE_CLIENT_ID, secret: env.YOUTUBE_CLIENT_SECRET } : undefined,
@@ -68,6 +68,8 @@ export interface ChannelRow {
   readonly updated_at: number
   /** Counts every write to the credentials or status: a verdict on the credentials read at one count is stale once it moves. */
   readonly credential_version: number
+  /** 0 for an account whose credentials lack what reading its numbers needs (TikTok before it was asked for them): its reads wait until it reconnects. */
+  readonly reads_numbers: number
   /** Joined from mastodon_instance. */
   readonly config_json: string | null
 }
@@ -102,6 +104,7 @@ export const toChannel = (row: ChannelRow): Channel => ({
   lastCheckedAt: row.last_checked_at,
   lastError: row.last_error,
   reconnectBy: EXPIRING_SIGN_IN.has(row.network) ? row.access_expires_at : null,
+  readsNumbers: row.reads_numbers === 1,
   limits: limitsOf(row),
 })
 
@@ -125,6 +128,9 @@ export const mastodonSecretScope = (domain: string) => ["mastodon", domain]
 // SAFETY: credentials_ct seals what the adapter's connect or refresh wrote with JSON.stringify of its Credentials.
 export const credentialsOf = (row: ChannelRow) => Effect.map(decrypt(row.credentials_ct, credentialsScope(row)), (json) => JSON.parse(json) as Credentials)
 
+/** Whether these credentials may read the network's numbers; true for a network that asks for nothing extra to read. */
+const canRead = (network: Network, credentials: Credentials) => registry.get(network)?.canRead?.(credentials) ?? true
+
 /**
  * Stores refreshed credentials, fenced on the channel lease: a holder whose
  * lease ran out must not overwrite a newer single-use refresh token. A
@@ -139,9 +145,9 @@ const saveCredentials = (row: ChannelRow, stored: StoredCredentials, lease: stri
     const ct = yield* encrypt(JSON.stringify(stored.data), credentialsScope(row))
 
     const changed = yield* run(
-      `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = ?7, last_error = NULL, purge_after = NULL, updated_at = ?3, credential_version = credential_version + 1
+      `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = ?7, last_error = NULL, purge_after = NULL, updated_at = ?3, credential_version = credential_version + 1, reads_numbers = ?8
        WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected' AND credential_version = ?6`,
-      ct, stored.accessExpiresAt, Date.now(), row.id, lease, row.credential_version, channelStep(row.status, "refreshed"),
+      ct, stored.accessExpiresAt, Date.now(), row.id, lease, row.credential_version, channelStep(row.status, "refreshed"), Number(canRead(row.network, stored.data)),
     )
 
     if (changed === 1) return { credentials: stored.data, version: row.credential_version + 1 } satisfies Fresh
@@ -223,13 +229,13 @@ export const upsertChannel = (o: {
     // The count is part of the statement, so two sign-ins at the last free place cannot both land.
     const written = yield* run(
       `INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_url, instance_domain,
-         credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at, meta_user_id)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?14, ?11, ?11, ?11, ?13 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
+         credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at, meta_user_id, reads_numbers)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?14, ?11, ?11, ?11, ?13, ?15 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
        ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
          access_expires_at = ?10, status = ?14, last_error = NULL, purge_after = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
-         meta_user_id = coalesce(?13, meta_user_id)`,
+         meta_user_id = coalesce(?13, meta_user_id), reads_numbers = ?15`,
       id, o.workspaceId, o.network, profile.externalId, profile.handle, profile.displayName, profile.avatarUrl,
-      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, profile.metaUserId ?? null, channelStep(existing?.status ?? null, "connected"),
+      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, profile.metaUserId ?? null, channelStep(existing?.status ?? null, "connected"), Number(canRead(o.network, o.stored.data)),
     )
 
     if (written === 0) return yield* yield* accountLimitRefusal(o.workspaceId)

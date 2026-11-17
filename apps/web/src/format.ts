@@ -1,5 +1,5 @@
 import type { Health, Post, Publication } from "@postjr/domain/api"
-import { gateWords, META_NETWORKS, type Network } from "@postjr/domain/networks"
+import { ANALYTICS, gateWords, META_NETWORKS, type Network } from "@postjr/domain/networks"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
 // Every clock time on screen is 24-hour, "09:55" or "13:38": `time` and `dateTime` share the hour cycle so a row never mixes the two styles.
@@ -234,6 +234,9 @@ export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "t
 
 /** Networks shown as "Coming soon": Meta's, until the instance says they are live. */
 export const comingSoonNetworks = (health: Pick<typeof Health.Type, "metaLive">) => (health.metaLive ? [] : META_NETWORKS)
+
+/** Whether PostJr reads this network's numbers on this instance: TikTok only where the owner set TIKTOK_READS. */
+export const readsNumbers = (network: Network, health: Pick<typeof Health.Type, "tiktokReads">) => ANALYTICS[network] !== undefined && (network !== "tiktok" || health.tiktokReads)
 
 /** One account, named so two accounts on a network, or one handle on two networks, stay apart. */
 export const channelName = (c: { readonly handle: string; readonly network: Network }) => `${c.handle} on ${NETWORK_LABELS[c.network]}`
