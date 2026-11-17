@@ -23,10 +23,13 @@ const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a
 const POSTJR_FACTS: ReadonlyArray<string> = [
   `PostJr has three plans: ${PLANS_SENTENCE} Every plan has a 7-day free trial. The card is taken at the start and charged on day 7.`,
   `PostJr publishes to ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr.`,
-  "PostJr reads post numbers and follower counts on X, Bluesky and Mastodon, and nothing from LinkedIn or TikTok yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
+  "PostJr reads post numbers and follower counts on X, Bluesky and Mastodon, and nothing from LinkedIn yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
 ]
 
-const NUMBERS_CELL = "Post numbers and follower counts on X, Bluesky and Mastodon only. Nothing from LinkedIn or TikTok yet"
+const NUMBERS_CELL = "Post numbers and follower counts on X, Bluesky and Mastodon only. Nothing from LinkedIn yet"
+
+/** PostJr's "Networks" cell in every comparison table. */
+const NETWORKS_CELL = `${liveNetworkNames({ linkedin: "LinkedIn profiles" })}. ${soonNetworkNames()} coming soon`
 
 const link = (path: string, label: string) => `<a href="${path}">${esc(label)}</a>`
 
@@ -52,7 +55,7 @@ const POST_BRIDGE_SOURCES: ReadonlyArray<Source> = [
 const BUFFER_ROWS: ReadonlyArray<Row> = [
   ["Pricing model", "Three plans by account count: Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100", "Per channel: Free, Essentials from $5 a month and Team from $10 a month for each channel, when billed yearly"],
   ["Free plan", "No. 7-day trial, card required", "Yes. 3 channels, 10 scheduled posts per channel. Paid plans have a 14-day trial"],
-  ["Networks", "X, Bluesky, Mastodon, LinkedIn profiles, TikTok. Threads and Instagram coming soon", "Bluesky, Facebook, Google Business Profile, Instagram, LinkedIn, Mastodon, Pinterest, Threads, TikTok, X, YouTube"],
+  ["Networks", NETWORKS_CELL, "Bluesky, Facebook, Google Business Profile, Instagram, LinkedIn, Mastodon, Pinterest, Threads, TikTok, X, YouTube"],
   ["Threads of posts", "X, Bluesky, Mastodon and Threads, plus first comments on Instagram; sent at once, after a wait, or at a like or comment count", "X, Bluesky, Threads and Mastodon. 1 on Free, unlimited on paid plans"],
   ["Calendar and drafts", "Yes", "Yes, on every plan"],
   ["Approval", "A review link lets someone without an account approve a post or ask for changes", "Approval workflows for your team, on the Team plan only"],
@@ -72,7 +75,7 @@ const BUFFER_FAQ: Faq = [
 const POSTIZ_ROWS: ReadonlyArray<Row> = [
   ["Price", "Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100. About 20% less on yearly billing", "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30, Ultimate $99 for 100. About 20% less on yearly billing"],
   ["Trial", "7 days, card required", "7 days on every plan"],
-  ["Networks", "X, Bluesky, Mastodon, LinkedIn profiles, TikTok. Threads and Instagram coming soon", "More than 30 channels, including Facebook, YouTube, Pinterest, Reddit, Discord and Telegram, by Postiz's count"],
+  ["Networks", NETWORKS_CELL, "More than 30 channels, including Facebook, YouTube, Pinterest, Reddit, Discord and Telegram, by Postiz's count"],
   ["Open source", "No. PostJr is a hosted service", "Yes, AGPL-3.0. You can self-host it"],
   ["Posts per month", "No limit set by the plan", "Unlimited on every plan"],
   ["API, webhooks and MCP", "REST API, webhooks and an MCP server on every plan", "API, webhooks, MCP server and a command-line tool on every plan"],
@@ -92,7 +95,7 @@ const POSTIZ_FAQ: Faq = [
 const POST_BRIDGE_ROWS: ReadonlyArray<Row> = [
   ["Price", "Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100", "Marketer $39 a month for 15 accounts. Operator $99 a month for 99 accounts, then $1 for each account beyond that"],
   ["Trial", "7 days, card required, charged on day 7", "7 days, $0 due today"],
-  ["Networks", "X, Bluesky, Mastodon, LinkedIn profiles, TikTok. Threads and Instagram coming soon", "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest, Google Business Profile"],
+  ["Networks", NETWORKS_CELL, "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest, Google Business Profile"],
   ["Mastodon", "Yes", "Not in the list on its pricing page"],
   ["Posts per month", "No limit set by the plan", "Unlimited on paid plans, 5 on the free tier"],
   ["Calendar and scheduling", "Yes", "Yes, with bulk video scheduling and carousels"],
@@ -160,7 +163,7 @@ export const bufferPage = () =>
     BUFFER_ROWS,
     [
       "you want a free plan, analytics beyond X, Bluesky and Mastodon, a comment inbox, or Facebook, Instagram, YouTube or Pinterest today, or you need team approvals. Buffer also costs less when you connect fewer than six channels.",
-      "you connect six or more accounts on X, Bluesky, Mastodon, LinkedIn or TikTok, want a price set by plan, not by channel, and want the same API for the app, the command line and your AI agent.",
+      "you connect six or more accounts on X, Bluesky, Mastodon or LinkedIn, want a price set by plan, not by channel, and want the same API for the app, the command line and your AI agent.",
     ],
     BUFFER_SOURCES,
     BUFFER_FAQ,

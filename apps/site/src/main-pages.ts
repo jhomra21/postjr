@@ -144,7 +144,7 @@ export const homePage = (): Page => ({
 
 const PRICING_FAQ: Faq = [
   ["How does the free trial work?", "You start for $0 today. A card is required at the start, and PostJr charges it on day 7 unless you cancel first. A workspace gets one trial."],
-  ["What counts as a connected account?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile, a TikTok account. A disconnected account does not count. At your plan's limit, a new account is refused until you disconnect one or move to a bigger plan. One post can go to as many accounts as your plan allows."],
+  ["What counts as a connected account?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile. A disconnected account does not count. At your plan's limit, a new account is refused until you disconnect one or move to a bigger plan. One post can go to as many accounts as your plan allows."],
   ["Is there a limit on posts?", "No. A plan limits connected accounts and how often post numbers refresh, not how many posts you schedule."],
   ["Can I change plan?", "Yes. In Settings, then Billing, you can move to another plan or switch between monthly and yearly. A downgrade disconnects nothing, but a post can then go to only as many accounts as the smaller plan allows."],
   ["Can I cancel at any time?", "Yes. You cancel yourself in the Stripe billing portal, with no message to us."],
@@ -232,7 +232,7 @@ export const featuresPage = (): Page => ({
 
       <section aria-labelledby="numbers">
         <h2 id="numbers">Post numbers</h2>
-        <p>PostJr reads likes, replies and reposts for published posts on X, Bluesky and Mastodon, and views on X, a few times in the first 30 days. It also keeps follower counts. LinkedIn and TikTok report no numbers to PostJr yet.</p>
+        <p>PostJr reads likes, replies and reposts for published posts on X, Bluesky and Mastodon, and views on X, a few times in the first 30 days. It also keeps follower counts. LinkedIn reports no numbers to PostJr yet.</p>
       </section>
 
       <section aria-labelledby="api">
@@ -243,7 +243,7 @@ export const featuresPage = (): Page => ({
       <section aria-labelledby="not">
         <h2 id="not">What PostJr does not do yet</h2>
         <ul>
-          <li>No post numbers from LinkedIn or TikTok yet.</li>
+          <li>No post numbers from LinkedIn yet.</li>
           <li>No inbox for comments and messages.</li>
           <li>No AI writing or image tools.</li>
           <li>No team seats. One person owns a workspace.</li>

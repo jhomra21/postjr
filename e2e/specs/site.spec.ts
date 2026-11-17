@@ -96,8 +96,8 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(page.getByRole("link", { name: /Using Claude, ChatGPT or Codex/ })).toHaveAttribute("href", "/agents")
       await expect(page.locator("main")).toContainText("$0 today")
       await expect(page.locator("main")).toContainText(`from ${usd(PLANS.starter.monthlyCents)} a month`)
-      await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "TikTok", "Discord", "Telegram", "Slack"])
-      await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["Threads", "Instagram", "YouTube Shorts", "Pinterest", "Reddit", "Facebook", "Coming soon"])
+      await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "Discord", "Telegram", "Slack"])
+      await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["TikTok", "Threads", "Instagram", "YouTube Shorts", "Pinterest", "Reddit", "Facebook", "Coming soon"])
 
       // The FAQ is closed, so read the answer's text, not what is visible.
       const answer = (await page.locator("details", { hasText: "Which networks does PostJr publish to?" }).locator("p").textContent()) ?? ""
