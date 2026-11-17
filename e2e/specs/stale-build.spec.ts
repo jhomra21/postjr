@@ -32,6 +32,9 @@ const serveBuild = (page: Page, build: string | undefined) =>
 
 const returnToTab = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
 
+// An answer still being rewritten when the test ends finds its request gone, which says nothing about what was asserted.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }))
+
 test("a stale tab loads the next destination as a page, once", async ({ page }) => {
   await serveBuild(page, "newer-build")
   await page.goto("/agenda")
@@ -102,8 +105,6 @@ test("a stale tab with a file still uploading never reloads", async ({ page }) =
   await page.waitForURL("**/history")
   expect(await marked(page), "navigation stayed in the page").toBe(true)
   open()
-  // The held upload belongs to the page that left; its handler may find the request gone, which says nothing about what was asserted.
-  await page.unrouteAll({ behavior: "ignoreErrors" })
 })
 
 test("no reload when the Worker names no build", async ({ page }) => {

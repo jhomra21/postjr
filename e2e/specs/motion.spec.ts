@@ -13,7 +13,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs"
 import type { Browser, Page } from "@playwright/test"
-import { connectFake, expect, ownerState, test, unique } from "../support.ts"
+import { connectFake, expect, workspaceState, test, unique } from "../support.ts"
 
 const label = process.env.MOTION_LABEL ?? "after"
 const dir = `results/motion/${label}`
@@ -74,7 +74,7 @@ const sample = (page: Page, target: string, measure: Measure, ms = 700): Promise
 const save = (name: string, frames: readonly Frame[]) => writeFileSync(`${dir}/${name}.json`, JSON.stringify(frames, null, 1))
 
 const scenario = async (browser: Browser, baseURL: string | undefined, viewport: { width: number; height: number }, name: string, run: (page: Page) => Promise<void>, reducedMotion: "reduce" | "no-preference" = "no-preference") => {
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport, reducedMotion, recordVideo: { dir: `${dir}/raw`, size: viewport } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport, reducedMotion, recordVideo: { dir: `${dir}/raw`, size: viewport } })
   const page = await context.newPage()
   await run(page)
   const video = page.video()

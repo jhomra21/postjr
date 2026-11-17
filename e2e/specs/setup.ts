@@ -1,4 +1,4 @@
-import { expect, stateDir, test, SIGNED_OUT, stackReady, uiOwnerState, unique } from "../support.ts"
+import { expect, stateDir, test, SIGNED_OUT, stackReady, unique } from "../support.ts"
 
 test("an account signs up through the UI with its own workspace", async ({ browser, baseURL }) => {
   await stackReady(stateDir(), 1)
@@ -13,6 +13,5 @@ test("an account signs up through the UI with its own workspace", async ({ brows
   await page.screenshot({ path: test.info().outputPath("sign-up.png") })
   await page.getByRole("button", { name: "Create an account", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
-  await context.storageState({ path: uiOwnerState() })
   await context.close()
 })

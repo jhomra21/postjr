@@ -12,7 +12,7 @@
  */
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { connectFake, createPost, expect, fake, fakeFor, ownerState, schedule, test, unique, untilState } from "../support.ts"
+import { connectFake, createPost, expect, fake, fakeFor, workspaceState, schedule, test, unique, untilState } from "../support.ts"
 
 const out = fileURLToPath(new URL("../results/ux-pass/publish/", import.meta.url))
 
@@ -31,7 +31,7 @@ test("a copy the network is processing shows a spinner and its stage, then a che
   mkdirSync(out, { recursive: true })
 
   for (const reduced of [false, true]) {
-    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 1440, height: 900 }, reducedMotion: reduced ? "reduce" : "no-preference" })
+    const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 1440, height: 900 }, reducedMotion: reduced ? "reduce" : "no-preference" })
     const page = await context.newPage()
     await page.goto("/agenda")
     const row = page.locator(`[data-testid=agenda-row][data-post="${post.id}"]`)
@@ -56,7 +56,7 @@ test("a copy the network is processing shows a spinner and its stage, then a che
 
   const done = await untilState(request, slowCopy.id, ["published"])
   expect(done.state).toBe("published")
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 1440, height: 900 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
   await page.goto("/agenda")
   await expect(page.locator(`[data-testid=agenda-row][data-post="${post.id}"] [data-slot=spinner]`)).toHaveCount(0)

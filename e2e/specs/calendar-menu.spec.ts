@@ -13,7 +13,7 @@
  * Screenshots: results/calendar-menu/.
  */
 import { expect, type Locator, type Page } from "@playwright/test"
-import { connectFake, createPost, openAccountMenu, ownerState, schedule, settled, test, unique } from "../support.ts"
+import { connectFake, createPost, openAccountMenu, workspaceState, schedule, settled, test, unique } from "../support.ts"
 import { dateKey, dayStart, local } from "../dates.ts"
 
 const SHOTS = "results/calendar-menu"
@@ -85,7 +85,7 @@ test("the account menu opens beside the desktop sidebar, expanded and as the rai
 
 test("the account menu in the phone's sheet is a raised menu above the trigger, not the next-post card", async ({ browser, baseURL, request }) => {
   await connectFake(request, unique("menu-phone"))
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   await page.goto("/agenda")
   await page.getByRole("button", { name: "Menu", exact: true }).click()
@@ -113,7 +113,7 @@ test("on a phone each day in the week strip picks that day, and picking it again
   const [a, b] = await Promise.all([createPost(request, `Tuesday ${handle}`), createPost(request, `Thursday ${handle}`)])
   await Promise.all([schedule(request, a.id, [channel.id], tuesday), schedule(request, b.id, [channel.id], thursday)])
 
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   await page.goto(`/calendar/week?at=${dateKey(anchor)}`)
   const strip = page.getByTestId("calendar-days")
@@ -149,7 +149,7 @@ const thisMonthShort = new Date().toLocaleString("en-US", { month: "short", year
 
 test("Today in the phone's view menu returns to this week with today picked, and to this month", async ({ browser, baseURL, request }) => {
   await connectFake(request, unique("today-phone"))
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   const todayEntry = page.getByRole("button", { name: "Today", exact: true })
 

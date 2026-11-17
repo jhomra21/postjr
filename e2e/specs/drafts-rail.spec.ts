@@ -12,7 +12,7 @@
  * - on a phone the list hides the composer, or a draft cannot be opened from it
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, expect, json, later, ownerState, schedule, test, unique, type Page } from "../support.ts"
+import { connectFake, createPost, expect, json, later, workspaceState, schedule, test, unique, type Page } from "../support.ts"
 
 const rail = (page: Page) => page.getByTestId("drafts-rail")
 const row = (page: Page, id: string) => rail(page).locator(`[data-testid=draft-row][data-post="${id}"]`)
@@ -71,7 +71,7 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
 
 test("below 1536 px the rail starts closed, a Drafts button in the header reopens it, so the editor keeps its width; from 1536 it starts open", async ({ browser, baseURL }) => {
   const open = async (width: number) => {
-    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width, height: 900 } })
+    const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width, height: 900 } })
     const page = await context.newPage()
     await page.goto("/compose")
     await expect(page.getByLabel("Text", { exact: true })).toBeVisible()
@@ -98,7 +98,7 @@ test("below 1536 px the rail starts closed, a Drafts button in the header reopen
 test("on a phone the drafts fold above the composer and a tap opens one", async ({ browser, baseURL, request }) => {
   const marker = unique("Phone draft")
   const draft = await createPost(request, marker)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   await page.goto("/compose")
   await expect(rail(page)).toHaveAttribute("data-state", "closed")

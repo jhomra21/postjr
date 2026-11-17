@@ -20,7 +20,7 @@ import { Schema } from "effect"
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, armedAlarm, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, MINUTE, ownerState, publication, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { addAccounts, armedAlarm, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, MINUTE, workspaceState, publication, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const Sent = Schema.Struct({ id: Schema.String, handle: Schema.String, text: Schema.String, replyTo: Schema.NullOr(Schema.String) })
 
@@ -184,7 +184,7 @@ test("the composer sets a wait per part, and the rows say how far a thread got a
   const tag = unique("ui")
 
   for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport })
+    const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport })
     const page = await context.newPage()
     const reply = (n: number) => page.getByRole("textbox", { name: `Reply ${n}`, exact: true })
 

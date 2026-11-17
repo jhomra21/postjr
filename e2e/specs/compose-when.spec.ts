@@ -12,7 +12,7 @@
  */
 import { Schema } from "effect"
 import { Post, Publication } from "../../packages/domain/src/api.ts"
-import { addAccounts, json, scheduleAt, connectFake, expect, fakePosts, ownerState, postNowButton, test, unique } from "../support.ts"
+import { addAccounts, json, scheduleAt, connectFake, expect, fakePosts, workspaceState, postNowButton, test, unique } from "../support.ts"
 
 test("a new post with no time chosen cannot be sent by the button or the shortcut, and nothing is scheduled", async ({ page, request }) => {
   const handle = unique("unset")
@@ -75,7 +75,7 @@ test("quick times fill the schedule in the browser's zone", async ({ browser, ba
   const handle = unique("quick")
   await connectFake(request, handle)
   // A zone far from the machine's, so a UTC slip would show.
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), timezoneId: "Pacific/Auckland" })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), timezoneId: "Pacific/Auckland" })
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("A quick time")
@@ -149,7 +149,7 @@ test("a time inside a clock change's gap says when it will really post", async (
   const handle = unique("gap")
   await connectFake(request, handle)
   // On 10 March 2030 clocks in New York skip 02:00 to 03:00.
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), timezoneId: "America/New_York" })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), timezoneId: "America/New_York" })
   const page = await context.newPage()
   await page.goto("/compose")
   await addAccounts(page, handle)

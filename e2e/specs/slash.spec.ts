@@ -16,7 +16,7 @@
  * - a command run from a reply leaves the typed command in the reply, jumps the cursor to the post's card, or saves it
  */
 import { mkdir } from "node:fs/promises"
-import { addAccounts, customizeFor, connectFake, designShot, expect, json, ownerState, settled, test, unique } from "../support.ts"
+import { addAccounts, customizeFor, connectFake, designShot, expect, json, workspaceState, settled, test, unique } from "../support.ts"
 import { Post, Group } from "../../packages/domain/src/api.ts"
 
 test.beforeEach(async () => mkdir("../docs/design/round-2/built/slash", { recursive: true }))
@@ -60,7 +60,7 @@ test("slash commands search and add accounts, then keep command text out of the 
 test("on a phone a long handle is cut short and its detail keeps its place", async ({ browser, baseURL, request }) => {
   const long = unique("bartholomew.fitzgerald@very.long.instance.social")
   await connectFake(request, long)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 360, height: 800 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 360, height: 800 } })
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("/to ")

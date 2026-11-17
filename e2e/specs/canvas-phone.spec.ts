@@ -20,7 +20,7 @@
  * - changing the window width across 768px loses what was typed
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, expect, json, ownerState, settled, test, unique, type APIRequestContext, type Browser } from "../support.ts"
+import { addAccounts, connectFake, expect, json, workspaceState, settled, test, unique, type APIRequestContext, type Browser } from "../support.ts"
 import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, TALL_JPG as TALL, uploadImage } from "../fixtures.ts"
 
 const upload = async (request: APIRequestContext, data: Buffer, mime: string) => (await uploadImage(request, data, mime)).id
@@ -29,7 +29,7 @@ const stored = (request: APIRequestContext, id: string) => request.get(`/v1/post
 
 /** A phone with touch, and a stand-in for the visual viewport the keyboard shrinks (headless Chromium has no keyboard). */
 const phone = async (browser: Browser, baseURL: string | undefined) => {
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 844 }, hasTouch: true })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 844 }, hasTouch: true })
   await context.addInitScript(() => {
     const viewport = Object.assign(new EventTarget(), { width: innerWidth, height: innerHeight, offsetTop: 0, offsetLeft: 0, scale: 1 })
     Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true })

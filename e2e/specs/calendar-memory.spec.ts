@@ -9,7 +9,7 @@
  * - the drag hint shows on an empty calendar, shows again on every visit, or shows on a phone where nothing can be dragged
  * - the hint is never shown, because it waits for something that never happens
  */
-import { connectFake, createPost, designShot, expect, freshUser, ownerState, schedule, settled, test, unique } from "../support.ts"
+import { connectFake, createPost, designShot, expect, freshUser, workspaceState, schedule, settled, test, unique } from "../support.ts"
 import type { Page } from "../support.ts"
 import { HOUR, dayStart } from "../dates.ts"
 
@@ -114,7 +114,7 @@ test("the drag hint shows once, when the first draggable block shows, and not on
   await context.close()
 
   // A phone lists the days and drags nothing: no hint, and nothing remembered.
-  const phone = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
+  const phone = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
   const small = await phone.newPage()
   const own = unique("hint-phone")
   const ownChannel = await connectFake(request, own)

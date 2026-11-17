@@ -11,7 +11,7 @@
  * - the Connect button is not level with the network name, at the side column's 360px or on a phone
  * - a popover with more rows than the screen has room for runs past its edge and cannot scroll
  */
-import { connectFake, expect, ownerState, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { connectFake, expect, workspaceState, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
 import { connectVia } from "../oauth.ts"
 
 const makeGroup = async (request: APIRequestContext, name: string, channelIds: Array<string>, publishTarget: boolean) => {
@@ -113,7 +113,7 @@ for (const [label, width, height] of [["side column at 1440", 1440, 900], ["phon
   test(`${label}: a network row with help text keeps its Connect button at the right, level with the name`, async ({ browser, baseURL, request }) => {
     await connectVia(request, "x", unique("hint-x"))
     await connectVia(request, "tiktok", unique("hint-tt"))
-    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width, height } })
+    const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width, height } })
     const page = await context.newPage()
     await page.goto("/accounts")
     await expect(page.getByTestId("account-hint").first()).toBeVisible()
@@ -127,7 +127,7 @@ for (const [label, width, height] of [["side column at 1440", 1440, 900], ["phon
 }
 
 test("at 375 the whole title and both header buttons share the top row", async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 375, height: 740 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 375, height: 740 } })
   const page = await context.newPage()
   await page.goto("/accounts")
   await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible()
@@ -141,7 +141,7 @@ test("a members popover taller than the screen stays inside it and scrolls to it
   const channels = await Promise.all(Array.from({ length: 14 }, (_, i) => connectFake(request, unique(`brd-m${i}`))))
   const name = unique("Many")
   await makeGroup(request, name, [channels[0]!.id], false)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 600 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 600 } })
   const page = await context.newPage()
   await page.goto("/accounts")
   await page.locator("li").filter({ hasText: name }).getByRole("button", { name: `Manage group ${name}` }).click()

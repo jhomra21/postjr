@@ -17,7 +17,7 @@ import { Schema } from "effect"
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, clientId, connectFake, expect, FAKE, fakeFor, fakePostsOf, json, later, ownerState, publication, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { addAccounts, clientId, connectFake, expect, FAKE, fakeFor, fakePostsOf, json, later, workspaceState, publication, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { connectVia } from "../oauth.ts"
 
 /** What each fake lists of a post: the text as PostJr sent it, and the post it answers. */
@@ -201,7 +201,7 @@ test("the composer adds parts to a thread, lists them numbered, previews the cha
   const tag = unique("ui")
 
   for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport })
+    const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport })
     const page = await context.newPage()
     const reply = (n: number) => page.getByRole("textbox", { name: `Reply ${n}`, exact: true })
 

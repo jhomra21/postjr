@@ -31,7 +31,7 @@
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, customizeFor, connectFake, createPost, expect, freshUser, json, ownerState, pause, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, customizeFor, connectFake, createPost, expect, freshUser, json, workspaceState, pause, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 const saved = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
@@ -116,7 +116,7 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
   expect(sent.filter((w) => w.startsWith("POST"))).toEqual(["POST /v1/posts"])
 
   // Another browser opens the draft with the same account chosen.
-  const elsewhere = await browser.newContext({ baseURL, storageState: ownerState() })
+  const elsewhere = await browser.newContext({ baseURL, storageState: workspaceState() })
   const other = await elsewhere.newPage()
   await other.goto(`/posts/${id}`)
   await expect(other.getByTestId("to-row").getByRole("button", { name: `Remove ${b}` })).toBeVisible()

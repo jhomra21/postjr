@@ -14,7 +14,7 @@
 import { fileURLToPath } from "node:url"
 import type { Page } from "@playwright/test"
 import { connectVia } from "../oauth.ts"
-import { addAccounts, customizeFor, connectFake, expect, ownerState, settled, test, unique } from "../support.ts"
+import { addAccounts, customizeFor, connectFake, expect, workspaceState, settled, test, unique } from "../support.ts"
 
 const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(`../results/limits/${name}.png`, import.meta.url)) })
 
@@ -86,7 +86,7 @@ test("on a phone a tap opens the list inside the screen", async ({ browser, base
   const other = unique("lim-phone")
   await connectVia(request, "x", handle)
   await connectVia(request, "threads", other)
-  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: ownerState() })
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: workspaceState() })
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Seen on a phone")

@@ -15,7 +15,7 @@
  * - focusing a field low in a long thread scrolls the stage, so the title slides off the top and the canvas stops short of the bottom
  * - on a phone, pressing a button while typing brings the send bar back mid-press, so a button under it (Add reply) takes the press and never the click
  */
-import { addAccounts, connectFake, createPost, customizeFor, expect, freshUser, ownerState, postNowButton, scheduleAt, settled, test, unique } from "../support.ts"
+import { addAccounts, connectFake, createPost, customizeFor, expect, freshUser, workspaceState, postNowButton, scheduleAt, settled, test, unique } from "../support.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
 
 // A different picture: the same bytes upload as the same asset, which the composer attaches once.
@@ -233,7 +233,7 @@ for (const width of [360, 390]) {
     const long = unique("bartholomew.fitzgerald@very.long.instance.social")
     const handles = [long, unique("short-a"), unique("short-b"), unique("short-c"), unique("short-d")]
     await Promise.all(handles.map((handle) => connectFake(request, handle)))
-    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width, height: 800 } })
+    const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width, height: 800 } })
     const page = await context.newPage()
     await page.goto("/compose")
     await addAccounts(page, ...handles)
@@ -296,7 +296,7 @@ test("copy tabs move with the arrow keys, Home and End, and only the selected ta
 test("on a phone the composer takes the full width and the whole send control stays on screen", async ({ browser, baseURL, request }) => {
   const handle = unique("layout-phone")
   await connectFake(request, handle)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Written on a phone")

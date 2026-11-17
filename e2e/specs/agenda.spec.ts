@@ -18,7 +18,7 @@
 import { Schema } from "effect"
 import { Group, Post, Publication } from "../../packages/domain/src/api.ts"
 import { LANDSCAPE_PNG, uploadImage } from "../fixtures.ts"
-import { expect, ownerState, test } from "../support.ts"
+import { expect, workspaceState, test } from "../support.ts"
 import { connectFake, createPost, fake, fakeFor, json, later, schedule, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
@@ -107,7 +107,7 @@ test("on a phone the sidebar folds into a menu, and the month is a list of days"
   const channel = await connectFake(request, handle)
   const post = await createPost(request, `Seen on a phone ${handle}`)
   await schedule(request, post.id, [channel.id], later())
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   await page.goto("/agenda")
   const menu = page.getByRole("button", { name: "Menu", exact: true })
@@ -132,7 +132,7 @@ test("on a phone a long handle and a long link stay inside the screen, and the u
   const post = await createPost(request, `Read https://example.com/${"a".repeat(280)}`)
   const { publications } = await schedule(request, post.id, [channel.id])
   await untilState(request, publications[0]!.id, ["unconfirmed"])
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
 
   await page.goto("/agenda")

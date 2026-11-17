@@ -16,7 +16,7 @@
  * - a search that only saw the first page says nothing matches, with no word that more copies are not loaded
  * - a long handle runs past the card on a phone, or leaves the row actions on a line of their own
  */
-import { connectFake, createPost, designShot, expect, fake, fakeFor, later, ownerState, schedule, test, unique, untilState } from "../support.ts"
+import { connectFake, createPost, designShot, expect, fake, fakeFor, later, workspaceState, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 
 const search = (page: Page) => page.getByRole("searchbox", { name: "Search history" })
@@ -251,7 +251,7 @@ test("on a phone a long handle wraps whole beside its row actions, and nothing r
   const [copy] = (await schedule(request, post.id, [channel.id])).publications
   await untilState(request, copy!.id, ["failed"])
   await fakeFor(request, handle, { publish: "ok" })
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 360, height: 740 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 360, height: 740 } })
   const phone = await context.newPage()
 
   await phone.goto("/history")

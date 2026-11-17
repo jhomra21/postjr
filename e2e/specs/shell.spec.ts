@@ -17,7 +17,7 @@
  * - on a phone the sidebar shows a collapse button, the Menu sheet does not close on navigation, or the palette overflows the screen
  */
 import type { Page } from "@playwright/test"
-import { connectFake, createPost, expect, later, openAccountMenu, ownerState, schedule, test, unique } from "../support.ts"
+import { connectFake, createPost, expect, later, openAccountMenu, workspaceState, schedule, test, unique } from "../support.ts"
 
 const palette = (page: Page) => {
   const dialog = page.getByRole("dialog", { name: "Command palette" })
@@ -211,7 +211,7 @@ test("the sidebar collapses to an icon rail that survives a reload; Ctrl+B and t
 test("on a phone the sidebar is a sheet without a collapse button, and the palette fits the screen", async ({ browser, baseURL, request }) => {
   const handle = unique("shell-phone")
   await connectFake(request, handle)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   await page.goto("/agenda")
   // Exact: other specs' posts in this workspace can carry "menu" in their action labels.

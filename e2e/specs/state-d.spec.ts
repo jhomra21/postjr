@@ -16,7 +16,7 @@ import { SQUARE_JPG } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
 import { Post } from "../../packages/domain/src/api.ts"
 import { entries, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
-import { addAccounts, connectFake, createPost, expect, fakePosts, freshUser, json, ownerState, scheduleAt, test, unique, untilState } from "../support.ts"
+import { addAccounts, connectFake, createPost, expect, fakePosts, freshUser, json, workspaceState, scheduleAt, test, unique, untilState } from "../support.ts"
 
 const RESULTS = new URL("../results/state-d/", import.meta.url)
 
@@ -25,7 +25,7 @@ mkdirSync(fileURLToPath(RESULTS), { recursive: true })
 const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(name, RESULTS)) })
 
 const composerAt = async (browser: Browser, baseURL: string | undefined, width: number, height: number, rail = "0") => {
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width, height }, hasTouch: width < 768, isMobile: width < 768 })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width, height }, hasTouch: width < 768, isMobile: width < 768 })
   const page = await context.newPage()
   await page.addInitScript((open) => localStorage.setItem("j-post.drafts-rail", open), rail)
   await page.goto("/compose")

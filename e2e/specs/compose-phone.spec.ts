@@ -19,7 +19,7 @@
  */
 import { fileURLToPath } from "node:url"
 import { devices, type Page, webkit } from "@playwright/test"
-import { addAccounts, connectFake, customizeFor, expect, ownerState, postNowButton, test, unique } from "../support.ts"
+import { addAccounts, connectFake, customizeFor, expect, workspaceState, postNowButton, test, unique } from "../support.ts"
 
 const label = process.env.COMPOSE_PHONE_LABEL ?? "after"
 const frames = fileURLToPath(new URL("../results/compose-phone/", import.meta.url))
@@ -32,7 +32,7 @@ const phoneTest = test.extend<{ phone: Page }>({
     const browser = await webkit.launch()
 
     try {
-      const context = await browser.newContext({ ...devices["iPhone 14"], baseURL, storageState: ownerState(), viewport: { width: 390, height: 844 } })
+      const context = await browser.newContext({ ...devices["iPhone 14"], baseURL, storageState: workspaceState(), viewport: { width: 390, height: 844 } })
       await use(await context.newPage())
     } finally {
       await browser.close()

@@ -14,7 +14,7 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { devices, type Page, webkit } from "@playwright/test"
-import { connectFake, expect, ownerState, test, unique } from "../support.ts"
+import { connectFake, expect, workspaceState, test, unique } from "../support.ts"
 
 const label = process.env.ACCOUNT_MENU_LABEL ?? "after"
 const frames = fileURLToPath(new URL("../results/compose-phone/account-menu/", import.meta.url))
@@ -77,7 +77,7 @@ const open = async (page: Page, phone: boolean) => {
 
 const phoneContext = async (baseURL: string | undefined) => {
   const browser = await webkit.launch()
-  const context = await browser.newContext({ ...devices["iPhone 14"], baseURL, storageState: ownerState(), viewport: { width: 390, height: 844 } })
+  const context = await browser.newContext({ ...devices["iPhone 14"], baseURL, storageState: workspaceState(), viewport: { width: 390, height: 844 } })
 
   return { browser, page: await context.newPage() }
 }
@@ -92,8 +92,8 @@ for (const surface of ["phone sheet", "desktop"] as const) {
     try {
       const context = await browser.newContext(
         phone
-          ? { ...devices["iPhone 14"], baseURL, storageState: ownerState(), viewport: { width: 390, height: 844 } }
-          : { baseURL, storageState: ownerState(), viewport: { width: 1440, height: 900 } },
+          ? { ...devices["iPhone 14"], baseURL, storageState: workspaceState(), viewport: { width: 390, height: 844 } }
+          : { baseURL, storageState: workspaceState(), viewport: { width: 1440, height: 900 } },
       )
 
       const page = await context.newPage()
@@ -149,7 +149,7 @@ test("under reduced motion the account menu only fades", async ({ baseURL, reque
   const browser = await webkit.launch()
 
   try {
-    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
+    const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
     const page = await context.newPage()
     await open(page, false)
     await page.keyboard.press("Escape")

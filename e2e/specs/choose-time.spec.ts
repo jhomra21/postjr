@@ -9,7 +9,7 @@
  * - the field cannot take a time: the time chosen is not what the button then says
  */
 import { fileURLToPath } from "node:url"
-import { addAccounts, connectFake, expect, ownerState, test, unique } from "../support.ts"
+import { addAccounts, connectFake, expect, workspaceState, test, unique } from "../support.ts"
 
 test("tapping Pick a time at the foot of the page opens the When panel in view, and a time can be chosen", async ({ browser, baseURL, request }) => {
   const handle = unique("foot")
@@ -18,7 +18,7 @@ test("tapping Pick a time at the foot of the page opens the When panel in view, 
 
   for (const other of more) await connectFake(request, other)
 
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill(Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n"))

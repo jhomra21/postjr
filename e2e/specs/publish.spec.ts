@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Publication } from "../../packages/domain/src/api.ts"
-import { postNow, addAccounts, customizeFor, scheduleAt, expect, test, ownerState } from "../support.ts"
+import { postNow, addAccounts, customizeFor, scheduleAt, expect, test, workspaceState } from "../support.ts"
 import { attachReceipts, connectFake, fakePosts, json, later, MINUTE, tick, unique, untilState } from "../support.ts"
 
 test("a post scheduled in the browser publishes after the tab is closed", async ({ browser, request, baseURL }) => {
@@ -11,7 +11,7 @@ test("a post scheduled in the browser publishes after the tab is closed", async 
   // after nothing but copies the alarm publishes anyway, so the tick claims this copy alone.
   const due = Math.floor(later(60) / MINUTE) * MINUTE
   const berlin = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short" }).format(due).replace(" ", "T")
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), timezoneId: "Europe/Berlin" })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), timezoneId: "Europe/Berlin" })
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Scheduled from the browser https://example.com #postjr")
@@ -40,7 +40,7 @@ test("a post scheduled in the browser publishes after the tab is closed", async 
 test("schedule times follow the browser's zone across daylight saving changes", async ({ browser, request, baseURL }) => {
   const handle = unique("dst")
   await connectFake(request, handle)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), timezoneId: "America/New_York" })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), timezoneId: "America/New_York" })
   const page = await context.newPage()
 
   for (const [local, utc] of [

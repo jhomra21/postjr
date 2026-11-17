@@ -16,7 +16,7 @@
  * - a page key fires while a field, dialog, menu or the command palette has the keyboard, or with Ctrl/Cmd/Alt held
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, designShot, expect, fake, fakeFor, fakePosts, json, keysFree, later, ownerState, publication, schedule, test, unique, untilState } from "../support.ts"
+import { connectFake, createPost, designShot, expect, fake, fakeFor, fakePosts, json, keysFree, later, workspaceState, publication, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Locator, Page } from "../support.ts"
 import { HOUR, dateKey, dayStart, local } from "../dates.ts"
 
@@ -387,7 +387,7 @@ test("on a touch screen the actions are always shown, and the phone's calendar, 
   const post = await createPost(request, `Seen on a phone ${handle}`)
   await schedule(request, post.id, [channel.id], dayStart(1) + 10 * HOUR)
   const draft = await createPost(request, `Phone draft ${handle}`)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
 
   await page.goto("/agenda")
@@ -562,7 +562,7 @@ test("on a touch screen the menu buttons and the draft links are big enough to h
   const post = await createPost(request, `Hit me ${handle}`)
   await schedule(request, post.id, [channel.id], dayStart(1) + 10 * HOUR)
   await createPost(request, `A draft to open ${handle}`)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
 
   const atLeast = async (target: Locator, side: number) => {
@@ -596,7 +596,7 @@ test("the Filter popover stays on a phone screen, cuts long names short and fold
     expect(created.ok(), await created.text()).toBe(true)
   }
 
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 360, height: 740 } })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 360, height: 740 } })
   const page = await context.newPage()
   await page.goto("/calendar")
   await page.getByRole("button", { name: /^Filter/ }).click()

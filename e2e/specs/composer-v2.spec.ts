@@ -19,7 +19,7 @@ import { Schema } from "effect"
 import { Invalid, Post } from "../../packages/domain/src/api.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
-import { addAccounts, connectFake, expect, fakePosts, json, ownerState, postNowButton, test, unique } from "../support.ts"
+import { addAccounts, connectFake, expect, fakePosts, json, workspaceState, postNowButton, test, unique } from "../support.ts"
 
 const RESULTS = new URL("../results/composer-v2/", import.meta.url)
 
@@ -115,7 +115,7 @@ const measured = async (page: Page, width: number, filled: boolean) => {
 
 for (const { width, height } of WIDTHS) {
   test(`at ${width}px the composer is one design: empty and filled`, async ({ browser, baseURL, request }) => {
-    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width, height }, hasTouch: width < 768, isMobile: width < 768 })
+    const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width, height }, hasTouch: width < 768, isMobile: width < 768 })
     const page = await context.newPage()
     await page.addInitScript(() => localStorage.setItem("j-post.drafts-rail", "0"))
     await page.goto("/compose")

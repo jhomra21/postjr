@@ -15,7 +15,7 @@
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import type { Locator, Page } from "@playwright/test"
-import { addAccounts, connectFake, expect, OWNER, ownerState, SIGNED_OUT, test, unique } from "../support.ts"
+import { addAccounts, connectFake, expect, OWNER, workspaceState, SIGNED_OUT, test, unique } from "../support.ts"
 
 const out = fileURLToPath(new URL("../results/ux-pass/pending/", import.meta.url))
 const HOLD_MS = 1500
@@ -95,7 +95,9 @@ test("Connect test channel shows a spinner while the account is added", async ({
   await expect(sheet).toBeHidden({ timeout: 15_000 })
 })
 
-test("an OAuth network's Connect button keeps its spinner while the browser is on its way", async ({ page }) => {
+test("an OAuth network's Connect button keeps its spinner while the browser is on its way", async ({ page, request }) => {
+  // The Add an account column appears beside the connected accounts, so the workspace needs one.
+  await connectFake(request, unique("oauth"))
   await page.goto("/accounts")
   const connect = page.getByTestId("addable").filter({ hasText: "X" }).getByRole("button", { name: "Connect X" })
   const width = (await connect.boundingBox())!.width
@@ -137,7 +139,7 @@ test("Sign in shows a spinner while the password is checked", async ({ browser, 
 })
 
 test("the busy spinner stands still under reduced motion", async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), reducedMotion: "reduce" })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), reducedMotion: "reduce" })
   const page = await context.newPage()
   await page.goto("/accounts")
   await page.getByRole("button", { name: "Add account" }).click()

@@ -10,7 +10,7 @@
  * - the toast is not announced (no role="status"), or cannot be dismissed
  * - deleting a published post raises "Departed", since its copy's deletion arrives as a change to a published copy
  */
-import { addAccounts, scheduleAt, connectFake, createPost, expect, fakeFor, later, ownerState, schedule, test, tick, unique } from "../support.ts"
+import { addAccounts, scheduleAt, connectFake, createPost, expect, fakeFor, later, workspaceState, schedule, test, tick, unique } from "../support.ts"
 
 test("scheduling from Compose raises a departure toast with the ferry and the account", async ({ page, request }) => {
   const handle = unique("toast")
@@ -60,7 +60,7 @@ test("under reduced motion the Departed toast appears, the ferry still", async (
   const post = await createPost(request, `No waves today ${handle}`)
   const due = later()
   await schedule(request, post.id, [channel.id], due)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), reducedMotion: "reduce" })
+  const context = await browser.newContext({ baseURL, storageState: workspaceState(), reducedMotion: "reduce" })
   const page = await context.newPage()
   await page.goto("/agenda")
   await expect(page.locator(`[data-testid=publication][data-handle="${handle}"]`)).toHaveAttribute("data-state", "scheduled")

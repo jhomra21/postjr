@@ -15,7 +15,7 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { devices, type Page, webkit } from "@playwright/test"
-import { addAccounts, connectFake, expect, ownerState, test, unique } from "../support.ts"
+import { addAccounts, connectFake, expect, workspaceState, test, unique } from "../support.ts"
 
 const out = fileURLToPath(new URL("../results/ux-pass/picker/", import.meta.url))
 const label = process.env.PICKER_LABEL ?? "after"
@@ -72,7 +72,7 @@ for (const keyboardUp of [false, true]) {
     const browser = await webkit.launch()
 
     try {
-      const context = await browser.newContext({ ...devices["iPhone 14"], baseURL, storageState: ownerState(), viewport: { width: 390, height: 844 } })
+      const context = await browser.newContext({ ...devices["iPhone 14"], baseURL, storageState: workspaceState(), viewport: { width: 390, height: 844 } })
 
       if (keyboardUp) {
         await context.addInitScript(() => {

@@ -1,4 +1,4 @@
-import { type APIRequestContext, type APIResponse, type Browser, type BrowserContext, expect, type Locator, type Page, type PlaywrightWorkerArgs, test as playwrightTest } from "@playwright/test"
+import { type APIRequestContext, type APIResponse, type Browser, type BrowserContext, expect, type Locator, type Page, type PlaywrightWorkerArgs, test as playwrightTest, type TestInfo } from "@playwright/test"
 import { Schema } from "effect"
 import { execFileSync, spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
@@ -6,6 +6,7 @@ import { appendFile, mkdir, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { relative, resolve } from "node:path"
 import { stopProcessTree } from "./process-tree.ts"
+import { workerPorts, workerTag } from "./ports.ts"
 import { ApiKey, Channel, Post, PublicationDetail } from "../packages/domain/src/api.ts"
 import { derivePasswordKey } from "../packages/domain/src/password.ts"
 
@@ -13,38 +14,37 @@ export { expect } from "@playwright/test"
 
 export type { APIRequestContext, APIResponse, Browser, Locator, Page } from "@playwright/test"
 
+type StorageState = Awaited<ReturnType<APIRequestContext["storageState"]>>
+
 /** The `playwright` fixture: the library itself, for opening request contexts outside the owner's session. */
 export type Playwright = PlaywrightWorkerArgs["playwright"]
 
 export const parallelIndex = () => playwrightTest.info().parallelIndex
 
-/**
- * Moves every port the suite listens on, so two checkouts can run it at once: `E2E_PORT_SHIFT=200 bun run e2e`.
- *
- * Port layout, for worker `index` (at most 9 workers, so index 0–8):
- * - main stack: Worker `8800 + SHIFT + index`, fake network `4320 + SHIFT + index`.
- * - auxiliary instances (e2e/instance.ts): `8900 + SHIFT + index * 10 + slot`, slot 0–9.
- * One run occupies Worker ports [8800 + SHIFT, 8990 + SHIFT). Two runs need shifts at least 200 apart.
- */
-export const PORT_SHIFT = Number(process.env.E2E_PORT_SHIFT ?? 0)
-
-/** Names a worker's files, so two runs from one checkout (different shifts) keep separate state. */
-export const workerTag = (index: number) => (PORT_SHIFT ? `s${PORT_SHIFT}-${index}` : `${index}`)
+export { PORT_SHIFT, workerTag } from "./ports.ts"
 
 const workerPaths = (index: number) => ({
-  fake: `http://127.0.0.1:${4320 + PORT_SHIFT + index}`,
+  fake: `http://127.0.0.1:${workerPorts(index).provider}`,
   receipts: `${import.meta.dirname}/results/receipts-${workerTag(index)}.jsonl`,
-  owner: `results/owner-${workerTag(index)}.json`,
   state: `.state-${workerTag(index)}`,
-  port: 8800 + PORT_SHIFT + index,
-  providerPort: 4320 + PORT_SHIFT + index,
+  port: workerPorts(index).worker,
+  providerPort: workerPorts(index).provider,
 })
 
 export const FAKE = () => workerPaths(parallelIndex()).fake
 export const receiptsFile = () => workerPaths(parallelIndex()).receipts
-export const ownerState = () => workerPaths(parallelIndex()).owner
-export const uiOwnerState = () => ownerState().replace("owner-", "ui-owner-")
 export const stateDir = () => workerPaths(parallelIndex()).state
+
+const sessions = new WeakMap<TestInfo, StorageState>()
+
+/** The signed-in session of the running test's own workspace (see the `storageState` fixture): for a context the test opens itself, e.g. at another width. */
+export const workspaceState = () => {
+  const session = sessions.get(playwrightTest.info())
+
+  if (!session) throw new Error("this test has no workspace session: it runs outside the storageState fixture")
+
+  return session
+}
 
 /** The drafts rail starts open only from 1536px wide (so the editor keeps its width), but most specs read its rows at a smaller window: they start with it open, unless a spec has already set it. */
 const openRail = (context: BrowserContext) =>
@@ -177,7 +177,7 @@ const instrumentContext = (context: BrowserContext, spec: string) => {
   return context
 }
 
-export const test = playwrightTest.extend<{ coverage: void }, { workerStack: void; baseURL: string; storageState: string }>({
+export const test = playwrightTest.extend<{ coverage: void; storageState: StorageState }, { workerStack: void; baseURL: string }>({
   coverage: [async ({ browser, context }, use, testInfo) => {
     if (!process.env.E2E_MAP) return use()
 
@@ -265,16 +265,11 @@ export const test = playwrightTest.extend<{ coverage: void }, { workerStack: voi
         }
       }, { timeout: 180_000 }).toBe(true)
       await stackReady(paths.state, 1)
+      // The fake network starts beside the Worker and is not awaited by it: a first test must not reach it before it listens.
+      await expect.poll(() => fetch(`${paths.fake}/health`).then((r) => r.ok, () => false), { timeout: 30_000 }).toBe(true)
       const api = await playwright.request.newContext({ baseURL: `http://localhost:${paths.port}` })
-      const origin = `http://localhost:${paths.port}`
-
-      const response = await api.post("/api/auth/sign-up/email", {
-        data: await passwordAccount(OWNER, origin),
-        headers: { origin },
-      })
-
-      if (!response.ok()) throw new Error(`Worker ${index} owner signup failed: ${await response.text()}`)
-      await api.storageState({ path: paths.owner })
+      // The fixed account that sign-in, password and passkey specs use; every test's own workspace is the `storageState` fixture's.
+      await signUp(api, `http://localhost:${paths.port}`, OWNER)
       await api.dispose()
       await use()
     } finally {
@@ -286,8 +281,14 @@ export const test = playwrightTest.extend<{ coverage: void }, { workerStack: voi
   baseURL: async ({ workerStack: _workerStack }, use, workerInfo) => {
     await use(`http://localhost:${workerPaths(workerInfo.parallelIndex).port}`)
   },
-  storageState: async ({ workerStack: _workerStack }, use, workerInfo) => {
-    await use(workerPaths(workerInfo.parallelIndex).owner)
+  // Every test signs a new user up by API, so its `page` and `request` start in a workspace nothing else has touched.
+  storageState: async ({ playwright, baseURL }, use, testInfo) => {
+    const api = await playwright.request.newContext({ baseURL })
+    await signUp(api, baseURL!, newAccount("ws"), { quick: true })
+    const state = await api.storageState()
+    await api.dispose()
+    sessions.set(testInfo, state)
+    await use(state)
   },
 })
 
@@ -544,19 +545,29 @@ export const unique = (prefix: string) => `${prefix}-${Math.random().toString(36
 
 /** A browser context signed in as a new user, whose workspace is empty: for what only a first visit shows. Close the context when done. */
 export const freshUser = async (browser: Browser, baseURL: string, viewport = { width: 1440, height: 900 }) => {
-  const context = await browser.newContext({
-    baseURL,
-    storageState: SIGNED_OUT,
-    viewport,
-    extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${100 + Math.floor(Math.random() * 150)}` },
-  })
+  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, viewport, extraHTTPHeaders: { "cf-connecting-ip": randomAddress() } })
 
   await openRail(context)
-  const account = { email: `${unique("fresh")}@example.com`, password: OWNER.password, name: "Ferry" }
-  const response = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, baseURL), headers: { origin: baseURL } })
-  expect(response.ok(), await response.text()).toBe(true)
+  await signUp(context.request, baseURL, newAccount("fresh", { name: "Ferry" }))
 
   return { context, request: context.request, page: await context.newPage() }
+}
+
+/** Sign-in limits count per address, so each new user comes from its own. */
+export const randomAddress = () => `192.0.2.${100 + Math.floor(Math.random() * 150)}`
+
+export const newAccount = (label: string, overrides: Partial<typeof OWNER> = {}) => ({ ...OWNER, email: `${unique(label)}@example.com`, ...overrides })
+
+/**
+ * Signs `account` up through `request`, whose cookies become its session, and answers the account. The one place the suite calls
+ * sign-up. `quick` skips the 600,000-round key derivation (the server takes any 43-character key): for a user nobody signs in as again.
+ */
+export const signUp = async (request: APIRequestContext, baseURL: string, account = newAccount("user"), { quick = false, address = randomAddress() } = {}) => {
+  const password = quick ? "q".repeat(43) : (await passwordAccount(account, baseURL)).password
+  const response = await request.post("/api/auth/sign-up/email", { data: { ...account, password }, headers: { origin: baseURL, "cf-connecting-ip": address } })
+  expect(response.ok(), await response.text()).toBe(true)
+
+  return account
 }
 
 /** Adds accounts to the composer through its "Add account" menu, then closes the menu. */
