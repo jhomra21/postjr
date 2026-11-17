@@ -68,7 +68,7 @@ export const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.
 
     if (!metaLive && isMetaNetwork(network)) return yield* new ConnectFailed({ message: comingSoonMessage(label) })
 
-    if (networksInReviewFor(workspaceId).includes(network)) return yield* new ConnectFailed({ message: inReviewMessage(label) })
+    if (networksInReviewFor(workspaceId).includes(network)) return yield* new ConnectFailed({ message: isMetaNetwork(network) ? comingSoonMessage(label) : inReviewMessage(label) })
 
     if (!oauth) return yield* new ConnectFailed({ message: `This PostJr is not set up for ${label}.` })
 
