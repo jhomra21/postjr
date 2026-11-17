@@ -146,7 +146,7 @@ export const homePage = (): Page => ({
 const PRICING_FAQ: Faq = [
   ["How does the free trial work?", `You start for $0 today. A card is required. PostJr holds $1 on it to check it works and releases the hold at once; it never takes that dollar. If the card does not pass, the trial does not start and you can try another card. PostJr charges the card on day 7 unless you cancel first. A workspace gets one trial, and so does a card. During the trial you can connect up to your plan's number of different accounts, up to ${TRIAL_POSTS_PER_DAY} posts go out a day, and X numbers (post metrics and followers) start when your plan starts. You can start your plan early from Settings, Billing.`],
   ["What counts as a connected account?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile. A disconnected account does not count. At your plan's limit, a new account is refused until you disconnect one or move to a bigger plan. One post can go to as many accounts as your plan allows."],
-  ["Is there a limit on posts?", "No. A plan limits connected accounts and how often post numbers refresh, not how many posts you schedule."],
+  ["Is there a limit on posts?", `No. A plan limits connected accounts and how often post numbers refresh, not how many posts you schedule. During the 7-day free trial, up to ${TRIAL_POSTS_PER_DAY} posts go out a day.`],
   ["Can I change plan?", "Yes. In Settings, then Billing, you can move to another plan or switch between monthly and yearly. A downgrade disconnects nothing, but a post can then go to only as many accounts as the smaller plan allows."],
   ["Can I cancel at any time?", "Yes. You cancel yourself in the Stripe billing portal, with no message to us."],
   ["What happens if a payment fails?", "You have 7 days from the first failed payment to fix it. After that PostJr stops you from connecting accounts or scheduling new posts. Posts already scheduled keep publishing, and drafts and published posts are never touched."],
@@ -169,7 +169,7 @@ export const pricingPage = (): Page => ({
       <p class="lede">The plans differ in how many accounts you connect and how often post numbers refresh. Every feature is in every plan. You start with 7 days free.</p>
 
       ${planCards(`${APP}/`)}
-      <p class="price">$0 today. Card required ($1 held to check it, released at once), charged on day 7. Pay monthly or yearly. No limit on posts, and you cancel any time in the billing portal.</p>
+      <p class="price">$0 today. Card required ($1 held to check it, released at once), charged on day 7. Pay monthly or yearly. No limit on posts once your plan starts, and you cancel any time in the billing portal.</p>
 
       <section aria-labelledby="every">
         <h2 id="every">In every plan</h2>
