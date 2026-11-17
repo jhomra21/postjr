@@ -21,11 +21,9 @@ import { readFileSync } from "node:fs"
 import { Schema } from "effect"
 import { Channel, Health, PendingChoice, Post } from "../../packages/domain/src/api.ts"
 import { SQUARE_JPG, uploadImage } from "../fixtures.ts"
-import { withWorker } from "../late-worker.ts"
 import { connectSlack, consentAs, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext,
-} from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
 
 
 const Sent = Schema.Struct({
@@ -210,37 +208,36 @@ test("Slack's refusal fails with what to change, and a rate limit waits for Retr
   await attachReceipts(name)
 })
 
-test("a lost answer is unconfirmed, then found in the channel's history by its marker, and the message is never posted again", async ({ playwright, request }) => {
+test("a lost answer is unconfirmed, then found in the channel's history by its marker, and the message is never posted again", async ({ request }) => {
   test.setTimeout(180_000)
   const handle = unique("slk-late")
   const name = `${handle}-general`
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker("slack-late", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
-    const [channel] = await connectSlack(api, handle)
-    await fakeFor(request, name, { publish: "timeout-after", lateMs: 2000 })
-    const id = await publishNow(api, channel!.id, `Late answer ${handle}`)
-    await untilState(api, id, ["scheduled", "unconfirmed"], 60_000)
-    // Right after the lost answer the channel has nothing yet. That is not proof of anything: the copy waits.
-    expect((await publication(api, id)).state).toBe("unconfirmed")
+  await setTimings(request, { providerTimeoutMs: 1000, reconcileMs: 8000 })
+  const [channel] = await connectSlack(request, handle)
+  await fakeFor(request, name, { publish: "timeout-after", lateMs: 2000 })
+  const id = await publishNow(request, channel!.id, `Late answer ${handle}`)
+  await untilState(request, id, ["scheduled", "unconfirmed"], 60_000)
+  // Right after the lost answer the channel has nothing yet. That is not proof of anything: the copy waits.
+  expect((await publication(request, id)).state).toBe("unconfirmed")
 
-    await fakeFor(request, name, { publish: "ok" })
-    await expect.poll(async () => (await messagesOf(request, name)).length, { timeout: 30_000 }).toBe(1)
-    const deadline = await armedAlarm(api)
-    expect(deadline).not.toBeNull()
-    await fireAlarm(api, deadline! - 1000)
-    expect((await publication(api, id)).state).toBe("unconfirmed")
-    // The look at the copy's own deadline: the alarm moved to the time it is armed for.
-    await fireAlarm(api)
-    const done = await untilState(api, id, ["published", "failed"])
-    expect(done.state, done.errorMessage ?? "").toBe("published")
-    expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
-    expect(done.externalUrl).toBe((await messagesOf(request, name))[0]!.url)
-    expect(await messagesOf(request, name)).toHaveLength(1)
-    expect(calls(name, "/slack/api/chat.postMessage")).toHaveLength(1)
-    expect(calls(name, "/slack/api/conversations.history").length).toBeGreaterThan(0)
-    await attachReceipts(name)
-  })
+  await fakeFor(request, name, { publish: "ok" })
+  await expect.poll(async () => (await messagesOf(request, name)).length, { timeout: 30_000 }).toBe(1)
+  const deadline = await armedAlarm(request)
+  expect(deadline).not.toBeNull()
+  await fireAlarm(request, deadline! - 1000)
+  expect((await publication(request, id)).state).toBe("unconfirmed")
+  // The look at the copy's own deadline: the alarm moved to the time it is armed for.
+  await fireAlarm(request)
+  const done = await untilState(request, id, ["published", "failed"])
+  expect(done.state, done.errorMessage ?? "").toBe("published")
+  expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
+  expect(done.externalUrl).toBe((await messagesOf(request, name))[0]!.url)
+  expect(await messagesOf(request, name)).toHaveLength(1)
+  expect(calls(name, "/slack/api/chat.postMessage")).toHaveLength(1)
+  expect(calls(name, "/slack/api/conversations.history").length).toBeGreaterThan(0)
+  await attachReceipts(name)
 })
 
 test("deleting from Slack removes the app's message, and a message already gone counts as deleted", async ({ request }) => {

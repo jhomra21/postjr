@@ -24,7 +24,7 @@
  * - posts TikTok refuses (text only, a photo title over 90, a video with a photo, no settings, branded and private, over 2200 characters, under 360 px) are accepted
  * (photo posts and the inbox are in tiktok-photo-inbox.spec.ts)
  */
-import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile, setTimings } from "../support.ts"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -32,7 +32,6 @@ import { Channel, DeleteFromNetworksResult, DeletePostsResult, Health, Media, Po
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { armedAlarm, chooseNetwork, connectFake, createPost, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, SQUARE_JPG, uploadVideo as uploadVideoMedia } from "../fixtures.ts"
-import { withWorker } from "../late-worker.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 
 const MESSAGE = "TikTok doesn't let apps delete posts. Delete it in TikTok, then mark it deleted here."
@@ -240,62 +239,61 @@ test("one-chunk and two-chunk videos publish once each, intact, and a public pos
   expect(published.externalUrl).toBe(`https://www.tiktok.com/@${open}/video/${publicPost!.postId}`)
 })
 
-test("lost answers settle without posting twice: init, a chunk, the final chunk, an expired link and a status outage", async ({ playwright, request }) => {
+test("lost answers settle without posting twice: init, a chunk, the final chunk, an expired link and a status outage", async ({ request }) => {
   test.setTimeout(180_000)
   // A short fake timeout keeps each lost answer in order (the answer is lost, then the look) without a 6-second wait per case.
-  await withWorker("tiktok-late", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000" }, async (api) => {
-    const handle = unique("tt-lost")
-    const channelId = await connectVia(api, "tiktok", handle)
-    const clip = await uploadVideo(api)
-    const long = await uploadVideo(api, LONG_CLIP)
-    const inits = () => receipts(handle).filter((r) => r.path === "/tiktok/init" && r.status === 200).length
-    const puts = () => receipts(handle).filter((r) => r.path === "/tiktok/upload").map((r) => r.status)
+  await setTimings(request, { providerTimeoutMs: 1000 })
+  const handle = unique("tt-lost")
+  const channelId = await connectVia(request, "tiktok", handle)
+  const clip = await uploadVideo(request)
+  const long = await uploadVideo(request, LONG_CLIP)
+  const inits = () => receipts(handle).filter((r) => r.path === "/tiktok/init" && r.status === 200).length
+  const puts = () => receipts(handle).filter((r) => r.path === "/tiktok/upload").map((r) => r.status)
 
-    // Init's answer is lost: no upload link means nothing can post, so one fresh attempt follows.
-    await fakeFor(request, handle, { publish: "timeout-after" })
-    const lostInit = await untilRetried(api, await publishNow(api, channelId, "Lost init", clip))
-    expect(inits()).toBe(1)
-    await fakeFor(request, handle, {})
-    await tick(api, lostInit.dueAt + 1000)
-    await untilState(api, lostInit.id, ["published"], 30_000)
-    expect(inits()).toBe(2)
-    expect((await tiktokPosts(request, handle)).map((p) => p.text)).toEqual(["Lost init"])
+  // Init's answer is lost: no upload link means nothing can post, so one fresh attempt follows.
+  await fakeFor(request, handle, { publish: "timeout-after" })
+  const lostInit = await untilRetried(request, await publishNow(request, channelId, "Lost init", clip))
+  expect(inits()).toBe(1)
+  await fakeFor(request, handle, {})
+  await tick(request, lostInit.dueAt + 1000)
+  await untilState(request, lostInit.id, ["published"], 30_000)
+  expect(inits()).toBe(2)
+  expect((await tiktokPosts(request, handle)).map((p) => p.text)).toEqual(["Lost init"])
 
-    // The first chunk's answer is lost: TikTok's byte count says it arrived, so the second follows and the first is not sent again.
-    await fakeFor(request, handle, { upload: "lose-chunk-answer" })
-    await untilState(api, await publishNow(api, channelId, "Lost chunk answer", long), ["published"], 45_000)
-    expect(puts()).toEqual([201, 206, 201])
+  // The first chunk's answer is lost: TikTok's byte count says it arrived, so the second follows and the first is not sent again.
+  await fakeFor(request, handle, { upload: "lose-chunk-answer" })
+  await untilState(request, await publishNow(request, channelId, "Lost chunk answer", long), ["published"], 45_000)
+  expect(puts()).toEqual([201, 206, 201])
 
-    // The final chunk's answer is lost: TikTok's status finds the post.
-    await fakeFor(request, handle, { upload: "lose-final-answer" })
-    await untilState(api, await publishNow(api, channelId, "Lost final answer", clip), ["published"], 45_000)
-    expect(puts()).toEqual([201, 206, 201, 201])
+  // The final chunk's answer is lost: TikTok's status finds the post.
+  await fakeFor(request, handle, { upload: "lose-final-answer" })
+  await untilState(request, await publishNow(request, channelId, "Lost final answer", clip), ["published"], 45_000)
+  expect(puts()).toEqual([201, 206, 201, 201])
 
-    // The upload link expired before the first byte: reconciling finds nothing posted, and a fresh attempt goes through.
-    await fakeFor(request, handle, { upload: "expired" })
-    const expired = await untilRetried(api, await publishNow(api, channelId, "Expired link", clip))
-    await fakeFor(request, handle, {})
-    await tick(api, expired.dueAt + 1000)
-    await untilState(api, expired.id, ["published"], 30_000)
-    expect(puts()).toEqual([201, 206, 201, 201, 403, 201])
+  // The upload link expired before the first byte: reconciling finds nothing posted, and a fresh attempt goes through.
+  await fakeFor(request, handle, { upload: "expired" })
+  const expired = await untilRetried(request, await publishNow(request, channelId, "Expired link", clip))
+  await fakeFor(request, handle, {})
+  await tick(request, expired.dueAt + 1000)
+  await untilState(request, expired.id, ["published"], 30_000)
+  expect(puts()).toEqual([201, 206, 201, 201, 403, 201])
 
-    // While TikTok's status is down, the post waits instead of failing.
-    await fakeFor(request, handle, { readback: "down", processMs: 2000 })
-    const outage = await publishNow(api, channelId, "Status outage", clip)
-    await expect.poll(() => receipts(handle).filter((r) => r.path === "/tiktok/status" && r.status === 500).length, { timeout: 30_000 }).toBeGreaterThan(0)
-    expect((await publication(api, outage)).state).toMatch(/^(processing|publishing)$/)
-    // Let TikTok's own processing finish, then move the workspace's next status check instead of waiting for its alarm.
-    await expect.poll(async () => (await tiktokPosts(request, handle)).length).toBe(5)
-    await fakeFor(request, handle, {})
-    const deadline = await armedAlarm(api)
-    expect(deadline).not.toBeNull()
-    await fireAlarm(api, deadline! - 1000)
-    expect((await publication(api, outage)).state).toMatch(/^(processing|publishing)$/)
-    await fireAlarm(api, deadline!)
-    await untilState(api, outage, ["published"], 30_000)
+  // While TikTok's status is down, the post waits instead of failing.
+  await fakeFor(request, handle, { readback: "down", processMs: 2000 })
+  const outage = await publishNow(request, channelId, "Status outage", clip)
+  await expect.poll(() => receipts(handle).filter((r) => r.path === "/tiktok/status" && r.status === 500).length, { timeout: 30_000 }).toBeGreaterThan(0)
+  expect((await publication(request, outage)).state).toMatch(/^(processing|publishing)$/)
+  // Let TikTok's own processing finish, then move the workspace's next status check instead of waiting for its alarm.
+  await expect.poll(async () => (await tiktokPosts(request, handle)).length).toBe(5)
+  await fakeFor(request, handle, {})
+  const deadline = await armedAlarm(request)
+  expect(deadline).not.toBeNull()
+  await fireAlarm(request, deadline! - 1000)
+  expect((await publication(request, outage)).state).toMatch(/^(processing|publishing)$/)
+  await fireAlarm(request, deadline!)
+  await untilState(request, outage, ["published"], 30_000)
 
-    expect((await tiktokPosts(request, handle)).map((p) => p.text)).toEqual(["Lost init", "Lost chunk answer", "Lost final answer", "Expired link", "Status outage"])
-  })
+  expect((await tiktokPosts(request, handle)).map((p) => p.text)).toEqual(["Lost init", "Lost chunk answer", "Lost final answer", "Expired link", "Status outage"])
 })
 
 test("TikTok's refusals: a privacy no longer offered, a video too long, a public account while unaudited, the daily caps and FAILED", async ({ request }) => {

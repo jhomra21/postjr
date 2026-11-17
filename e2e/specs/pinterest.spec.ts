@@ -23,11 +23,9 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4 as CLIP, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
-import { withWorker } from "../late-worker.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext,
-} from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
 
 const SCOPES = ["boards:read", "boards:write", "pins:read", "pins:write", "user_accounts:read"]
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -357,37 +355,36 @@ test("Pinterest's rate limit waits for the reset it names, sends nothing, and th
   await attachReceipts(handle)
 })
 
-test("a lost answer to the create is unconfirmed, then found in the board's Pins, and the Pin is never sent again", async ({ playwright, request }) => {
+test("a lost answer to the create is unconfirmed, then found in the board's Pins, and the Pin is never sent again", async ({ request }) => {
   test.setTimeout(180_000)
   const handle = unique("pin-late")
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker("pinterest-late", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
-    const channelId = await connectVia(api, "pinterest", handle)
-    const board = await boardNamed(api, channelId, "Dinner ideas")
-    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })
-    const id = await publishNow(api, channelId, `Late answer ${handle}`, [{ assetId: await image(api), alt: "" }], { boardId: board })
-    await untilState(api, id, ["scheduled", "unconfirmed"], 60_000)
-    // Right after the lost answer the board has nothing yet. That is not proof of anything: the copy waits.
-    expect((await publication(api, id)).state).toBe("unconfirmed")
+  await setTimings(request, { providerTimeoutMs: 1000, reconcileMs: 8000 })
+  const channelId = await connectVia(request, "pinterest", handle)
+  const board = await boardNamed(request, channelId, "Dinner ideas")
+  await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })
+  const id = await publishNow(request, channelId, `Late answer ${handle}`, [{ assetId: await image(request), alt: "" }], { boardId: board })
+  await untilState(request, id, ["scheduled", "unconfirmed"], 60_000)
+  // Right after the lost answer the board has nothing yet. That is not proof of anything: the copy waits.
+  expect((await publication(request, id)).state).toBe("unconfirmed")
 
-    await fakeFor(request, handle, { publish: "ok" })
-    await expect.poll(async () => (await pinsOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
-    const deadline = await armedAlarm(api)
-    expect(deadline).not.toBeNull()
-    await fireAlarm(api, deadline! - 1000)
-    expect((await publication(api, id)).state).toBe("unconfirmed")
-    // The look at the copy's own deadline: the alarm moved to the time it is armed for.
-    await fireAlarm(api)
-    const done = await untilState(api, id, ["published", "failed"])
-    expect(done.state, done.errorMessage ?? "").toBe("published")
-    expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
-    expect(done.externalUrl).toBe((await pinsOf(request, handle))[0]!.url)
-    expect(await pinsOf(request, handle)).toHaveLength(1)
-    expect(calls(handle, "/pinterest/v5/pins")).toHaveLength(1)
-    expect(calls(handle, "/pinterest/v5/boards/pins").length).toBeGreaterThan(0)
-    await attachReceipts(handle)
-  })
+  await fakeFor(request, handle, { publish: "ok" })
+  await expect.poll(async () => (await pinsOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
+  const deadline = await armedAlarm(request)
+  expect(deadline).not.toBeNull()
+  await fireAlarm(request, deadline! - 1000)
+  expect((await publication(request, id)).state).toBe("unconfirmed")
+  // The look at the copy's own deadline: the alarm moved to the time it is armed for.
+  await fireAlarm(request)
+  const done = await untilState(request, id, ["published", "failed"])
+  expect(done.state, done.errorMessage ?? "").toBe("published")
+  expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
+  expect(done.externalUrl).toBe((await pinsOf(request, handle))[0]!.url)
+  expect(await pinsOf(request, handle)).toHaveLength(1)
+  expect(calls(handle, "/pinterest/v5/pins")).toHaveLength(1)
+  expect(calls(handle, "/pinterest/v5/boards/pins").length).toBeGreaterThan(0)
+  await attachReceipts(handle)
 })
 
 test("deleting from Pinterest removes the Pin, and a Pin already gone counts as deleted", async ({ request }) => {

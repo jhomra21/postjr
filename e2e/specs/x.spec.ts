@@ -16,8 +16,7 @@
  * - deleting leaves the post on X, or a post already gone fails to count as deleted
  * - a timeline outage's unconfirmed copy is retried instead of remaining in review
  */
-import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
-import { withWorker } from "../late-worker.ts"
+import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile, setTimings } from "../support.ts"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -276,57 +275,56 @@ test("a video goes up in segments, intact, and posts once processed; lost append
   expect(postCalls(handle)).toEqual([201, 201, 201])
 })
 
-test("lost post answers settle without posting twice", async ({ playwright, request }) => {
+test("lost post answers settle without posting twice", async ({ request }) => {
   test.setTimeout(180_000)
   // A short fake timeout keeps the lost-answer orderings (a lag past the timeout, a look after the wait) without 6-second waits.
-  await withWorker("x-lost", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000" }, async (api) => {
-    const handle = unique("x-lost")
-    const channelId = await connectVia(api, "x", handle)
+  await setTimings(request, { providerTimeoutMs: 1000 })
+  const handle = unique("x-lost")
+  const channelId = await connectVia(request, "x", handle)
 
-    // The answer is lost after X posted: the account's recent posts show it.
-    await fakeFor(request, handle, { publish: "timeout-after" })
-    const lost = await untilState(api, await publishNow(api, channelId, `Lost answer ${handle}`), ["published"], 60_000)
-    expect(lost.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
-    expect(lost.externalUrl).toMatch(/\/status\/\d{19}$/)
+  // The answer is lost after X posted: the account's recent posts show it.
+  await fakeFor(request, handle, { publish: "timeout-after" })
+  const lost = await untilState(request, await publishNow(request, channelId, `Lost answer ${handle}`), ["published"], 60_000)
+  expect(lost.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
+  expect(lost.externalUrl).toMatch(/\/status\/\d{19}$/)
 
-    // The post shows in the timeline only after PostJr's request gave up (1 s): the wait before looking finds it anyway.
-    await fakeFor(request, handle, { publish: "timeout-after", lagMs: 1500 })
-    const lagged = await untilState(api, await publishNow(api, channelId, `Lagging timeline ${handle}`), ["published"], 60_000)
-    expect(lagged.attemptCount).toBe(1)
+  // The post shows in the timeline only after PostJr's request gave up (1 s): the wait before looking finds it anyway.
+  await fakeFor(request, handle, { publish: "timeout-after", lagMs: 1500 })
+  const lagged = await untilState(request, await publishNow(request, channelId, `Lagging timeline ${handle}`), ["published"], 60_000)
+  expect(lagged.attemptCount).toBe(1)
 
-    // The request never arrived: nothing is posted, and one fresh attempt follows.
-    await fakeFor(request, handle, { publish: "timeout-before" })
-    const never = await untilRetried(api, await publishNow(api, channelId, `Never arrived ${handle}`))
-    await fakeFor(request, handle, {})
-    await tick(api, never.dueAt + 1000)
-    await untilState(api, never.id, ["published"])
+  // The request never arrived: nothing is posted, and one fresh attempt follows.
+  await fakeFor(request, handle, { publish: "timeout-before" })
+  const never = await untilRetried(request, await publishNow(request, channelId, `Never arrived ${handle}`))
+  await fakeFor(request, handle, {})
+  await tick(request, never.dueAt + 1000)
+  await untilState(request, never.id, ["published"])
 
-    // X posted, but its timeline had not caught up when PostJr looked, so PostJr tried again. X refuses the
-    // repeat as duplicate content, and the earlier post is found by its text instead of being posted twice.
-    await fakeFor(request, handle, { publish: "timeout-after", lagMs: 120_000 })
-    const hidden = await untilRetried(api, await publishNow(api, channelId, `Duplicate & <check> ${handle} https://example.com/dup`))
-    await fakeFor(request, handle, {})
-    await tick(api, hidden.dueAt + 1000)
-    const duplicate = await untilState(api, hidden.id, ["published"])
-    expect(duplicate.attempts.map((a) => a.outcome)).toEqual(["ambiguous", "reconciled"])
+  // X posted, but its timeline had not caught up when PostJr looked, so PostJr tried again. X refuses the
+  // repeat as duplicate content, and the earlier post is found by its text instead of being posted twice.
+  await fakeFor(request, handle, { publish: "timeout-after", lagMs: 120_000 })
+  const hidden = await untilRetried(request, await publishNow(request, channelId, `Duplicate & <check> ${handle} https://example.com/dup`))
+  await fakeFor(request, handle, {})
+  await tick(request, hidden.dueAt + 1000)
+  const duplicate = await untilState(request, hidden.id, ["published"])
+  expect(duplicate.attempts.map((a) => a.outcome)).toEqual(["ambiguous", "reconciled"])
 
-    // While the timeline is down, a lost answer waits for review and is never retried.
-    await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
-    const outage = await untilState(api, await publishNow(api, channelId, `Timeline down ${handle}`), ["unconfirmed"], 60_000)
-    const deadline = await armedAlarm(api)
-    expect(deadline).not.toBeNull()
-    await fireAlarm(api, deadline! - 1000)
-    expect((await publication(api, outage.id)).state).toBe("unconfirmed")
-    await fireAlarm(api, deadline!)
-    await expect.poll(async () => (await publication(api, outage.id)).errorMessage ?? "").toContain("Needs review")
-    expect((await publication(api, outage.id)).attemptCount).toBe(1)
+  // While the timeline is down, a lost answer waits for review and is never retried.
+  await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
+  const outage = await untilState(request, await publishNow(request, channelId, `Timeline down ${handle}`), ["unconfirmed"], 60_000)
+  const deadline = await armedAlarm(request)
+  expect(deadline).not.toBeNull()
+  await fireAlarm(request, deadline! - 1000)
+  expect((await publication(request, outage.id)).state).toBe("unconfirmed")
+  await fireAlarm(request, deadline!)
+  await expect.poll(async () => (await publication(request, outage.id)).errorMessage ?? "").toContain("Needs review")
+  expect((await publication(request, outage.id)).attemptCount).toBe(1)
 
-    expect((await xPosts(request, handle)).map((p) => p.text)).toEqual([
-      `Lost answer ${handle}`, `Lagging timeline ${handle}`, `Never arrived ${handle}`, `Duplicate & <check> ${handle} https://example.com/dup`, `Timeline down ${handle}`,
-    ])
-    expect(postCalls(handle)).toEqual([201, 201, 0, 201, 201, 403, 201])
-    await attachReceipts(handle)
-  })
+  expect((await xPosts(request, handle)).map((p) => p.text)).toEqual([
+    `Lost answer ${handle}`, `Lagging timeline ${handle}`, `Never arrived ${handle}`, `Duplicate & <check> ${handle} https://example.com/dup`, `Timeline down ${handle}`,
+  ])
+  expect(postCalls(handle)).toEqual([201, 201, 0, 201, 201, 403, 201])
+  await attachReceipts(handle)
 })
 
 test("X's refusals: a rate limit waits for its reset, spent credits fail with the reason, a revoked token asks to reconnect", async ({ request }) => {

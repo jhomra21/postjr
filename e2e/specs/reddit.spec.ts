@@ -21,11 +21,9 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
 import { SQUARE_JPG, uploadImage } from "../fixtures.ts"
-import { withWorker } from "../late-worker.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext,
-} from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
 
 const SCOPES = ["identity", "submit", "read", "edit", "flair", "mysubreddits", "history"]
 const AGENT = "web:com.postjr.app:v1.0 (by /u/postjr-e2e)"
@@ -312,36 +310,35 @@ test("Reddit's own post limit waits for the time it names, says so, posts nothin
   await attachReceipts(handle)
 })
 
-test("a lost answer is unconfirmed, then found in the person's submitted listing, and the post is never sent again", async ({ playwright, request }) => {
+test("a lost answer is unconfirmed, then found in the person's submitted listing, and the post is never sent again", async ({ request }) => {
   test.setTimeout(180_000)
   const handle = unique("rd-late")
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker("reddit-late", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
-    const channelId = await connectVia(api, "reddit", handle)
-    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })
-    const id = await publishNow(api, channelId, `Late answer ${handle}`)
-    await untilState(api, id, ["scheduled", "unconfirmed"], 60_000)
-    // Right after the lost answer the listing has nothing yet. That is not proof of anything: the copy waits.
-    expect((await publication(api, id)).state).toBe("unconfirmed")
+  await setTimings(request, { providerTimeoutMs: 1000, reconcileMs: 8000 })
+  const channelId = await connectVia(request, "reddit", handle)
+  await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })
+  const id = await publishNow(request, channelId, `Late answer ${handle}`)
+  await untilState(request, id, ["scheduled", "unconfirmed"], 60_000)
+  // Right after the lost answer the listing has nothing yet. That is not proof of anything: the copy waits.
+  expect((await publication(request, id)).state).toBe("unconfirmed")
 
-    await fakeFor(request, handle, { publish: "ok" })
-    await expect.poll(async () => (await postsOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
-    const deadline = await armedAlarm(api)
-    expect(deadline).not.toBeNull()
-    await fireAlarm(api, deadline! - 1000)
-    expect((await publication(api, id)).state).toBe("unconfirmed")
-    // The look at the copy's own deadline: the alarm moved to the time it is armed for.
-    await fireAlarm(api)
-    const done = await untilState(api, id, ["published", "failed"])
-    expect(done.state, done.errorMessage ?? "").toBe("published")
-    expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
-    expect(done.externalUrl).toBe((await postsOf(request, handle))[0]!.url)
-    expect(await postsOf(request, handle)).toHaveLength(1)
-    expect(calls(handle, "/reddit/api/submit")).toHaveLength(1)
-    expect(calls(handle, `/reddit/user/${handle}/submitted`).length).toBeGreaterThan(0)
-    await attachReceipts(handle)
-  })
+  await fakeFor(request, handle, { publish: "ok" })
+  await expect.poll(async () => (await postsOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
+  const deadline = await armedAlarm(request)
+  expect(deadline).not.toBeNull()
+  await fireAlarm(request, deadline! - 1000)
+  expect((await publication(request, id)).state).toBe("unconfirmed")
+  // The look at the copy's own deadline: the alarm moved to the time it is armed for.
+  await fireAlarm(request)
+  const done = await untilState(request, id, ["published", "failed"])
+  expect(done.state, done.errorMessage ?? "").toBe("published")
+  expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
+  expect(done.externalUrl).toBe((await postsOf(request, handle))[0]!.url)
+  expect(await postsOf(request, handle)).toHaveLength(1)
+  expect(calls(handle, "/reddit/api/submit")).toHaveLength(1)
+  expect(calls(handle, `/reddit/user/${handle}/submitted`).length).toBeGreaterThan(0)
+  await attachReceipts(handle)
 })
 
 test("later parts of a thread are comments on the post", async ({ request }) => {

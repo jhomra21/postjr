@@ -27,11 +27,9 @@ import { ANALYTICS_CRON } from "../../packages/domain/src/publication.ts"
 import { youtubeQuotaResetAfter } from "../../packages/domain/src/networks.ts"
 import type { YouTubeKnobs } from "../fake/youtube.ts"
 import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
-import { withWorker } from "../late-worker.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, stateDir, test, tick, unique, untilState, type APIRequestContext,
-} from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, stateDir, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
 
 const SCOPE = "https://www.googleapis.com/auth/youtube"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -425,43 +423,42 @@ test("a refusal is told apart by its reason: the channel's own limit, a short ra
   expect(await videosOf(request, handle)).toHaveLength(0)
 })
 
-test("a lost final answer is unconfirmed, then found in the channel's uploads, and the video is never uploaded again", async ({ playwright, request }) => {
+test("a lost final answer is unconfirmed, then found in the channel's uploads, and the video is never uploaded again", async ({ request }) => {
   test.setTimeout(180_000)
   const handle = unique("yt-late")
 
   // Keep an early alarm from finding the video before the test observes the lost answer as unconfirmed.
-  await withWorker("youtube-late", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "4000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
-    const channelId = await connectVia(api, "youtube", handle)
-    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 9000, readback: "down" })
-    const sent = await clip(api)
-    const id = await publishNow(api, channelId, `Late answer ${handle}`, sent.id)
-    await untilState(api, id, ["unconfirmed"], 60_000)
-    // Right after the lost answer the session holds every byte but has not said it is done. That is not proof of anything: the copy waits.
-    expect((await publication(api, id)).state).toBe("unconfirmed")
+  await setTimings(request, { providerTimeoutMs: 4000, reconcileMs: 15000 })
+  const channelId = await connectVia(request, "youtube", handle)
+  await fakeFor(request, handle, { publish: "timeout-after", lateMs: 9000, readback: "down" })
+  const sent = await clip(request)
+  const id = await publishNow(request, channelId, `Late answer ${handle}`, sent.id)
+  await untilState(request, id, ["unconfirmed"], 60_000)
+  // Right after the lost answer the session holds every byte but has not said it is done. That is not proof of anything: the copy waits.
+  expect((await publication(request, id)).state).toBe("unconfirmed")
 
-    await expect.poll(async () => (await videosOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
-    const deadline = await armedAlarm(api)
-    expect(deadline).not.toBeNull()
-    await fakeFor(request, handle, { publish: "ok", readback: "ok" })
-    await fireAlarm(api, deadline! - 1000)
-    expect((await publication(api, id)).state).toBe("unconfirmed")
-    // The look at the copy's own deadline: the alarm moved to the time it is armed for.
-    await fireAlarm(api)
-    const done = await untilState(api, id, ["published", "failed"])
-    expect(done.state, done.errorMessage ?? "").toBe("published")
-    expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
-    expect(done.externalUrl).toBe((await videosOf(request, handle))[0]!.url)
-    expect(await videosOf(request, handle)).toHaveLength(1)
-    expect(calls(handle, "/youtube/upload/init")).toHaveLength(1)
+  await expect.poll(async () => (await videosOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
+  const deadline = await armedAlarm(request)
+  expect(deadline).not.toBeNull()
+  await fakeFor(request, handle, { publish: "ok", readback: "ok" })
+  await fireAlarm(request, deadline! - 1000)
+  expect((await publication(request, id)).state).toBe("unconfirmed")
+  // The look at the copy's own deadline: the alarm moved to the time it is armed for.
+  await fireAlarm(request)
+  const done = await untilState(request, id, ["published", "failed"])
+  expect(done.state, done.errorMessage ?? "").toBe("published")
+  expect(done.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
+  expect(done.externalUrl).toBe((await videosOf(request, handle))[0]!.url)
+  expect(await videosOf(request, handle)).toHaveLength(1)
+  expect(calls(handle, "/youtube/upload/init")).toHaveLength(1)
 
-    // After the last chunk the saved session was asked what it holds (an empty PUT, `bytes */TOTAL`): all of it, 308 until the commit, then the video itself.
-    const probes = calls(handle, "/youtube/upload/chunk").filter((r) => r.range === `bytes */${sent.bytes.length}`)
-    expect(probes.length).toBeGreaterThan(0)
-    expect(probes[0]!.status).toBe(308)
-    expect(probes.at(-1)!.status).toBe(201)
-    expect(probes.every((r) => r.bearer !== undefined && r.bearer !== "")).toBe(true)
-    await attachReceipts(handle)
-  })
+  // After the last chunk the saved session was asked what it holds (an empty PUT, `bytes */TOTAL`): all of it, 308 until the commit, then the video itself.
+  const probes = calls(handle, "/youtube/upload/chunk").filter((r) => r.range === `bytes */${sent.bytes.length}`)
+  expect(probes.length).toBeGreaterThan(0)
+  expect(probes[0]!.status).toBe(308)
+  expect(probes.at(-1)!.status).toBe(201)
+  expect(probes.every((r) => r.bearer !== undefined && r.bearer !== "")).toBe(true)
+  await attachReceipts(handle)
 })
 
 test("a lost answer to a middle chunk asks the session what it holds, then sends the rest from there", async ({ request }) => {
@@ -504,30 +501,29 @@ test("a 308 that kept only part of a chunk resumes from the Range it names, and 
   await attachReceipts(handle)
 })
 
-test("a session that is gone and a channel with no sign of the video leave the copy unconfirmed: a miss is never proof of absence", async ({ playwright, request }) => {
+test("a session that is gone and a channel with no sign of the video leave the copy unconfirmed: a miss is never proof of absence", async ({ request }) => {
   const handle = unique("yt-gone")
 
-  await withWorker("youtube-late", playwright, { FAKE_RECONCILE_MS: "4000" }, async (api) => {
-    const channelId = await connectVia(api, "youtube", handle)
-    // The last chunk's answer is lost and nothing was kept; the session expires before it can be asked what it holds.
-    await fakeFor(request, handle, { publish: "timeout-before" })
-    await youtubeKnobs(request, handle, { expireAfter: 2 })
-    const id = await publishNow(api, channelId, `Session gone ${handle}`, await vertical(api))
-    await untilState(api, id, ["unconfirmed"], 60_000)
+  await setTimings(request, { reconcileMs: 4000 })
+  const channelId = await connectVia(request, "youtube", handle)
+  // The last chunk's answer is lost and nothing was kept; the session expires before it can be asked what it holds.
+  await fakeFor(request, handle, { publish: "timeout-before" })
+  await youtubeKnobs(request, handle, { expireAfter: 2 })
+  const id = await publishNow(request, channelId, `Session gone ${handle}`, await vertical(request))
+  await untilState(request, id, ["unconfirmed"], 60_000)
 
-    // The reconcile ran (it looked in the channel's uploads, 50 at a time) and found nothing, which it does not take for "never uploaded".
-    await expect.poll(async () => (await fireAlarm(api), calls(handle, "/youtube/v3/playlistItems").length), { timeout: 15_000, intervals: [250] }).toBeGreaterThan(0)
-    expect(calls(handle, "/youtube/v3/playlistItems").every((r) => r.maxResults === 50)).toBe(true)
+  // The reconcile ran (it looked in the channel's uploads, 50 at a time) and found nothing, which it does not take for "never uploaded".
+  await expect.poll(async () => (await fireAlarm(request), calls(handle, "/youtube/v3/playlistItems").length), { timeout: 15_000, intervals: [250] }).toBeGreaterThan(0)
+  expect(calls(handle, "/youtube/v3/playlistItems").every((r) => r.maxResults === 50)).toBe(true)
 
-    // The next look, on the deadline the first one set, finds nothing again and still takes it for no proof.
-    const looks = calls(handle, "/youtube/v3/playlistItems").length
-    await expect.poll(async () => (await fireAlarm(api), calls(handle, "/youtube/v3/playlistItems").length), { timeout: 15_000, intervals: [250] }).toBeGreaterThan(looks)
-    const waiting = await publication(api, id)
-    expect(waiting.state).toBe("unconfirmed")
-    expect(waiting.attempts.map((a) => a.outcome)).not.toContain("absent")
-    expect(calls(handle, "/youtube/upload/init")).toHaveLength(1)
-    expect(await videosOf(request, handle)).toHaveLength(0)
-  })
+  // The next look, on the deadline the first one set, finds nothing again and still takes it for no proof.
+  const looks = calls(handle, "/youtube/v3/playlistItems").length
+  await expect.poll(async () => (await fireAlarm(request), calls(handle, "/youtube/v3/playlistItems").length), { timeout: 15_000, intervals: [250] }).toBeGreaterThan(looks)
+  const waiting = await publication(request, id)
+  expect(waiting.state).toBe("unconfirmed")
+  expect(waiting.attempts.map((a) => a.outcome)).not.toContain("absent")
+  expect(calls(handle, "/youtube/upload/init")).toHaveLength(1)
+  expect(await videosOf(request, handle)).toHaveLength(0)
 })
 
 test("deleting from YouTube removes the video with the scope that can delete, and a video already gone counts as deleted", async ({ request }) => {

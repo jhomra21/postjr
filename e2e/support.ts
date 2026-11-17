@@ -446,6 +446,27 @@ export const fireAlarm = async (request: APIRequestContext, time?: number) => {
 export const armedAlarm = async (request: APIRequestContext) =>
   (await json(await request.get("/v1/__test/alarm"), Schema.Struct({ armed: Schema.NullOr(Schema.Finite) }))).armed
 
+/** The waits a spec may set for its own workspace (apps/worker/src/test-timings.ts); the others keep the suite's settings. */
+export interface Timings {
+  readonly providerTimeoutMs?: number
+  readonly reconcileMs?: number
+  readonly unconfirmedPatienceMs?: number
+  readonly alarmRetryMs?: number
+}
+
+/** Sets the caller's workspace's waits, replacing any set before. The workspace is the test's own, so nothing leaks into another test. */
+export const setTimings = async (request: APIRequestContext, timings: Timings) => {
+  const response = await request.post("/v1/__test/timings", { data: timings })
+
+  expect(response.ok(), await response.text()).toBe(true)
+}
+
+const Idle = Schema.Struct({ idle: Schema.Boolean })
+
+/** Resolves once nothing the caller's workspace owns can still run (alarm unarmed or in the future, no copy claimed or publishing, no look due). */
+export const untilIdle = (request: APIRequestContext, timeout = 30_000) =>
+  expect.poll(async () => (await json(await request.get("/v1/__test/timings"), Idle)).idle, { timeout, message: "the workspace never went idle" }).toBe(true)
+
 const Cloned = Schema.Struct({ posts: Schema.Array(Schema.String), publications: Schema.Array(Schema.String) })
 
 /**
