@@ -543,8 +543,8 @@ test("Week: the now line and its time move with the clock while the page stays o
   await page.goto("/calendar/week")
   const label = page.getByTestId("now-label")
   await expect(label).toHaveText("11:58")
-  // Measured inside the grid: the page may still be scrolling to the line when the first read is taken.
-  const top = () => page.getByTestId("now-line").evaluate((el) => (el as HTMLElement).offsetTop)
+  // The line's own offset in its column (`top` in px): the page may still be scrolling to the line when the first read is taken.
+  const top = () => page.getByTestId("now-line").evaluate((el) => Number.parseFloat(el.style.top))
   const before = await top()
 
   await page.clock.runFor(31_000)

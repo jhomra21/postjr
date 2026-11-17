@@ -483,7 +483,7 @@ test("a draft saved, left for another page and reopened later opens at the saved
   await text.fill("Saved before leaving")
   await expect(state(page)).toHaveText("All changes saved")
 
-  await page.getByRole("link", { name: "Calendar" }).click()
+  await page.getByRole("link", { name: "Calendar", exact: true }).click()
   await expect(page).toHaveURL(/\/calendar/)
   await page.waitForLoadState("networkidle")
   await page.goBack()

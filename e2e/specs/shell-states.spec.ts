@@ -24,7 +24,7 @@ test("a failed load says so with a Retry, stops the skeletons, and clears when t
   const main = page.getByRole("main")
   await expect(main.getByRole("alert")).toContainText(OFFLINE)
   await expect(main.getByRole("button", { name: "Retry" })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Calendar" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Calendar", exact: true })).toBeVisible()
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0)
   expect(await page.evaluate(() => document.getAnimations().filter((a) => a.effect?.getTiming().iterations === Infinity).length)).toBe(0)
   await page.screenshot({ path: test.info().outputPath("load-failed.png") })

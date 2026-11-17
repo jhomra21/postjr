@@ -173,12 +173,18 @@ if (command === "footprint" && a && b) {
   // SAFETY: the argument is written by clonePosts in e2e/support.ts, the only caller, in this shape.
   const { template, count, prefix, from = 0, state, due } = JSON.parse(a) as { template: string; count: number; prefix: string; from?: number; state?: string; due?: { first: number; step: number } }
   const d1 = open("d1", "post", false)
-  const rowsOf = (table: string, column: string) => d1.query<Record<string, unknown>, [string]>(`SELECT * FROM ${table} WHERE ${column} = ?1`).all(template)
+
+  // SQLite returns text, integers and null for these tables, which have no blob columns.
+  type Row = Record<string, string | number | null>
+
+  const rowsOf = (table: string, column: string) => d1.query<Row, [string]>(`SELECT * FROM ${table} WHERE ${column} = ?1`).all(template)
   const post = rowsOf("post", "id")[0]!
   const variants = rowsOf("post_variant", "post_id")
   const copies = rowsOf("publication", "post_id")
-  const insert = (table: string, row: Record<string, unknown>) =>
-    d1.query(`INSERT INTO ${table} (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`).run(...(Object.values(row) as Array<string | number | null>))
+
+  const insert = (table: string, row: Row) =>
+    d1.query(`INSERT INTO ${table} (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`).run(...Object.values(row))
+
   const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
   const encode = (n: number, length: number) => Array.from({ length }, (_, i) => CROCKFORD[Math.floor(n / 32 ** (length - 1 - i)) % 32]).join("")
   const stamp = encode(Date.now(), 10)
@@ -203,8 +209,8 @@ if (command === "footprint" && a && b) {
           ...copy,
           id: publication,
           post_id: id,
-          state: state ?? copy.state,
-          due_at: due ? due.first + n * due.step : copy.due_at,
+          state: state ?? copy.state ?? null,
+          due_at: due ? due.first + n * due.step : copy.due_at ?? null,
           snapshot_json: String(copy.snapshot_json).replaceAll(JSON.stringify(post.body).slice(1, -1), JSON.stringify(body).slice(1, -1)),
         })
       }

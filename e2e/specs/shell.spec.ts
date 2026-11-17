@@ -43,7 +43,7 @@ test("Ctrl+K opens the palette: filter, arrows, Enter go to a page, a post or Ne
   await expect(dialog).toBeHidden()
 
   // Ctrl+K from a focused link; the palette takes focus and Escape gives it back.
-  const calendarLink = page.getByRole("link", { name: "Calendar" })
+  const calendarLink = page.getByRole("link", { name: "Calendar", exact: true })
   await calendarLink.focus()
   await page.keyboard.press("Control+k")
   await expect(dialog).toBeVisible()
@@ -175,7 +175,7 @@ test("the sidebar collapses to an icon rail that survives a reload; Ctrl+B and t
   await page.screenshot({ path: test.info().outputPath("shell-collapsed.png") })
   await page.mouse.move(600, 400)
   await expect(tip).toBeHidden()
-  await sidebar.getByRole("link", { name: "Calendar" }).focus()
+  await sidebar.getByRole("link", { name: "Calendar", exact: true }).focus()
   await page.keyboard.press("Shift+Tab")
   await page.keyboard.press("Tab")
   await expect(tip).toHaveText("Calendar")
