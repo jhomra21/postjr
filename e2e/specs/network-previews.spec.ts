@@ -146,6 +146,9 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
       if (width < 768) await expect(page.getByRole("button", { name: /^Preview/ })).toHaveAttribute("aria-expanded", "true")
       await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(accounts.length)
 
+      // Far from every limit, the counter row is one line, for the nearest limit.
+      if (scenario === "text-image") await expect(page.getByTestId("counter")).toHaveCount(1)
+
       // A phone's send bar floats over the page and would sit on the cards in their own shots.
       await page.addStyleTag({ content: "@media (width < 768px) { [class*='fixed'] { display: none !important } }" })
 
@@ -161,6 +164,11 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
         // The ALT mark: only on the networks that draw one, and only for a described image.
         const alt = preview.getByTestId("alt-badge")
         await expect(alt).toHaveCount(scenario === "text-image" && ALT_NETWORKS.has(account.network) ? 1 : 0)
+
+        // The preview holds no counter of its own, and the picture is drawn once: as the cover of a TikTok photo post, like the others.
+        await expect(preview.getByTestId("preview-counter")).toHaveCount(0)
+
+        if (scenario === "text-image" && ["x", "tiktok", "threads", "instagram"].includes(account.network)) await expect(preview.locator('img[alt="The harbour at dawn"]')).toHaveCount(1)
 
         // A thread is every part on the networks that chain them; the others say they post part 1 only.
         if (scenario === "thread") {

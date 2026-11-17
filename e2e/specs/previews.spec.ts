@@ -19,7 +19,7 @@
  * - the saved post carries variants for accounts on the shared text, or lacks the edited one
  * (A phone shows them as folded cards; canvas-phone.spec.ts covers that.)
  */
-import { Media, Post } from "../../packages/domain/src/api.ts"
+import { Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, customizeFor, connectFake, expect, json, test, unique, type Page } from "../support.ts"
 import { SQUARE_JPG } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
@@ -197,40 +197,4 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   await expect(previewFor(page, second.id)).toHaveAttribute("data-edited", "false")
   // Back on the shared text, the account's tab no longer says custom.
   await expect(tab).not.toContainText("custom")
-})
-
-test("each network frames the post its own way, from the same rules", async ({ page, request }) => {
-  const handles = { x: unique("prev-x"), tiktok: unique("prev-tt"), threads: unique("prev-th"), instagram: unique("prev-ig") } as const
-  const ids: Record<string, string> = {}
-  await page.addInitScript(() => localStorage.setItem("j-post.previews-compare", "1"))
-
-  for (const network of ["x", "tiktok", "threads", "instagram"] as const) ids[network] = await connectVia(request, network, handles[network])
-  const upload = await request.post("/v1/media", { data: SQUARE_JPG, headers: { "content-type": "image/jpeg" } })
-  expect(upload.ok(), await upload.text()).toBe(true)
-  const { id: asset } = await json(upload, Media)
-  const created = await request.post("/v1/posts", { data: { body: "Harbour walk, first light.\nhttps://example.com/walk", media: [{ assetId: asset, alt: "The harbour at dawn" }] } })
-  expect(created.ok(), await created.text()).toBe(true)
-  const { id } = await json(created, Post)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(`/posts/${id}`)
-  await addAccounts(page, handles.x, handles.tiktok, handles.threads, handles.instagram)
-  await expect(previews(page)).toHaveCount(4)
-
-  for (const network of ["x", "tiktok", "threads", "instagram"] as const) {
-    const preview = previewFor(page, ids[network]!)
-    await expect(preview.getByTestId("preview-counter")).toHaveCount(0)
-    await preview.screenshot({ path: test.info().outputPath(`preview-${network}.png`) })
-  }
-
-  // Far from every limit, the counter row is one line, for the nearest limit.
-  await expect(page.getByTestId("counter")).toHaveCount(1)
-  await expect(composerCounter(page, "x")).toBeVisible()
-
-  // TikTok draws the picture as the cover of a photo post, like the others.
-  const picture = (network: string) => previewFor(page, ids[network]!).locator('img[alt="The harbour at dawn"]')
-  await expect(picture("tiktok")).toHaveCount(1)
-  await expect(picture("x")).toHaveCount(1)
-  await expect(picture("instagram")).toHaveCount(1)
-  await expect(picture("threads")).toHaveCount(1)
-  await page.screenshot({ path: test.info().outputPath("previews-networks.png") })
 })
