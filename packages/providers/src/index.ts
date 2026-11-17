@@ -41,8 +41,8 @@ export interface AdapterConfig {
   readonly discord?: (AppCredentials & { readonly botToken: string }) | undefined
   /** PostJr's Telegram bot: its token, and where the webhook's recent messages are read for reconcile. */
   readonly telegram?: { readonly botToken: string; readonly seen?: TelegramConfig["seen"] } | undefined
-  /** The Pinterest app's id and secret. */
-  readonly pinterest?: AppCredentials | undefined
+  /** The Pinterest app's id and secret; `sandbox` points API calls at api-sandbox.pinterest.com. */
+  readonly pinterest?: (AppCredentials & { readonly sandbox: boolean }) | undefined
   /** The Slack app's client id and client secret. */
   readonly slack?: AppCredentials | undefined
   /** The Reddit Data API "web app" (reddit.com/prefs/apps), and the Reddit username that User-Agent names as its owner. */
@@ -145,7 +145,7 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
     all.push(pinterestAdapter({
       clientId: config.pinterest.id,
       clientSecret: config.pinterest.secret,
-      apiHost: fake ? `${fake}/pinterest` : "https://api.pinterest.com",
+      apiHost: fake ? `${fake}/pinterest` : config.pinterest.sandbox ? "https://api-sandbox.pinterest.com" : "https://api.pinterest.com",
       authHost: fake ? `${fake}/pinterest` : "https://www.pinterest.com",
       ...quick,
     }))

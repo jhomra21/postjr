@@ -79,6 +79,8 @@ export interface Env {
   /** The Pinterest app's id and secret (developers.pinterest.com/apps). Pinterest is offered only when both are set. See docs/networks/pinterest.md. */
   readonly PINTEREST_CLIENT_ID?: string
   readonly PINTEREST_CLIENT_SECRET?: string
+  /** "1" sends Pinterest calls, the token exchange included, to api-sandbox.pinterest.com, which a Trial app needs to create Pins. Leave it unset in normal use. */
+  readonly PINTEREST_SANDBOX?: string
   /** The Slack app's Client ID and Client Secret (api.slack.com/apps > Basic Information). Slack is offered only when both are set. See docs/networks/slack.md. */
   readonly SLACK_CLIENT_ID?: string
   readonly SLACK_CLIENT_SECRET?: string

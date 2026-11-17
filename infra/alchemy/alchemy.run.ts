@@ -143,6 +143,7 @@ export default Alchemy.Stack(
           "DISCORD_CLIENT_SECRET",
           "PINTEREST_CLIENT_ID",
           "PINTEREST_CLIENT_SECRET",
+          "PINTEREST_SANDBOX",
           "SLACK_CLIENT_ID",
           "SLACK_CLIENT_SECRET",
           "REDDIT_CLIENT_ID",
