@@ -2,13 +2,14 @@ import type { Analytics as AnalyticsData } from "@postjr/domain/api"
 import { ANALYTICS, type Metric, Networks, type Network, TIKTOK_READS_UNAVAILABLE } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { getAnalytics, getChannels, getHealth } from "../api.ts"
+import { trialReadsMessage } from "@postjr/domain/billing"
+import { getAnalytics, getBilling, getChannels, getHealth } from "../api.ts"
 import { Account } from "../components/Account.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { metricWord, NumberLine, numbersOf, PostNumbers } from "../components/PostNumbers.tsx"
 import { PostEntry, useAccountOf } from "../components/PublicationItem.tsx"
 import { Sparkline } from "../components/Sparkline.tsx"
-import { ANALYTICS_PERIODS, followersText, formatDateTime, NETWORK_LABELS, readDays, readsNumbers, STATE_LABELS } from "../format.ts"
+import { ANALYTICS_PERIODS, followersText, formatDateTime, NETWORK_LABELS, readDays, readsNumbers, STATE_LABELS, waitsForPlan } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
 import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
@@ -55,9 +56,12 @@ const AnalyticsPage = () => {
   const [tab, setTab] = createSignal<"liked" | "viewed">("liked")
   usePageKeys(rowKeys)
 
-  const readable = (n: Network) => readsNumbers(n, health())
-  // The networks PostJr reads no numbers from, said once under the title.
-  const silent = () => Networks.filter((n) => n !== "fake" && !readable(n)).map((n) => NETWORK_LABELS[n])
+  const billing = createMemo(() => getBilling())
+  const waiting = (n: Network) => waitsForPlan(n, billing())
+  const readable = (n: Network) => readsNumbers(n, health()) && !waiting(n)
+  // The networks PostJr reads no numbers from, said once under the title; those that wait for the plan say so apart.
+  const silent = () => Networks.filter((n) => n !== "fake" && !readsNumbers(n, health())).map((n) => NETWORK_LABELS[n])
+  const waitingNames = () => Networks.filter((n) => readsNumbers(n, health()) && waiting(n)).map((n) => NETWORK_LABELS[n])
   const readableNames = () => Networks.filter(readable).map((n) => NETWORK_LABELS[n])
 
   const accounts = () => data().accounts
@@ -111,7 +115,7 @@ const AnalyticsPage = () => {
       <PageHeader
         narrow="list"
         title="Analytics"
-        finding={<span data-testid="analytics-note">Posts published in the last {days()} days. No numbers yet for {joined(silent())}.</span>}
+        finding={<span data-testid="analytics-note">Posts published in the last {days()} days. No numbers yet for {joined(silent())}.<Show when={waitingNames().length > 0}>{" "}{trialReadsMessage(joined(waitingNames()))}</Show></span>}
       >
         <nav class="seg" aria-label="Period" data-own-current>
           <For each={ANALYTICS_PERIODS}>

@@ -354,6 +354,7 @@ export const api = {
   /** Where to send the browser to pay (Stripe Checkout) or to manage the plan (the customer portal). */
   startCheckout: (choice: PlanChoice) => run((c) => c.billing.checkout({ payload: choice })),
   changePlan: (choice: PlanChoice) => run((c) => c.billing.changePlan({ payload: choice })),
+  endTrial: () => run((c) => c.billing.endTrial()),
   openPortal: () => run((c) => c.billing.portal()),
   sendSupport: (input: typeof SupportRequestInput.Type) => run((c) => c.support.send({ payload: input })),
   connectFake: (handle: string) => mutate(["channels"], () => run((c) => c.channels.connectFake({ payload: { handle } }))),

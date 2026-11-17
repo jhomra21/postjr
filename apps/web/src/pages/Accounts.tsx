@@ -1,8 +1,9 @@
 import type { Channel, Group } from "@postjr/domain/api"
+import { trialReadsMessage } from "@postjr/domain/billing"
 import { accountHint, RECONNECT_NOTICE_MS, TIKTOK_READS_UNAVAILABLE } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { api, getAnalytics, getChannels, getGroups, getHealth, getMe, getPublications, getUpcoming } from "../api.ts"
+import { api, getAnalytics, getBilling, getChannels, getGroups, getHealth, getMe, getPublications, getUpcoming } from "../api.ts"
 import { Account, Avatar } from "../components/Account.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
 import { NO_FILTER, saveFilter } from "../components/CalendarFilter.tsx"
@@ -13,7 +14,7 @@ import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { TelegramConnect } from "../components/TelegramConnect.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, excerpt, followersText, formatAgo, formatDateTime, formatDayMonth, isScheduled, comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks } from "../format.ts"
+import { channelName, excerpt, followersText, formatAgo, formatDateTime, formatDayMonth, isScheduled, comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks, waitsForPlan } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -119,10 +120,15 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number; foll
   const server = createMemo(() => getHealth())
   const needsReads = () => !broken() && server().tiktokReads && c().network === "tiktok" && !c().readsNumbers
 
+  // An X account on the free trial: its numbers are not read until the plan starts.
+  const billing = createMemo(() => getBilling())
+  const waits = () => !broken() && waitsForPlan(c().network, billing())
+
   const followersLine = () => (
     <>
       <Show when={followers()}>{(text) => <span data-testid="account-followers">{text()}</span>}</Show>
       <Show when={needsReads()}><span data-testid="account-reads">{TIKTOK_READS_UNAVAILABLE}</span></Show>
+      <Show when={waits()}><span data-testid="account-reads-wait">{trialReadsMessage(NETWORK_LABELS[c().network])}</span></Show>
     </>
   )
 
@@ -160,7 +166,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number; foll
           <Show when={!narrow() && !broken()}>{!props.failed && activity()}{scheduledLink()}</Show>
           <Show when={!narrow()}>{followersLine()}</Show>
         </p>
-        <Show when={narrow() && (props.failed || followers() || needsReads() || (!broken() && (health() !== null || scheduled().length > 0)))}>
+        <Show when={narrow() && (props.failed || followers() || needsReads() || waits() || (!broken() && (health() !== null || scheduled().length > 0)))}>
           <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
             {failedLink()}
             <Show when={!broken() && !props.failed}>{activity()}</Show>

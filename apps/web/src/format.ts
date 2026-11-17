@@ -1,4 +1,5 @@
-import type { Health, Me, Post, Publication } from "@postjr/domain/api"
+import type { BillingStatus, Health, Me, Post, Publication } from "@postjr/domain/api"
+import { TRIAL_UNREAD_NETWORKS } from "@postjr/domain/billing"
 import { ANALYTICS, gateWords, META_NETWORKS, type Network } from "@postjr/domain/networks"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
@@ -245,6 +246,10 @@ export const comingSoonNetworks = (health: Pick<typeof Health.Type, "metaLive" |
 
 /** Whether PostJr reads this network's numbers on this instance: TikTok only where the owner set TIKTOK_READS. */
 export const readsNumbers = (network: Network, health: Pick<typeof Health.Type, "tiktokReads">) => ANALYTICS[network] !== undefined && (network !== "tiktok" || health.tiktokReads)
+
+/** Whether this network's numbers wait for the plan: during the free trial PostJr does not read the networks that bill per read. */
+export const waitsForPlan = (network: Network, billing: Pick<BillingStatus, "enabled" | "exempt" | "status">) =>
+  billing.enabled && !billing.exempt && billing.status === "trialing" && TRIAL_UNREAD_NETWORKS.includes(network)
 
 /** One account, named so two accounts on a network, or one handle on two networks, stay apart. */
 export const channelName = (c: { readonly handle: string; readonly network: Network }) => `${c.handle} on ${NETWORK_LABELS[c.network]}`
