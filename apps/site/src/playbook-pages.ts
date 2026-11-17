@@ -435,7 +435,7 @@ export const playbookPages = (): ReadonlyArray<Page> => PLAYBOOKS.map(playbookPa
 const HOME_PLAYBOOKS = new Set(["how-often-to-post", "cross-posting-by-format"])
 
 /** The home page's short block: the chosen playbooks' headlines and outcomes. */
-export const playbookLinks = () => PLAYBOOKS.filter((p) => HOME_PLAYBOOKS.has(p.slug)).map((p) => ({ path: `/playbooks/${p.slug}`, headline: p.headline, outcome: p.outcome }))
+export const playbookLinks = () => PLAYBOOKS.flatMap((p) => (HOME_PLAYBOOKS.has(p.slug) ? [{ path: `/playbooks/${p.slug}`, headline: p.headline, outcome: p.outcome }] : []))
 
 export const playbooksPage = (): Page => ({
   path: "/playbooks",
