@@ -414,9 +414,17 @@ export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
   return readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Receipt)).filter((r) => wanted.has(r.handle ?? ""))
 }
 
-/** Fires a catch-up run (sweep and claim, no maintenance) as if the clock read `time`. */
-export const tick = async (request: APIRequestContext, time: number) =>
+/**
+ * Fires the Worker's catch-up run (sweep and claim, no maintenance) as if the clock read `time`, for every workspace on the stack.
+ * A far `time` claims what other specs on the same Worker scheduled hours ahead, so only a spec that tests the cron itself uses it.
+ */
+export const tickAll = async (request: APIRequestContext, time: number) =>
   expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("* * * * *")}&time=${time}`)).ok()).toBe(true)
+
+/** The same catch-up for the caller's workspace alone: what other specs scheduled stays where it is, and a spec does not wait on their rows. */
+export const tick = async (request: APIRequestContext, time: number) => {
+  await fireAlarm(request, time)
+}
 
 const Alarm = Schema.Struct({ ranAt: Schema.Finite, armed: Schema.NullOr(Schema.Finite) })
 

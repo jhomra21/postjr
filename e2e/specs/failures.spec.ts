@@ -10,7 +10,7 @@
 import { expect, test } from "../support.ts"
 import { Schema } from "effect"
 import { Channel, Invalid, Media, Post } from "../../packages/domain/src/api.ts"
-import { attachReceipts, connectFake, createPost, fake, fakePosts, json, later, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { attachReceipts, connectFake, createPost, fake, fakePosts, json, later, publication, schedule, tick, tickAll, unique, untilState } from "../support.ts"
 import { LANDSCAPE_PNG } from "../fixtures.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
@@ -27,7 +27,7 @@ test("overlapping cron runs claim a publication once", async ({ request }) => {
   const { handle, channel, post } = await setup(request, "overlap")
   const due = later()
   const { publications } = await schedule(request, post.id, [channel.id], due)
-  await Promise.all([tick(request, due + 1000), tick(request, due + 1000), tick(request, due + 2000)])
+  await Promise.all([tickAll(request, due + 1000), tickAll(request, due + 1000), tickAll(request, due + 2000)])
   const p = await untilState(request, publications[0]!.id, ["published"])
   expect(p.attempts).toHaveLength(1)
   expect(await fakePosts(request, handle)).toHaveLength(1)
