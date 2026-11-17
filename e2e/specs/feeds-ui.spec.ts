@@ -31,8 +31,8 @@ const clear = async (request: APIRequestContext) => {
   for (const feed of await feeds(request)) await request.delete(`/v1/feeds/${feed.id}`)
 }
 
-test("follow, preview, pause, edit, fail, recover and remove a feed from Settings", async ({ browser, baseURL }) => {
-  const { context, request, page } = await freshUser(browser, baseURL!)
+test("follow, preview, pause, edit, fail, recover and remove a feed from Settings", async ({ request, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const name = unique("ui")
   const handle = unique("feedui")
 
@@ -140,12 +140,11 @@ test("follow, preview, pause, edit, fail, recover and remove a feed from Setting
     expect(await feedDrafts(request)).toHaveLength(before)
   } finally {
     await clear(request)
-    await context.close()
   }
 })
 
-test("the Add button stops at 20 feeds, long text stays inside a 390 px phone, and feeds are per workspace", async ({ browser, baseURL }) => {
-  const { context, request, page } = await freshUser(browser, baseURL!, { width: 390, height: 844 })
+test("the Add button stops at 20 feeds, long text stays inside a 390 px phone, and feeds are per workspace", async ({ browser, baseURL, request, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   const other = await freshUser(browser, baseURL!)
   const name = unique("many")
   const long = "A".repeat(120)
@@ -191,7 +190,6 @@ test("the Add button stops at 20 feeds, long text stays inside a 390 px phone, a
   } finally {
     // The feed cron reads every workspace's due feeds, ten per run: leftovers would starve other specs' feeds.
     await clear(request)
-    await context.close()
     await other.context.close()
   }
 })

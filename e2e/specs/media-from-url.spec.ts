@@ -20,13 +20,12 @@ import { createHash } from "node:crypto"
 import { hasLocation } from "../../packages/image/src/metadata.ts"
 import { CLIP_MP4, LOCATION_PNG, SQUARE_JPG, uploadImage } from "../fixtures.ts"
 import { instance } from "../instance.ts"
-import { connectFake, createPost, expect, FAKE, fakePostsOf, freshUser, json, schedule, SIGNED_OUT, test, unique, untilState, signUp } from "../support.ts"
+import { connectFake, createPost, expect, FAKE, fakePostsOf, json, schedule, SIGNED_OUT, test, unique, untilState, signUp } from "../support.ts"
 
 const remote = (path: string) => `${FAKE()}/__url/${path}`
 
 // A workspace of its own: images are deduped by their bytes, so the shared one may already hold these with a description of its own.
-test("URL images and video use raw storage, strip location, dedupe and publish with supplied alt text", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("URL images and video use raw storage, strip location, dedupe and publish with supplied alt text", async ({ request }) => {
   const receipts: Array<unknown> = []
 
   for (const [path, source, mime] of [["jpeg", SQUARE_JPG, "image/jpeg"], ["png", LOCATION_PNG, "image/png"], ["mp4", CLIP_MP4, "video/mp4"]] as const) {
@@ -68,7 +67,6 @@ test("URL images and video use raw storage, strip location, dedupe and publish w
   }
 
   await test.info().attach("url-media-publication.json", { body: JSON.stringify(receipts, null, 2), contentType: "application/json" })
-  await context.close()
 })
 
 test("schemes, userinfo, ports, private names and normalized private IP literals are refused", async ({ request }) => {

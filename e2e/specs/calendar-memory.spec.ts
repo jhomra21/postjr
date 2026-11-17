@@ -9,7 +9,7 @@
  * - the drag hint shows on an empty calendar, shows again on every visit, or shows on a phone where nothing can be dragged
  * - the hint is never shown, because it waits for something that never happens
  */
-import { connectFake, createPost, designShot, expect, freshUser, workspaceState, schedule, settled, test, unique } from "../support.ts"
+import { connectFake, createPost, designShot, expect, workspaceState, schedule, settled, test, unique } from "../support.ts"
 import type { Page } from "../support.ts"
 import { HOUR, dayStart } from "../dates.ts"
 
@@ -88,8 +88,8 @@ test("the Filter choice holds across Month, Week and Agenda and a reload, drops 
   await expect(count).toHaveCount(0)
 })
 
-test("the drag hint shows once, when the first draggable block shows, and not on a phone", async ({ browser, baseURL, request }) => {
-  const { context, request: mine, page } = await freshUser(browser, baseURL!)
+test("the drag hint shows once, when the first draggable block shows, and not on a phone", async ({ browser, baseURL, request, request: mine, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/calendar")
   await expect(page.getByTestId("calendar-month")).toBeVisible()
   await expect(hint(page)).toHaveCount(0)
@@ -111,7 +111,6 @@ test("the drag hint shows once, when the first draggable block shows, and not on
   await page.reload()
   await expect(block(page, post.id)).toBeVisible()
   await expect(hint(page)).toHaveCount(0)
-  await context.close()
 
   // A phone lists the days and drags nothing: no hint, and nothing remembered.
   const phone = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })

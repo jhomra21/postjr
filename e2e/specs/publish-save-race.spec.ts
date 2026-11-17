@@ -10,13 +10,12 @@
  * - the save that lost cannot be retried from the reloaded post (on 409 the web composer stops autosaving and asks for a reload)
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, expect, FAKE, fakePosts, freshUser, json, later, pause, schedule, test, tick, unique, untilState, type APIRequestContext } from "../support.ts"
+import { connectFake, expect, FAKE, fakePosts, json, later, pause, schedule, test, tick, unique, untilState, type APIRequestContext } from "../support.ts"
 import { LOCATION_PNG, SQUARE_JPG, uploadImage } from "../fixtures.ts"
 
 const slowModel = (request: APIRequestContext, describeDelayMs: number) => request.post(`${FAKE()}/__mode`, { data: { describeDelayMs } })
 
-test("a save that waits for the model loses to a copy that published meanwhile", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("a save that waits for the model loses to a copy that published meanwhile", async ({ request }) => {
 
   try {
     const handle = unique("save-publish")
@@ -48,6 +47,5 @@ test("a save that waits for the model loses to a copy that published meanwhile",
     expect(shown.publications.map((p) => [p.id, p.state])).toEqual([[copy.id, "published"]])
     expect(shown.body).toBe("Original text")
   } finally {
-    await context.close()
   }
 })

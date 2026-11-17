@@ -12,13 +12,13 @@
 import { Schema } from "effect"
 import { ApiKey } from "../../packages/domain/src/api.ts"
 import { execFileSync } from "node:child_process"
-import { expect, freshUser, json, OWNER, SIGNED_OUT, stateDir, test, unique, signUp } from "../support.ts"
+import { expect, json, OWNER, SIGNED_OUT, stateDir, test, unique, signUp } from "../support.ts"
 
 const OFFLINE = "Can't reach PostJr. Check your connection."
 const fits = (page: import("@playwright/test").Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
 
-test("Create key cannot double submit, shows the key once in a dialog with Copy, and forgets it on close", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("Create key cannot double submit, shows the key once in a dialog with Copy, and forgets it on close", async ({ context, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
   let posts = 0
 
@@ -49,11 +49,10 @@ test("Create key cannot double submit, shows the key once in a dialog with Copy,
   await expect(dialog).toBeHidden()
   await expect(key).toHaveText("")
   await expect(page.getByRole("button", { name: /^Revoke key/ })).toHaveCount(1)
-  await context.close()
 })
 
-test("Revoke asks first, and a refused revoke is reported with the key still listed", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("Revoke asks first, and a refused revoke is reported with the key still listed", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const name = unique("revoke-me")
   expect((await request.post("/v1/api-keys", { data: { name } })).ok()).toBe(true)
   let deletes = 0
@@ -85,7 +84,6 @@ test("Revoke asks first, and a refused revoke is reported with the key still lis
   await dialog.getByRole("button", { name: "Revoke", exact: true }).click()
   await expect(trigger).toHaveCount(0)
   expect((await json(await request.get("/v1/api-keys"), Schema.Array(ApiKey))).map((k) => k.name)).not.toContain(name)
-  await context.close()
 })
 
 test("on a 360 phone long key names and a long email wrap inside their cards and Revoke stays on screen", async ({ browser, baseURL }) => {
@@ -116,8 +114,8 @@ test("on a 360 phone long key names and a long email wrap inside their cards and
   await context.close()
 })
 
-test("each section is its own address, with the sections in a left rail and Delete account in Account's danger zone", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!, { width: 1440, height: 700 })
+test("each section is its own address, with the sections in a left rail and Delete account in Account's danger zone", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 })
   await page.goto("/settings")
   const sections = page.getByRole("navigation", { name: "Settings sections" })
   await expect(sections.getByRole("link")).toHaveText(["Account", "Security", "Publishing", "Developer access"])
@@ -146,11 +144,10 @@ test("each section is its own address, with the sections in a left rail and Dele
   await page.goto("/settings?section=security")
   await expect(page.getByRole("region", { name: "Passkeys", exact: true })).toBeVisible()
   await expect(sections.getByRole("link", { name: "Security" })).toHaveAttribute("aria-current", "page")
-  await context.close()
 })
 
-test("an account with a GitHub or Google sign-in is not offered the other one", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("an account with a GitHub or Google sign-in is not offered the other one", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const methods = page.getByRole("region", { name: "Sign-in methods" })
   const { signIn } = await (await request.get("/v1/health")).json()
   await page.goto("/settings")
@@ -167,5 +164,4 @@ test("an account with a GitHub or Google sign-in is not offered the other one", 
   await expect(methods.getByText("GitHub", { exact: true })).toHaveCount(0)
   await expect(methods.getByRole("button", { name: /^Link / })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath("one-social-sign-in.png") })
-  await context.close()
 })

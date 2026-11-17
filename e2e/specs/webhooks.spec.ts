@@ -40,8 +40,7 @@ const register = async (request: APIRequestContext, url: string) => {
 
 const list = async (request: APIRequestContext) => json(await request.get("/v1/webhooks"), Schema.Array(WebhookEndpoint))
 
-test("a scheduled post sends post.scheduled then publication.published, signed with the secret shown at creation", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("a scheduled post sends post.scheduled then publication.published, signed with the secret shown at creation", async ({ request }) => {
   const name = unique("order")
   const endpoint = await register(request, receiverUrl(name))
   expect(endpoint.secret).toMatch(/^whsec_/)
@@ -89,11 +88,9 @@ test("a scheduled post sends post.scheduled then publication.published, signed w
   expect((await json(tested, WebhookTestResult)).ok).toBe(true)
   expect((await eventsOf(request, name)).at(-1)?.type).toBe("webhook.test")
   expect(Object.keys((await list(request))[0]!)).not.toContain("secret")
-  await context.close()
 })
 
-test("a 500 is retried after its backoff and then succeeds", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("a 500 is retried after its backoff and then succeeds", async ({ request }) => {
   const name = unique("retry")
   await receive(request, name, { script: [500], status: 200 })
   const endpoint = await register(request, receiverUrl(name))
@@ -115,11 +112,9 @@ test("a 500 is retried after its backoff and then succeeds", async ({ browser, b
   expect(hits.map((h) => h.status)).toEqual([500, 200])
   expect(JSON.parse(hits[0]!.body).id).toBe(JSON.parse(hits[1]!.body).id)
   await expect.poll(async () => (await list(request))[0]!).toMatchObject({ id: endpoint.id, status: "active", failures: 0, lastStatus: 200, lastError: null })
-  await context.close()
 })
 
-test("http, private and metadata addresses are refused, and a redirect is not followed", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("http, private and metadata addresses are refused, and a redirect is not followed", async ({ request }) => {
 
   for (const url of ["http://example.com/hook", "https://127.0.0.1/hook", "https://localhost/hook", "https://10.0.0.5/hook", "https://192.168.1.2/hook", "https://169.254.169.254/latest/meta-data", "https://[::1]/hook", "ftp://example.com/hook", "https://user:pw@example.com/hook"]) {
     const response = await request.post("/v1/webhooks", { data: { url } })
@@ -138,11 +133,9 @@ test("http, private and metadata addresses are refused, and a redirect is not fo
   expect(tested.status).toBe(302)
   expect(tested.error).toMatch(/redirect/i)
   expect(await hitsOf(request, target)).toEqual([])
-  await context.close()
 })
 
-test("an endpoint that fails three deliveries in a row is disabled, says why, and gets nothing more; a test that works turns it back on", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("an endpoint that fails three deliveries in a row is disabled, says why, and gets nothing more; a test that works turns it back on", async ({ request }) => {
   const name = unique("disable")
   await receive(request, name, { status: 400 })
   const endpoint = await register(request, receiverUrl(name))
@@ -170,7 +163,6 @@ test("an endpoint that fails three deliveries in a row is disabled, says why, an
   const tested = await json(await request.post(`/v1/webhooks/${endpoint.id}/test`), WebhookTestResult)
   expect(tested.ok).toBe(true)
   expect((await list(request))[0]).toMatchObject({ status: "active", failures: 0, disabledReason: null })
-  await context.close()
 })
 
 test("a workspace has five endpoints at most, one per URL, and cannot touch another's", async ({ browser, baseURL }) => {
@@ -197,9 +189,9 @@ test("a workspace has five endpoints at most, one per URL, and cannot touch anot
 })
 
 for (const [label, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-  test(`Settings > Developer access shows webhooks at ${label}: add, secret once, failure notice, test, confirmed delete`, async ({ browser, baseURL }) => {
+  test(`Settings > Developer access shows webhooks at ${label}: add, secret once, failure notice, test, confirmed delete`, async ({ context, page, request }) => {
     mkdirSync(SHOTS, { recursive: true })
-    const { context, page, request } = await freshUser(browser, baseURL!, viewport)
+    await page.setViewportSize(viewport)
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
     const good = unique("ui-good")
     const bad = unique("ui-bad")
@@ -253,6 +245,5 @@ for (const [label, viewport] of [["1440", { width: 1440, height: 900 }], ["390",
     await trigger.click()
     await confirm.getByRole("button", { name: "Delete", exact: true }).click()
     await expect.poll(async () => (await list(request)).length).toBe(1)
-    await context.close()
   })
 }

@@ -11,7 +11,7 @@
  */
 import { Post } from "../../packages/domain/src/api.ts"
 import { Schema } from "effect"
-import { connectFake, expect, FAKE, fakePosts, freshUser, json, schedule, test, unique, type APIRequestContext } from "../support.ts"
+import { connectFake, expect, FAKE, fakePosts, json, schedule, test, unique, type APIRequestContext } from "../support.ts"
 import { CLIP_MP4, LOCATION_PNG, uploadImage, uploadVideo } from "../fixtures.ts"
 
 const FACTS = { width: 640, height: 360, durationMs: 3000 }
@@ -22,8 +22,7 @@ const modelCalls = async (request: APIRequestContext, assetId: string) =>
   (await json(await request.get(`${FAKE()}/__descriptions`), Schema.Struct({ descriptions: Schema.Array(Schema.Struct({ assetId: Schema.String })) }))).descriptions.filter((d) => d.assetId === assetId).length
 
 // A new user has a workspace of its own, so the image has no stored description from another test.
-test("a draft with an image and no alt text saves and autosaves without the model", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("a draft with an image and no alt text saves and autosaves without the model", async ({ request }) => {
 
   try {
     const image = await uploadImage(request, LOCATION_PNG, "image/png")
@@ -38,12 +37,10 @@ test("a draft with an image and no alt text saves and autosaves without the mode
     expect((await json(saved, Post)).media).toEqual([{ assetId: image.id, alt: "" }])
     expect(await modelCalls(request, image.id)).toBe(before)
   } finally {
-    await context.close()
   }
 })
 
-test("a failing model does not refuse a draft, and a video draft saves without a frame", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("a failing model does not refuse a draft, and a video draft saves without a frame", async ({ request }) => {
   await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
 
   try {
@@ -56,12 +53,10 @@ test("a failing model does not refuse a draft, and a video draft saves without a
     expect((await json(withVideo, Post)).media).toEqual([{ assetId: video.id, alt: "" }])
   } finally {
     await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })
-    await context.close()
   }
 })
 
-test("scheduling still describes missing alt text, and still refuses when the model fails", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("scheduling still describes missing alt text, and still refuses when the model fails", async ({ request }) => {
   const handle = unique("alt-schedule")
 
   try {
@@ -93,6 +88,5 @@ test("scheduling still describes missing alt text, and still refuses when the mo
     await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe(DESCRIBED)
   } finally {
     await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })
-    await context.close()
   }
 })

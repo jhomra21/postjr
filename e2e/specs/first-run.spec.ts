@@ -14,13 +14,13 @@
  */
 import { Schema } from "effect"
 import { Channel } from "../../packages/domain/src/api.ts"
-import { chooseNetwork, connectFake, createPost, expect, freshUser, json, later, schedule, settled, test, type Page } from "../support.ts"
+import { chooseNetwork, connectFake, createPost, expect, json, later, schedule, settled, test, type Page } from "../support.ts"
 
 /** Each step as "done", "now" (the live one) or "later". */
 const state = (page: Page) => page.getByTestId("first-run-step").evaluateAll((items) => items.map((el) => el.getAttribute("data-state")))
 
-test("the steps tick as an account, a post and a scheduled copy arrive, and the card leaves with the third", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("the steps tick as an account, a post and a scheduled copy arrive, and the card leaves with the third", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/agenda")
   const card = page.getByTestId("first-run")
   await expect(card.getByRole("heading", { name: "Welcome aboard." })).toBeVisible()
@@ -68,22 +68,20 @@ test("the steps tick as an account, a post and a scheduled copy arrive, and the 
   await page.reload()
   await expect(page.getByTestId("agenda-row")).toHaveCount(1)
   await expect(card).toHaveCount(0)
-  await context.close()
 })
 
-test("a workspace with an account, a post and a copy never sees the card", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("a workspace with an account, a post and a copy never sees the card", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, "done-already")
   const post = await createPost(request, "Already on its way")
   await schedule(request, post.id, [channel.id], later())
   await page.goto("/agenda")
   await expect(page.getByTestId("agenda-row")).toHaveCount(1)
   await expect(page.getByTestId("first-run")).toHaveCount(0)
-  await context.close()
 })
 
-test("Dismiss hides the card in this browser, and the page says nothing is scheduled", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("Dismiss hides the card in this browser, and the page says nothing is scheduled", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/agenda")
   await page.getByTestId("first-run").getByRole("button", { name: "Dismiss" }).click()
   await expect(page.getByTestId("first-run")).toHaveCount(0)
@@ -91,11 +89,10 @@ test("Dismiss hides the card in this browser, and the page says nothing is sched
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await expect(page.getByText("Nothing scheduled.")).toBeVisible()
   await expect(page.getByTestId("first-run")).toHaveCount(0)
-  await context.close()
 })
 
-test("on a phone the card stacks over its picture and the Sheet fits the screen", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!, { width: 390, height: 844 })
+test("on a phone the card stacks over its picture and the Sheet fits the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/agenda")
   const card = page.getByTestId("first-run")
   await expect(card).toBeVisible()
@@ -111,5 +108,4 @@ test("on a phone the card stacks over its picture and the Sheet fits the screen"
   expect((await sheet.boundingBox())!.x).toBeGreaterThanOrEqual(0)
   await settled(sheet)
   await page.screenshot({ path: test.info().outputPath("phone-add-account.png") })
-  await context.close()
 })

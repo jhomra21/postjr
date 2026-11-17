@@ -16,7 +16,7 @@ import { SQUARE_JPG } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
 import { Post } from "../../packages/domain/src/api.ts"
 import { entries, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
-import { addAccounts, connectFake, createPost, expect, fakePosts, freshUser, json, workspaceState, scheduleAt, test, unique, untilState } from "../support.ts"
+import { addAccounts, connectFake, createPost, expect, fakePosts, json, workspaceState, scheduleAt, test, unique, untilState } from "../support.ts"
 
 const RESULTS = new URL("../results/state-d/", import.meta.url)
 
@@ -189,9 +189,9 @@ test("the composer at 390, empty and filled", async ({ browser, baseURL, request
   await context.close()
 })
 
-test("a Load more that fails says so and Try again reads the page", async ({ browser, baseURL }) => {
+test("a Load more that fails says so and Try again reads the page", async ({ request, page }) => {
   test.setTimeout(180_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   for (let start = 0; start < 205; start += 20) {
     const posts = Array.from({ length: Math.min(20, 205 - start) }, (_, i) => ({ body: `Paged ${start + i}` }))
@@ -213,11 +213,10 @@ test("a Load more that fails says so and Try again reads the page", async ({ bro
   await rail.getByRole("button", { name: "Try again" }).click()
   await expect(rail.getByTestId("draft-row")).toHaveCount(205)
   await expect(rail.getByRole("alert")).toHaveCount(0)
-  await context.close()
 })
 
-test("Enter in the palette waits for the search of the typed text, and a failed search says so instead of No matches", async ({ browser, baseURL }) => {
-  const { context, request, page } = await freshUser(browser, baseURL!)
+test("Enter in the palette waits for the search of the typed text, and a failed search says so instead of No matches", async ({ request, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const post = await createPost(request, "A zebra needle in the stack")
   let mode: "slow" | "fail" = "slow"
 
@@ -249,11 +248,10 @@ test("Enter in the palette waits for the search of the typed text, and a failed 
   await box.fill("nothing like this")
   await expect(page.getByRole("alert")).toContainText("Could not search posts")
   await expect(page.getByText("No matches")).toHaveCount(0)
-  await context.close()
 })
 
-test("Accounts shows what a connect link brought once: a reload does not repeat it", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("Accounts shows what a connect link brought once: a reload does not repeat it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/accounts?error=access_denied")
   await expect(page.getByRole("alert").filter({ hasText: /\S/ }).first()).toBeVisible()
   await expect(page).toHaveURL(/\/accounts$/)
@@ -261,11 +259,10 @@ test("Accounts shows what a connect link brought once: a reload does not repeat 
   await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible()
   await expect(page.getByText("access_denied")).toHaveCount(0)
   await expect(page.getByText(/Sign-in did not finish/)).toHaveCount(0)
-  await context.close()
 })
 
-test("a feed edited elsewhere refuses the save, reloads, and says so", async ({ browser, baseURL }) => {
-  const { context, request, page } = await freshUser(browser, baseURL!)
+test("a feed edited elsewhere refuses the save, reloads, and says so", async ({ request, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const name = unique("conflict")
   const handle = unique("conflict")
   const channel = await connectFake(request, handle)
@@ -284,11 +281,10 @@ test("a feed edited elsewhere refuses the save, reloads, and says so", async ({ 
   await edit.getByRole("button", { name: "Save" }).click()
   await expect(page.getByText("This feed was edited elsewhere")).toBeVisible()
   await expect(row.getByTestId("feed-name")).toHaveText("Edited elsewhere")
-  await context.close()
 })
 
-test("a verification link that was sent can be sent again", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("a verification link that was sent can be sent again", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   let sent = 0
 
   await page.route("**/api/auth/send-verification-email", (route) => {
@@ -302,5 +298,4 @@ test("a verification link that was sent can be sent again", async ({ browser, ba
   await expect(page.getByText("Sent. Open the link in this browser within the hour.")).toBeVisible()
   await page.getByRole("button", { name: "Send again" }).click()
   await expect.poll(() => sent).toBe(2)
-  await context.close()
 })

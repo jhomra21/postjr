@@ -12,7 +12,7 @@
  * - a page loads a payload far larger than what it draws
  */
 import { mkdirSync, writeFileSync } from "node:fs"
-import { expect, test, connectFake, createPost, freshUser, later, pause, schedule, unique, type Page } from "../support.ts"
+import { expect, test, connectFake, createPost, later, pause, schedule, unique, type Page } from "../support.ts"
 
 const RESULTS = new URL("../results/requests/", import.meta.url)
 
@@ -116,9 +116,9 @@ test.describe("requests at 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
   for (const { name, path } of PAGES) {
-    test(`first load of ${path}`, async ({ browser, baseURL }) => {
+    test(`first load of ${path}`, async ({ request, page }) => {
       // Its own workspace: another test's writes send live events that refetch lists, and a refetch is not a duplicate this counts.
-      const { context, request, page } = await freshUser(browser, baseURL!)
+      await page.setViewportSize({ width: 1440, height: 900 })
       await seed(request)
 
       // A fresh context has an empty browser cache: this is a first visit.
@@ -135,12 +135,11 @@ test.describe("requests at 1440", () => {
       await page.goto(path)
       await settle(page)
       await write(`${name}-repeat`, await repeat.stop())
-      await context.close()
     })
   }
 
-  test("moving between the pages", async ({ browser, baseURL }) => {
-    const { context, request, page } = await freshUser(browser, baseURL!)
+  test("moving between the pages", async ({ request, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     await seed(request)
     await page.goto("/calendar")
     await settle(page)
@@ -153,7 +152,6 @@ test.describe("requests at 1440", () => {
     }
 
     await write("navigation", await log.stop())
-    await context.close()
   })
 
   /** What the app asks the API for: reads only, since the sequence below changes nothing. */
@@ -165,9 +163,9 @@ test.describe("requests at 1440", () => {
     await settle(page)
   }
 
-  test("a session reads each thing once while nothing changes", async ({ browser, baseURL }) => {
+  test("a session reads each thing once while nothing changes", async ({ request, page }) => {
     // Its own workspace: other tests' media would show in the lists and are not what this counts.
-    const { context, request, page } = await freshUser(browser, baseURL!)
+    await page.setViewportSize({ width: 1440, height: 900 })
     await seed(request)
     const session = record(page)
     await page.goto("/calendar")
@@ -190,7 +188,6 @@ test.describe("requests at 1440", () => {
     expect(reads.filter((url, i) => reads.indexOf(url) !== i)).toEqual([])
     expect(apiReads(revisited)).toEqual([])
     expect(summary.repeated).toEqual([])
-    await context.close()
   })
 
   test("a live event refetches what it names, and a reconnect refetches everything", async ({ page, request }) => {

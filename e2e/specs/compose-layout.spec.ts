@@ -15,7 +15,7 @@
  * - focusing a field low in a long thread scrolls the stage, so the title slides off the top and the canvas stops short of the bottom
  * - on a phone, pressing a button while typing brings the send bar back mid-press, so a button under it (Add reply) takes the press and never the click
  */
-import { addAccounts, connectFake, createPost, customizeFor, expect, freshUser, workspaceState, postNowButton, scheduleAt, settled, test, unique } from "../support.ts"
+import { addAccounts, connectFake, createPost, customizeFor, expect, workspaceState, postNowButton, scheduleAt, settled, test, unique } from "../support.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
 
 // A different picture: the same bytes upload as the same asset, which the composer attaches once.
@@ -61,9 +61,9 @@ test("typing in a note with six accounts' previews taller than the window leaves
   await page.screenshot({ path: test.info().outputPath("stage-long-thread-1440.png") })
 })
 
-test("on a phone, Add reply works when it sits where the send bar comes back as the reply field loses focus", async ({ browser, baseURL }) => {
+test("on a phone, Add reply works when it sits where the send bar comes back as the reply field loses focus", async ({ request, page }) => {
   // Its own workspace: accounts other specs connect meanwhile reflow the open account menu under the click.
-  const { context, request, page } = await freshUser(browser, baseURL!, { width: 390, height: 844 })
+  await page.setViewportSize({ width: 390, height: 844 })
   const handle = unique("bar")
   await connectFake(request, handle)
   await page.goto("/compose")
@@ -86,7 +86,6 @@ test("on a phone, Add reply works when it sits where the send bar comes back as 
 
   await expect(page.getByTestId("thread-part")).toHaveCount(2)
   await expect(page.locator("#thread-part-1")).toBeFocused()
-  await context.close()
 })
 
 test("a new post and an edit share one composer under a page heading", async ({ page, request }) => {

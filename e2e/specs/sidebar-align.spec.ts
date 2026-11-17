@@ -7,7 +7,7 @@
  * - the toggle leaves the mark's right side or its height in either state, hides behind the mark, or vanishes on hover
  * - the mark sits higher than the page title, or the icon rail leaves the page much farther from its icons than they are from the window's edge
  */
-import { connectFake, expect, freshUser, test, unique } from "../support.ts"
+import { connectFake, expect, test, unique } from "../support.ts"
 
 /** The toggle is outside the column (it sits beside its edge), so it is looked up from the body. */
 const TOGGLE: [name: string, selector: string] = ["toggle", "body button[aria-label='Toggle sidebar'] svg"]
@@ -25,8 +25,8 @@ const ICONS: Array<[name: string, selector: string]> = [
 ]
 
 // A workspace of its own, with a few accounts as a person has: the shared one holds dozens, so its sidebar overflows and scrolls.
-test("every sidebar icon sits on one centre line, and collapsing moves none of them", async ({ browser, baseURL }) => {
-  const { context, request, page } = await freshUser(browser, baseURL!)
+test("every sidebar icon sits on one centre line, and collapsing moves none of them", async ({ request, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   // Four accounts: past three the list folds behind "Accounts · 4", whose chevron is measured too; it is opened, as the owner had it.
   for (const label of ["align-a", "align-b", "align-c", "align-d"]) await connectFake(request, unique(label))
@@ -83,5 +83,4 @@ test("every sidebar icon sits on one centre line, and collapsing moves none of t
   const hovered = await measure()
   expect([hovered.mark!.opacity, hovered.toggle!.opacity]).toEqual([1, 1])
   await page.screenshot({ path: test.info().outputPath("rail.png"), clip: { x: 0, y: 0, width: 260, height: 900 } })
-  await context.close()
 })

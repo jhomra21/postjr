@@ -14,7 +14,7 @@
  *
  * Artifact: route-preload-timings.json (hover to request, click to content, per page, hovered and cold).
  */
-import { connectFake, createPost, expect, freshUser, schedule, test, unique, type Page } from "../support.ts"
+import { connectFake, createPost, expect, schedule, test, unique, type Page } from "../support.ts"
 
 interface Target {
   readonly name: string
@@ -61,8 +61,8 @@ const settle = async (page: Page, from: string) => {
   await page.waitForLoadState("networkidle")
 }
 
-test("hovering a link starts the page's code and list read, and the click adds neither", async ({ browser, baseURL }, testInfo) => {
-  const { context, request, page } = await freshUser(browser, baseURL!)
+test("hovering a link starts the page's code and list read, and the click adds neither", async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, unique("preload"))
   await schedule(request, (await createPost(request, "preload check")).id, [channel.id], Date.now() + 86_400_000)
   const timings: Array<Record<string, number | string | null>> = []
@@ -100,11 +100,10 @@ test("hovering a link starts the page's code and list read, and the click adds n
   }
 
   await testInfo.attach("route-preload-timings.json", { body: JSON.stringify({ hovered: timings }, null, 2), contentType: "application/json" })
-  await context.close()
 })
 
-test("a click with no hover still opens each lazy page, reading its list once", async ({ browser, baseURL }, testInfo) => {
-  const { context, request, page } = await freshUser(browser, baseURL!)
+test("a click with no hover still opens each lazy page, reading its list once", async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await connectFake(request, unique("cold"))
   const timings: Array<Record<string, number | string>> = []
 
@@ -124,11 +123,10 @@ test("a click with no hover still opens each lazy page, reading its list once", 
   }
 
   await testInfo.attach("route-preload-cold.json", { body: JSON.stringify({ cold: timings }, null, 2), contentType: "application/json" })
-  await context.close()
 })
 
-test("every route still opens on a direct load", async ({ browser, baseURL }) => {
-  const { context, request, page } = await freshUser(browser, baseURL!)
+test("every route still opens on a direct load", async ({ request, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const post = await createPost(request, "direct load")
 
   for (const target of TARGETS) {
@@ -142,11 +140,10 @@ test("every route still opens on a direct load", async ({ browser, baseURL }) =>
   await expect(heading(page, /New post/)).toBeVisible()
   await page.goto(`/posts/${post.id}`)
   await expect(page.locator("textarea").first()).toHaveValue("direct load")
-  await context.close()
 })
 
-test("the calendar preload reads the range the page reads, for the week view and ?at=", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("the calendar preload reads the range the page reads, for the week view and ?at=", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await settle(page, "/settings")
   const seen = watch(page)
   const ranges = () => seen.filter((s) => s.url.pathname === "/v1/publications" && s.url.searchParams.has("from")).map((s) => `${s.url.searchParams.get("from")}-${s.url.searchParams.get("to")}`)
@@ -167,11 +164,10 @@ test("the calendar preload reads the range the page reads, for the week view and
   await expect(heading(page, /\w/)).toBeVisible()
   await page.waitForLoadState("networkidle")
   expect(ranges(), "the page reads the range the preload read").toHaveLength(1)
-  await context.close()
 })
 
-test("the palette starts a page's read when its row is highlighted", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("the palette starts a page's read when its row is highlighted", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await settle(page, "/settings")
   const seen = watch(page)
   const history = (s: Seen) => s.url.pathname === "/v1/publications" && state(s.url) === "published,failed,cancelled"
@@ -186,5 +182,4 @@ test("the palette starts a page's read when its row is highlighted", async ({ br
   await expect(heading(page, /^History$/)).toBeVisible()
   await page.waitForLoadState("networkidle")
   expect(seen.filter(history), "opening it adds no second read").toHaveLength(1)
-  await context.close()
 })

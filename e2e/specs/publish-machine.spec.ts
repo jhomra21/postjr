@@ -23,9 +23,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { fixture, uploadImage } from "../fixtures.ts"
 import { connectVia, maintain } from "../oauth.ts"
-import {
-  armedAlarm, connectFake, createPost, expect, FAKE, fakeFor, fakePosts, fakePostsOf, fireAlarm, freshUser, json, later, MINUTE, pause, publication,
-  receiptsFor, schedule, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
+import { armedAlarm, connectFake, createPost, expect, FAKE, fakeFor, fakePosts, fakePostsOf, fireAlarm, json, later, MINUTE, pause, publication, receiptsFor, schedule, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
 
 const HOUR = 60 * MINUTE
 
@@ -288,9 +286,8 @@ test("a delete request and a retry made at the same moment never leave the new c
   await receipt("retry-delete-race", request, ids, handle)
 })
 
-test("each time a thread copy needs review, the owner's webhook hears it", async ({ browser, baseURL }) => {
+test("each time a thread copy needs review, the owner's webhook hears it", async ({ request }) => {
   test.setTimeout(240_000)
-  const { context, request } = await freshUser(browser, baseURL!)
   const handle = unique("hook-x")
   const channelId = await connectVia(request, "x", handle)
   const name = unique("unconfirmed")
@@ -319,7 +316,6 @@ test("each time a thread copy needs review, the owner's webhook hears it", async
   await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
   await expect.poll(async () => (await types()).filter((t) => t === "publication.unconfirmed").length, { timeout: 60_000 }).toBe(2)
   await receipt("webhook-second-unconfirmed", request, [id], handle, { events: await types() })
-  await context.close()
 })
 
 test("a copy that could not be read back is looked at again on its own deadline, with no cron", async ({ request }) => {

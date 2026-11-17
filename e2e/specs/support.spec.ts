@@ -59,10 +59,10 @@ const openDialog = async (page: Page, phone: boolean) => {
 }
 
 for (const [label, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-  test(`a bug report from the account menu at ${label} is stored and mailed to support with the person's address as Reply-To`, async ({ browser, baseURL, request }) => {
+  test(`a bug report from the account menu at ${label} is stored and mailed to support with the person's address as Reply-To`, async ({ page, request }) => {
     mkdirSync(SHOTS, { recursive: true })
-    const { context, request: api, page } = await freshUser(browser, baseURL!, viewport)
-    const me = await json(await api.get("/v1/me"), Me)
+    await page.setViewportSize(viewport)
+    const me = await json(await request.get("/v1/me"), Me)
     const marker = unique("support-marker")
     const message = `The calendar froze ${marker}\nSecond line of the report`
 
@@ -114,12 +114,11 @@ for (const [label, viewport] of [["1440", { width: 1440, height: 900 }], ["390",
     await expect(dialogOf(page).getByLabel("Message")).toHaveValue("")
     await page.keyboard.press("Escape")
     await expect(dialogOf(page)).toBeHidden()
-    await context.close()
   })
 }
 
-test("the command palette opens the same dialog on the kind it names", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("the command palette opens the same dialog on the kind it names", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/")
   await page.getByRole("button", { name: "Search" }).click()
   await page.getByRole("combobox").fill("feedback")
@@ -128,7 +127,6 @@ test("the command palette opens the same dialog on the kind it names", async ({ 
   await expect(dialogOf(page).getByLabel("What is it about?")).toHaveValue("idea")
   await page.keyboard.press("Escape")
   await expect(dialogOf(page)).toBeHidden()
-  await context.close()
 })
 
 test("an empty or blank message is refused by the API", async ({ request }) => {
@@ -139,18 +137,18 @@ test("an empty or blank message is refused by the API", async ({ request }) => {
   expect([400, 422]).toContain((await request.post("/v1/support", { data: { kind: "bug", message: "x".repeat(SUPPORT.messageChars + 1) } })).status())
 })
 
-test("the 11th request in an hour is refused with a readable message, sends no mail, and another person is not affected", async ({ browser, baseURL, request }) => {
-  const { context, request: api, page } = await freshUser(browser, baseURL!)
+test("the 11th request in an hour is refused with a readable message, sends no mail, and another person is not affected", async ({ browser, baseURL, request, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const other = await freshUser(browser, baseURL!)
   const marker = unique("limit-marker")
 
   for (let i = 1; i <= SUPPORT.perHour; i++) {
-    const response = await api.post("/v1/support", { data: { kind: "question", message: `${marker} number ${i}` } })
+    const response = await request.post("/v1/support", { data: { kind: "question", message: `${marker} number ${i}` } })
     expect(response.status(), await response.text()).toBe(200)
     expect((await json(response, Receipt)).id).toMatch(/^[0-9A-Z]{26}$/)
   }
 
-  const refused = await api.post("/v1/support", { data: { kind: "question", message: `${marker} number 11` } })
+  const refused = await request.post("/v1/support", { data: { kind: "question", message: `${marker} number 11` } })
   expect(refused.status()).toBe(429)
   expect((await refused.json()).message).toMatch(/10 requests in the last hour\. Try again in \d+ minutes?\./)
   expect(Number(refused.headers()["retry-after"]), "a 429 names its wait in Retry-After").toBeGreaterThan(0)
@@ -168,19 +166,17 @@ test("the 11th request in an hour is refused with a readable message, sends no m
   expect(await inbox(request, "typed in the dialog")).toHaveLength(0)
   expect((await other.request.post("/v1/support", { data: { kind: "idea", message: `${marker} someone else` } })).status()).toBe(200)
 
-  await context.close()
   await other.context.close()
 })
 
-test("with mail failing the request is still stored and answered 200, and emailed_at stays empty", async ({ browser, baseURL, request }) => {
-  const { context, request: api } = await freshUser(browser, baseURL!)
-  const me = await json(await api.get("/v1/me"), Me)
+test("with mail failing the request is still stored and answered 200, and emailed_at stays empty", async ({ request }) => {
+  const me = await json(await request.get("/v1/me"), Me)
   const marker = unique("mail-down")
 
   await request.post(`${FAKE()}/__smtp`, { data: { refuseAuth: true } })
 
   try {
-    const response = await api.post("/v1/support", { data: { kind: "idea", message: `${marker} please add dark mode`, page: "/settings", context: { build: "test-build", viewport: "1x1" } } })
+    const response = await request.post("/v1/support", { data: { kind: "idea", message: `${marker} please add dark mode`, page: "/settings", context: { build: "test-build", viewport: "1x1" } } })
     expect(response.status()).toBe(200)
     const receipt = await json(response, Receipt)
     const [row] = rows(me.workspaceId)
@@ -191,5 +187,4 @@ test("with mail failing the request is still stored and answered 200, and emaile
     await request.post(`${FAKE()}/__smtp`, { data: { refuseAuth: false } })
   }
 
-  await context.close()
 })

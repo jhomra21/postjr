@@ -10,13 +10,12 @@
  * - the loser leaves the post stuck: a retry from the reloaded post must work
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, expect, FAKE, freshUser, json, later, pause, test, unique, type APIRequestContext } from "../support.ts"
+import { connectFake, expect, FAKE, json, later, pause, test, unique, type APIRequestContext } from "../support.ts"
 import { LOCATION_PNG, SQUARE_JPG, uploadImage } from "../fixtures.ts"
 
 const slowModel = (request: APIRequestContext, describeDelayMs: number) => request.post(`${FAKE()}/__mode`, { data: { describeDelayMs } })
 
-test("a save that waits for the model loses to a schedule that committed meanwhile", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("a save that waits for the model loses to a schedule that committed meanwhile", async ({ request }) => {
 
   try {
     const [a, b] = [await connectFake(request, unique("fence-a")), await connectFake(request, unique("fence-b"))]
@@ -46,12 +45,10 @@ test("a save that waits for the model loses to a schedule that committed meanwhi
     const again = await request.patch(`/v1/posts/${draft.id}`, { data: { body: "Edited text", media: [{ assetId: second.id }], expectedRevision: shown.revision } })
     expect(again.status(), await again.text()).toBe(200)
   } finally {
-    await context.close()
   }
 })
 
-test("a schedule that waits for the model loses to a cancel that committed meanwhile", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("a schedule that waits for the model loses to a cancel that committed meanwhile", async ({ request }) => {
 
   try {
     const channel = await connectFake(request, unique("fence-cancel"))
@@ -75,6 +72,5 @@ test("a schedule that waits for the model loses to a cancel that committed meanw
     const again = await request.post(`/v1/posts/${draft.id}/schedule`, { data: { channelIds: [channel.id], dueAt: later() } })
     expect(again.status(), await again.text()).toBe(200)
   } finally {
-    await context.close()
   }
 })

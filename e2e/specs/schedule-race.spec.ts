@@ -9,11 +9,10 @@
  * - the loser leaves the post unschedulable: a retry after reloading must publish the new text
  */
 import { Media, Post } from "../../packages/domain/src/api.ts"
-import { connectFake, describeArrived, expect, fakePosts, freshUser, holdDescribe, json, releaseDescribe, test, unique } from "../support.ts"
+import { connectFake, describeArrived, expect, fakePosts, holdDescribe, json, releaseDescribe, test, unique } from "../support.ts"
 import { LOCATION_PNG } from "../fixtures.ts"
 
-test("a schedule that loses a race to a save answers 409 and never publishes the old text", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("a schedule that loses a race to a save answers 409 and never publishes the old text", async ({ request }) => {
   const handle = unique("race")
 
   try {
@@ -52,6 +51,5 @@ test("a schedule that loses a race to a save answers 409 and never publishes the
     expect(again.status(), await again.text()).toBe(200)
     await expect.poll(async () => (await fakePosts(request, handle)).map((p) => p.text)).toEqual(["Edited text"])
   } finally {
-    await context.close()
   }
 })

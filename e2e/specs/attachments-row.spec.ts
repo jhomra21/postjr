@@ -11,7 +11,7 @@
  * - four images attached switch Attach off, so a note cannot be added either
  */
 import { mkdir } from "node:fs/promises"
-import { addAccounts, connectFake, describeArrived, designShot, expect, freshUser, holdDescribe, json, releaseDescribe, test, unique } from "../support.ts"
+import { addAccounts, connectFake, describeArrived, designShot, expect, holdDescribe, json, releaseDescribe, test, unique } from "../support.ts"
 import { SQUARE_JPG, LANDSCAPE_PNG, LOCATION_JPG, TALL_JPG, uploadImage } from "../fixtures.ts"
 import { createPost } from "../support.ts"
 import { Post } from "../../packages/domain/src/api.ts"
@@ -167,9 +167,9 @@ test("a failed description shows on the badge, and Retry in the editor asks agai
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
 })
 
-test("an uploading image shows its describing badge without opening the editor", async ({ browser, baseURL }) => {
+test("an uploading image shows its describing badge without opening the editor", async ({ page, request }) => {
   // A workspace of its own: one that already has this image reuses its description and asks the model for none.
-  const { context, page, request } = await freshUser(browser, baseURL!, { width: 1280, height: 720 })
+  await page.setViewportSize({ width: 1280, height: 720 })
   const handle = unique("attachment-describing")
   await connectFake(request, handle)
   // Hold the model until the badge is captured; a fixed delay can expire on a busy worker.
@@ -189,6 +189,5 @@ test("an uploading image shows its describing badge without opening the editor",
   } finally {
     await releaseDescribe(request, hold)
     await holdDescribe(request, "")
-    await context.close()
   }
 })

@@ -18,7 +18,7 @@
 import type { APIResponse } from "@playwright/test"
 import { Schema } from "effect"
 import { BulkCreateResult, Post, Publication } from "../../packages/domain/src/api.ts"
-import { clonePosts, connectFake, createPost, expect, freshUser, json, later, quietEvents, test, unique, untilState, type APIRequestContext, type Page } from "../support.ts"
+import { clonePosts, connectFake, createPost, expect, json, later, quietEvents, test, unique, untilState, type APIRequestContext, type Page } from "../support.ts"
 
 const NEXT = "x-next-cursor"
 
@@ -58,9 +58,8 @@ const edit = async (request: APIRequestContext, id: string, body: string) => {
   expect(response.ok(), await response.text()).toBe(true)
 }
 
-test("a cursor pages posts in a stable order and a row edited between pages is neither repeated nor drops a neighbour", async ({ browser, baseURL }) => {
+test("a cursor pages posts in a stable order and a row edited between pages is neither repeated nor drops a neighbour", async ({ request }) => {
   test.setTimeout(120_000)
-  const { context, request } = await freshUser(browser, baseURL!)
   const all = await postsIn(request, 45, "Paged")
 
   const whole = await readPages(request, "/v1/posts", Schema.Array(Post), 20)
@@ -96,12 +95,10 @@ test("a cursor pages posts in a stable order and a row edited between pages is n
   expect((await request.get("/v1/posts?cursor=not-a-cursor")).status()).toBe(400)
   expect((await request.get(`/v1/posts?cursor=${encodeURIComponent(btoa("1:a b"))}`)).status()).toBe(400)
 
-  await context.close()
 })
 
-test("a cursor pages copies that share a due time, each once", async ({ browser, baseURL }) => {
+test("a cursor pages copies that share a due time, each once", async ({ request }) => {
   test.setTimeout(120_000)
-  const { context, request } = await freshUser(browser, baseURL!)
   const channel = await connectFake(request, unique("paging"))
   const dueAt = later(240)
   const ids: Array<string> = []
@@ -118,11 +115,9 @@ test("a cursor pages copies that share a due time, each once", async ({ browser,
   expect(rows.map((r) => r.id)).toEqual(ids.toSorted().toReversed())
   expect(pages.at(-1)!.next).toBeUndefined()
   expect((await request.get("/v1/publications?cursor=nope")).status()).toBe(400)
-  await context.close()
 })
 
-test("posts search ignores case, keeps to the limit and answers nothing for a miss", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("posts search ignores case, keeps to the limit and answers nothing for a miss", async ({ request }) => {
 
   for (let n = 0; n < 12; n += 1) await createPost(request, `Mixed CASE Needle ${n}`)
   await createPost(request, "Something else")
@@ -131,7 +126,6 @@ test("posts search ignores case, keeps to the limit and answers nothing for a mi
   expect(found.every((p) => p.body.includes("Needle"))).toBe(true)
   expect(await json(await request.get("/v1/posts?q=NOTHING%20LIKE%20THIS"), Schema.Array(Post))).toHaveLength(0)
   expect((await request.get(`/v1/posts?q=${"x".repeat(101)}`)).status()).toBe(400)
-  await context.close()
 })
 
 /** Collects the post list reads the page sends from now on. */
@@ -147,9 +141,9 @@ const postReads = (page: Page) => {
   return reads
 }
 
-test("Load more reads one page after the cursor, and a row edited during it shows once after the list refreshes", async ({ browser, baseURL }) => {
+test("Load more reads one page after the cursor, and a row edited during it shows once after the list refreshes", async ({ request, page }) => {
   test.setTimeout(180_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
   const ids = await postsIn(request, 205, "Rail row")
 
   // Refreshes come only when the test asks for one.
@@ -186,12 +180,11 @@ test("Load more reads one page after the cursor, and a row edited during it show
   await expect(rail.getByTestId("draft-row").first()).toHaveAttribute("data-post", oldest)
   await expect(rail.getByRole("button", { name: "Load more" })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath("rail-after-refresh.png") })
-  await context.close()
 })
 
-test("the palette asks the server for one bounded search, only once something is typed, and cancels it on close", async ({ browser, baseURL }) => {
+test("the palette asks the server for one bounded search, only once something is typed, and cancels it on close", async ({ request, page }) => {
   test.setTimeout(120_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
   await connectFake(request, unique("palette"))
   await postsIn(request, 30, "Palette filler")
   await createPost(request, "A zebra needle in the stack")
@@ -233,12 +226,11 @@ test("the palette asks the server for one bounded search, only once something is
   await expect(box).toHaveCount(0)
   await expect.poll(() => aborted).toContain("slow search")
   await page.screenshot({ path: test.info().outputPath("palette-search.png") })
-  await context.close()
 })
 
-test("the Agenda's first-run steps and its drafts each read the posts list in their own shape", async ({ browser, baseURL }) => {
+test("the Agenda's first-run steps and its drafts each read the posts list in their own shape", async ({ request, page }) => {
   test.setTimeout(120_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
   await connectFake(request, unique("first-run"))
   await createPost(request, "Draft beside the first-run steps")
   const errors: Array<Error> = []
@@ -251,12 +243,11 @@ test("the Agenda's first-run steps and its drafts each read the posts list in th
   await expect(page.getByTestId("draft")).toHaveCount(1)
   await expect(page.getByTestId("draft")).toContainText("Draft beside the first-run steps")
   expect(errors).toEqual([])
-  await context.close()
 })
 
-test("Delete account counts every published copy, not only the first page the Agenda reads", async ({ browser, baseURL }) => {
+test("Delete account counts every published copy, not only the first page the Agenda reads", async ({ request, page }) => {
   test.setTimeout(240_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, unique("published"))
 
   // Without a due time a post is published now, through the fake network. The first goes that way; the rest are copies of it, published as it is.
@@ -275,12 +266,11 @@ test("Delete account counts every published copy, not only the first page the Ag
   await page.getByRole("button", { name: "Delete account" }).click()
   await expect(page.getByText("205 posts you published are still on the networks")).toBeVisible()
   expect(errors).toEqual([])
-  await context.close()
 })
 
-test("a post saved while Load more is in flight shows once, and Load more still continues from the refreshed list", async ({ browser, baseURL }) => {
+test("a post saved while Load more is in flight shows once, and Load more still continues from the refreshed list", async ({ request, page }) => {
   test.setTimeout(180_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
   const [first] = await postsIn(request, 1, "Held read")
   const ids = [first!, ...clonePosts({ template: first!, count: 204, prefix: "Held read", from: 1 }).posts]
 
@@ -326,16 +316,13 @@ test("a post saved while Load more is in flight shows once, and Load more still 
   const shown = await rail.getByTestId("draft-row").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-post")))
   expect(shown).toHaveLength(206)
   expect(new Set(shown)).toEqual(new Set([newest.id, ...ids]))
-  await context.close()
 })
 
-test("posts search folds ASCII case in the query and the text alike, so a non-ASCII word is found as typed", async ({ browser, baseURL }) => {
-  const { context, request } = await freshUser(browser, baseURL!)
+test("posts search folds ASCII case in the query and the text alike, so a non-ASCII word is found as typed", async ({ request }) => {
   const accented = await createPost(request, "ÉCOLE")
   const plain = await createPost(request, "Hello")
   const found = async (q: string) => (await json(await request.get(`/v1/posts?q=${encodeURIComponent(q)}`), Schema.Array(Post))).map((p) => p.id)
 
   expect(await found("ÉCOLE")).toEqual([accented.id])
   expect(await found("hello")).toEqual([plain.id])
-  await context.close()
 })

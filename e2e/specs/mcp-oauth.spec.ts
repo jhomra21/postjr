@@ -189,130 +189,122 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
   }
 })
 
-test("Settings distinguishes duplicate agent grants and revokes only unused apps", async ({ browser, baseURL }) => {
-  const fresh = await freshUser(browser, baseURL!)
+test("Settings distinguishes duplicate agent grants and revokes only unused apps", async ({ page, baseURL }) => {
+  const name = unique("Codex")
+  const used = await sdkFlow(baseURL!, name)
+  const usedTokens = await exchange(page, used)
+  expect((await mcpRequest(page.request, usedTokens.access_token)).status()).toBe(200)
 
-  try {
-    const page = fresh.page
-    const name = unique("Codex")
-    const used = await sdkFlow(baseURL!, name)
-    const usedTokens = await exchange(page, used)
-    expect((await mcpRequest(page.request, usedTokens.access_token)).status()).toBe(200)
+  const oldName = unique("Factory Droid")
+  const old = await sdkFlow(baseURL!, oldName)
+  const oldTokens = await exchange(page, old)
+  expect(oldTokens.access_token).toBeTruthy()
+  localState("age-consent-tokens", undefined, [oldName])
 
-    const oldName = unique("Factory Droid")
-    const old = await sdkFlow(baseURL!, oldName)
-    const oldTokens = await exchange(page, old)
-    expect(oldTokens.access_token).toBeTruthy()
-    localState("age-consent-tokens", undefined, [oldName])
+  const neverUsed = await sdkFlow(baseURL!, name)
+  await consent(page, neverUsed.authorize)
 
-    const neverUsed = await sdkFlow(baseURL!, name)
-    await consent(page, neverUsed.authorize)
+  // The unused approvals have no token rows. Age only those rows so this test
+  // covers the real 24-hour eligibility threshold without waiting a day.
+  localState("age-unused-consents")
 
-    // The unused approvals have no token rows. Age only those rows so this test
-    // covers the real 24-hour eligibility threshold without waiting a day.
-    localState("age-unused-consents")
+  const clientRequests: Array<string> = []
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname
 
-    const clientRequests: Array<string> = []
-    page.on("request", (request) => {
-      const path = new URL(request.url()).pathname
+    if (path.includes("oauth2/get-consents") || path.includes("oauth2/public-client")) clientRequests.push(path)
+  })
 
-      if (path.includes("oauth2/get-consents") || path.includes("oauth2/public-client")) clientRequests.push(path)
-    })
+  const responsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/connected-agents")
+  const keysResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/api-keys")
+  const webhooksResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/webhooks")
+  let releaseWebhooks!: () => void
+  const slowWebhooks = new Promise<void>((resolve) => { releaseWebhooks = resolve })
 
-    const responsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/connected-agents")
-    const keysResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/api-keys")
-    const webhooksResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/webhooks")
-    let releaseWebhooks!: () => void
-    const slowWebhooks = new Promise<void>((resolve) => { releaseWebhooks = resolve })
+  await page.route("**/v1/webhooks", async (route) => {
+    await slowWebhooks
+    await route.continue()
+  })
 
-    await page.route("**/v1/webhooks", async (route) => {
-      await slowWebhooks
-      await route.continue()
-    })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const started = Date.now()
+  await page.goto("/settings?section=developer")
+  const response = await responsePromise
+  await keysResponse
+  await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Connected agent apps" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Connected agent apps" }).getByTestId("connected-agent")).toHaveCount(3)
+  await expect(page.getByRole("heading", { name: "Webhooks" })).toBeHidden()
 
-    await page.setViewportSize({ width: 1440, height: 1000 })
-    const started = Date.now()
-    await page.goto("/settings?section=developer")
-    const response = await responsePromise
-    await keysResponse
-    await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible()
-    await expect(page.getByRole("region", { name: "Connected agent apps" })).toBeVisible()
-    await expect(page.getByRole("region", { name: "Connected agent apps" }).getByTestId("connected-agent")).toHaveCount(3)
-    await expect(page.getByRole("heading", { name: "Webhooks" })).toBeHidden()
+  releaseWebhooks()
+  await webhooksResponse
+  const agents = Schema.decodeUnknownSync(ConnectedAgents)(await response.json())
+  await expect(page.getByRole("region", { name: "Connected agent apps" }).getByTestId("connected-agent")).toHaveCount(3)
+  await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Webhooks" })).toBeVisible()
+  const elapsed = Date.now() - started
 
-    releaseWebhooks()
-    await webhooksResponse
-    const agents = Schema.decodeUnknownSync(ConnectedAgents)(await response.json())
-    await expect(page.getByRole("region", { name: "Connected agent apps" }).getByTestId("connected-agent")).toHaveCount(3)
-    await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible()
-    await expect(page.getByRole("heading", { name: "Webhooks" })).toBeVisible()
-    const elapsed = Date.now() - started
+  // SAFETY: one fresh grant is used, a second client's issued tokens are aged 31 days, and one grant has no tokens; sorted time values are checked below.
+  expect(agents).toHaveLength(3)
+  expect(agents.filter((agent) => agent.name === name)).toHaveLength(2)
+  expect(agents.filter((agent) => agent.name === oldName)).toHaveLength(1)
+  expect(agents[0]!.lastUsedAt).toBeGreaterThan(Date.now() - 60_000)
+  expect(agents[1]!.lastUsedAt).toBeLessThan(Date.now() - 30 * 24 * 60 * 60 * 1000)
+  expect(agents[2]!.lastUsedAt).toBeNull()
+  expect(clientRequests).toEqual([])
 
-    // SAFETY: one fresh grant is used, a second client's issued tokens are aged 31 days, and one grant has no tokens; sorted time values are checked below.
-    expect(agents).toHaveLength(3)
-    expect(agents.filter((agent) => agent.name === name)).toHaveLength(2)
-    expect(agents.filter((agent) => agent.name === oldName)).toHaveLength(1)
-    expect(agents[0]!.lastUsedAt).toBeGreaterThan(Date.now() - 60_000)
-    expect(agents[1]!.lastUsedAt).toBeLessThan(Date.now() - 30 * 24 * 60 * 60 * 1000)
-    expect(agents[2]!.lastUsedAt).toBeNull()
-    expect(clientRequests).toEqual([])
+  const queryPlan = Schema.decodeUnknownSync(QueryPlan)(JSON.parse(localState("explain-connected-agents")))
+  const planText = queryPlan.map((step) => step.detail).join("\n")
+  expect(planText).toContain("oauthConsent_userId_idx")
+  expect(planText).toContain("oauthAccessToken_clientId_idx")
+  expect(planText).toContain("oauthRefreshToken_clientId_idx")
+  expect(planText).toContain("sqlite_autoindex_oauthClient_2")
 
-    const queryPlan = Schema.decodeUnknownSync(QueryPlan)(JSON.parse(localState("explain-connected-agents")))
-    const planText = queryPlan.map((step) => step.detail).join("\n")
-    expect(planText).toContain("oauthConsent_userId_idx")
-    expect(planText).toContain("oauthAccessToken_clientId_idx")
-    expect(planText).toContain("oauthRefreshToken_clientId_idx")
-    expect(planText).toContain("sqlite_autoindex_oauthClient_2")
+  const section = page.getByRole("region", { name: "Connected agent apps" })
 
-    const section = page.getByRole("region", { name: "Connected agent apps" })
+  for (const agent of agents) {
+    const row = section.locator(`[data-agent-id="${agent.id}"]`)
 
-    for (const agent of agents) {
-      const row = section.locator(`[data-agent-id="${agent.id}"]`)
-
-      await expect(row).toContainText(`Approved ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(agent.approvedAt)}`)
-      await expect(row).toContainText(agent.lastUsedAt === null ? "Never used" : "Last used")
-      await expect(row).toContainText("1.2")
-      await expect(row).toContainText("agent.example")
-    }
-
-    await expect(section.getByRole("button", { name: "Revoke 2 unused" })).toBeVisible()
-
-    await designShot(page, "mcp-oauth-agent-grants", "settings-1440.png", true)
-
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.reload()
-    await expect(section.getByTestId("connected-agent")).toHaveCount(3)
-
-    await designShot(page, "mcp-oauth-agent-grants", "settings-390.png", true)
-
-    await section.getByRole("button", { name: "Revoke 2 unused" }).click()
-    const confirmation = page.getByRole("alertdialog")
-
-    await expect(confirmation.locator("li")).toHaveCount(2)
-    await confirmation.getByRole("button", { name: "Revoke 2", exact: true }).click()
-    await expect(section.getByTestId("connected-agent")).toHaveCount(1)
-    expect((await mcpRequest(page.request, usedTokens.access_token)).status()).toBe(200)
-
-    const remaining = agents[0]!
-    const row = section.locator(`[data-agent-id="${remaining.id}"]`)
-    const ariaName = await row.getByRole("button", { name: /^Revoke / }).getAttribute("aria-label")
-
-    expect(ariaName).toContain("Approved")
-    expect(ariaName).toContain("Last used")
-    await row.getByRole("button", { name: /^Revoke / }).click()
-    await expect(section.getByTestId("connected-agent")).toHaveCount(0)
-    expect((await mcpRequest(page.request, usedTokens.access_token)).status()).toBe(401)
-
-    await test.info().attach("agent-grants-timing.json", { body: JSON.stringify({ developerCardsVisibleMs: elapsed }), contentType: "application/json" })
-  } finally {
-    await fresh.context.close()
+    await expect(row).toContainText(`Approved ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(agent.approvedAt)}`)
+    await expect(row).toContainText(agent.lastUsedAt === null ? "Never used" : "Last used")
+    await expect(row).toContainText("1.2")
+    await expect(row).toContainText("agent.example")
   }
+
+  await expect(section.getByRole("button", { name: "Revoke 2 unused" })).toBeVisible()
+
+  await designShot(page, "mcp-oauth-agent-grants", "settings-1440.png", true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await expect(section.getByTestId("connected-agent")).toHaveCount(3)
+
+  await designShot(page, "mcp-oauth-agent-grants", "settings-390.png", true)
+
+  await section.getByRole("button", { name: "Revoke 2 unused" }).click()
+  const confirmation = page.getByRole("alertdialog")
+
+  await expect(confirmation.locator("li")).toHaveCount(2)
+  await confirmation.getByRole("button", { name: "Revoke 2", exact: true }).click()
+  await expect(section.getByTestId("connected-agent")).toHaveCount(1)
+  expect((await mcpRequest(page.request, usedTokens.access_token)).status()).toBe(200)
+
+  const remaining = agents[0]!
+  const row = section.locator(`[data-agent-id="${remaining.id}"]`)
+  const ariaName = await row.getByRole("button", { name: /^Revoke / }).getAttribute("aria-label")
+
+  expect(ariaName).toContain("Approved")
+  expect(ariaName).toContain("Last used")
+  await row.getByRole("button", { name: /^Revoke / }).click()
+  await expect(section.getByTestId("connected-agent")).toHaveCount(0)
+  expect((await mcpRequest(page.request, usedTokens.access_token)).status()).toBe(401)
+
+  await test.info().attach("agent-grants-timing.json", { body: JSON.stringify({ developerCardsVisibleMs: elapsed }), contentType: "application/json" })
 })
 
-test("OAuth refresh remains usable after its browser session is deleted", async ({ browser, playwright, baseURL }) => {
-  const fresh = await freshUser(browser, baseURL!)
+test("OAuth refresh remains usable after its browser session is deleted", async ({ page, playwright, baseURL }) => {
   const flow = await sdkFlow(baseURL!, unique("offline-session"))
-  const tokens = await exchange(fresh.page, flow)
+  const tokens = await exchange(page, flow)
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
 
   try {
@@ -333,25 +325,22 @@ test("OAuth refresh remains usable after its browser session is deleted", async 
     expect(body).toContain("create_post")
   } finally {
     await anonymous.dispose()
-    await fresh.context.close()
   }
 })
 
-test("OAuth revoke-all-sessions also revokes offline grants", async ({ browser, playwright, baseURL }) => {
-  const fresh = await freshUser(browser, baseURL!)
+test("OAuth revoke-all-sessions also revokes offline grants", async ({ page, request, playwright, baseURL }) => {
   const flow = await sdkFlow(baseURL!, unique("revoke-sessions"))
-  const tokens = await exchange(fresh.page, flow)
+  const tokens = await exchange(page, flow)
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
 
   try {
-    const revoked = await fresh.request.post("/api/auth/revoke-sessions", { data: {}, headers: { origin: baseURL! } })
+    const revoked = await request.post("/api/auth/revoke-sessions", { data: {}, headers: { origin: baseURL! } })
     expect(revoked.ok(), await revoked.text()).toBe(true)
     expect((await mcpRequest(anonymous, tokens.access_token)).status()).toBe(401)
     const refresh = await anonymous.post("/api/auth/oauth2/token", { form: { grant_type: "refresh_token", client_id: flow.client().client_id, refresh_token: tokens.refresh_token!, resource: `${baseURL}/mcp` } })
     expect(refresh.status()).toBe(400)
   } finally {
     await anonymous.dispose()
-    await fresh.context.close()
   }
 })
 

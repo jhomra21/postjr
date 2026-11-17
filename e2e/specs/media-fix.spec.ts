@@ -9,16 +9,16 @@
  * - "Use for all accounts" leaves the video on the account only
  * - the phone preview has no way to add the media
  */
-import { addAccounts, expect, freshUser, test, unique, type Page } from "../support.ts"
+import { addAccounts, expect, test, unique, type Page } from "../support.ts"
 import { CLIP_MP4 } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
 
 const previewFor = (page: Page, channelId: string) => page.getByTestId(`preview-${channelId}`)
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-  test(`Add image or video from a TikTok preview attaches it to TikTok only, and Use for all accounts shares it at ${viewport.width}`, async ({ browser, baseURL }) => {
+  test(`Add image or video from a TikTok preview attaches it to TikTok only, and Use for all accounts shares it at ${viewport.width}`, async ({ request, page }) => {
     // Its own workspace: the picker lists every account the others made, and the one this test picks can sit far down it.
-    const { context, request, page } = await freshUser(browser, baseURL!)
+    await page.setViewportSize({ width: 1440, height: 900 })
     const x = unique("fix-x")
     const tt = unique("fix-tt")
     const xId = await connectVia(request, "x", x)
@@ -49,12 +49,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(tiktok.getByRole("button", { name: "Use for all accounts" })).toHaveCount(0)
     await expect(page.getByTestId(`variant-${ttId}`)).toContainText("Posts the shared text and media.")
     await expect(previewFor(page, xId).locator("video")).toHaveCount(1)
-    await context.close()
   })
 }
 
-test("the composer's problem list offers Add image or video too", async ({ browser, baseURL }) => {
-  const { context, request, page } = await freshUser(browser, baseURL!)
+test("the composer's problem list offers Add image or video too", async ({ request, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const tt = unique("fix-list")
   await connectVia(request, "tiktok", tt)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -67,5 +66,4 @@ test("the composer's problem list offers Add image or video too", async ({ brows
   await issues.getByRole("button", { name: "Add image or video" }).click()
   await (await chooser).setFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP_MP4 })
   await expect(issues.getByText("TikTok needs an image or a video.")).toHaveCount(0)
-  await context.close()
 })

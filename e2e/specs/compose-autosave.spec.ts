@@ -31,7 +31,7 @@
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, customizeFor, connectFake, createPost, expect, freshUser, json, workspaceState, pause, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, customizeFor, connectFake, createPost, expect, json, workspaceState, pause, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 const saved = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
@@ -336,9 +336,9 @@ test("opening a draft from the rail while a save is in flight and another edit w
   expect((await saved(request, mine.id)).body).toBe(`${marker} mine, third`)
 })
 
-test("an autosave refetches the drafts list, and no other list or the open post", async ({ browser, baseURL }) => {
+test("an autosave refetches the drafts list, and no other list or the open post", async ({ page, request }) => {
   // Its own workspace: live events from other tests' publications in the shared one refetch every list.
-  const { context, page, request } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
   const draft = await createPost(request, unique("Quiet save"))
   await page.goto(`/posts/${draft.id}`)
   const text = page.getByLabel("Text", { exact: true })
@@ -357,7 +357,6 @@ test("an autosave refetches the drafts list, and no other list or the open post"
   // Negative: nothing else is read in the 500 ms after the save.
   await page.waitForTimeout(500)
   expect(reads).toEqual(["/v1/posts"])
-  await context.close()
 })
 
 test("a draft autosaved, left and reopened at once shows what was saved, and keeps saving", async ({ page, request }) => {

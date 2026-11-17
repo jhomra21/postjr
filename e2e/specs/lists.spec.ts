@@ -17,7 +17,7 @@
 import type { APIResponse } from "@playwright/test"
 import { Schema } from "effect"
 import { BulkCreateResult, Post } from "../../packages/domain/src/api.ts"
-import { clonePosts, connectFake, createPost, expect, freshUser, json, later, MINUTE, quietEvents, test, unique, type APIRequestContext } from "../support.ts"
+import { clonePosts, connectFake, createPost, expect, json, later, MINUTE, quietEvents, test, unique, type APIRequestContext } from "../support.ts"
 
 /** Schedules `count` posts, one minute apart from `first`, in bulk requests of up to 20; answers their ids. */
 const scheduleMany = async (request: APIRequestContext, channelId: string, count: number, first: number, prefix: string) => {
@@ -40,9 +40,9 @@ const scheduleCopies = async (request: APIRequestContext, channelId: string, cou
   return [template!, ...copies.posts]
 }
 
-test("the Agenda lists the nearest departure and every draft with more than 200 posts scheduled", async ({ browser, baseURL }) => {
+test("the Agenda lists the nearest departure and every draft with more than 200 posts scheduled", async ({ request, page }) => {
   test.setTimeout(180_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, unique("lists"))
   const drafts = await Promise.all([1, 2, 3].map((n) => createPost(request, `Old draft ${n}`)))
   await scheduleCopies(request, channel.id, 210, later(600), "Far copy")
@@ -73,12 +73,11 @@ test("the Agenda lists the nearest departure and every draft with more than 200 
   await expect(rail.getByTestId("draft-row")).toHaveCount(3)
   await expect(rail.locator(`[data-post="${drafts[0]!.id}"]`)).toBeVisible()
   await expect(rail.getByRole("button", { name: "Load more" })).toHaveCount(0)
-  await context.close()
 })
 
-test("History pages past 200 copies with Load more", async ({ browser, baseURL }) => {
+test("History pages past 200 copies with Load more", async ({ request, page }) => {
   test.setTimeout(180_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, unique("history-pages"))
   const [earliest] = await scheduleMany(request, channel.id, 1, later(60), "Earliest copy")
   // The copies are written already cancelled: cancelling 205 through the API costs minutes and the test reads them, it does not cancel them.
@@ -97,12 +96,11 @@ test("History pages past 200 copies with Load more", async ({ browser, baseURL }
   await expect(page.getByText("Earliest copy 0")).toBeVisible()
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath("history-over-200.png") })
-  await context.close()
 })
 
-test("Load more shows a draft that moved to the top after the first page was read", async ({ browser, baseURL }) => {
+test("Load more shows a draft that moved to the top after the first page was read", async ({ request, page }) => {
   test.setTimeout(180_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   // The first draft is the oldest, and the copies sort after it.
   const zebra = await createPost(request, "Zebra needle")
@@ -137,12 +135,11 @@ test("Load more shows a draft that moved to the top after the first page was rea
   await page.keyboard.press("Control+k")
   await page.getByRole("combobox", { name: "Search commands, posts and accounts" }).fill("zebra needle")
   await expect(page.getByRole("option", { name: /Zebra needle/ })).toBeVisible()
-  await context.close()
 })
 
-test("the Agenda lists every copy when one leaves the first 500-row read before the second", async ({ browser, baseURL }) => {
+test("the Agenda lists every copy when one leaves the first 500-row read before the second", async ({ request, page }) => {
   test.setTimeout(240_000)
-  const { context, request, page } = await freshUser(browser, baseURL!)
+  await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, unique("agenda-shift"))
   const ids = await scheduleCopies(request, channel.id, 510, later(600), "Shift copy")
 
@@ -174,7 +171,6 @@ test("the Agenda lists every copy when one leaves the first 500-row read before 
   await expect(page.locator(`[data-testid=agenda-row][data-post="${ids[9]}"]`)).toBeVisible()
   await expect(page.locator(`[data-testid=agenda-row][data-post="${ids[0]}"]`)).toBeVisible()
   expect(secondReads).toBeGreaterThan(0)
-  await context.close()
 })
 
 

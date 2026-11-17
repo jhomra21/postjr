@@ -16,7 +16,7 @@
  */
 import { Schema } from "effect"
 import { Channel, Group } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, expect, fakeFor, freshUser, json, later, publication, schedule, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { connectFake, createPost, expect, fakeFor, json, later, publication, schedule, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
 import { connectVia } from "../oauth.ts"
 import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
 
@@ -62,8 +62,8 @@ const menuOf = async (page: Page, handle: string) => {
   return page.getByRole("dialog", { name: `Actions for ${handle}` })
 }
 
-test("Add account opens on the networks, connects the test network and closes; the next opening starts at the list", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("Add account opens on the networks, connects the test network and closes; the next opening starts at the list", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/accounts")
   await expect(page.getByText("No accounts yet.")).toBeVisible()
   await page.getByRole("button", { name: "Add account" }).click()
@@ -99,11 +99,10 @@ test("Add account opens on the networks, connects the test network and closes; t
   await page.getByRole("button", { name: "Add account" }).click()
   await sheet.getByRole("button", { name: "X", exact: true }).click()
   await expect(page.getByLabel("X handle")).toBeVisible()
-  await context.close()
 })
 
-test("Reconnect is the card's button only for an account that needs it; a healthy account reconnects from its menu", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("Reconnect is the card's button only for an account that needs it; a healthy account reconnects from its menu", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const { healthy, aging } = await scenario(request)
   await page.goto("/accounts")
   await expect(page.getByTestId("channel")).toHaveCount(3)
@@ -124,11 +123,10 @@ test("Reconnect is the card's button only for an account that needs it; a health
   const brokenMenu = await menuOf(page, aging)
   await expect(brokenMenu.getByRole("button")).toHaveText(["Check", "Disconnect"])
   await page.screenshot({ path: test.info().outputPath("accounts.png"), fullPage: true })
-  await context.close()
 })
 
-test("Disconnect names the copies it will cancel, and only this account's scheduled ones", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("Disconnect names the copies it will cancel, and only this account's scheduled ones", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const [mine, other, idle] = [unique("dis-a"), unique("dis-b"), unique("dis-c")]
   const [a, b] = [(await connectFake(request, mine)).id, (await connectFake(request, other)).id]
   await connectFake(request, idle)
@@ -171,11 +169,10 @@ test("Disconnect names the copies it will cancel, and only this account's schedu
   await expect(quiet.getByTestId("cancelled-copy")).toHaveCount(0)
   await quiet.getByRole("button", { name: "Keep" }).click()
   await expect(row(page, idle)).toBeVisible()
-  await context.close()
 })
 
-test("a group is a card: members, Edit members and the Offered switch save, and Delete removes it", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("a group is a card: members, Edit members and the Offered switch save, and Delete removes it", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const { fakeHandle, healthy, aging } = await scenario(request)
   await page.goto("/accounts")
   const groups = page.getByRole("region", { name: "Groups" })
@@ -210,11 +207,10 @@ test("a group is a card: members, Edit members and the Offered switch save, and 
   await page.getByRole("dialog", { name: "Manage group Video" }).getByRole("button", { name: "Delete group" }).click()
   await page.getByRole("alertdialog", { name: "Delete group Video?" }).getByRole("button", { name: "Delete group", exact: true }).click()
   await expect(groups.getByTestId("group")).toHaveCount(1)
-  await context.close()
 })
 
-test("a blanked group name springs back, and Delete group names its accounts and waits for a yes", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("a blanked group name springs back, and Delete group names its accounts and waits for a yes", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const { healthy, aging } = await scenario(request)
   await page.goto("/accounts")
   const groups = page.getByRole("region", { name: "Groups" })
@@ -233,11 +229,10 @@ test("a blanked group name springs back, and Delete group names its accounts and
   await dialog.getByRole("button", { name: "Keep" }).click()
   await expect(groups.getByTestId("group")).toHaveCount(2)
   expect((await json(await request.get("/v1/groups"), Schema.Array(Group))).map((g) => g.name)).toContain("Video")
-  await context.close()
 })
 
-test("a long group name and handles can be read in full: the name carries a title, a handle wraps whole", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("a long group name and handles can be read in full: the name carries a title, a handle wraps whole", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const handle = unique("m".repeat(40))
   const channel = await connectFake(request, handle)
   const group = "Aleksandra Wiśniewska-Kowalczyk, Brand and Partnerships"
@@ -247,11 +242,10 @@ test("a long group name and handles can be read in full: the name carries a titl
   const member = page.getByTestId("group-members").getByText(handle)
   await expect(member).toHaveText(handle)
   expect(await member.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  await context.close()
 })
 
-test("at 360 a long handle wraps inside its card and Disconnect keeps its text and buttons on screen; a refused one reads plainly and closes the menu", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!, { width: 360, height: 740 })
+test("at 360 a long handle wraps inside its card and Disconnect keeps its text and buttons on screen; a refused one reads plainly and closes the menu", async ({ page, request }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
   const handle = unique("b".repeat(56))
   const id = (await connectFake(request, handle)).id
   await schedule(request, (await createPost(request, `${"w".repeat(80)} ${handle}`)).id, [id], later())
@@ -287,11 +281,10 @@ test("at 360 a long handle wraps inside its card and Disconnect keeps its text a
   await expect(card).toContainText("Can't reach PostJr. Check your connection.")
   await expect(card).not.toContainText("Failed to fetch")
   await expect(page.getByRole("dialog", { name: `Actions for ${handle}` })).toBeHidden()
-  await context.close()
 })
 
-test("on a phone the accounts, groups and Sheet fit the screen", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!, { width: 390, height: 844 })
+test("on a phone the accounts, groups and Sheet fit the screen", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await scenario(request)
   await page.goto("/accounts")
   await expect(page.getByTestId("channel")).toHaveCount(3)
@@ -303,5 +296,4 @@ test("on a phone the accounts, groups and Sheet fit the screen", async ({ browse
   await expect.poll(async () => ((await sheet.boundingBox())?.x ?? 0) + ((await sheet.boundingBox())?.width ?? 0)).toBeLessThanOrEqual(390)
   await settled(sheet)
   await page.screenshot({ path: test.info().outputPath("phone-add-account-networks.png") })
-  await context.close()
 })

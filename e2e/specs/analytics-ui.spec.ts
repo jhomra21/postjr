@@ -336,8 +336,8 @@ test("the sidebar and the command palette lead to Analytics", async ({ browser, 
   await small.context.close()
 })
 
-test("the empty states say which cause: no account, no post, nothing read yet", async ({ browser, baseURL }) => {
-  const { context, request, page } = await freshUser(browser, baseURL!)
+test("the empty states say which cause: no account, no post, nothing read yet", async ({ browser, baseURL, context, request, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   // No account on a network PostJr reads: the way to one, with the networks named from the schedule's list; no totals, no heading over nothing.
   await page.goto("/analytics")
@@ -371,5 +371,4 @@ test("the empty states say which cause: no account, no post, nothing read yet", 
   expect(await small.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "the page scrolls sideways").toBe(true)
   await shot(small.page, "analytics-empty-unread-390", false)
   await small.context.close()
-  await context.close()
 })

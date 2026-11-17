@@ -19,7 +19,7 @@
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, expect, freshUser, json, pause, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { connectFake, expect, json, pause, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { CLIP_MP4, LOCATION_PNG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { maintenance } from "../feed-fixtures.ts"
 
@@ -110,9 +110,8 @@ test("the weekly sweep deletes week-old media nothing names and keeps the rest",
 const keyOf = (id: string): string | null =>
   JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "asset-key", id], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })).key
 
-test("an image uploaded again after the sweep removed it is stored under a new key", async ({ browser, baseURL, request }) => {
+test("an image uploaded again after the sweep removed it is stored under a new key", async ({ request, request: user }) => {
   // A new user's workspace has no earlier upload of these bytes to deduplicate against.
-  const { context, request: user } = await freshUser(browser, baseURL!)
 
   try {
     const upload = () => uploadImage(user, LOCATION_PNG, "image/png")
@@ -128,6 +127,5 @@ test("an image uploaded again after the sweep removed it is stored under a new k
     expect(keyOf(again.id)).not.toBe(firstKey)
     expect(await status(user, again)).toEqual({ row: 200, file: 200 })
   } finally {
-    await context.close()
   }
 })

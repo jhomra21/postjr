@@ -11,12 +11,12 @@
  * - the command palette has no action for creating an API key
  */
 import { connectVia } from "../oauth.ts"
-import { expect, fakeFor, freshUser, test, unique } from "../support.ts"
+import { expect, fakeFor, test, unique } from "../support.ts"
 
 const OFFLINE = "Can't reach PostJr. Check your connection."
 
-test("a failed load says so with a Retry, stops the skeletons, and clears when the user goes elsewhere", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("a failed load says so with a Retry, stops the skeletons, and clears when the user goes elsewhere", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   // The live-events socket refetches when it connects, which would heal the page before Retry is clicked; only Retry may.
   await page.routeWebSocket("**/v1/events", (socket) => socket.close())
   await page.route("**/v1/**", (route) => route.abort())
@@ -43,31 +43,28 @@ test("a failed load says so with a Retry, stops the skeletons, and clears when t
   await page.getByRole("link", { name: "History" }).click()
   await expect(main.getByRole("heading", { name: "History" })).toBeVisible()
   await expect(main.getByRole("alert")).toHaveCount(0)
-  await context.close()
 })
 
-test("the consent screen offline says it cannot reach PostJr and Retry asks again", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("the consent screen offline says it cannot reach PostJr and Retry asks again", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.route("**/api/agent-consent**", (route) => route.abort())
   await page.goto("/agent-consent?client_id=none")
   await expect(page.getByRole("alert")).toContainText(OFFLINE)
   await page.unroute("**/api/agent-consent**")
   await page.getByRole("button", { name: "Retry" }).click()
   await expect(page.getByRole("alert")).toContainText("This connection request changed or expired.")
-  await context.close()
 })
 
-test("a signed-in unknown address is a page with a way back to the Agenda", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("a signed-in unknown address is a page with a way back to the Agenda", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/does-not-exist")
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible()
   await page.getByRole("link", { name: "Go to Agenda" }).click()
   await expect(page).toHaveURL(/\/agenda$/)
-  await context.close()
 })
 
-test("the reconnect notice keeps a long handle inside the sidebar and names two accounts, then counts the rest", async ({ browser, baseURL }) => {
-  const { context, page, request } = await freshUser(browser, baseURL!)
+test("the reconnect notice keeps a long handle inside the sidebar and names two accounts, then counts the rest", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   for (const [i, tag] of ["a", "b", "c"].entries()) {
     const handle = unique(`${tag.repeat(48)}${i}`)
@@ -83,11 +80,10 @@ test("the reconnect notice keeps a long handle inside the sidebar and names two 
   await expect(notice.locator("strong")).toHaveCount(2)
   expect(await notice.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.screenshot({ path: test.info().outputPath("reconnect-notice.png") })
-  await context.close()
 })
 
-test("a slow load shows the page's shape, not a bare Loading line", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!)
+test("a slow load shows the page's shape, not a bare Loading line", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   await page.route("**/v1/**", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -99,11 +95,10 @@ test("a slow load shows the page's shape, not a bare Loading line", async ({ bro
   await expect(page.getByText("Loading…")).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath("slow-accounts.png") })
   await expect(page.getByRole("main").getByRole("heading", { name: "Accounts" })).toBeVisible()
-  await context.close()
 })
 
-test("the command palette creates an API key by going to its section", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!, { width: 1440, height: 500 })
+test("the command palette creates an API key by going to its section", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 500 })
   await page.goto("/agenda")
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await page.keyboard.press("Control+k")
@@ -114,5 +109,4 @@ test("the command palette creates an API key by going to its section", async ({ 
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/\/settings\?section=developer$/)
   await expect(page.getByLabel("Key name", { exact: true })).toBeInViewport()
-  await context.close()
 })
