@@ -262,7 +262,6 @@ test("the Filter popover limits the calendar by group, account and state, counts
   await designShot(page, "phase-5", "calendar-filter.png")
   await page.keyboard.press("Escape")
 
-  // Other specs share this calendar; with only these two accounts on, their posts do not crowd the cells.
   for (const id of [one.id, two.id, failed.postId]) await expect(block(page, id)).toBeVisible()
 
   await filter.click()

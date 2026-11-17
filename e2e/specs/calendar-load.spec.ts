@@ -71,7 +71,6 @@ const centre = async (target: Locator) => {
 test.use({ viewport: { width: 1440, height: 900 } })
 
 test("Month: the frame is drawn before the posts arrive, with cell skeletons, then the posts land in their cells", async ({ request, page }) => {
-  // Its own workspace: other specs' posts in the shared month can fold this one behind a "+N" in its cell.
   await page.setViewportSize({ width: 1440, height: 900 })
   const handle = unique("load")
   const channel = await connectFake(request, handle)

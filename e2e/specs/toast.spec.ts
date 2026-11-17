@@ -42,7 +42,6 @@ test("a copy that publishes while the agenda is open says Departed, the ferry sa
   await page.goto("/agenda")
   await expect(page.locator(`[data-testid=publication][data-handle="${handle}"]`)).toHaveAttribute("data-state", "scheduled")
   await tick(request, due)
-  // Other tests share this workspace and may publish at the same moment; only this post's toast counts.
   const toast = page.locator("[data-slot=toast][data-departure=published]").filter({ hasText: handle })
   await expect(toast.locator("[data-slot=toast-title]")).toHaveText(/^Departed \d\d:\d\d$/)
   await expect(toast.locator("[data-slot=toast-description]")).toContainText("Watch the ferry leave")

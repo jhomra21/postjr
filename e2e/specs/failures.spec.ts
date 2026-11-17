@@ -105,7 +105,6 @@ test("a permanent rejection fails with the provider's message", async ({ request
 })
 
 test("a 401 fails the publication and marks the channel for reconnecting", async ({ request, page }) => {
-  // Its own workspace: the sidebar notice names the shared workspace's other reconnects first and folds this one into "and 1 more".
   await page.setViewportSize({ width: 1440, height: 900 })
   const { handle, channel, post } = await setup(request, "unauth")
   await fake(request, "unauthorized")

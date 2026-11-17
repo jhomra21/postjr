@@ -32,7 +32,6 @@ test("a failed copy needs attention, and an account that needs reconnecting gets
   await untilState(request, failed.publications[0]!.id, ["failed"])
   await fake(request, "ok")
   const upcoming = await createPost(request, `Still to go ${handle}`)
-  // Sooner than the two hours other specs of this worker plan for, so it is the sidebar's next departure.
   await schedule(request, upcoming.id, [channel.id], later(30))
 
   await page.goto("/")
@@ -41,7 +40,6 @@ test("a failed copy needs attention, and an account that needs reconnecting gets
   const attention = page.getByRole("region", { name: /Needs attention/ })
   const row = attention.locator(`[data-testid=publication][data-handle="${handle}"]`)
   await expect(row).toHaveAttribute("data-state", "failed")
-  // Identical failures from other specs share one reason line above their rows, so the reason is looked for in the section.
   await expect(attention).toContainText("rejected this post")
   await expect(page.locator(`[data-testid=agenda-row][data-post="${upcoming.id}"] [data-testid=publication]`)).toHaveAttribute("data-state", "scheduled")
   await expect(page.getByTestId("next-departure")).toContainText("Still to go")

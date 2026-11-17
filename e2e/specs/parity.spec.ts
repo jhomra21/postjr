@@ -294,7 +294,6 @@ test("REST, MCP and CLI return the identical wait body for a finished publicatio
 })
 
 test("REST, MCP and CLI return the same brief bodies", async ({ baseURL, request }) => {
-  // Its own workspace: the lists it compares would otherwise gain other specs' posts between one surface's read and the next.
   const channel = await connectFake(request, unique("brief-parity"))
   const key = await json(await request.post("/v1/api-keys", { data: { name: "brief parity" } }), CreatedKey)
   const id = clientId()

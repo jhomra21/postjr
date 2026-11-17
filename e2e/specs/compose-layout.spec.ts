@@ -62,7 +62,6 @@ test("typing in a note with six accounts' previews taller than the window leaves
 })
 
 test("on a phone, Add reply works when it sits where the send bar comes back as the reply field loses focus", async ({ request, page }) => {
-  // Its own workspace: accounts other specs connect meanwhile reflow the open account menu under the click.
   await page.setViewportSize({ width: 390, height: 844 })
   const handle = unique("bar")
   await connectFake(request, handle)

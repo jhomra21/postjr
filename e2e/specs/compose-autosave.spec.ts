@@ -126,7 +126,6 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
 
   // Save draft is still a button, with its own answer.
   await page.getByRole("button", { name: "Save draft" }).click()
-  // Other specs publish in this workspace, so a departure toast may share the stack.
   await expect(page.locator("[data-slot=toast-title]", { hasText: "Draft saved" })).toBeVisible()
 })
 
@@ -337,7 +336,6 @@ test("opening a draft from the rail while a save is in flight and another edit w
 })
 
 test("an autosave refetches the drafts list, and no other list or the open post", async ({ page, request }) => {
-  // Its own workspace: live events from other tests' publications in the shared one refetch every list.
   await page.setViewportSize({ width: 1440, height: 900 })
   const draft = await createPost(request, unique("Quiet save"))
   await page.goto(`/posts/${draft.id}`)

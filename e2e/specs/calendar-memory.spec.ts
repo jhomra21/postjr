@@ -69,7 +69,6 @@ test("the Filter choice holds across Month, Week and Agenda and a reload, drops 
   await expect(count).toHaveCount(0)
   await page.reload()
   await expect(count).toHaveCount(0)
-  // Other tests' posts may crowd tomorrow's cell, so look at the choices, not the blocks.
   await page.getByRole("button", { name: /^Filter/ }).click()
   await expect(page.getByRole("checkbox", { name: a })).not.toBeChecked()
   await page.keyboard.press("Escape")

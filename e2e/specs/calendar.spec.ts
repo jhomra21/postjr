@@ -101,7 +101,6 @@ test("a scheduled post sits on its day in Month and Week, and the week starts on
 test("a Month cell shows the posts that fit, counts the rest, and the count opens that day's week", async ({ page, request }) => {
   const handle = unique("many")
   const channel = await connectFake(request, handle)
-  // Far from the days the other tests here use, which share this worker's calendar.
   const due = dayStart(10)
   const total = 7
   const posts = await Promise.all(Array.from({ length: total }, (_, i) => createPost(request, `Busy day ${i} ${handle}`)))
@@ -145,7 +144,6 @@ test("dragging a post to another day reschedules it through the API, and the fak
   const expected = target + 9 * 3_600_000
 
   await page.goto("/calendar")
-  // Only this account's posts: other specs share the calendar, and a day with more posts than fit hides some behind "+N more".
   await onlyAccount(page, handle)
   await expect(block(page, post.id)).toBeVisible()
 

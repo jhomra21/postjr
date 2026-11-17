@@ -164,7 +164,6 @@ test.describe("requests at 1440", () => {
   }
 
   test("a session reads each thing once while nothing changes", async ({ request, page }) => {
-    // Its own workspace: other tests' media would show in the lists and are not what this counts.
     await page.setViewportSize({ width: 1440, height: 900 })
     await seed(request)
     const session = record(page)

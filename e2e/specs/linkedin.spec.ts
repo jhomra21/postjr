@@ -149,7 +149,6 @@ test("the composer counts the escaped text against LinkedIn's 3,000 characters",
   expect(response.status()).toBe(422)
   expect(JSON.stringify(await response.json())).toContain("LinkedIn allows 3000 characters")
   await untilState(request, await publishNow(request, channelId, exact), ["published"])
-  // Drafts addressed to LinkedIn show its logo in the shared drafts rail, which other specs count images in.
   expect((await request.delete(`/v1/posts/${draft.id}`)).status()).toBe(200)
   expect((await request.delete(`/v1/posts/${refused.id}`)).status()).toBe(200)
 })
