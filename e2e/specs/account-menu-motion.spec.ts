@@ -20,8 +20,6 @@ const label = process.env.ACCOUNT_MENU_LABEL ?? "after"
 const frames = fileURLToPath(new URL("../results/compose-phone/account-menu/", import.meta.url))
 
 interface Sample {
-  readonly phase: string
-  readonly state: string | undefined
   readonly opacity: number
   readonly scale: string
   readonly origin: string
@@ -29,50 +27,60 @@ interface Sample {
   readonly expanded: string | null
 }
 
-declare global {
-  interface Window {
-    samples: Array<Sample>
-    phase: string
-  }
+/**
+ * What the account panel looks like at the start and the middle of its animation. `act` makes the panel turn `state`; the moment it
+ * does, its animations are paused and set to each moment in turn, so no frame has to be caught (a busy machine drops frames, never
+ * animation time). They are then finished, so the panel ends where it would have.
+ */
+const sample = async (page: Page, state: "open" | "closed", act: () => Promise<void>): Promise<Array<Sample>> => {
+  const sampled = page.evaluate(
+    (wanted) =>
+      new Promise<Array<Sample>>((resolve) => {
+        const trigger = document.querySelector("[aria-label='Account menu']")
+
+        const check = () => {
+          const panel = document.querySelector<HTMLElement>("[data-slot=popover-content][aria-label=Account]")
+
+          if (panel?.dataset.state !== wanted) return
+          observer.disconnect()
+          const animations = panel.getAnimations({ subtree: true })
+
+          for (const animation of animations) animation.pause()
+          const length = Math.max(0, ...animations.map((animation) => Number(animation.effect?.getComputedTiming().endTime ?? 0)))
+
+          const at = (fraction: number): Sample => {
+            for (const animation of animations) animation.currentTime = length * fraction
+            const style = getComputedStyle(panel)
+
+            return { opacity: Number(style.opacity), scale: style.scale, origin: style.transformOrigin, taps: style.pointerEvents !== "none", expanded: trigger?.getAttribute("aria-expanded") ?? null }
+          }
+
+          const frames = [at(0), at(0.5)]
+
+          for (const animation of animations) animation.finish()
+          resolve(frames)
+        }
+
+        const observer = new MutationObserver(check)
+        observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-state"] })
+      }),
+    state,
+  )
+
+  await act()
+
+  return sampled
 }
-
-/** Starts sampling the account panel on every frame; `window.samples` holds what it looked like, tagged with the phase set by `mark`. */
-const record = (page: Page) =>
-  page.evaluate(() => {
-    window.samples = []
-    window.phase = "idle"
-    const trigger = document.querySelector("[aria-label='Account menu']")
-
-    const tick = () => {
-      const panel = document.querySelector("[data-slot=popover-content][aria-label=Account]")
-
-      if (panel?.matches(":popover-open")) {
-        const style = getComputedStyle(panel)
-        window.samples.push({ phase: window.phase, state: panel instanceof HTMLElement ? panel.dataset.state : undefined, opacity: Number(style.opacity), scale: style.scale, origin: style.transformOrigin, taps: style.pointerEvents !== "none", expanded: trigger?.getAttribute("aria-expanded") ?? null })
-      }
-
-      requestAnimationFrame(tick)
-    }
-
-    requestAnimationFrame(tick)
-  })
-
-const mark = (page: Page, phase: string) => page.evaluate((p) => void (window.phase = p), phase)
-
-/** The frames of a phase; the exit phase keeps only the frames drawn after the panel was marked closed. */
-const read = (page: Page, phase: string) => page.evaluate((p) => window.samples.filter((s) => s.phase === p && (p !== "exit" || s.state === "closed")), phase)
 
 const open = async (page: Page, phone: boolean) => {
   await page.goto("/compose")
 
   if (phone) await page.getByRole("button", { name: "Menu", exact: true }).tap()
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible()
-  await record(page)
-  await mark(page, "enter")
-  await page.getByRole("button", { name: "Account menu" }).click()
+  const entering = await sample(page, "open", () => page.getByRole("button", { name: "Account menu" }).click())
   await expect(page.getByRole("dialog", { name: "Account" })).toHaveAttribute("data-state", "open")
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
-  await mark(page, "exit")
+
+  return entering
 }
 
 const phoneContext = async (baseURL: string | undefined) => {
@@ -97,19 +105,17 @@ for (const surface of ["phone sheet", "desktop"] as const) {
       )
 
       const page = await context.newPage()
-      await open(page, phone)
+      const entering = await open(page, phone)
       await page.screenshot({ path: `${frames}${label}-${name}-open.png` })
       const panel = page.getByRole("dialog", { name: "Account" })
-      await page.keyboard.press("Escape")
+      await expect(panel, "it ends opaque").toHaveCSS("opacity", "1")
+      const leaving = await sample(page, "closed", () => page.keyboard.press("Escape"))
       await expect(panel).toBeHidden()
-      const entering = await read(page, "enter")
-      const leaving = await read(page, "exit")
       mkdirSync(frames, { recursive: true })
       writeFileSync(`${frames}${label}-${name}-samples.json`, JSON.stringify({ entering, leaving }, null, 2))
 
       expect(entering[0]?.opacity, "the first frame is not yet opaque").toBeLessThan(1)
       expect(Number.parseFloat(entering[0]?.scale ?? "1"), "and not yet full size").toBeLessThan(1)
-      expect(entering.at(-1)?.opacity).toBe(1)
       expect(leaving.length, "it is drawn while it leaves").toBeGreaterThan(0)
       expect(Math.min(...leaving.map((s) => s.opacity)), "it fades out").toBeLessThan(1)
       expect(leaving.every((s) => !s.taps), "nothing takes a tap while it leaves").toBe(true)
@@ -132,9 +138,8 @@ test("tapping outside the account menu in the phone sheet closes the menu throug
     await open(page, true)
     const panel = page.getByRole("dialog", { name: "Account" })
     // Empty space in the sheet, above the menu (which is taller by each item): the menu closes, the sheet stays.
-    await page.touchscreen.tap(200, 440)
+    const leaving = await sample(page, "closed", () => page.touchscreen.tap(200, 440))
     await expect(panel).toBeHidden()
-    const leaving = await read(page, "exit")
     expect(Math.min(...leaving.map((s) => s.opacity)), "it fades out").toBeLessThan(1)
     expect(leaving.every((s) => !s.taps)).toBe(true)
     await expect(page.getByRole("button", { name: "Account menu" }), "the sheet is still open").toBeVisible()
@@ -151,11 +156,11 @@ test("under reduced motion the account menu only fades", async ({ baseURL, reque
   try {
     const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
     const page = await context.newPage()
-    await open(page, false)
-    await page.keyboard.press("Escape")
+    const entering = await open(page, false)
+    const leaving = await sample(page, "closed", () => page.keyboard.press("Escape"))
     await expect(page.getByRole("dialog", { name: "Account" })).toBeHidden()
 
-    for (const s of [...(await read(page, "enter")), ...(await read(page, "exit"))]) expect(s.scale, "no scaling").toBe("none")
+    for (const s of [...entering, ...leaving]) expect(s.scale, "no scaling").toBe("none")
   } finally {
     await browser.close()
   }
