@@ -17,6 +17,7 @@ export type WorkspaceEvent =
   | { readonly type: "billing"; readonly at: number }
   | { readonly type: "channels"; readonly at: number }
   | { readonly type: "build"; readonly id: string }
+  | { readonly type: "open"; readonly changedAt: number; readonly now: number }
   | { readonly type: "review"; readonly postId: string; readonly kind: "comment" | "approved" | "changes_requested"; readonly author: string; readonly at: number }
 
 /** How long a failed alarm waits before its first retry; each next one waits twice as long, up to ALARM_RETRY_MAX_MS. */
@@ -38,6 +39,9 @@ const alarmRetryMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_ALARM_RETRY_MS ? N
 const FAILURES_KEY = "alarmFailures"
 
 const TEST_TIMINGS_KEY = "testTimings"
+
+/** Storage key of when the last event was announced; a socket's first message reports it. */
+const CHANGED_KEY = "changedAt"
 
 /**
  * Longer than any request takes from arming to its commit. A wake-up armed
@@ -89,6 +93,10 @@ export class WorkspaceEvents extends DurableObject<Env> {
     // A browser cannot read the headers of a socket upgrade, and a phone's tab reconnects on return, so the build goes in the first message.
     if (this.env.BUILD_ID) server.send(JSON.stringify([{ type: "build", id: this.env.BUILD_ID } satisfies WorkspaceEvent]))
 
+    // A page's reads can finish before this socket opens, and a change in that gap sends no event. The page compares this with when it started; `now` lets it do so on this clock, not its own.
+    const changedAt = (await this.#storage.get<number>(CHANGED_KEY)) ?? 0
+    server.send(JSON.stringify([{ type: "open", changedAt, now: Date.now() } satisfies WorkspaceEvent]))
+
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -99,6 +107,7 @@ export class WorkspaceEvents extends DurableObject<Env> {
    */
   async notify(events: ReadonlyArray<WorkspaceEvent>, wakeAt?: number): Promise<void> {
     if (events.length > 0) {
+      await this.#storage.put(CHANGED_KEY, Date.now())
       this.#send(events)
 
       const changed = new Set(events.flatMap((item) => item.type === "publication" ? [item.publicationId] : []))

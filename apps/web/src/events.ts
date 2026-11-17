@@ -3,7 +3,7 @@ import { onCleanup } from "solid-js"
 import { api, IN_FLIGHT_LISTS } from "./api.ts"
 import { noteBuild } from "./build.ts"
 import { isInFlight } from "./format.ts"
-import { refresh, setLive } from "./freshness.ts"
+import { readBefore, refresh, setLive } from "./freshness.ts"
 import { departed, toast } from "./ui/toast.tsx"
 
 /** What a publication event can change. */
@@ -33,6 +33,10 @@ const isChanged = Schema.is(Changed)
 /** The Worker's build id (apps/worker/src/events.ts). */
 const Build = Schema.Struct({ type: Schema.Literal("build"), id: Schema.String })
 const isBuild = Schema.is(Build)
+
+/** When the workspace last announced an event, and the Worker's clock (apps/worker/src/events.ts). */
+const Opened = Schema.Struct({ type: Schema.Literal("open"), changedAt: Schema.Finite, now: Schema.Finite })
+const isOpened = Schema.is(Opened)
 
 /** The views a copy's new state can change. Copies move to an in-flight state from scheduled, never from failed, unconfirmed or published, so only the lists that draw in-flight copies, the posts and the open post or review can differ. */
 const IN_FLIGHT_KEYS = [...IN_FLIGHT_LISTS, "post", "posts", "review"]
@@ -73,6 +77,8 @@ export const useLiveEvents = () => {
   let reconnect: ReturnType<typeof setTimeout> | undefined
   let failures = 0
   let closed = false
+  /** True until a socket has delivered its "open" message. */
+  let firstOpen = true
 
   const wanted = new Set<string>()
   /** Copies last heard as claimed. Their next event, publishing, draws the same as claimed, so it refetches nothing. */
@@ -104,8 +110,8 @@ export const useLiveEvents = () => {
       claimed.clear()
       setLive(true)
 
-      // Copies that finished between the page's reads and this open sent no event to it, and reads stay cached while the socket is open.
-      refetch(RECOVER)
+      // A reconnect may have missed events. The first open is judged by the Worker's "open" message instead.
+      if (!firstOpen) refetch(RECOVER)
       // Timer justified: keep-alive for proxies; cleared on close and cleanup.
       ping = setInterval(() => socket?.send("ping"), PING_MS)
     }
@@ -116,6 +122,14 @@ export const useLiveEvents = () => {
 
       // The build the Worker serves, sent when the socket opens: a stale-tab signal, not a data change.
       const events = all?.filter((e) => {
+        if (isOpened(e)) {
+          // Reads stay cached while the socket is open, so a copy that finished after a read began would stay stale. Refetch only if some read began before the last change, in the Worker's clock (the estimate errs toward refetching).
+          if (firstOpen && readBefore(e.changedAt - (e.now - Date.now()))) refetch(RECOVER)
+          firstOpen = false
+
+          return false
+        }
+
         if (!isBuild(e)) return true
         noteBuild(e.id)
 

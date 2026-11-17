@@ -51,6 +51,13 @@ export const remember = <T>(key: string, load: () => Promise<T>): Promise<T> => 
   return value
 }
 
+/** Whether a held answer's read began at or before `time`, so something that changed then may be missing from it. */
+export const readBefore = (time: number) => {
+  for (const entry of entries.values()) if (entry.at <= time) return true
+
+  return false
+}
+
 /** The epoch to hand to `seed` before starting a read. */
 export const mark = () => epoch
 
