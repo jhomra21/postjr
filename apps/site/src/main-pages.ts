@@ -94,7 +94,7 @@ const homeBody = () => {
         </div>
       </section>
 
-      <section class="about" aria-labelledby="about-title">
+      <section class="about reveal" aria-labelledby="about-title">
         <h2 id="about-title" class="sr-only">What you get</h2>
         <ul>
           <li>
@@ -116,7 +116,7 @@ const homeBody = () => {
 }
 
 const homePlaybooks = () => `
-      <section class="about playbook-picks" aria-labelledby="playbooks-title">
+      <section class="about playbook-picks reveal" aria-labelledby="playbooks-title">
         <h2 id="playbooks-title" class="about-title">Playbooks</h2>
         <ul>
           ${playbookLinks()

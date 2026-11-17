@@ -4,7 +4,21 @@ document.documentElement.classList.add("js")
 // The script sits in <head> so .js is set before first paint; the tabs exist once the page is parsed.
 document.addEventListener("DOMContentLoaded", () => {
   for (const list of document.querySelectorAll("[role=tablist]")) wire(list)
+  reveal(document.querySelectorAll(".reveal"))
 })
+
+// A section below the hero rises in the first time it is on screen, and only then: one observer, each section let go once it shows. A page reloaded part way down shows what is in view at once.
+function reveal(sections) {
+  const seen = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      entry.target.dataset.visible = ""
+      seen.unobserve(entry.target)
+    }
+  }, { rootMargin: "0px 0px -10% 0px" })
+
+  for (const section of sections) seen.observe(section)
+}
 
 // A tab's video plays muted and looping while its tab is open, without player controls; a click pauses or resumes it. A visitor who prefers reduced motion (or has no script) sees the poster and plays it from the player's own controls.
 function playDemo(video, open) {

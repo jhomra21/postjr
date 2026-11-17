@@ -44,7 +44,7 @@ const footer = () => `<footer class="foot">
       <p class="foot-line">PostJr schedules and publishes your own posts to your social accounts.</p>
     </footer>`
 
-const faqSection = (faq: NonNullable<Page["faq"]>) => `<section class="faq" aria-labelledby="faq-title">
+const faqSection = (faq: NonNullable<Page["faq"]>) => `<section class="faq reveal" aria-labelledby="faq-title">
         <h2 id="faq-title">Questions</h2>
         ${faq.map(([q, a]) => `<details name="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("\n        ")}
       </section>`
