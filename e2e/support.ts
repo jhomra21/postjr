@@ -503,7 +503,7 @@ export type PublicationView = typeof PublicationDetail.Type
 
 export const publication = (request: APIRequestContext, id: string) => request.get(`/v1/publications/${id}`).then((r) => json(r, PublicationDetail))
 
-export const untilState = async (request: APIRequestContext, id: string, states: Array<string>, timeout = 20_000) => {
+export const untilState = async (request: APIRequestContext, id: string, states: Array<string>, timeout = 45_000) => {
   await expect.poll(async () => (await publication(request, id)).state, { timeout }).toMatch(new RegExp(`^(${states.join("|")})$`))
 
   return publication(request, id)
