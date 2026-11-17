@@ -1,5 +1,6 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
 import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, pinterestProblems, type PostSettings, redditMediaProblems, redditProblems, redditSubredditOf, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf, youtubeProblems } from "@postjr/domain/networks"
+import { TRIAL_UNREAD_NETWORKS } from "@postjr/domain/billing"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { InFlightStates, partDelayMs } from "@postjr/domain/publication"
@@ -500,6 +501,14 @@ const timingOn = (network: ChannelRow["network"], part: PartTiming, later: PartT
   }
 }
 
+/** The targets on a network PostJr does not read during the trial whose copy would wait for likes or replies. */
+const gatedTargets = (targets: ReadonlyArray<Pick<ChannelRow, "id" | "network">>, content: PostContent) => {
+  const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
+
+  return targets.flatMap((t) =>
+    TRIAL_UNREAD_NETWORKS.includes(t.network) && threadOf(content).some((part) => hasGate(timingOn(t.network, part, variants.get(t.id)?.later ?? undefined))) ? [t.id] : [])
+}
+
 /** The one per-target validation used by both dry runs and publication planning. */
 const validateTarget = (
   target: Pick<ChannelRow, "id" | "network" | "handle" | "status" | "config_json">,
@@ -666,7 +675,7 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
 
     // A dry run has no post id, so a post already scheduled counts its own copies here; the schedule itself does not.
     if (publishing && input.schedule && !invalidTime && targets.length > 0) {
-      const limited = yield* scheduleLimits({ workspaceId, targets, dueAt: Math.max(checkedSchedule?.dueAt ?? Date.now(), Date.now()), threadParts: threadOf(input).length })
+      const limited = yield* scheduleLimits({ workspaceId, targets, dueAt: Math.max(checkedSchedule?.dueAt ?? Date.now(), Date.now()), threadParts: threadOf(input).length, gated: gatedTargets(targets, input) })
 
       for (const [id, messages] of Object.entries(limited.channels)) add(id, messages)
 
@@ -736,7 +745,7 @@ const planPublications = (o: {
       if (found.length > 0) problems[target.id] = found
     }
 
-    const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, postId: o.postId, targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length })
+    const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, postId: o.postId, targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length, gated: gatedTargets(o.targets, o.content) })
 
     if (limited.schedule) return yield* new Invalid({ message: limited.schedule, problems: { schedule: [limited.schedule] } })
 

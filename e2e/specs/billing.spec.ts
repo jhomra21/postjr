@@ -18,6 +18,8 @@
  * - the same event delivered twice is applied twice; a stale event overwrites a newer state
  * - a badly signed, unsigned or old-timestamp webhook changes anything, or is answered 200
  * - a series keeps creating occurrences after its plan ends, or its already scheduled copy stops publishing, or it does not resume (or resumes with a burst of missed days) when the plan returns
+ * - a recurring series puts a 21st copy on a full trial day (the cap holds only for one-off scheduling), or stops without saying why, or adds a copy before stopping, or is capped once the plan runs
+ * - a reply that waits for likes or replies on X is scheduled during the trial (a paid X read), or the refusal also hits time-only waits, other networks, a copy due after the trial, or a workspace on the plan
  * - an exempt workspace is refused whatever its subscription says
  * - deleting an account with a subscription fails on its foreign key, leaves it charging, or deletes the account while Stripe refused the cancel
  * - the refusal shows no plain message or no way to Billing in the web app; a failed payment shows no banner with its date
@@ -958,6 +960,76 @@ test.describe.serial("billing on an instance with Stripe", () => {
     await sweep(farOn)
     await expect.poll(() => reads(xHandle, "/x/tweets/read"), { timeout: 20_000 }).toBe(1)
     await expect.poll(async () => (await publication(api, xCopy)).metrics, { timeout: 20_000 }).not.toBeNull()
+  })
+
+  test("a series stops instead of putting a 21st copy on a full trial day, and carries on once the plan runs", async ({ playwright, request }) => {
+    const { api, workspaceId } = await newTenant(playwright, "seriescap")
+    await startsTrial(api, request)
+    const ids = (await Promise.all(Array.from({ length: 6 }, (_, i) => connectFake(api, unique(`sc${i}`))))).map((c) => c.id)
+    const due = Math.ceil(later(60) / 60_000) * 60_000
+    const time = new Date(due).toISOString().slice(11, 16)
+    const daily = (body: string) => api.post("/v1/posts", { data: { body, schedule: { channelIds: [ids[0]], at: new Date(due).toISOString(), repeat: { frequency: "daily", time, timeZone: "UTC" } } } })
+    const created = await daily(`Series ${unique("s")}`)
+    expect(created.status(), await created.text()).toBe(200)
+    const post = await json(created, Post)
+    const mine = async () => (await json(await api.get("/v1/series"), Schema.Array(Series))).find((s) => s.id === post.seriesId)!
+
+    // The next occurrence's UTC day takes 20 copies from other posts.
+    const nextDay = due + DAY_MS
+
+    for (const n of [6, 6, 6, 2]) expect((await schedule(api, (await createPost(api, `fill ${unique("f")}`)).id, ids.slice(0, n), nextDay)).publications).toHaveLength(n)
+
+    await tick(api, due + 1000)
+    expect((await untilState(api, post.publications[0]!.id, ["published"])).state).toBe("published")
+    await tick(api, due + 2000)
+
+    // Scheduling would refuse the 21st copy; the series has no one to refuse to, so it stops with the reason and adds nothing.
+    const stopped = await mine()
+    expect(stopped).toMatchObject({ state: "stopped", createdCount: 1, nextAt: null })
+    expect(stopped.stopReason).toContain("During the free trial, up to 20 posts go out a day.")
+    expect(stopped.stopReason).toContain("this series stopped")
+
+    // A series made once the plan runs is not capped.
+    await change(request, workspaceId, { status: "active" }, "subscription.updated")
+    const again = await json(await daily(`Series again ${unique("s")}`), Post)
+    await tick(api, due + 3000)
+    await untilState(api, again.publications[0]!.id, ["published"])
+    await tick(api, due + 4000)
+    expect(((await json(await api.get("/v1/series"), Schema.Array(Series))).find((s) => s.id === again.seriesId)!)).toMatchObject({ state: "active", createdCount: 2 })
+  })
+
+  test("a reply that waits for likes on X is refused during the trial, time-only waits and other networks are not, and the plan lifts it", async ({ playwright, request }) => {
+    const { api, workspaceId } = await newTenant(playwright, "gate")
+    await startsTrial(api, request)
+    const x = await connectVia(api, "x", unique("gate-x"))
+    const bsky = await api.post("/v1/channels/bluesky", { data: { identifier: unique("gate-bsky"), appPassword: "app-password", service: FAKE() } })
+    expect(bsky.ok(), await bsky.text()).toBe(true)
+    const bskyId = (await json(bsky, Channel)).id
+
+    const send = (channelId: string, part: { delayMinutes?: number; minLikes?: number; minReplies?: number }, body = `gate ${unique("g")}`, dueAt = later(60)) =>
+      api.post("/v1/posts", { data: { body, thread: [{ body: "reply", ...part }], schedule: { channelIds: [channelId], dueAt } } })
+
+    for (const gate of [{ minLikes: 5 }, { minReplies: 2 }]) {
+      const refused = await send(x, gate)
+      expect(refused.status()).toBe(422)
+      expect(await refused.text()).toContain("During the free trial, replies that wait for likes on X start when your plan starts.")
+    }
+
+    // A gate set for every later part on the account is refused the same way.
+    const viaLater = await api.post("/v1/posts", { data: { body: "later gate", thread: [{ body: "reply" }], variants: [{ channelId: x, body: null, later: { minLikes: 5 } }], schedule: { channelIds: [x], dueAt: later(60) } } })
+    expect(viaLater.status()).toBe(422)
+
+    // A time-only wait on X, and a likes gate on a network PostJr reads in the trial, are scheduled.
+    expect((await send(x, { delayMinutes: 30 })).status()).toBe(200)
+    expect((await send(bskyId, { minLikes: 5 })).status()).toBe(200)
+
+    // A gate on a copy due after the trial ends is read by the plan, so it is allowed.
+    const end = (await plan(api, "gate", "trial")).trialEnd!
+    expect((await send(x, { minLikes: 5 }, "after the trial", end + DAY_MS)).status()).toBe(200)
+
+    // The plan starts: the gate is accepted.
+    await change(request, workspaceId, { status: "active" }, "subscription.updated")
+    expect((await send(x, { minLikes: 5 })).status()).toBe(200)
   })
 
   test("an exempt workspace is entitled whatever its subscription says", async ({ playwright, request }) => {

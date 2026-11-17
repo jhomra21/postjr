@@ -1,5 +1,5 @@
 import { TooManyRequests } from "@postjr/domain/api"
-import { TRIAL_DAYS, TRIAL_POSTS_MESSAGE, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
+import { TRIAL_DAYS, TRIAL_GATE_MESSAGE, TRIAL_POSTS_MESSAGE, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
 import { type Network, rulesFor, sendsParts } from "@postjr/domain/networks"
 import { Effect } from "effect"
 import { isEntitled, trialOf } from "./billing.ts"
@@ -47,6 +47,16 @@ export const requirePostRoom = (workspaceId: string, adding: number) =>
 
 type Target = Pick<ChannelRow, "id" | "network" | "handle">
 
+/** The copies of other posts due on `dueAt`'s UTC day, counted up to the trial's end, so a copy due after it is never counted and never refused. */
+export const trialDayCopies = (workspaceId: string, dueAt: number, trialEnd: number, exceptPostId: string) =>
+  Effect.map(
+    first<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND post_id <> ?2 AND state NOT IN ('cancelled', 'failed') AND due_at >= ?3 AND due_at < ?4",
+      workspaceId, exceptPostId, Math.floor(dueAt / DAY_MS) * DAY_MS, Math.min((Math.floor(dueAt / DAY_MS) + 1) * DAY_MS, trialEnd),
+    ),
+    (row) => row!.n,
+  )
+
 /** What scheduling would break: one message list per channel (the shape the composer marks accounts with), and what no channel owns: the trial's day, or the waiting limit. */
 export interface ScheduleLimits {
   readonly channels: Readonly<Record<string, ReadonlyArray<string>>>
@@ -59,7 +69,7 @@ export interface ScheduleLimits {
  * `postId` is left out of every count, because its old copies are cancelled by the same batch. A thread counts each part.
  * It is a read before the write, so schedules in flight at once can pass the cap together by that many calls.
  */
-export const scheduleLimits = (o: { readonly workspaceId: string; readonly postId?: string; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number }) =>
+export const scheduleLimits = (o: { readonly workspaceId: string; readonly postId?: string; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number; readonly gated?: ReadonlyArray<string> }) =>
   Effect.gen(function* () {
     const own = o.postId ?? ""
 
@@ -88,12 +98,12 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
     const trial = yield* trialOf(o.workspaceId)
 
     // The trial's UTC day: copies due that day, counted up to the trial's end, so a copy due after it is never counted and never refused.
-    const trialDay = trial && o.dueAt < trial.end
-      ? (yield* first<{ n: number }>(
-        "SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND post_id <> ?2 AND state NOT IN ('cancelled', 'failed') AND due_at >= ?3 AND due_at < ?4",
-        o.workspaceId, own, Math.floor(o.dueAt / DAY_MS) * DAY_MS, Math.min((Math.floor(o.dueAt / DAY_MS) + 1) * DAY_MS, trial.end),
-      ))!.n
-      : null
+    const trialDay = trial && o.dueAt < trial.end ? yield* trialDayCopies(o.workspaceId, o.dueAt, trial.end, own) : null
+
+    // X is not read during the trial, and a part that waits for likes or replies is a read: it starts with the plan.
+    if (trial && o.dueAt < trial.end) {
+      for (const id of o.gated ?? []) problem(id, TRIAL_GATE_MESSAGE)
+    }
 
     // Networks that cost the instance something per post (X's credits, YouTube's shared upload quota) also have a workspace-wide cap.
     const workspaceCaps = [

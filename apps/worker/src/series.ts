@@ -2,7 +2,9 @@ import type { Series } from "@postjr/domain/api"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { Effect } from "effect"
 import { ulid } from "ulid"
-import { lapsedWorkspaces, postCaps } from "./billing.ts"
+import { TRIAL_POSTS_MESSAGE, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
+import { lapsedWorkspaces, postCaps, trialOf } from "./billing.ts"
+import { trialDayCopies } from "./post-limits.ts"
 import { all, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import type { ChangedRow } from "./publisher/due.ts"
@@ -128,6 +130,14 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
 
       if (copies.length > cap) {
         yield* Effect.promise(() => stop(row, "stopped", `Your plan sends a post to up to ${cap} accounts and this one goes to ${copies.length}. Repeat it again with fewer accounts, or upgrade.`).run())
+        continue
+      }
+
+      // The trial's daily cap holds for occurrences too. Scheduling refuses a full day; a series has nobody to refuse to, so it stops and says why.
+      const trial = yield* trialOf(row.workspace_id)
+
+      if (trial && next < trial.end && (yield* trialDayCopies(row.workspace_id, next, trial.end, "")) + copies.length > TRIAL_POSTS_PER_DAY) {
+        yield* Effect.promise(() => stop(row, "stopped", `${TRIAL_POSTS_MESSAGE} The day of the next occurrence is full, so this series stopped. Repeat it again.`).run())
         continue
       }
 

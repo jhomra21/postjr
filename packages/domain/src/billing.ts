@@ -48,6 +48,8 @@ export const TRIAL_POSTS_MESSAGE = `During the free trial, up to ${TRIAL_POSTS_P
 
 export const TRIAL_DESCRIPTIONS_MESSAGE = `During the free trial, PostJr writes alt text for up to ${TRIAL_DESCRIPTIONS_PER_DAY} images a day. Write the rest yourself, or start your plan now.`
 
+export const TRIAL_GATE_MESSAGE = "During the free trial, replies that wait for likes on X start when your plan starts."
+
 export const trialReadsMessage = (network: string) => `${network} numbers start when your plan starts.`
 
 /** How long a failed payment keeps scheduling and connecting open. */
