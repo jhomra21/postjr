@@ -12,7 +12,7 @@ import { postNow, addAccounts, expect, test, FAKE } from "../support.ts"
 import { Schema } from "effect"
 import { Post } from "../../packages/domain/src/api.ts"
 import { readImageCaption, hasLocation } from "../../packages/image/src/metadata.ts"
-import { connectFake, CreatedKey, createPost, fakePosts, json, jsonLine, schedule, unique } from "../support.ts"
+import { connectFake, CreatedKey, createPost, fakePosts, json, jsonLine, schedule, unique, describeFor } from "../support.ts"
 import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LOCATION_JPG as JPEG, LOCATION_PNG as WITHOUT_CAPTION, uploadImage, uploadVideo } from "../fixtures.ts"
 
 const CAPTION = "A caption written by the photographer"
@@ -96,7 +96,7 @@ test("blank image alt is generated from a small JPEG when scheduling and explici
 
 test("a failed image model returns 422 with the existing media alt error when scheduling", async ({ request }) => {
   const channel = await connectFake(request, unique("alt-failure"))
-  await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
+  await describeFor(request, { describe: "error" })
 
   try {
     const media = await uploadImage(request, WITHOUT_CAPTION, "image/png")
@@ -105,7 +105,7 @@ test("a failed image model returns 422 with the existing media alt error when sc
     expect(await response.json()).toMatchObject({ message: "Every image and video needs alt text.", problems: { media: ["Every image and video needs alt text."] } })
     await attachDescriptions(request)
   } finally {
-    await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })
+    await describeFor(request, { describe: "ok" })
   }
 })
 
@@ -144,7 +144,7 @@ test("composer keeps a source caption and generates alt before publishing an emp
 })
 
 test("typing before the model responds is preserved", async ({ page, request }) => {
-  await request.post(`${FAKE()}/__mode`, { data: { describeDelayMs: 1000 } })
+  await describeFor(request, { describeDelayMs: 1000 })
 
   try {
     await page.goto("/compose")
@@ -156,7 +156,7 @@ test("typing before the model responds is preserved", async ({ page, request }) 
     await expect(alt).toHaveAttribute("placeholder", "Describe the image for people who cannot see it")
     await expect(alt).toHaveValue("Words typed by the owner")
   } finally {
-    await request.post(`${FAKE()}/__mode`, { data: { describeDelayMs: 0 } })
+    await describeFor(request, { describeDelayMs: 0 })
   }
 })
 

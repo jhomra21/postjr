@@ -31,7 +31,7 @@ test("an attempt cut off by a restart is reconciled, then published once", async
     const id = publications[0]!.id
 
     // The provider holds the request open; kill the Worker while it waits.
-    await fake(request, "timeout-before")
+    await fake(api, "timeout-before")
     await tick(api, due)
     await expect.poll(async () => (await publication(api, id)).state).toBe("publishing")
     await inst.stop(worker)
@@ -50,13 +50,12 @@ test("an attempt cut off by a restart is reconciled, then published once", async
     // The cut-off attempt never recorded an outcome: the worker died mid-call, so the sweep closed it as ambiguous.
     expect(retry.attempts.map((a) => a.outcome)).toEqual(["ambiguous"])
     expect(retry.attempts.every((a) => a.finishedAt !== null)).toBe(true)
-    await fake(request, "ok")
+    await fake(api, "ok")
     await tick(api, retry.dueAt + 1000)
     await untilState(api, id, ["published"])
     expect(await fakePosts(request, handle)).toHaveLength(1)
   } finally {
     if (worker) await inst.stop(worker)
     await api.dispose()
-    await fake(request, "ok")
   }
 })

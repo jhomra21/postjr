@@ -170,7 +170,7 @@ type FakePost = Content & {
 }
 
 /** What PostJr's alt text adapter asks to have described. */
-const DescribeInput = Schema.Struct({ image: Schema.String, language: Schema.String, assetId: Schema.String, width: Schema.Finite, height: Schema.Finite })
+const DescribeInput = Schema.Struct({ image: Schema.String, language: Schema.String, assetId: Schema.String, workspaceId: Schema.String, width: Schema.Finite, height: Schema.Finite })
 
 interface Container {
   readonly id: string
@@ -475,19 +475,22 @@ const server = Bun.serve({
       const input = Schema.decodeUnknownSync(DescribeInput)(await req.json())
       const bytes = Buffer.from(input.image.replace(/^data:image\/jpeg;base64,/, ""), "base64")
 
-      if (fallback.describeHold) {
-        const held = heldDescribes.get(fallback.describeHold) ?? { arrived: 0, releases: [] }
-        heldDescribes.set(fallback.describeHold, held)
+      // A spec changes the model's answers for its own workspace only (describeFor), so no other spec's upload meets them.
+      const behavior = behaviorOf(input.workspaceId)
+
+      if (behavior.describeHold) {
+        const held = heldDescribes.get(behavior.describeHold) ?? { arrived: 0, releases: [] }
+        heldDescribes.set(behavior.describeHold, held)
         held.arrived++
         await new Promise<void>((release) => held.releases.push(release))
       }
 
-      if (fallback.describeDelayMs) await Bun.sleep(fallback.describeDelayMs)
-      const measured = { assetId: input.assetId, imageBytes: bytes.length, mime: bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg" : "invalid", width: input.width, height: input.height, language: input.language, status: fallback.describe === "error" ? 503 : 200 }
+      if (behavior.describeDelayMs) await Bun.sleep(behavior.describeDelayMs)
+      const measured = { assetId: input.assetId, imageBytes: bytes.length, mime: bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg" : "invalid", width: input.width, height: input.height, language: input.language, status: behavior.describe === "error" ? 503 : 200 }
       descriptions.push(measured)
       receipt({ method: req.method, path: url.pathname, ...measured })
 
-      if (fallback.describe === "error") return Response.json({ error: "description_unavailable" }, { status: 503 })
+      if (behavior.describe === "error") return Response.json({ error: "description_unavailable" }, { status: 503 })
 
       return Response.json({ alt: "A fake description of the image." })
     }

@@ -325,8 +325,16 @@ export const FakePost = Schema.Struct({
 
 type PublishMode = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
-export const fake = async (request: APIRequestContext, publish: PublishMode, options: { readback?: "ok" | "down"; retryInMs?: number } = {}) =>
-  expect((await request.post(`${FAKE()}/__mode`, { data: { publish, ...options } })).ok()).toBe(true)
+/** What `fake` last set for each test's request, which `connectFake` applies to accounts connected afterwards. */
+const workspaceModes = new WeakMap<APIRequestContext, FakeBehavior>()
+
+/** Sets how the fake network answers every account of the caller's workspace, those connected later included. Other workspaces keep their own. */
+export const fake = async (request: APIRequestContext, publish: PublishMode, options: { readback?: "ok" | "down"; retryInMs?: number } = {}) => {
+  const behavior = { publish, ...options }
+  workspaceModes.set(request, behavior)
+  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
+  await Promise.all(channels.map((channel) => fakeFor(request, channel.handle, behavior)))
+}
 
 /** The fake network's posts for one handle that fit `schema`: each fake (Threads, TikTok, X...) records its own shape. */
 export const fakePostsOf = async <S extends Schema.ConstraintDecoder<{ readonly handle: string }>>(request: APIRequestContext, handle: string, schema: S): Promise<Array<S["Type"]>> => {
@@ -388,9 +396,15 @@ export interface FakeBehavior {
 export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>
   expect((await request.post(`${FAKE()}/__mode`, { data: { handle, ...behavior } })).ok()).toBe(true)
 
-/** Sets the fake's default behavior to hold describe calls under `id`; pass "" to clear it. */
-export const holdDescribe = async (request: APIRequestContext, id: string) =>
-  expect((await request.post(`${FAKE()}/__mode`, { data: { describeHold: id } satisfies FakeBehavior })).ok()).toBe(true)
+/** How the fake model answers the caller's workspace: "error" refuses, `describeDelayMs` slows each answer, `describeHold` parks it. Other workspaces are not affected. */
+export const describeFor = async (request: APIRequestContext, behavior: { readonly describe?: "ok" | "error"; readonly describeDelayMs?: number; readonly describeHold?: string }) => {
+  const { workspaceId } = await json(await request.get("/v1/me"), Schema.Struct({ workspaceId: Schema.String }))
+
+  return fakeFor(request, workspaceId, behavior)
+}
+
+/** Holds the caller's describe calls under `id` until `releaseDescribe`; pass "" to clear it. */
+export const holdDescribe = (request: APIRequestContext, id: string) => describeFor(request, { describeHold: id })
 
 /** Waits until a describe call is parked under `id`. */
 export const describeArrived = (request: APIRequestContext, id: string) =>
@@ -482,6 +496,9 @@ export const clonePosts = (options: { readonly template: string; readonly count:
 export const connectFake = async (request: APIRequestContext, handle: string) => {
   const response = await request.post("/v1/channels/fake", { data: { handle } })
   expect(response.ok(), await response.text()).toBe(true)
+  const mode = workspaceModes.get(request)
+
+  if (mode) await fakeFor(request, handle, mode)
 
   return json(response, Channel)
 }

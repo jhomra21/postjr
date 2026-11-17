@@ -11,7 +11,7 @@
  */
 import { Post } from "../../packages/domain/src/api.ts"
 import { Schema } from "effect"
-import { connectFake, expect, FAKE, fakePosts, json, schedule, test, unique, type APIRequestContext } from "../support.ts"
+import { connectFake, describeFor, expect, FAKE, fakePosts, json, schedule, test, unique, type APIRequestContext } from "../support.ts"
 import { CLIP_MP4, LOCATION_PNG, uploadImage, uploadVideo } from "../fixtures.ts"
 
 const FACTS = { width: 640, height: 360, durationMs: 3000 }
@@ -41,7 +41,7 @@ test("a draft with an image and no alt text saves and autosaves without the mode
 })
 
 test("a failing model does not refuse a draft, and a video draft saves without a frame", async ({ request }) => {
-  await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
+  await describeFor(request, { describe: "error" })
 
   try {
     const image = await uploadImage(request, LOCATION_PNG, "image/png")
@@ -52,7 +52,7 @@ test("a failing model does not refuse a draft, and a video draft saves without a
     expect(withVideo.status(), await withVideo.text()).toBe(200)
     expect((await json(withVideo, Post)).media).toEqual([{ assetId: video.id, alt: "" }])
   } finally {
-    await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })
+    await describeFor(request, { describe: "ok" })
   }
 })
 
@@ -63,7 +63,7 @@ test("scheduling still describes missing alt text, and still refuses when the mo
     const channel = await connectFake(request, handle)
     const image = await uploadImage(request, LOCATION_PNG, "image/png")
     const draft = await json(await request.post("/v1/posts", { data: { body: "Needs a description", media: [{ assetId: image.id }] } }), Post)
-    await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
+    await describeFor(request, { describe: "error" })
 
     const refused = await request.post(`/v1/posts/${draft.id}/schedule`, { data: { channelIds: [channel.id] } })
     expect(refused.status()).toBe(422)
@@ -78,7 +78,7 @@ test("scheduling still describes missing alt text, and still refuses when the mo
     expect(refusedSave.status()).toBe(422)
     expect(await fakePosts(request, handle)).toEqual([])
 
-    await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })
+    await describeFor(request, { describe: "ok" })
     const before = await modelCalls(request, image.id)
     const { publications, media } = await schedule(request, draft.id, [channel.id])
     expect(publications).toHaveLength(1)
@@ -87,6 +87,6 @@ test("scheduling still describes missing alt text, and still refuses when the mo
     expect(await modelCalls(request, image.id)).toBe(before + 1)
     await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe(DESCRIBED)
   } finally {
-    await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })
+    await describeFor(request, { describe: "ok" })
   }
 })
