@@ -80,6 +80,7 @@ import { redditFake } from "./fake/reddit.ts"
 import { youtubeFake, type YouTubeKnobs } from "./fake/youtube.ts"
 import { discordFake } from "./fake/discord.ts"
 import { pinterestFake } from "./fake/pinterest.ts"
+import { smtpPort } from "./ports.ts"
 
 type Publish = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
@@ -262,7 +263,7 @@ const webhooks = webhooksFake()
 const stripe = stripeFake({ receipt, port })
 const smtp = smtpFake(receipt)
 
-smtp.listen(port + 200)
+smtp.listen(smtpPort(port))
 
 const server = Bun.serve({
   hostname: "127.0.0.1",

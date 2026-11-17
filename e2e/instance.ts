@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process"
 import { rmSync } from "node:fs"
 import { killProcessTree } from "./process-tree.ts"
-import { parallelIndex, PORT_SHIFT, stackReady, startsLogged, workerTag } from "./support.ts"
+import { auxiliaryPort, MAX_WORKERS, workerTag } from "./ports.ts"
+import { parallelIndex, stackReady, startsLogged } from "./support.ts"
 
 const e2eDir = import.meta.dirname
 
@@ -25,17 +26,15 @@ export interface Instance {
   readonly spawnOnly: (o: { stage: string; env?: Record<string, string> }) => { child: ChildProcess; log: string }
 }
 
-const MAX_WORKERS = 9
-
 export const instance = (label: string, slot: number): Instance => {
   const index = parallelIndex()
 
   // Checked on the worker's own index, so --workers cannot get past it the way E2E_WORKERS alone could.
   if (index >= MAX_WORKERS) {
-    throw new Error(`more than ${MAX_WORKERS} workers would overlap auxiliary instance ports (8900 + SHIFT + index * 10 + slot, see support.ts)`)
+    throw new Error(`more than ${MAX_WORKERS} workers would overlap auxiliary instance ports (see ports.ts)`)
   }
 
-  const port = 8900 + PORT_SHIFT + index * 10 + slot
+  const port = auxiliaryPort(index, slot)
   const state = `.state-${label}-${workerTag(index)}`
 
   const spawnChild = (stage: string, env: Record<string, string> | undefined, keep: boolean) => {

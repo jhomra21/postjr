@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test"
 import { availableParallelism, totalmem } from "node:os"
+import { shiftSuffix } from "./ports.ts"
 
 export const auditSpecs = [
   "break-ui.spec.ts",
@@ -17,7 +18,7 @@ const memory = Math.min(totalmem(), process.constrainedMemory?.() || Infinity)
 const defaultWorkers = Math.max(1, Math.min(8, availableParallelism(), Math.floor(memory / 3 / 1024 ** 3)))
 
 // Playwright empties its output folder at the start of a run, so a run with a port shift keeps its own.
-const suffix = process.env.E2E_PORT_SHIFT ? `-s${process.env.E2E_PORT_SHIFT}` : ""
+const suffix = shiftSuffix
 
 const config: Parameters<typeof defineConfig>[0] = {
   testDir: "specs",

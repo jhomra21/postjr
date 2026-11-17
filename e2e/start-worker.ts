@@ -4,6 +4,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFi
 import { resolve } from "node:path"
 import { SMTP_ACCOUNT } from "./fake/smtp.ts"
 import { fakeSettings } from "./fake-settings.ts"
+import { smtpPort } from "./ports.ts"
 import { stopProcessTree } from "./process-tree.ts"
 
 const here = import.meta.dirname
@@ -124,10 +125,10 @@ const child = spawn("bun", [
     REDDIT_CLIENT_ID: "fake-reddit-client",
     REDDIT_CLIENT_SECRET: "fake-reddit-secret",
     REDDIT_USERNAME: "postjr-e2e",
-    // Mail goes to the fake network's SMTP server, 200 ports above its HTTP port.
+    // Mail goes to the fake network's SMTP server beside its HTTP port.
     MAIL_FROM: "PostJr <auth@postjr.test>",
     SMTP_HOST: "127.0.0.1",
-    SMTP_PORT: String(Number(process.env.FAKE_PROVIDER_URL?.match(/:(\d+)$/)?.[1] ?? 4311) + 200),
+    SMTP_PORT: String(smtpPort(Number(process.env.FAKE_PROVIDER_URL?.match(/:(\d+)$/)?.[1] ?? 4311))),
     SMTP_USER: SMTP_ACCOUNT.user,
     SMTP_PASSWORD: SMTP_ACCOUNT.password,
   },

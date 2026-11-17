@@ -9,9 +9,10 @@
 import { expect, openAccountMenu, test, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
+import { workerPorts } from "../ports.ts"
 
 test("a passkey can be added, used to sign in, and deleted", async ({ browser, playwright, baseURL }) => {
-  expect(new URL(baseURL!).port).toBe(String(8800 + Number(process.env.E2E_PORT_SHIFT ?? 0) + test.info().parallelIndex))
+  expect(new URL(baseURL!).port).toBe(String(workerPorts(test.info().parallelIndex).worker))
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
