@@ -6,9 +6,6 @@ import { attachReceipts, connectFake, fakePosts, json, later, MINUTE, tick, uniq
 test("a post scheduled in the browser publishes after the tab is closed", async ({ browser, request, baseURL }) => {
   const handle = unique("ui")
   await connectFake(request, handle)
-  // A tick claims every due copy on the stack, oldest first, 25 at a time, and queues them behind one another. Other tests leave
-  // dozens scheduled in 2030, so a copy due then waits behind them under load. An hour ahead is before all of them and
-  // after nothing but copies the alarm publishes anyway, so the tick claims this copy alone.
   const due = Math.floor(later(60) / MINUTE) * MINUTE
   const berlin = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short" }).format(due).replace(" ", "T")
   const context = await browser.newContext({ baseURL, storageState: workspaceState(), timezoneId: "Europe/Berlin" })

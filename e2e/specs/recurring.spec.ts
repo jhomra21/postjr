@@ -68,9 +68,11 @@ const startSeries = async (request: APIRequestContext, repeat: Repeat, at: strin
   return { handle, channel, body, post, seriesId: post.seriesId! }
 }
 
-/** Runs the clock at `at` until `done`: the instance claims 25 due copies a run, and the workspace holds other specs' scheduled posts that fall due before it. */
-const tickUntil = (request: APIRequestContext, at: number, done: () => Promise<boolean>) =>
-  expect.poll(async () => (await tick(request, at), done()), { timeout: 60_000, intervals: [100] }).toBe(true)
+/** Runs the workspace clock at `at` once and asserts `done`: the run claims the due copy and creates the next occurrence. */
+const tickUntil = async (request: APIRequestContext, at: number, done: () => Promise<boolean>) => {
+  await tick(request, at)
+  expect(await done()).toBe(true)
+}
 
 /** Lets the clock reach the next occurrence: it is claimed, and the next one is created by the same run. Returns the instant departed. */
 const depart = async (request: APIRequestContext, seriesId: string) => {
