@@ -54,6 +54,17 @@ export const privacyPage = (): Page =>
       <p>When you connect an AI app (Claude, ChatGPT, Codex or another MCP client) to PostJr at https://app.postjr.com/mcp, that app can read your PostJr data through tools and, when you ask it to, change it. That covers your posts and drafts, your connected accounts' names, handles and pictures, publication results and errors, review links and comments, feeds, webhook endpoints, groups and plan status. It cannot create or remove API keys or change how you sign in.</p>
       <p>PostJr does not receive or keep your conversation with the app, only the arguments of each tool it calls. What the AI app does with the data it reads is covered by that app's own privacy policy.</p>
       <p><strong>Revoking access.</strong> You can revoke an app at any time in Settings, where connected agent apps are listed beside API keys.</p>
+      <h2 id="security">How PostJr protects your data</h2>
+      <ul>
+        <li>Every connection to PostJr uses HTTPS, so data is encrypted between your browser or app and PostJr.</li>
+        <li>The tokens that let PostJr post for you, Google's included, are encrypted with AES-256-GCM before they are stored. The key is kept as a Cloudflare secret, apart from the database, and each token is bound to its own account, so a copy moved anywhere else cannot be opened. Tokens never reach your browser.</li>
+        <li>Your password never reaches PostJr: your browser derives a key from it, and PostJr keeps only a keyed hash of that key. API keys and review links are kept only as hashes.</li>
+        <li>Every request is checked against the signed-in account, and each workspace sees only its own data.</li>
+        <li>Cloudflare, which hosts PostJr, encrypts the stored data and files at rest.</li>
+        <li>Only PostJr's operator can reach the production systems, and only to run and support the service.</li>
+        <li>Links that networks use to download your media expire after two hours, and location data is removed from uploads.</li>
+      </ul>
+      <p>Report a security problem to the address under Contact below.</p>
       <h2>How long</h2>
       <p>Until you delete it. Deleting your account removes everything above at once; see <a href="/data-deletion">Deleting your data</a>. Posts already published stay on the networks unless you delete them there or through PostJr first.</p>
       <h2>Contact</h2>
