@@ -128,7 +128,7 @@ test("the post's media limit holds for the canvas path", async ({ page, request 
   await item.click()
   await page.keyboard.press("Enter")
   await expect(page.getByRole("alert")).toHaveText("This post takes at most 4 attachments.")
-  await expect(page.locator("li img")).toHaveCount(4)
+  await expect(page.locator('[aria-label="Media in the post"] li img')).toHaveCount(4)
   await expect(item).toHaveAccessibleName("Image 1 on the canvas")
 })
 

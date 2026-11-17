@@ -336,7 +336,7 @@ test("a photo cropped to Portrait (4:5) in the composer stays within Instagram's
   })
 
   await page.locator('input[type="file"]').setInputFiles({ name: "phone.jpg", mimeType: "image/jpeg", buffer: Buffer.from(photo) })
-  const image = page.locator("li img")
+  const image = page.locator('[aria-label="Media in the post"] li img')
   await expect(image).toHaveCount(1)
   await page.getByRole("button", { name: "Edit image 1" }).click()
   await page.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Portrait (4:5)" })

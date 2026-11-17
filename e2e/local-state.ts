@@ -31,10 +31,18 @@ const sqliteFiles = (dir: string) =>
     .filter((f) => f.isFile() && f.name.endsWith(".sqlite") && f.name !== "metadata.sqlite")
     .map((f) => join(f.parentPath, f.name))
 
+/** The Worker has the same files open and writes to them, so a write here waits for its lock instead of failing with SQLITE_BUSY. */
+const connect = (file: string, readonly: boolean) => {
+  const db = new Database(file, { readonly })
+  db.run("PRAGMA busy_timeout = 20000")
+
+  return db
+}
+
 /** The database that holds a given table. */
 const open = (dir: string, table: string, readonly = true) => {
   for (const file of sqliteFiles(dir)) {
-    const db = new Database(file, { readonly })
+    const db = connect(file, readonly)
 
     if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) return db
     db.close()
@@ -45,7 +53,7 @@ const open = (dir: string, table: string, readonly = true) => {
 
 const openIfPresent = (dir: string, table: string) => {
   for (const file of sqliteFiles(dir)) {
-    const db = new Database(file, { readonly: true })
+    const db = connect(file, true)
 
     if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) return db
     db.close()

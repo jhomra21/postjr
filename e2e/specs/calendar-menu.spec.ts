@@ -181,7 +181,7 @@ test("Today in the phone's view menu returns to this week with today picked, and
   // The title is whole (nothing cut by its own width) and ends before the first control.
   expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth), "the month is not cut off").toBe(true)
   const titleBox = await box(heading)
-  const controls = [page.getByRole("button", { name: /^View:/ }), page.getByRole("button", { name: /filter/i })]
+  const controls = [page.getByRole("button", { name: /^View:/ }), page.getByRole("button", { name: "Filter", exact: true })]
 
   for (const control of controls) expect(overlaps(titleBox, await box(control)), "the title does not run under a control").toBe(false)
 

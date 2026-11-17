@@ -171,6 +171,8 @@ test("a quick time only sets the time; Ctrl+Enter with no time opens the choices
   await text.press("Control+Enter")
   await expect(page.getByRole("dialog", { name: "When to post" })).toBeVisible()
   await page.keyboard.press("Escape")
+  // The closing dialog lists the same quick times until it is gone.
+  await expect(page.getByRole("dialog", { name: "When to post" })).toBeHidden()
   expect(sends).toEqual([])
 
   await page.getByRole("button", { name: "Tomorrow 9:00" }).click()

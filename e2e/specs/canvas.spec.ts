@@ -57,7 +57,7 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
   const item = page.getByTestId("canvas-item")
   await expect(item).toHaveCount(1)
   // The drop goes to the canvas, not the post's media.
-  await expect(page.locator("li img")).toHaveCount(0)
+  await expect(page.locator('[aria-label="Media in the post"] li img')).toHaveCount(0)
   expect((await saved).ok()).toBe(true)
   await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
@@ -91,7 +91,7 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
 
   // Attaching the same picture to the post marks the canvas item as in the post.
   await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
-  await expect(page.locator("li img")).toHaveCount(1)
+  await expect(page.locator('[aria-label="Media in the post"] li img')).toHaveCount(1)
   await expect(item).toHaveAccessibleName("Image 1 on the canvas, in the post")
   await page.screenshot({ path: test.info().outputPath("canvas-ticked.png") })
 
@@ -99,7 +99,7 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
   await page.getByRole("link", { name: "New post" }).click()
   await expect(page).toHaveURL(/\/compose$/)
   await expect(item).toHaveCount(0)
-  await expect(page.locator("li img")).toHaveCount(0)
+  await expect(page.locator('[aria-label="Media in the post"] li img')).toHaveCount(0)
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/posts/${postId}$`))
   await expect(item).toHaveCount(1)

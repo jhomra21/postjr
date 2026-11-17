@@ -38,7 +38,8 @@ const Sent = Schema.Struct({
   publishId: Schema.optional(Schema.String),
   postMode: Schema.optional(Schema.String),
   photoUrls: Schema.optional(Schema.Array(Schema.String)),
-  code: Schema.optional(Schema.String),
+  // The file holds every earlier spec of this worker, some with a null code.
+  code: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
 const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Sent)).filter((r) => r.handle === handle)

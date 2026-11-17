@@ -259,8 +259,8 @@ test("Month: a press on the card's time or logo starts the drag, and the card di
   await expect(second.filter({ has: block(page, byLogo.id) })).toHaveCount(1)
   await expect(page).toHaveURL(/\/calendar/)
 
-  const moved = await json(await request.get(`/v1/posts/${byLogo.id}`), Post)
-  expect(moved.publications.find((p) => p.state === "scheduled")!.dueAt).toBe(AT(MONDAY + 5, 10, 30))
+  // The card moves on screen before the save is answered.
+  await expect.poll(async () => (await json(await request.get(`/v1/posts/${byLogo.id}`), Post)).publications.find((p) => p.state === "scheduled")?.dueAt).toBe(AT(MONDAY + 5, 10, 30))
 })
 
 test("Month: a day before today is not tinted and takes no drop", async ({ page, request }) => {
@@ -543,14 +543,15 @@ test("Week: the now line and its time move with the clock while the page stays o
   await page.goto("/calendar/week")
   const label = page.getByTestId("now-label")
   await expect(label).toHaveText("11:58")
-  const before = (await page.getByTestId("now-line").boundingBox())!
+  // Measured inside the grid: the page may still be scrolling to the line when the first read is taken.
+  const top = () => page.getByTestId("now-line").evaluate((el) => (el as HTMLElement).offsetTop)
+  const before = await top()
 
   await page.clock.runFor(31_000)
   await expect(label).toHaveText("11:59")
   await page.clock.runFor(60_000)
   await expect(label).toHaveText("12:00")
-  const after = (await page.getByTestId("now-line").boundingBox())!
-  expect(after.y, "the line moved down").toBeGreaterThan(before.y)
+  expect(await top(), "the line moved down").toBeGreaterThan(before)
 })
 
 test("Week: three quick drags of one card end where the last drop put it, and it never jumps back", async ({ page, request }) => {
