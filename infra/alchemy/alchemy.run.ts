@@ -123,6 +123,8 @@ export default Alchemy.Stack(
           "GOOGLE_CLIENT_ID",
           "GOOGLE_CLIENT_SECRET",
           "META_APPS_LIVE",
+          "NETWORKS_IN_REVIEW",
+          "REVIEW_WORKSPACES",
           "THREADS_APP_ID",
           "THREADS_APP_SECRET",
           "INSTAGRAM_APP_ID",

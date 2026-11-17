@@ -1,5 +1,7 @@
 # Instagram insights permission request
 
+Instagram (and Threads) are listed in `NETWORKS_IN_REVIEW` until Meta approves the app (`REVIEW_WORKSPACES` may still connect them).
+
 PostJr connects Instagram through the Instagram API with Unified Login. This packet covers reading post insights after a person publishes through PostJr. It does not change the adapter or request the permission.
 
 ## What PostJr needs

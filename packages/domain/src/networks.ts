@@ -185,6 +185,8 @@ export const isMetaNetwork = (network: string): boolean => META_NETWORKS.some((n
 
 export const comingSoonMessage = (label: string) => `${label} is coming soon. It is waiting on Meta's app review, so it cannot be connected yet.`
 
+export const inReviewMessage = (label: string) => `${label} is coming soon. It is waiting on ${label}'s approval of PostJr's app, so it cannot be connected yet.`
+
 /** Who can see a TikTok post. TikTok offers each account a subset (creator_info's privacy_level_options). */
 export const TikTokPrivacyLevels = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const
 

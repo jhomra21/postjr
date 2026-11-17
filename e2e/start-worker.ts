@@ -93,6 +93,9 @@ const child = spawn("bun", [
     BILLING_EXEMPT_WORKSPACES: process.env.E2E_BILLING_EXEMPT_WORKSPACES ?? "",
     // Meta's networks are live here; networks.spec.ts starts an instance with "false" to see "Coming soon".
     META_APPS_LIVE: process.env.META_APPS_LIVE ?? "true",
+    // Every network is approved here unless networks-in-review.spec.ts starts an instance with these.
+    NETWORKS_IN_REVIEW: process.env.E2E_NETWORKS_IN_REVIEW ?? "",
+    REVIEW_WORKSPACES: process.env.E2E_REVIEW_WORKSPACES ?? "",
     // Networks that need the owner's developer app talk to the fake network's copy of their API.
     THREADS_APP_ID: "fake-threads-app",
     THREADS_APP_SECRET: "fake-threads-secret",

@@ -1,5 +1,7 @@
 # YouTube Shorts
 
+YouTube is listed in `NETWORKS_IN_REVIEW` until Google verifies the app (`REVIEW_WORKSPACES` may still connect it).
+
 PostJr uploads one vertical or square video of up to 3 minutes to a connected channel with `videos.insert`. YouTube has no Shorts API: a video is a Short when it is vertical or square and 3 minutes or shorter, and YouTube decides that itself. PostJr does not add `#Shorts`. Long videos, playlists, comments, community posts and analytics are not built.
 
 The adapter is `packages/providers/src/youtube.ts`; the fake network is `e2e/fake/youtube.ts`; the end-to-end check is `e2e/specs/youtube.spec.ts`. Facts below were read from Google's documentation in November 2026.

@@ -2,7 +2,7 @@ import type { Channel, Group } from "@postjr/domain/api"
 import { accountHint, RECONNECT_NOTICE_MS, TIKTOK_READS_UNAVAILABLE } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { api, getAnalytics, getChannels, getGroups, getHealth, getPublications, getUpcoming } from "../api.ts"
+import { api, getAnalytics, getChannels, getGroups, getHealth, getMe, getPublications, getUpcoming } from "../api.ts"
 import { Account, Avatar } from "../components/Account.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
 import { NO_FILTER, saveFilter } from "../components/CalendarFilter.tsx"
@@ -525,6 +525,7 @@ export const Accounts = () => {
   const channels = createMemo(() => getChannels())
   const groups = createMemo(() => getGroups())
   const health = createMemo(() => getHealth())
+  const me = createMemo(() => getMe())
   const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string; discordPick?: string; choose?: string; network?: string }>()
   // What the consent page sent back is read once and taken out of the address, so a reload does not show the same banner or dialog again.
   const landed = { error: search.error, connected: search.connected, reconnected: search.reconnected, discordPick: search.discordPick, choose: search.network === "slack" ? search.choose : undefined }
@@ -538,7 +539,7 @@ export const Accounts = () => {
   // The test network is a fixture for checks; it is offered in Add account but is not a network to invite someone to connect.
   // An account is one of several a network can have, so every offered network stays; those with no account yet come first.
   const connected = createMemo(() => new Set(channels().map((c) => c.network)))
-  const addable = () => offeredNetworks(health()).filter((n) => n !== "fake").toSorted((a, b) => Number(connected().has(a)) - Number(connected().has(b)))
+  const addable = () => offeredNetworks(health(), me()).filter((n) => n !== "fake").toSorted((a, b) => Number(connected().has(a)) - Number(connected().has(b)))
   // Newest published copy per account among the latest page of published copies (the API has no per-account "last post"); an account with none there says when it was last checked instead.
   const published = createMemo(() => getPublications("published"))
 
@@ -625,7 +626,7 @@ export const Accounts = () => {
                     </li>
                   )}
                 </For>
-                <For each={comingSoonNetworks(health())}>
+                <For each={comingSoonNetworks(health(), me())}>
                   {(n) => (
                     <li class={[ROW, "flex flex-wrap"]} data-testid="coming-soon">
                       <span aria-hidden="true"><AccountMark network={n.id} size={32} off /></span>

@@ -67,6 +67,8 @@ export const Me = Schema.Struct({
   emailVerified: Schema.Boolean,
   name: Schema.String,
   workspaceId: Schema.String,
+  /** Networks this workspace cannot connect yet because the network has not approved PostJr's app (NETWORKS_IN_REVIEW); shown as "Coming soon". Empty for a review workspace. */
+  inReview: Schema.Array(Schema.String),
 })
 
 /** Per-network limits, already resolved for a channel (Mastodon reads them from its instance). */
@@ -1204,7 +1206,7 @@ export class Channels extends HttpApiGroup.make("channels")
       error: [ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
       "Start connecting Threads, Instagram, TikTok, X, LinkedIn, YouTube, Discord, Pinterest or Reddit",
-      `Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there. Threads and Instagram are refused with a "coming soon" message until the instance's Meta apps are live (/health \`metaLive\`). ${PLAN_GATE}`,
+      `Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there. Threads and Instagram are refused with a "coming soon" message until the instance's Meta apps are live (/health \`metaLive\`). A network the instance lists in NETWORKS_IN_REVIEW is refused the same way for every workspace but the ones in REVIEW_WORKSPACES (\`/me\` \`inReview\` names them); reconnecting is refused too, and channels already connected keep working. ${PLAN_GATE}`,
     )),
   )
   .add(

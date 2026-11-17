@@ -16,6 +16,14 @@ import { testTimings } from "./test-timings.ts"
 /** The one switch for Meta's networks: the owner sets META_APPS_LIVE=true after app review. e2e/start-worker.ts sets it for local runs. */
 export const metaLive = env.META_APPS_LIVE === "true"
 
+const ids = (list: string | undefined) => (list ?? "").split(",").map((id) => id.trim()).filter(Boolean)
+
+/**
+ * The networks this workspace may not connect because the network has not approved PostJr's app yet (NETWORKS_IN_REVIEW),
+ * none for the workspaces in REVIEW_WORKSPACES. Only new connects: channels already connected keep publishing and refreshing.
+ */
+export const networksInReviewFor = (workspaceId: string): ReadonlyArray<string> => (ids(env.REVIEW_WORKSPACES).includes(workspaceId) ? [] : ids(env.NETWORKS_IN_REVIEW))
+
 /** Messages the Telegram webhook saw in a chat since `sinceMs`: what a lost answer is looked up in (docs/networks/telegram.md). */
 const telegramSeen = (chatId: string, sinceMs: number) =>
   Effect.map(

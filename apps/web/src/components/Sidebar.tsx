@@ -117,7 +117,8 @@ const Accounts = () => {
   const channels = createMemo(() => getChannels())
   const health = createMemo(() => getHealth())
   const connected = () => new Set(channels().map((c) => c.network))
-  const missing = () => offeredNetworks(health()).filter((n) => !connected().has(n))
+  const me = createMemo(() => getMe())
+  const missing = () => offeredNetworks(health(), me()).filter((n) => !connected().has(n))
   const [open, setOpen] = createSignal(false)
   const folded = () => channels().length > FOLDED_AFTER
   const broken = () => channels().some((c) => c.status === "needs_reconnect")

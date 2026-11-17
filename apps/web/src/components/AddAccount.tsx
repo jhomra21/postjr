@@ -1,7 +1,7 @@
 import type { OAuthNetwork } from "@postjr/domain/api"
 import { accountHint, type Network } from "@postjr/domain/networks"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
-import { api, getHealth } from "../api.ts"
+import { api, getHealth, getMe } from "../api.ts"
 import { comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks } from "../format.ts"
 import { field, useAction, useLeaving } from "../form.ts"
 import { Button, type ButtonVariant, buttonVariants } from "../ui/button.tsx"
@@ -146,6 +146,7 @@ export const AddAccount = (props: { variant?: ButtonVariant; /** Connects this n
 
 const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network; class?: string }) => {
   const health = createMemo(() => getHealth())
+  const me = createMemo(() => getMe())
   const oauth = useOAuthStart()
   const [open, setOpen] = createSignal(false)
   const [network, setNetwork] = createSignal<Network | null>(null)
@@ -173,7 +174,7 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network; cl
               fallback={
                 <div class="grid gap-2">
                   <ul class="grid grid-cols-2 gap-2">
-                    <For each={offeredNetworks(health())}>
+                    <For each={offeredNetworks(health(), me())}>
                       {(n) => (
                         <li>
                           <button
@@ -195,7 +196,7 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network; cl
                         </li>
                       )}
                     </For>
-                    <For each={comingSoonNetworks(health())}>
+                    <For each={comingSoonNetworks(health(), me())}>
                       {(n) => (
                         <li class="col-span-2 flex h-12 items-center gap-2.5 rounded-field border border-rule px-3 t-meta text-muted-foreground" data-testid="coming-soon">
                           <span aria-hidden="true"><AccountMark network={n.id} size={24} off /></span>

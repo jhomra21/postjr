@@ -1,5 +1,5 @@
 import { ConnectFailed, NotFound, type OAuthNetwork, type PendingChoice } from "@postjr/domain/api"
-import { accountHint, comingSoonMessage, isMetaNetwork, type Network, rulesFor } from "@postjr/domain/networks"
+import { accountHint, comingSoonMessage, inReviewMessage, isMetaNetwork, type Network, rulesFor } from "@postjr/domain/networks"
 import type { Credentials, Destination, OAuthConnect, Profile } from "@postjr/providers/adapter"
 import { authorizeUrl, exchangeCode, fetchInstanceLimits, registerApp } from "@postjr/providers/mastodon"
 import { Effect, Result } from "effect"
@@ -7,7 +7,7 @@ import { requireRoom } from "./billing.ts"
 import { randomToken, decrypt, encrypt } from "./crypto.ts"
 import { first, run } from "./db.ts"
 import { env } from "./env.ts"
-import { credentialsOf, getChannel, listChannels, mastodonSecretScope, metaLive, registry, toChannel, upsertChannel } from "./channels.ts"
+import { credentialsOf, getChannel, listChannels, mastodonSecretScope, metaLive, networksInReviewFor, registry, toChannel, upsertChannel } from "./channels.ts"
 import { peekState, pkce, saveState, takeState } from "./oauth.ts"
 
 const mastodonRedirect = () => `${env.APP_URL}/v1/channels/mastodon/callback`
@@ -67,6 +67,8 @@ export const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.
     const label = rulesFor(network).label
 
     if (!metaLive && isMetaNetwork(network)) return yield* new ConnectFailed({ message: comingSoonMessage(label) })
+
+    if (networksInReviewFor(workspaceId).includes(network)) return yield* new ConnectFailed({ message: inReviewMessage(label) })
 
     if (!oauth) return yield* new ConnectFailed({ message: `This PostJr is not set up for ${label}.` })
 

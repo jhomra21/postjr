@@ -27,7 +27,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
 import { billingStatus, changePlan, startCheckout, startPortal } from "./billing.ts"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
-import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, metaLive, pinterestBoards, redditOptions, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
+import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, metaLive, networksInReviewFor, pinterestBoards, redditOptions, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
 import { connectDiscordChannels, discordChoices, finishDiscordConnect } from "./discord.ts"
 import { startTelegramConnect } from "./telegram.ts"
 import { chooseDestinations, connectFailed, finishMastodonConnect, finishOAuthConnect, type Outcome, pendingChoice, startMastodonAt, startOAuthFor, wrongAccount } from "./connect.ts"
@@ -129,7 +129,7 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
         const { userId, workspaceId } = yield* CurrentWorkspace
         const user = (yield* first<{ email: string; name: string; emailVerified: number }>('SELECT email, name, "emailVerified" FROM user WHERE id = ?1', userId))!
 
-        return { userId, workspaceId, email: user.email, emailVerified: user.emailVerified === 1, name: user.name }
+        return { userId, workspaceId, email: user.email, emailVerified: user.emailVerified === 1, name: user.name, inReview: networksInReviewFor(workspaceId) }
       }),
     )
     .handle("listKeys", () =>

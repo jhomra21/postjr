@@ -1,4 +1,4 @@
-import type { Health, Post, Publication } from "@postjr/domain/api"
+import type { Health, Me, Post, Publication } from "@postjr/domain/api"
 import { ANALYTICS, gateWords, META_NETWORKS, type Network } from "@postjr/domain/networks"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
@@ -224,16 +224,24 @@ export const NETWORK_COLORS: Record<Network, string> = {
   reddit: "#d93a00",
 }
 
-/** Networks this instance can connect, most used first. */
-export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "testNetwork">): ReadonlyArray<Network> => [
+/** The networks that need the owner's developer app, most used first. */
+const KEYED_NETWORKS = ["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram", "pinterest", "slack", "reddit"] as const
+
+/** Networks this instance can connect for this workspace, most used first. */
+export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "testNetwork">, me: Pick<Me, "inReview">): ReadonlyArray<Network> => [
   "bluesky",
   "mastodon",
-  ...(["threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram", "pinterest", "slack", "reddit"] as const).filter((n) => health.networks[n]),
+  ...KEYED_NETWORKS.filter((n) => health.networks[n] && !me.inReview.includes(n)),
   ...(health.testNetwork ? (["fake"] as const) : []),
 ]
 
-/** Networks shown as "Coming soon": Meta's, until the instance says they are live. */
-export const comingSoonNetworks = (health: Pick<typeof Health.Type, "metaLive">) => (health.metaLive ? [] : META_NETWORKS)
+/** Networks shown as "Coming soon": Meta's until the instance says they are live, and the ones this workspace may not connect while the network reviews the app. */
+export const comingSoonNetworks = (health: Pick<typeof Health.Type, "metaLive" | "networks">, me: Pick<Me, "inReview">) => {
+  const meta = health.metaLive ? [] : META_NETWORKS
+  const held = KEYED_NETWORKS.filter((n) => health.networks[n] && me.inReview.includes(n) && !meta.some((m) => m.id === n))
+
+  return [...meta, ...held.map((id) => ({ id, label: NETWORK_LABELS[id] }))]
+}
 
 /** Whether PostJr reads this network's numbers on this instance: TikTok only where the owner set TIKTOK_READS. */
 export const readsNumbers = (network: Network, health: Pick<typeof Health.Type, "tiktokReads">) => ANALYTICS[network] !== undefined && (network !== "tiktok" || health.tiktokReads)

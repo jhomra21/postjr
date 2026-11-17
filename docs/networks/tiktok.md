@@ -1,5 +1,7 @@
 # TikTok analytics permission request
 
+TikTok is listed in `NETWORKS_IN_REVIEW` until it approves the app (`REVIEW_WORKSPACES` may still connect it).
+
 PostJr currently uses TikTok's Content Posting API. This packet covers adding read-only analytics through the Display API. It does not change the adapter or request the scopes.
 
 ## What PostJr needs
