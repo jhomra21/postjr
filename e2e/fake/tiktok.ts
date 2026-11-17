@@ -37,11 +37,17 @@
  *   the inbox) or FAILED with `failReason`. Only a public
  *   post gets a post id, and it has 19 digits (past 2^53) written as a JSON
  *   number, as TikTok's are. `readback: "down"` answers 500.
+ * - POST /v2/video/query/ (video.list) takes `fields` in the query and up to 20 `filters.video_ids` (invalid_params
+ *   over that), and returns the caller's public videos among them with view_count, like_count, comment_count and
+ *   share_count from POST /__metrics; an id that is not the caller's, has no public video or was made to vanish is
+ *   absent from the list. GET /v2/user/info/ (user.info.stats) answers follower_count from POST /__followers.
+ *   Both answer scope_not_authorized without their scope, or when `readsRefused`, and 500 when `readback` is "down".
+ *   Each query is a receipt with the ids it asked for.
  * - There is no delete: TikTok's API has none.
  */
 import { Schema } from "effect"
 import { createHash, type Hash } from "node:crypto"
-import { consent, type Fetched, mediaFetcher, type ReceiptEntry } from "./meta.ts"
+import { consent, type Counts, type Fetched, mediaFetcher, type ReceiptEntry } from "./meta.ts"
 
 export interface TikTokBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -60,6 +66,8 @@ export interface TikTokBehavior {
   readonly refreshTtlS: number
   /** "unverified": the portal does not list PostJr's media host, so a photo post is refused with url_ownership_unverified. */
   readonly urlOwnership: "verified" | "unverified"
+  /** video/query and user/info answer scope_not_authorized whatever the token was granted. */
+  readonly readsRefused: boolean
 }
 
 interface Deps {
@@ -67,6 +75,11 @@ interface Deps {
   readonly receipt: (entry: ReceiptEntry) => void
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
+  /** The numbers a test gave a post (POST /__metrics), by its public video id; views, likes, replies and reposts are what TikTok reports. */
+  readonly countsOf: (id: string) => Counts
+  readonly followersOf: (handle: string) => number
+  /** A video the network no longer returns (POST /__vanish). */
+  readonly vanished: (id: string) => boolean
 }
 
 const SCOPES = "user.info.basic,video.publish,video.upload"
@@ -249,7 +262,7 @@ export const tiktokFake = (deps: Deps) => {
   }
 
   /** TikTok's refusal when the token lacks the scope an endpoint needs. */
-  const lacks = (scopes: string, scope: "video.publish" | "video.upload") =>
+  const lacks = (scopes: string, scope: "video.publish" | "video.upload" | "video.list" | "user.info.stats") =>
     scopes.split(",").includes(scope) ? null : apiError("scope_not_authorized", "The user did not authorize the scope required for completing this request.", 401)
 
   const creator = (handle: string, b: TikTokBehavior) => {
@@ -483,6 +496,43 @@ export const tiktokFake = (deps: Deps) => {
     return new Response(`{"data":{${fields.join(",")}},"error":{"code":"ok","message":"","log_id":"fake"}}`, { headers: { "content-type": "application/json" } })
   }
 
+  /** The refusal every read endpoint shares: a missing or taken-back scope, or TikTok being down. */
+  const readRefusal = (caller: { scopes: string }, b: TikTokBehavior, scope: "video.list" | "user.info.stats") =>
+    b.readback === "down" ? apiError("internal_error", "Something went wrong.", 500) : b.readsRefused ? lacks("", scope) : lacks(caller.scopes, scope)
+
+  const VideoQuery = Schema.Struct({ filters: Schema.Struct({ video_ids: Schema.Array(Schema.String) }) })
+
+  const videoQuery = async (req: Request, caller: { handle: string; scopes: string }, b: TikTokBehavior) => {
+    const { handle } = caller
+    const { video_ids: ids } = Schema.decodeUnknownSync(VideoQuery)(await req.json()).filters
+    const refused = readRefusal(caller, b, "video.list")
+    const receipt = (status: number) => deps.receipt({ method: req.method, path: "/tiktok/video/query", handle, postIds: ids, status })
+
+    if (refused) return (receipt(refused.status), refused)
+
+    if (ids.length < 1 || ids.length > 20) return (receipt(400), apiError("invalid_params", "video_ids takes 1 to 20 ids.", 400))
+    const found = posts.filter((p) => p.handle === handle && p.postId !== null && ids.includes(p.postId) && !deps.vanished(p.postId))
+    receipt(200)
+
+    // Written as text so each id stays a string and each count a number.
+    const videos = found.map((p) => {
+      const n = deps.countsOf(p.postId!)
+
+      return `{"id":"${p.postId}","view_count":${n.views ?? 0},"like_count":${n.likes ?? 0},"comment_count":${n.replies ?? 0},"share_count":${n.reposts ?? 0}}`
+    })
+
+    return new Response(`{"data":{"videos":[${videos.join(",")}]},"error":{"code":"ok","message":"","log_id":"fake"}}`, { headers: { "content-type": "application/json" } })
+  }
+
+  const userInfo = (url: URL, caller: { handle: string; scopes: string }, b: TikTokBehavior) => {
+    const fields = (url.searchParams.get("fields") ?? "").split(",")
+    const refused = fields.includes("follower_count") ? readRefusal(caller, b, "user.info.stats") : null
+
+    deps.receipt({ method: "GET", path: "/tiktok/user/info", handle: caller.handle, fields, status: refused?.status ?? 200 })
+
+    return refused ?? ok({ user: { open_id: `open-${caller.handle}`, ...(fields.includes("follower_count") && { follower_count: deps.followersOf(caller.handle) }) } })
+  }
+
   const handle = async (req: Request, url: URL): Promise<Response> => {
     const route = `${req.method} ${url.pathname.slice("/tiktok".length)}`
 
@@ -517,6 +567,10 @@ export const tiktokFake = (deps: Deps) => {
     if (route === "POST /v2/post/publish/content/init/") return init(req, caller, b, "photo", false)
 
     if (route === "POST /v2/post/publish/status/fetch/") return status(req, caller.handle)
+
+    if (route === "POST /v2/video/query/") return videoQuery(req, caller, b)
+
+    if (route === "GET /v2/user/info/") return userInfo(url, caller, b)
 
     return apiError("invalid_params", `Unknown TikTok route ${route}`, 404)
   }

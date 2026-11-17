@@ -374,6 +374,7 @@ export interface FakeBehavior {
   readonly failReason?: string
   readonly refreshTtlS?: number
   readonly urlOwnership?: "verified" | "unverified"
+  readonly readsRefused?: boolean
   /** X: see e2e/fake/x.ts. */
   readonly lagMs?: number
   readonly backdateMs?: number
