@@ -215,12 +215,10 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   discord: {
-    title: "Schedule Discord Posts (Coming Soon) | PostJr",
+    title: "Schedule Discord Posts | PostJr",
     description: "Schedule Discord posts with PostJr: text with images or a video, sent to the server channels you choose. The 2,000-character limit is checked as you write.",
     headline: "Schedule Discord posts",
-    lede: "Add the PostJr bot to your server, choose its channels, and pick a time. PostJr posts the message when the time comes. The connection is ready and waits for Discord's approval of the app.",
-    soon: "Discord is coming soon. PostJr cannot add its bot to servers other than the owner's until Discord approves the app, and Discord has not yet. Until then you can write and check posts against these limits, but not send them.",
-    waitingOn: "Discord",
+    lede: "Add the PostJr bot to your server, choose its channels, and pick a time. PostJr posts the message when the time comes.",
     counted: "Discord counts each character you see as one, up to 2,000.",
     does: [
       "Adds a bot to your server and lets you choose the text and announcement channels it may post in. Each channel is its own account.",
@@ -291,12 +289,10 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   slack: {
-    title: "Schedule Slack Messages (Coming Soon) | PostJr",
-    description: "Schedule messages to Slack channels with PostJr: text and images, posted as the PostJr app, with replies in a thread. Waiting on Slack's app review.",
+    title: "Schedule Slack Messages | PostJr",
+    description: "Schedule messages to Slack channels with PostJr: text and images, posted as the PostJr app, with replies in a thread.",
     headline: "Schedule Slack messages",
-    lede: "Write a message, choose the channels and a time. PostJr posts it as the PostJr app when the time comes. The connection is ready and waits for Slack's app review.",
-    soon: "Slack is coming soon. PostJr cannot connect to Slack until Slack approves the app, and Slack has not yet. Until then you can write and check messages against these limits, but not send them.",
-    waitingOn: "Slack",
+    lede: "Write a message, choose the channels and a time. PostJr posts it as the PostJr app when the time comes.",
     counted: "Slack's formatting applies: *bold*, _italic_, ~strike~ and `code` format the text, and PostJr escapes & < > so a message never pings @channel by accident.",
     does: [
       "Lets you choose which channels of a workspace to post in; each channel is one account.",
@@ -392,6 +388,9 @@ const COPY: Record<Id, Copy> = {
 
 /** What each network page offers in the "Other networks" list: live ones first, as in the footer. */
 const others = (id: Id) => `<ul class="chips">${NETWORK_PAGES.filter((n) => n.id !== id).map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("")}</ul>`
+
+/** Whether a network's page says it is coming soon; the home page lists the others as live. */
+export const isComingSoon = (id: Id) => COPY[id].soon !== undefined
 
 export const networkPage = (id: Id): Page => {
   const copy = COPY[id]

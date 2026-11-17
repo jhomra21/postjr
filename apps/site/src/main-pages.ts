@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { logo } from "./layout.ts"
+import { isComingSoon } from "./network-pages.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { APP, CHECKED, ORIGIN, type Faq, type Page } from "./page.ts"
 import { playbookLinks } from "./playbook-pages.ts"
@@ -34,8 +35,8 @@ const HOME_FAQ: Faq = [
 
 /** The home page body is the page the site always had; its network lists and links to the new pages are the changes. */
 const homeBody = () => {
-  const live = NETWORK_PAGES.slice(0, 5)
-  const soon = [...NETWORK_PAGES.slice(5), { id: "facebook", name: "Facebook", path: "" }]
+  const live = NETWORK_PAGES.filter((n) => !isComingSoon(n.id))
+  const soon = [...NETWORK_PAGES.filter((n) => isComingSoon(n.id)), { id: "facebook", name: "Facebook", path: "" }]
 
   return `<section class="hero">
         <h1>Your social posts, handled. By you or your AI agent.</h1>
