@@ -96,14 +96,15 @@ const dialogCloses: ReadonlyArray<readonly [string, (page: Page, dialog: Locator
   ["a click outside", (page) => corner(page)],
 ]
 
-for (const [how, close] of dialogCloses) {
-  test(`a dialog stays visible and closed while it exits on ${how}`, async ({ page, request }) => {
-    const { trigger, menu } = await agenda(page, request)
+test("a dialog stays visible and closed while it exits, on every way to close it", async ({ page, request }) => {
+  const { trigger, menu } = await agenda(page, request)
+
+  for (const [how, close] of dialogCloses) {
     const dialog = await openMove(page, trigger, menu)
     await leaves(page, dialog, `dialog-${how.replaceAll(" ", "-")}`, () => close(page, dialog))
-    await expect(page).toHaveURL(/\/agenda$/)
-  })
-}
+    await expect(page, how).toHaveURL(/\/agenda$/)
+  }
+})
 
 const sheetCloses: ReadonlyArray<readonly [string, (page: Page, sheet: Locator) => Promise<void>]> = [
   ["the close button", (_, sheet) => sheet.getByRole("button", { name: "Close" }).click()],
@@ -111,20 +112,21 @@ const sheetCloses: ReadonlyArray<readonly [string, (page: Page, sheet: Locator) 
   ["a click outside", (page) => corner(page)],
 ]
 
-for (const [how, close] of sheetCloses) {
-  test(`a sheet stays visible and closed while it exits on ${how}`, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 })
-    await page.goto("/accounts")
-    const trigger = page.getByRole("button", { name: "Add account" }).first()
+test("a sheet stays visible and closed while it exits, on every way to close it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("/accounts")
+  const trigger = page.getByRole("button", { name: "Add account" }).first()
+
+  for (const [how, close] of sheetCloses) {
     // WebKit does not focus a button on click, so the keyboard opens it for focus to have somewhere to return.
     await trigger.focus()
     await page.keyboard.press("Enter")
     const sheet = page.getByRole("dialog", { name: "Add account" })
     await expect(sheet).toBeVisible()
     await leaves(page, sheet, `sheet-${how.replaceAll(" ", "-")}`, () => close(page, sheet))
-    await expect(trigger).toBeFocused()
-  })
-}
+    await expect(trigger, how).toBeFocused()
+  }
+})
 
 const menuCloses: ReadonlyArray<readonly [string, (page: Page, trigger: Locator) => Promise<void>]> = [
   ["the trigger", (_, trigger) => trigger.click()],
@@ -132,38 +134,40 @@ const menuCloses: ReadonlyArray<readonly [string, (page: Page, trigger: Locator)
   ["a click outside", (page) => farCorner(page)],
 ]
 
-for (const [how, close] of menuCloses) {
-  test(`a popover menu stays visible and closed while it exits on ${how}`, async ({ page, request }) => {
-    const { trigger, menu } = await agenda(page, request)
+test("a popover menu stays visible and closed while it exits, on every way to close it", async ({ page, request }) => {
+  const { trigger, menu } = await agenda(page, request)
+
+  for (const [how, close] of menuCloses) {
     await trigger.click()
     await expect(menu).toBeVisible()
     await expect(menu).toHaveAttribute("data-state", "open")
     await leaves(page, menu, `menu-${how.replaceAll(" ", "-")}`, () => close(page, trigger))
-    await expect(trigger).toHaveAttribute("aria-expanded", "false")
+    await expect(trigger, how).toHaveAttribute("aria-expanded", "false")
 
     if (how === "Escape") await expect(trigger).toBeFocused()
-  })
-}
+  }
+})
 
 const slashCloses: ReadonlyArray<readonly [string, (page: Page, text: Locator) => Promise<void>]> = [
   ["Escape", (page) => page.keyboard.press("Escape")],
   ["deleting the slash", (_, text) => text.fill("Done")],
 ]
 
-for (const [how, close] of slashCloses) {
-  test(`the slash menu stays visible and closed while it exits on ${how}`, async ({ page, request }) => {
-    await connectFake(request, unique("exit-slash"))
-    await page.goto("/compose")
-    const text = page.getByLabel("Text", { exact: true })
+test("the slash menu stays visible and closed while it exits, on every way to close it", async ({ page, request }) => {
+  await connectFake(request, unique("exit-slash"))
+  await page.goto("/compose")
+  const text = page.getByLabel("Text", { exact: true })
+
+  for (const [how, close] of slashCloses) {
     await text.fill("Hello")
     await text.pressSequentially(" /to")
     const menu = page.locator("#slash-menu")
     await expect(menu).toBeVisible()
     await expect(menu).toHaveAttribute("data-state", "open")
     await leaves(page, menu, `slash-${how.replaceAll(" ", "-")}`, () => close(page, text))
-    await expect(text).toBeFocused()
-  })
-}
+    await expect(text, how).toBeFocused()
+  }
+})
 
 test("a menu reopened mid-exit stays open", async ({ page, request }) => {
   const { trigger, menu } = await agenda(page, request)
