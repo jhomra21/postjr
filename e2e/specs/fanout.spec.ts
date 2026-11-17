@@ -34,7 +34,16 @@ test("ten channels finish independently in the browser", async ({ page, request 
   const imagePost = await createPost(request, "Fan-out with an image", [{ assetId: media.id, alt: "A colour gradient" }])
   const textPost = await createPost(request, "Fan-out text")
 
+  const opened = new Promise<unknown>((resolve) =>
+    page.on("websocket", (ws) => {
+      if (ws.url().includes("/v1/events")) ws.on("framereceived", resolve)
+    }),
+  )
+
   await page.goto("/agenda")
+  // The Worker's first frame, the build, arrives when the socket opens. A copy that finishes before then is never announced to this
+  // page, which does not refetch after its first connection (apps/web/src/events.ts:76-77, 109), so it would never show.
+  await opened
   // Record every state each publication shows, with the time it appeared.
   await page.evaluate(() => {
     const log: Array<{ handle: string; state: string; t: number }> = []

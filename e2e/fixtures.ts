@@ -25,7 +25,9 @@ export const HILL_CLIMB_PHOTOS = {
 
 /** The raw response, for specs that assert a refusal or read headers. */
 export const uploadRaw = (request: APIRequestContext, data: Buffer, headers: Record<string, string>): Promise<APIResponse> =>
-  request.post("/v1/media", { data, headers })
+  // The local runtime resets the connection when a large body arrives while it is already refusing the upload (production answers
+  // the 413); Playwright sends the request again on a reset, and one on the last try fails the test.
+  request.post("/v1/media", { data, headers, maxRetries: 3 })
 
 const upload = async (request: APIRequestContext, data: Buffer, headers: Record<string, string>) => {
   const response = await uploadRaw(request, data, headers)
