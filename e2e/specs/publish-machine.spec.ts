@@ -20,15 +20,13 @@
  */
 import { Schema } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
-import type { ChildProcess } from "node:child_process"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { fixture, uploadImage } from "../fixtures.ts"
-import { instance } from "../instance.ts"
+import { withWorker } from "../late-worker.ts"
 import { connectVia, maintain } from "../oauth.ts"
 import {
-  armedAlarm, connectFake, createPost, expect, FAKE, fakeFor, fakePosts, fakePostsOf, fireAlarm, freshUser, json, later, MINUTE, OWNER, parallelIndex, passwordAccount, pause, publication,
-  receiptsFor, schedule, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
-} from "../support.ts"
+  armedAlarm, connectFake, createPost, expect, FAKE, fakeFor, fakePosts, fakePostsOf, fireAlarm, freshUser, json, later, MINUTE, pause, publication,
+  receiptsFor, schedule, test, tick, unique, untilState, type APIRequestContext, } from "../support.ts"
 
 const HOUR = 60 * MINUTE
 
@@ -59,22 +57,6 @@ const receipt = async (name: string, request: APIRequestContext, ids: ReadonlyAr
   writeFileSync(new URL(`${name}.json`, RESULTS), `${JSON.stringify(body, null, 2)}\n`)
 }
 
-/** Runs `body` against a worker of its own on the fake network, with `env` on top, so a test can set the waits it is about. */
-const withWorker = async (playwright: Playwright, env: Record<string, string>, body: (api: APIRequestContext) => Promise<void>) => {
-  const inst = instance("machine", 0)
-  let worker: ChildProcess | undefined
-  const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
-
-  try {
-    worker = await inst.start({ stage: `e2e-machine-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), ...env } })
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
-    await body(api)
-  } finally {
-    if (worker) await inst.stop(worker)
-    await api.dispose()
-  }
-}
-
 const setup = async (request: APIRequestContext, label: string) => {
   const handle = unique(label)
   const channel = await connectFake(request, handle)
@@ -87,7 +69,7 @@ test("a write that commits after the timeout is found by the later look and neve
   test.setTimeout(180_000)
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
+  await withWorker("machine", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
     const { handle, channel, post } = await setup(api, "late")
     await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })
     const { publications } = await schedule(api, post.id, [channel.id])
@@ -118,7 +100,7 @@ test("a look delivered before the copy's deadline does nothing: no provider call
   test.setTimeout(120_000)
 
   // The deadline is 60 s away; the write commits far later than any look in this test.
-  await withWorker(playwright, { FAKE_RECONCILE_MS: "60000" }, async (api) => {
+  await withWorker("machine", playwright, { FAKE_RECONCILE_MS: "60000" }, async (api) => {
     const { handle, channel, post } = await setup(api, "early-look")
     await fakeFor(request, handle, { publish: "timeout-after", lateMs: 600_000 })
     const { publications } = await schedule(api, post.id, [channel.id])
@@ -141,7 +123,7 @@ test("a look delivered before the copy's deadline does nothing: no provider call
 
 test("a copy the sweep ends as unconfirmed_expired is told to the owner's webhook as publication.failed", async ({ playwright, request }) => {
   // Short waits, and the alarm moved to each of its deadlines in turn: no cron, no message, no request touches the copy.
-  await withWorker(playwright, { FAKE_RECONCILE_MS: "2000", FAKE_UNCONFIRMED_PATIENCE_MS: "6000" }, async (api) => {
+  await withWorker("machine", playwright, { FAKE_RECONCILE_MS: "2000", FAKE_UNCONFIRMED_PATIENCE_MS: "6000" }, async (api) => {
     const { handle, channel, post } = await setup(api, "expire-hook")
     const name = unique("expired")
     const registered = await api.post("/v1/webhooks", { data: { url: `${FAKE()}/__webhook/${name}` } })
@@ -346,7 +328,7 @@ test("each time a thread copy needs review, the owner's webhook hears it", async
 
 test("a copy that could not be read back is looked at again on its own deadline, with no cron", async ({ playwright, request }) => {
   // The alarm is moved to the time it is armed for, as the real one would reach it: the first look and the ones after it come from the copy's own deadline.
-  await withWorker(playwright, { FAKE_RECONCILE_MS: "3000" }, async (api) => {
+  await withWorker("machine", playwright, { FAKE_RECONCILE_MS: "3000" }, async (api) => {
     const { handle, channel, post } = await setup(api, "deadline")
     await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
     const { publications } = await schedule(api, post.id, [channel.id])

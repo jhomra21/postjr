@@ -21,19 +21,16 @@
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync } from "node:fs"
-import type { ChildProcess } from "node:child_process"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
 import { ANALYTICS_CRON } from "../../packages/domain/src/publication.ts"
 import { youtubeQuotaResetAfter } from "../../packages/domain/src/networks.ts"
 import type { YouTubeKnobs } from "../fake/youtube.ts"
 import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
-import { instance } from "../instance.ts"
+import { withWorker } from "../late-worker.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
-  pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, stateDir, test, tick, unique, untilState, type APIRequestContext, type Playwright,
-} from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, pause, postNowButton, publication, Receipt, receiptsFile, stateDir, test, tick, unique, untilState, type APIRequestContext, } from "../support.ts"
 
 const SCOPE = "https://www.googleapis.com/auth/youtube"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -427,28 +424,12 @@ test("a refusal is told apart by its reason: the channel's own limit, a short ra
   expect(await videosOf(request, handle)).toHaveLength(0)
 })
 
-/** Runs `body` against a worker of its own on the fake network, with `env` on top, so a test can set the waits it is about. */
-const withWorker = async (playwright: Playwright, env: Record<string, string>, body: (api: APIRequestContext) => Promise<void>) => {
-  const inst = instance("youtube-late", 0)
-  let worker: ChildProcess | undefined
-  const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
-
-  try {
-    worker = await inst.start({ stage: `e2e-youtube-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), ...env } })
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
-    await body(api)
-  } finally {
-    if (worker) await inst.stop(worker)
-    await api.dispose()
-  }
-}
-
 test("a lost final answer is unconfirmed, then found in the channel's uploads, and the video is never uploaded again", async ({ playwright, request }) => {
   test.setTimeout(180_000)
   const handle = unique("yt-late")
 
   // Keep an early alarm from finding the video before the test observes the lost answer as unconfirmed.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "4000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
+  await withWorker("youtube-late", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "4000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
     const channelId = await connectVia(api, "youtube", handle)
     await fakeFor(request, handle, { publish: "timeout-after", lateMs: 9000, readback: "down" })
     const sent = await clip(api)
@@ -525,7 +506,7 @@ test("a 308 that kept only part of a chunk resumes from the Range it names, and 
 test("a session that is gone and a channel with no sign of the video leave the copy unconfirmed: a miss is never proof of absence", async ({ playwright, request }) => {
   const handle = unique("yt-gone")
 
-  await withWorker(playwright, { FAKE_RECONCILE_MS: "4000" }, async (api) => {
+  await withWorker("youtube-late", playwright, { FAKE_RECONCILE_MS: "4000" }, async (api) => {
     const channelId = await connectVia(api, "youtube", handle)
     // The last chunk's answer is lost and nothing was kept; the session expires before it can be asked what it holds.
     await fakeFor(request, handle, { publish: "timeout-before" })

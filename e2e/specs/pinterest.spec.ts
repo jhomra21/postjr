@@ -20,16 +20,13 @@
  */
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
-import type { ChildProcess } from "node:child_process"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4 as CLIP, LANDSCAPE_PNG, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
-import { instance } from "../instance.ts"
+import { withWorker } from "../late-worker.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
-  pause, postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, type APIRequestContext, type Playwright,
-} from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, pause, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext, } from "../support.ts"
 
 const SCOPES = ["boards:read", "boards:write", "pins:read", "pins:write", "user_accounts:read"]
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -359,28 +356,12 @@ test("Pinterest's rate limit waits for the reset it names, sends nothing, and th
   await attachReceipts(handle)
 })
 
-/** Runs `body` against a worker of its own on the fake network, with `env` on top, so a test can set the waits it is about. */
-const withWorker = async (playwright: Playwright, env: Record<string, string>, body: (api: APIRequestContext) => Promise<void>) => {
-  const inst = instance("pinterest-late", 0)
-  let worker: ChildProcess | undefined
-  const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
-
-  try {
-    worker = await inst.start({ stage: `e2e-pinterest-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), ...env } })
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
-    await body(api)
-  } finally {
-    if (worker) await inst.stop(worker)
-    await api.dispose()
-  }
-}
-
 test("a lost answer to the create is unconfirmed, then found in the board's Pins, and the Pin is never sent again", async ({ playwright, request }) => {
   test.setTimeout(180_000)
   const handle = unique("pin-late")
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
+  await withWorker("pinterest-late", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
     const channelId = await connectVia(api, "pinterest", handle)
     const board = await boardNamed(api, channelId, "Dinner ideas")
     await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })

@@ -16,9 +16,8 @@
  * - deleting leaves the post on X, or a post already gone fails to count as deleted
  * - a timeline outage's unconfirmed copy is retried instead of remaining in review
  */
-import { addAccounts, expect, test, type APIRequestContext, type Playwright, FAKE, OWNER, parallelIndex, passwordAccount, receiptsFile, SIGNED_OUT } from "../support.ts"
-import type { ChildProcess } from "node:child_process"
-import { instance } from "../instance.ts"
+import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
+import { withWorker } from "../late-worker.ts"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -277,26 +276,10 @@ test("a video goes up in segments, intact, and posts once processed; lost append
   expect(postCalls(handle)).toEqual([201, 201, 201])
 })
 
-/** Runs `body` against a worker of its own on the fake network, with `env` on top, so a test can set the waits it is about. */
-const withWorker = async (playwright: Playwright, env: Record<string, string>, body: (api: APIRequestContext) => Promise<void>) => {
-  const inst = instance("x-lost", 0)
-  let worker: ChildProcess | undefined
-  const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
-
-  try {
-    worker = await inst.start({ stage: `e2e-x-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), ...env } })
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
-    await body(api)
-  } finally {
-    if (worker) await inst.stop(worker)
-    await api.dispose()
-  }
-}
-
 test("lost post answers settle without posting twice", async ({ playwright, request }) => {
   test.setTimeout(180_000)
   // A short fake timeout keeps the lost-answer orderings (a lag past the timeout, a look after the wait) without 6-second waits.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000" }, async (api) => {
+  await withWorker("x-lost", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000" }, async (api) => {
     const handle = unique("x-lost")
     const channelId = await connectVia(api, "x", handle)
 

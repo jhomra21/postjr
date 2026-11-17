@@ -20,16 +20,13 @@
  */
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
-import type { ChildProcess } from "node:child_process"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
-import { instance } from "../instance.ts"
+import { withWorker } from "../late-worker.ts"
 import { connectDiscord, consentAs, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount,
-  postNowButton, publication, Receipt, receiptsFile, SIGNED_OUT, test, tick, unique, untilState, createPost, pause, type APIRequestContext, type Playwright,
-} from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, createPost, pause, type APIRequestContext, } from "../support.ts"
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 const SHOTS = new URL("../results/discord/", import.meta.url)
@@ -246,28 +243,12 @@ test("Discord's rate limit waits as long as it asks, spends no attempt, and the 
   await attachReceipts(handle)
 })
 
-/** Runs `body` against a worker of its own on the fake network, with `env` on top, so a test can set the waits it is about. */
-const withWorker = async (playwright: Playwright, env: Record<string, string>, body: (api: APIRequestContext) => Promise<void>) => {
-  const inst = instance("discord-late", 0)
-  let worker: ChildProcess | undefined
-  const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
-
-  try {
-    worker = await inst.start({ stage: `e2e-discord-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), ...env } })
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
-    await body(api)
-  } finally {
-    if (worker) await inst.stop(worker)
-    await api.dispose()
-  }
-}
-
 test("a lost answer is unconfirmed, then found in the channel by its nonce, and the message is never sent again", async ({ playwright, request }) => {
   test.setTimeout(180_000)
   const handle = unique("dc-late")
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
+  await withWorker("discord-late", playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
     const [channelId] = await connectDiscord(api, handle)
     await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })
     const id = await publishNow(api, channelId!, `Late answer ${handle}`)
