@@ -175,8 +175,10 @@ export class WorkspaceEvents extends DurableObject<Env> {
     await this.#storage.put(TEST_TIMINGS_KEY, timings)
   }
 
-  /** The waits set by setTestTimings; nothing is set in production, where it is never called. */
+  /** The waits set by setTestTimings. Production reads no storage for them: nothing is ever set there. */
   async testTimings(): Promise<TestTimings> {
+    if (!this.env.FAKE_PROVIDER_URL) return {}
+
     return (await this.#storage.get<TestTimings>(TEST_TIMINGS_KEY)) ?? {}
   }
 
