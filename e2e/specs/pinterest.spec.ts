@@ -22,11 +22,12 @@ import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
-import { CLIP_MP4 as CLIP, LANDSCAPE_PNG, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
+import { CLIP_MP4 as CLIP, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { withWorker } from "../late-worker.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, pause, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext, } from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext,
+} from "../support.ts"
 
 const SCOPES = ["boards:read", "boards:write", "pins:read", "pins:write", "user_accounts:read"]
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -462,48 +463,3 @@ test("a board read Pinterest has not allowed says what the owner must do, in the
   await expect(postNowButton(page)).toBeDisabled()
 })
 
-test("screenshots: Add an account, the composer's Pinterest tab and the Pin preview, at 1440 and 390", async ({ browser, baseURL }) => {
-  for (const [label, size] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-    const { context, request, page } = await freshUser(browser, baseURL!, size)
-    const handle = unique("pin-shot")
-    const channelId = await connectVia(request, "pinterest", handle)
-    // A second account, so the composer shows its version tabs beside the Pinterest one.
-    const other = unique("x-shot")
-    await connectVia(request, "x", other)
-
-    const draft = await createPost(
-      request,
-      `Weeknight pasta in 20 minutes\nBoil the pasta, save a cup of the water and finish it in the pan. Full recipe at https://example.com/pasta #dinner`,
-      [{ assetId: await image(request, LANDSCAPE_PNG, "image/png"), alt: "A bowl of pasta" }],
-    )
-
-    await page.goto("/accounts")
-    await page.getByRole("button", { name: "Add account" }).first().click()
-    await expect(page.getByRole("button", { name: "Pinterest", exact: true })).toBeVisible()
-    // The sheet slides in; a fixed wait lets it settle before the picture.
-    await pause(500)
-    await page.screenshot({ path: shot(`accounts-add-${label}.png`) })
-    await page.keyboard.press("Escape")
-
-    await page.goto(`/posts/${draft.id}`)
-    await addAccounts(page, handle, other)
-    // On a phone the previews sit behind a disclosure, which starts open.
-    const card = page.getByTestId(`preview-${channelId}`).first()
-    await expect(card).toBeVisible()
-    await expect(card.getByTestId("pin-title")).toContainText("Weeknight pasta in 20 minutes")
-    await expect(card.getByTestId("pin-site")).toHaveText("example.com")
-    await expect(card.getByTestId("pin-handle")).toContainText(handle)
-    await expect(card.getByRole("combobox", { name: "Board for this Pin" })).toBeVisible()
-    await expect(card.getByText("Choose a board for this Pin.")).toHaveCount(0)
-    await page.getByRole("tab", { name: new RegExp(handle) }).click()
-    await page.screenshot({ path: shot(`composer-pinterest-tab-${label}.png`), fullPage: true })
-
-    await card.getByRole("combobox", { name: "Board for this Pin" }).selectOption({ label: "Dinner ideas" })
-    await expect(card.getByRole("combobox", { name: "Board section for this Pin" })).toBeVisible()
-    await card.scrollIntoViewIfNeeded()
-    await card.screenshot({ path: shot(`pin-preview-${label}.png`) })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `page scrolls sideways at ${label}`).toBe(true)
-
-    await context.close()
-  }
-})

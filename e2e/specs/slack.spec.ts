@@ -17,19 +17,16 @@
  * - the look at an unconfirmed copy is armed for no deadline, so only a real wait would show it (the alarm is moved there with fireAlarm)
  * - an uninstalled app keeps posting instead of asking to reconnect, or reconnecting leaves the other channels of the workspace on the old token
  */
-import { mkdirSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { Schema } from "effect"
 import { Channel, Health, PendingChoice, Post } from "../../packages/domain/src/api.ts"
 import { SQUARE_JPG, uploadImage } from "../fixtures.ts"
 import { withWorker } from "../late-worker.ts"
 import { connectSlack, consentAs, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, connectFake, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, pause, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext, } from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext,
+} from "../support.ts"
 
-const SHOTS = new URL("../results/slack/", import.meta.url)
-const shot = (name: string) => decodeURIComponent(new URL(name, SHOTS).pathname.replace(/^\//, ""))
-
-mkdirSync(SHOTS, { recursive: true })
 
 const Sent = Schema.Struct({
   ...Receipt.fields,
@@ -299,46 +296,3 @@ test("an uninstalled app fails the message, marks every channel of the workspace
   await attachReceipts(`${handle}-general`)
 })
 
-test("screenshots: Add an account, the channel picker, the composer's Slack tab and the Slack preview, at 1440 and 390", async ({ browser, baseURL }) => {
-  for (const [label, size] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-    const { context, request, page } = await freshUser(browser, baseURL!, size)
-    // A second account on another network, so the composer shows its version tabs beside the Slack one.
-    const other = unique("x-shot")
-    await connectFake(request, other)
-    const handle = unique("slk-shot")
-    const draft = await createPost(request, `Release 2.4 is out\nThe changelog, with the three fixes that mattered most, is at https://example.com/changelog #release`, [{ assetId: await photo(request), alt: "The new dashboard" }])
-
-    await page.goto("/accounts")
-    await page.getByRole("button", { name: "Add account" }).first().click()
-    await expect(page.getByRole("button", { name: "Slack", exact: true })).toBeVisible()
-    // The sheet slides in; a fixed wait lets it settle before the picture.
-    await pause(500)
-    await page.screenshot({ path: shot(`accounts-add-${label}.png`) })
-    await page.getByRole("button", { name: "Slack", exact: true }).click()
-    await page.getByLabel("Slack handle").fill(handle)
-    await page.getByRole("button", { name: "Approve" }).click()
-    const picker = page.getByRole("dialog", { name: "Choose Slack channels" })
-    await expect(picker.getByRole("checkbox", { name: new RegExp(`#${handle}-general`) })).toBeVisible()
-    await picker.getByRole("checkbox", { name: new RegExp(`#${handle}-general`) }).check()
-    await pause(300)
-    await page.screenshot({ path: shot(`channel-picker-${label}.png`) })
-    await picker.getByRole("button", { name: "Connect channel" }).click()
-    await expect(picker).toBeHidden()
-    const channelId = (await json(await request.get("/v1/channels"), Schema.Array(Channel))).find((c) => c.handle === `#${handle}-general`)!.id
-
-    await page.goto(`/posts/${draft.id}`)
-    await addAccounts(page, `${handle}-general`, other)
-    await page.getByRole("tab", { name: "Slack" }).click()
-    const card = page.getByTestId(`preview-${channelId}`).first()
-    await expect(card).toBeVisible()
-    await expect(card.getByTestId("slack-channel")).toHaveText(`#${handle}-general`)
-    await expect(card).toContainText("Release 2.4 is out")
-    await page.screenshot({ path: shot(`composer-slack-tab-${label}.png`), fullPage: true })
-
-    await card.scrollIntoViewIfNeeded()
-    await card.screenshot({ path: shot(`slack-preview-${label}.png`) })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `page scrolls sideways at ${label}`).toBe(true)
-
-    await context.close()
-  }
-})

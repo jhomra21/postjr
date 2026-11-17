@@ -30,7 +30,8 @@ import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
 import { withWorker } from "../late-worker.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, pause, postNowButton, publication, Receipt, receiptsFile, stateDir, test, tick, unique, untilState, type APIRequestContext, } from "../support.ts"
+  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, stateDir, test, tick, unique, untilState, type APIRequestContext,
+} from "../support.ts"
 
 const SCOPE = "https://www.googleapis.com/auth/youtube"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -706,49 +707,3 @@ test("an active channel's stored details are looked at again within 30 days", as
   expect((await channelOf(request, channelId)).status).toBe("active")
 })
 
-test("screenshots: Add an account, the composer's YouTube tab and the Shorts preview, at 1440 and 390", async ({ browser, baseURL }) => {
-  for (const [label, size] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-    const { context, request, page } = await freshUser(browser, baseURL!, size)
-    const handle = unique("yt-shot")
-    const channelId = await connectVia(request, "youtube", handle)
-    // A second account, so the composer shows its version tabs beside the YouTube one.
-    const other = unique("x-shot")
-    await connectVia(request, "x", other)
-    const draft = await createPost(request, `How we cut our build from ten minutes to one\nThe write-up, with the three changes that mattered most, is at https://example.com/build #buildinpublic`, [{ assetId: await vertical(request), alt: "A test pattern" }])
-
-    await page.goto("/accounts")
-    await page.getByRole("button", { name: "Add account" }).first().click()
-    await expect(page.getByRole("button", { name: "YouTube Shorts", exact: true })).toBeVisible()
-    // The sheet slides in; a fixed wait lets it settle before the picture.
-    await pause(500)
-    await page.screenshot({ path: shot(`accounts-add-${label}.png`) })
-    await page.keyboard.press("Escape")
-
-    await page.goto(`/posts/${draft.id}`)
-    await addAccounts(page, handle, other)
-    // On a phone the previews sit behind a disclosure, which starts open.
-    const card = page.getByTestId(`preview-${channelId}`).first()
-    await expect(card).toBeVisible()
-    await expect(card.getByTestId("shorts-mark")).toBeVisible()
-    await expect(card.getByTestId("shorts-handle")).toContainText(handle)
-    await expect(card.getByTestId("shorts-title")).toContainText("How we cut our build from ten minutes to one")
-    await expect(card.getByTestId("shorts-title")).not.toContainText("write-up")
-    await expect(card.getByRole("combobox", { name: "Who can see this YouTube Short" })).toBeVisible()
-    await expect(card.getByText("Who can see it")).toHaveCount(1)
-    await expect(card.getByRole("textbox", { name: "YouTube title" })).toHaveValue("How we cut our build from ten minutes to one")
-    await expect(page.getByTestId("youtube-certification")).toBeVisible()
-    await expect(card.getByRole("combobox", { name: "Is this YouTube Short made for kids?" })).toBeVisible()
-    await expect(page.getByText("YouTube needs your choices")).toHaveCount(0)
-    await page.getByRole("tab", { name: new RegExp(handle) }).click()
-    await page.screenshot({ path: shot(`composer-youtube-tab-${label}.png`), fullPage: true })
-
-    await card.getByRole("combobox", { name: "Who can see this YouTube Short" }).selectOption({ label: "Public" })
-    await card.getByRole("combobox", { name: "Is this YouTube Short made for kids?" }).selectOption({ label: "No" })
-    await page.screenshot({ path: shot(`composer-certification-${label}.png`), fullPage: true })
-    await card.scrollIntoViewIfNeeded()
-    await card.screenshot({ path: shot(`shorts-preview-${label}.png`) })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `page scrolls sideways at ${label}`).toBe(true)
-
-    await context.close()
-  }
-})

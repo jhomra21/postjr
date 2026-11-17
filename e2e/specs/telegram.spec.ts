@@ -17,21 +17,16 @@
  * - a bot that was removed keeps posting instead of asking to reconnect, and Reconnect does not work
  */
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4 as CLIP, LANDSCAPE_PNG, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { addChat, age, channelFor, connectTelegram, echo, moveBot, say, startTelegram } from "../telegram.ts"
 import {
-  addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, pause, postNow, publication, Receipt, receiptsFile,
-  test, tick, unique, untilState, type APIRequestContext,
+  addAccounts, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, json, jsonLine, pause, postNow, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext,
 } from "../support.ts"
 
-const SHOTS = new URL("../results/telegram/", import.meta.url)
-const shot = (name: string) => decodeURIComponent(new URL(name, SHOTS).pathname.replace(/^\//, ""))
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
-
-mkdirSync(SHOTS, { recursive: true })
 
 const Sent = Schema.Struct({
   ...Receipt.fields,
@@ -354,47 +349,6 @@ test("the composer posts to a Telegram channel from the page, and its preview is
   await postNow(page)
   await expect.poll(async () => (await postsOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
   expect((await postsOf(request, handle))[0]).toMatchObject({ method: "sendMessage", text: `Composed for ${handle}\nWith a second line.` })
-})
-
-test("screenshots: Add an account, the code steps, the composer with Telegram and its preview, at 1440 and 390", async ({ browser, baseURL }) => {
-  for (const [label, size] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-    const { context, request, page } = await freshUser(browser, baseURL!, size)
-    const handle = unique("tg-shot")
-    const channelId = await connectTelegram(request, handle, { title: "Build in public" })
-    const other = unique("x-shot")
-    await request.post("/v1/channels/fake", { data: { handle: other } })
-    const draft = await createPost(request, `We shipped the new scheduler today.\nThe write-up, with the three changes that mattered most, is at https://example.com/build #buildinpublic`, [await photo(request, SQUARE_JPG)])
-
-    await page.goto("/accounts")
-    await page.getByRole("button", { name: "Add account" }).first().click()
-    await expect(page.getByRole("button", { name: "Telegram", exact: true })).toBeVisible()
-    // The sheet slides in; a fixed wait lets it settle before the picture.
-    await pause(500)
-    await page.screenshot({ path: shot(`accounts-add-${label}.png`) })
-    await page.getByRole("button", { name: "Telegram", exact: true }).click()
-    await page.getByRole("button", { name: "Get a code" }).click()
-    await expect(page.getByTestId("telegram-steps")).toBeVisible()
-    await pause(300)
-    await page.screenshot({ path: shot(`accounts-code-${label}.png`) })
-    await page.keyboard.press("Escape")
-
-    // Every account's preview open at once, as the "Compare all" switch does, so the Telegram card is drawn beside the other.
-    await page.addInitScript(() => localStorage.setItem("j-post.previews-compare", "1"))
-    await page.goto(`/posts/${draft.id}`)
-    await addAccounts(page, handle, other)
-    const card = page.getByTestId(`preview-${channelId}`).first()
-    await expect(card).toBeVisible()
-    await expect(card).toContainText("Build in public")
-    await expect(card.locator("img[alt]:not([alt=''])")).toHaveCount(1)
-    await page.screenshot({ path: shot(`composer-telegram-${label}.png`), fullPage: true })
-    // A phone's send bar floats over the page and would sit on the card in its own shot.
-    await page.addStyleTag({ content: "@media (width < 768px) { [class*='fixed'] { display: none !important } }" })
-    await card.scrollIntoViewIfNeeded()
-    await card.screenshot({ path: shot(`telegram-preview-${label}.png`) })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `page scrolls sideways at ${label}`).toBe(true)
-
-    await context.close()
-  }
 })
 
 test("a second code is its own: starting twice makes two codes, and a reconnect for another workspace's channel is refused", async ({ request }) => {

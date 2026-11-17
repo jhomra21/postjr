@@ -19,21 +19,18 @@
  * - a bot removed from the server keeps posting instead of asking to reconnect, or Reconnect does not bring the account back
  */
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { Schema } from "effect"
 import { Channel, Health, Post } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { withWorker } from "../late-worker.ts"
 import { connectDiscord, consentAs, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, freshUser, json, jsonLine, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, createPost, pause, type APIRequestContext, } from "../support.ts"
+  armedAlarm, attachReceipts, chooseNetwork, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext,
+} from "../support.ts"
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
-const SHOTS = new URL("../results/discord/", import.meta.url)
-const shot = (name: string) => decodeURIComponent(new URL(name, SHOTS).pathname.replace(/^\//, ""))
 const MESSAGES = "/discord/api/v10/channels/messages"
-
-mkdirSync(SHOTS, { recursive: true })
 
 const Sent = Schema.Struct({
   ...Receipt.fields,
@@ -318,46 +315,3 @@ test("a bot removed from the server fails the post, marks the account as needing
   await attachReceipts(handle)
 })
 
-test("screenshots: Add an account, the channel choice, the composer's Discord tab and its preview, at 1440 and 390", async ({ browser, baseURL }) => {
-  for (const [label, size] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-    const { context, request, page } = await freshUser(browser, baseURL!, size)
-    const handle = unique("dc-shot")
-
-    await page.goto("/accounts")
-    await page.getByRole("button", { name: "Add account" }).first().click()
-    await expect(page.getByRole("button", { name: "Discord", exact: true })).toBeVisible()
-    // The sheet slides in; a fixed wait lets it settle before the picture.
-    await pause(500)
-    await page.screenshot({ path: shot(`accounts-add-${label}.png`) })
-    await page.getByRole("button", { name: "Discord", exact: true }).click()
-    await page.getByLabel("Discord handle").fill(handle)
-    await page.getByRole("button", { name: "Approve" }).click()
-    const dialog = page.getByRole("dialog", { name: "Choose Discord channels" })
-    await expect(dialog.getByRole("checkbox", { name: "#general" })).toBeVisible()
-    await dialog.getByRole("checkbox", { name: "#general" }).check()
-    await pause(500)
-    await page.screenshot({ path: shot(`channel-choice-${label}.png`) })
-    await dialog.getByRole("button", { name: "Connect channel" }).click()
-    await expect(dialog).toBeHidden()
-
-    const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
-    const channelId = channels.find((c) => c.handle === "#general")!.id
-    const draft = await createPost(request, `Release notes, version 4\nThe write-up is at https://example.com/notes and the changes are small.`, [{ assetId: (await uploadImage(request, SQUARE_JPG, "image/jpeg")).id, alt: "A test pattern" }])
-
-    await page.goto(`/posts/${draft.id}`)
-    await addAccounts(page, "#general")
-    const card = page.getByTestId(`preview-${channelId}`).first()
-    await expect(card).toBeVisible()
-    await expect(card.getByTestId("discord-channel")).toContainText(`#general`)
-    await expect(card.getByTestId("discord-channel")).toContainText(`Server ${handle}`)
-    await expect(card.getByText("PostJr", { exact: true }).first()).toBeVisible()
-    await expect(postNowButton(page)).toBeEnabled()
-    await page.screenshot({ path: shot(`composer-discord-${label}.png`), fullPage: true })
-
-    await card.scrollIntoViewIfNeeded()
-    await card.screenshot({ path: shot(`discord-preview-${label}.png`) })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `page scrolls sideways at ${label}`).toBe(true)
-
-    await context.close()
-  }
-})
