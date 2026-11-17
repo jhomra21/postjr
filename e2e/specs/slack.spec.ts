@@ -238,7 +238,7 @@ test("a lost answer is unconfirmed, then found in the channel's history by its m
   const name = `${handle}-general`
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
+  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
     const [channel] = await connectSlack(api, handle)
     await fakeFor(request, name, { publish: "timeout-after", lateMs: 2000 })
     const id = await publishNow(api, channel!.id, `Late answer ${handle}`)

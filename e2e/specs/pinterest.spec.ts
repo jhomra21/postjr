@@ -380,7 +380,7 @@ test("a lost answer to the create is unconfirmed, then found in the board's Pins
   const handle = unique("pin-late")
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
+  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
     const channelId = await connectVia(api, "pinterest", handle)
     const board = await boardNamed(api, channelId, "Dinner ideas")
     await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })

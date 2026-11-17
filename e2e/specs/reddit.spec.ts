@@ -335,7 +335,7 @@ test("a lost answer is unconfirmed, then found in the person's submitted listing
   const handle = unique("rd-late")
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
+  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
     const channelId = await connectVia(api, "reddit", handle)
     await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })
     const id = await publishNow(api, channelId, `Late answer ${handle}`)

@@ -87,7 +87,7 @@ test("a write that commits after the timeout is found by the later look and neve
   test.setTimeout(180_000)
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
+  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000", FAKE_RECONCILE_MS: "8000" }, async (api) => {
     const { handle, channel, post } = await setup(api, "late")
     await fakeFor(request, handle, { publish: "timeout-after", lateMs: 2000 })
     const { publications } = await schedule(api, post.id, [channel.id])
