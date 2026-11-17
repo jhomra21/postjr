@@ -77,6 +77,8 @@ test("quick times fill the schedule in the browser's zone", async ({ browser, ba
   // A zone far from the machine's, so a UTC slip would show.
   const context = await browser.newContext({ baseURL, storageState: workspaceState(), timezoneId: "Pacific/Auckland" })
   const page = await context.newPage()
+  // The field holds whole minutes, so "In 1 hour" is 60 minutes less the seconds of the moment it was pressed: a still clock, half a minute in, keeps the bounds below exact.
+  await page.clock.setFixedTime(new Date("2031-03-04T10:00:30Z"))
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("A quick time")
   await addAccounts(page, handle)
