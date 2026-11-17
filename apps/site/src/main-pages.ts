@@ -112,8 +112,10 @@ const homeBody = () => {
         </ul>
         <p class="pricing">Start for $0 today: 7 days free, card required. After that plans start at $29 a month for up to 6 accounts. <a href="/pricing">See the three plans</a>.</p>
         <p class="signin-note">Signing in with Google or GitHub is only used to create and sign in to your PostJr account. PostJr sees your name and email, and has no access to your Gmail, Drive or contacts.</p>
-      </section>
+      </section>`
+}
 
+const homePlaybooks = () => `
       <section class="about playbook-picks" aria-labelledby="playbooks-title">
         <h2 id="playbooks-title" class="about-title">Playbooks</h2>
         <ul>
@@ -123,7 +125,6 @@ const homeBody = () => {
         </ul>
         <p class="pricing"><a href="/playbooks">All playbooks</a></p>
       </section>`
-}
 
 export const homePage = (): Page => ({
   path: "/",
@@ -134,6 +135,7 @@ export const homePage = (): Page => ({
   crumbs: [],
   card: ["Your social posts, handled.", "By you or your AI agent."],
   faq: HOME_FAQ,
+  afterFaq: homePlaybooks(),
   nodes: [SOFTWARE],
   scripts: ["site.js"],
   logos: true,

@@ -23,6 +23,8 @@ export interface Page {
   readonly card: readonly [headline: string, line: string]
   /** The questions a visible FAQ section answers. The section and its FAQPage data come from this one list. */
   readonly faq?: Faq
+  /** What follows the FAQ inside <main> (the home page's Playbooks). */
+  readonly afterFaq?: string
   /** Extra structured data nodes for the page. */
   readonly nodes?: ReadonlyArray<object>
   /** Scripts the page loads, as paths under /. */

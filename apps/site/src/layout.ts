@@ -132,6 +132,7 @@ export const render = (page: Page, updated: string, assetVersion: (file: string)
       ${crumbs(page)}
       ${page.body}
       ${page.faq ? faqSection(page.faq) : ""}
+      ${page.afterFaq ?? ""}
     </main>
 
     ${footer()}
