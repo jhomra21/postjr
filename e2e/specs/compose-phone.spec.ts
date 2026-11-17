@@ -306,18 +306,16 @@ const checkCrowd = async (page: Page, handles: ReadonlyArray<string>) => {
   await expect(page.getByTestId("issues").getByRole("group").first()).toHaveAttribute("aria-label", expect.stringContaining(handles[0]!))
 }
 
-phoneTest("a crowded draft keeps chips, versions and problems inside their boxes on a phone", async ({ phone: page, request }) => {
+phoneTest("a crowded draft keeps chips, versions and problems inside their boxes at 390 and at 1440", async ({ phone: page, request }) => {
   const handles = await crowd(page, request)
   await checkCrowd(page, handles)
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot(page, "10-crowd-top")
   await page.getByTestId("issues").scrollIntoViewIfNeeded()
   await shot(page, "11-crowd-problems")
-})
 
-test("the same crowded draft at 1440 keeps chips, versions and problems inside their boxes", async ({ page, request }) => {
+  // The same draft, widened in place: nothing in the composer changes place by width.
   await page.setViewportSize({ width: 1440, height: 900 })
-  const handles = await crowd(page, request)
   await checkCrowd(page, handles)
   await shot(page, "12-crowd-1440")
 })
