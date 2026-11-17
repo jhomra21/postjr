@@ -182,7 +182,8 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
       }
 
       const known = m.alt?.trim() || asset.description?.trim()
-      const alt = known || (publishing ? yield* describeAsset(asset).pipe(Effect.orElseSucceed(() => "")) : "")
+      // A description that could not be written says why (the trial's daily number, say) beside the plain "needs alt text".
+      const alt = known || (publishing ? yield* describeAsset(asset).pipe(Effect.catch((e) => Effect.sync(() => (problem("media", e.message), "")))) : "")
 
       if (!alt && publishing) problem("media", NO_ALT_TEXT)
       else resolved.push({ assetId: m.assetId, alt })
@@ -669,7 +670,7 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
 
       for (const [id, messages] of Object.entries(limited.channels)) add(id, messages)
 
-      if (limited.waiting) add("schedule", [limited.waiting])
+      if (limited.schedule) add("schedule", [limited.schedule])
     }
 
     return { channels: channelResults, problems }
@@ -737,7 +738,7 @@ const planPublications = (o: {
 
     const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, postId: o.postId, targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length })
 
-    if (limited.waiting) return yield* new Invalid({ message: limited.waiting, problems: { schedule: [limited.waiting] } })
+    if (limited.schedule) return yield* new Invalid({ message: limited.schedule, problems: { schedule: [limited.schedule] } })
 
     for (const [id, messages] of Object.entries(limited.channels)) problems[id] = [...(problems[id] ?? []), ...messages]
 

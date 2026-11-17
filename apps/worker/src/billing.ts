@@ -1,12 +1,12 @@
 import { type BillingStatus, BadGateway, Conflict, PlanRequired } from "@postjr/domain/api"
 import {
-  accountLimitMessage, choiceOf, entitlement, type Entitlement, graceEndsAt, isLive, isUpgrade, lapsed, offeredPlans, type PlanChoice, PLANS, postLimitMessage, type PriceIds, refusalMessage, TRIAL_DAYS,
-  type SubscriptionFacts, type SubscriptionStatus,
+  accountLimitMessage, choiceOf, DAY_MS, entitlement, type Entitlement, graceEndsAt, isLive, isUpgrade, lapsed, offeredPlans, type PlanChoice, PLANS, postLimitMessage, type PriceIds, refusalMessage, TRIAL_DAYS,
+  trialAccountsMessage, type SubscriptionFacts, type SubscriptionStatus,
 } from "@postjr/domain/billing"
 import { Effect } from "effect"
 import { all, first, run } from "./db.ts"
 import { env } from "./env.ts"
-import { changeSubscriptionPrice, createCheckoutSession, createPortalSession, readCheckout, readSubscription } from "./stripe.ts"
+import { changeSubscriptionPrice, createCheckoutSession, createPortalSession, endSubscriptionTrial, readCheckout, readSubscription } from "./stripe.ts"
 
 /**
  * Plans and limits (docs/billing.md). Billing is on only where STRIPE_SECRET_KEY is set; without it, and for the
@@ -26,11 +26,17 @@ export interface SubscriptionRow {
   readonly trial_used: number
   /** SHA-256 of the card's Stripe fingerprint, kept only for a checkout that began with a trial: one trial per card. */
   readonly card_hash: string | null
-  /** The checkout was cancelled at once because its card had already had a trial. */
+  /** Why the checkout was cancelled at once: a TRIAL_REFUSED value, or 0 for a subscription that was not. */
   readonly trial_refused: number
   /** The Stripe Price the subscription is on; null for one made before plans. */
   readonly price_id: string | null
 }
+
+/** What `subscription.trial_refused` records: the card had a trial on another workspace, or it did not pass the $1 check (that trial is not used up). */
+export const TRIAL_REFUSED = { card_reused: 1, card_check_failed: 2 } as const
+
+/** The first checkout starts a free trial, and so does one after a card that failed the check. */
+const trialAvailable = (row: SubscriptionRow | null) => !row || row.trial_used === 0 || row.trial_refused === TRIAL_REFUSED.card_check_failed
 
 export const billingOn = () => Boolean(env.STRIPE_SECRET_KEY)
 
@@ -97,8 +103,9 @@ export const billingStatus = (workspaceId: string) =>
       cancelAtPeriodEnd: row?.cancel_at_period_end === 1,
       graceEndsAt: graceEndsAt(factsOf(row), now),
       lapsed: enforced(workspaceId) && lapsed(factsOf(row), now),
-      trialAvailable: !row || row.trial_used === 0,
-      trialRefused: row?.status === "canceled" && row.trial_refused === 1,
+      trialAvailable: trialAvailable(row),
+      trialRefused: row?.status === "canceled" && row.trial_refused === TRIAL_REFUSED.card_reused,
+      cardCheckFailed: row?.status === "canceled" && row.trial_refused === TRIAL_REFUSED.card_check_failed,
       accountsUsed: used,
       accountLimit: limit,
       plan,
@@ -128,8 +135,7 @@ export const isEntitled = (workspaceId: string) =>
   })
 
 /** Whether the workspace is on its free trial now (never where billing is off or the workspace is exempt). */
-export const onTrial = (workspaceId: string) =>
-  Effect.map(enforced(workspaceId) ? subscriptionOf(workspaceId) : Effect.succeed(null), (row) => row?.status === "trialing")
+export const onTrial = (workspaceId: string) => Effect.map(trialOf(workspaceId), (trial) => trial !== null)
 
 /** The workspaces among `ids` whose plan does not allow new scheduling, by the same verdict as requireEntitled. */
 export const lapsedWorkspaces = (ids: ReadonlyArray<string>) =>
@@ -152,13 +158,42 @@ export const accountLimit = (workspaceId: string) =>
 export const accountLimitRefusal = (workspaceId: string) =>
   Effect.map(planOf(workspaceId), ({ plan }) => new PlanRequired({ message: accountLimitMessage(plan), reason: "account_limit" }))
 
+/**
+ * Refuses a new account when the workspace, in its free trial, has already connected as many different accounts as its
+ * plan holds. Channels are not deleted when disconnected, so the rows made since the trial began are the accounts
+ * connected during it: disconnecting one frees a place on the plan, not in the trial. `known`: the account is already
+ * one of the workspace's (connected, needing a reconnect, or disconnected), so signing it in again adds none.
+ * It is a read before the write, so sign-ins at once can pass the number by that many.
+ */
+export const requireTrialRoom = (workspaceId: string, known = false) =>
+  Effect.gen(function* () {
+    if (known || !enforced(workspaceId)) return
+    const row = yield* subscriptionOf(workspaceId)
+
+    if (row?.status !== "trialing" || row.trial_end === null) return
+    const limit = PLANS[choiceOfRow(row).plan].accounts
+
+    const counts = yield* first<{ trial: number; live: number }>(
+      "SELECT COUNT(*) FILTER (WHERE created_at >= ?2) AS trial, COUNT(*) FILTER (WHERE status != 'disconnected') AS live FROM channel WHERE workspace_id = ?1",
+      workspaceId, row.trial_end - TRIAL_DAYS * DAY_MS,
+    )
+
+    // A full plan is refused in its own words (the account limit), which starting the plan would not change.
+    if (counts!.trial >= limit && counts!.live < limit) return yield* new PlanRequired({ message: trialAccountsMessage(limit), reason: "trial_limit" })
+  })
+
 /** Refuses before an account's sign-in begins when it could not be added: no plan, or the limit is reached. A downgrade disconnects nothing, so a workspace above its new limit stays above it. */
 export const requireRoom = (workspaceId: string) =>
   Effect.gen(function* () {
     const limit = yield* accountLimit(workspaceId)
 
     if ((yield* accountsUsed(workspaceId)) >= limit) return yield* yield* accountLimitRefusal(workspaceId)
+    yield* requireTrialRoom(workspaceId)
   })
+
+/** The free trial the workspace is in, or null: where billing is off, for an exempt workspace, and once the plan has started. */
+export const trialOf = (workspaceId: string) =>
+  Effect.map(enforced(workspaceId) ? subscriptionOf(workspaceId) : Effect.succeed(null), (row) => (row?.status === "trialing" && row.trial_end !== null ? { end: row.trial_end } : null))
 
 /**
  * Refuses a post that would go to more accounts than the plan sends to. Every way of scheduling or publishing runs it
@@ -216,7 +251,7 @@ export const startCheckout = (workspaceId: string, userId: string, choice: PlanC
       priceId,
       email: user.email,
       customerId: row?.stripe_customer_id ?? null,
-      trialDays: !row || row.trial_used === 0 ? TRIAL_DAYS : null,
+      trialDays: trialAvailable(row) ? TRIAL_DAYS : null,
       idempotencyKey: `checkout-${workspaceId}-${previous ?? "first"}-${priceId}`,
     })
 
@@ -262,6 +297,25 @@ export const changePlan = (workspaceId: string, choice: PlanChoice) =>
 
     if (result === "declined") return yield* new Conflict({ message: "Your card was declined, so the plan did not change. Update your card in Billing and try again." })
     yield* run("UPDATE subscription SET price_id = ?2 WHERE workspace_id = ?1 AND stripe_subscription_id = ?3", workspaceId, priceId, row.stripe_subscription_id)
+
+    return yield* billingStatus(workspaceId)
+  })
+
+/**
+ * Ends the free trial now: Stripe charges the first period and the trial's limits stop. A declined card leaves the trial
+ * running. The row is moved to active at once, as changePlan moves its price; the subscription webhook then confirms it.
+ */
+export const endTrial = (workspaceId: string) =>
+  Effect.gen(function* () {
+    if (!billingOn()) return yield* new Conflict({ message: "This PostJr has no billing, so there is no plan to start." })
+
+    if (isExempt(workspaceId)) return yield* new Conflict({ message: "This workspace does not need a plan." })
+    const row = yield* subscriptionOf(workspaceId)
+
+    if (row?.status !== "trialing" || !row.stripe_subscription_id) return yield* new Conflict({ message: "There is no free trial to end." })
+
+    if ((yield* endSubscriptionTrial(row.stripe_subscription_id)) === "declined") return yield* new Conflict({ message: "Your card was declined, so the plan did not start. Update your card in Billing and try again." })
+    yield* run("UPDATE subscription SET status = 'active', trial_end = NULL WHERE workspace_id = ?1 AND stripe_subscription_id = ?2 AND status = 'trialing'", workspaceId, row.stripe_subscription_id)
 
     return yield* billingStatus(workspaceId)
   })

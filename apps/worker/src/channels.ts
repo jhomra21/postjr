@@ -1,11 +1,12 @@
 import { type Channel, ConnectFailed, LIMITS, NotFound } from "@postjr/domain/api"
+import { TRIAL_UNREAD_NETWORKS } from "@postjr/domain/billing"
 import { type ChannelState, channelStep } from "@postjr/domain/channel"
 import { EXPIRING_SIGN_IN, MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@postjr/domain/networks"
 import { adapters } from "@postjr/providers"
 import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@postjr/providers/adapter"
 import { Effect, Result } from "effect"
 import { ulid } from "ulid"
-import { accountLimit, accountLimitRefusal, COUNTED_ACCOUNTS_SQL } from "./billing.ts"
+import { accountLimit, accountLimitRefusal, COUNTED_ACCOUNTS_SQL, onTrial, requireTrialRoom } from "./billing.ts"
 import { decrypt, encrypt } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
@@ -248,6 +249,8 @@ export const upsertChannel = (o: {
 
     // Signing in an account that already counts adds none. A new one, or one coming back from disconnected, needs a plan and a free place.
     const limit = existing && existing.status !== "disconnected" ? Number.MAX_SAFE_INTEGER : yield* accountLimit(o.workspaceId)
+    // An account the workspace already has, in any state, is not a new one for the trial's count.
+    yield* requireTrialRoom(o.workspaceId, existing !== null)
     const id = existing?.id ?? ulid()
     const ct = yield* encrypt(JSON.stringify(o.stored.data), credentialsScope({ workspace_id: o.workspaceId, id }))
 
@@ -270,6 +273,8 @@ export const upsertChannel = (o: {
 
 const checkChannel = (row: ChannelRow) =>
   Effect.gen(function* () {
+    // The check reads the account's user, which X bills, and its followers are numbers: on the trial it waits for the plan.
+    if (TRIAL_UNREAD_NETWORKS.includes(row.network) && (yield* onTrial(row.workspace_id))) return row
     const result = yield* adapterFor(row.network).health(yield* credentialsOf(row))
 
     // The check took a network round trip: the owner may have disconnected or reconnected the channel meanwhile.

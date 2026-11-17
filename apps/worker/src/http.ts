@@ -25,7 +25,7 @@ import { Effect, Layer, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
-import { billingStatus, changePlan, startCheckout, startPortal } from "./billing.ts"
+import { billingStatus, changePlan, endTrial, startCheckout, startPortal } from "./billing.ts"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
 import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, metaLive, networksInReviewFor, pinterestBoards, redditOptions, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
 import { connectDiscordChannels, discordChoices, finishDiscordConnect } from "./discord.ts"
@@ -547,6 +547,7 @@ const BillingLive = HttpApiBuilder.group(Api, "billing", (h) =>
     .handle("checkout", ({ payload }) => Effect.flatMap(CurrentWorkspace, ({ workspaceId, userId }) => startCheckout(workspaceId, userId, payload)))
     // Announced here, not in billing.ts: events.ts reaches billing.ts, and the cycle breaks the worker's start (meter.ts awaits at the top level).
     .handle("changePlan", ({ payload }) => inWorkspace((workspaceId) => changePlan(workspaceId, payload).pipe(Effect.tap(() => announceBilling(workspaceId)))))
+    .handle("endTrial", () => inWorkspace((workspaceId) => endTrial(workspaceId).pipe(Effect.tap(() => announceBilling(workspaceId)))))
     .handle("portal", () => inWorkspace(startPortal)),
 )
 

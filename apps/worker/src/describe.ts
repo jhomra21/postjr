@@ -1,8 +1,11 @@
 import { Invalid, NO_ALT_TEXT } from "@postjr/domain/api"
+import { TRIAL_DESCRIPTIONS_MESSAGE, TRIAL_DESCRIPTIONS_PER_DAY } from "@postjr/domain/billing"
 import { DESCRIBE_MAX_SIDE } from "@postjr/domain/networks"
 import { Effect, Schema } from "effect"
-import { run } from "./db.ts"
+import { onTrial } from "./billing.ts"
+import { first, run } from "./db.ts"
 import { env } from "./env.ts"
+import { DAY_MS } from "./limits.ts"
 import { type AssetRow, fetchObject, problem, streamOf } from "./media.ts"
 
 const noAltText = () => new Invalid({ message: NO_ALT_TEXT })
@@ -37,11 +40,21 @@ export const readFrame = (request: Request) =>
     return input
   })
 
+/** The trial writes a few descriptions a day (each is a billed model call): counted over the last 24 hours, before any is made. A read before a write, so calls at once can pass it by that many. */
+const requireDescriptionRoom = (workspaceId: string) =>
+  Effect.gen(function* () {
+    if (!(yield* onTrial(workspaceId))) return
+    const used = yield* first<{ n: number }>("SELECT COUNT(*) AS n FROM media_asset WHERE workspace_id = ?1 AND described_at > ?2", workspaceId, Date.now() - DAY_MS)
+
+    if (used!.n >= TRIAL_DESCRIPTIONS_PER_DAY) return yield* problem("Invalid", TRIAL_DESCRIPTIONS_MESSAGE)
+  })
+
 export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, language = "en") =>
   Effect.gen(function* () {
     if (row.description?.trim()) return row.description
 
     if (row.kind === "video" && !frame) return yield* problem("Invalid", NO_ALT_TEXT)
+    yield* requireDescriptionRoom(row.workspace_id)
 
     const jpegInfo = yield* Effect.tryPromise({
       try: async () => env.IMAGES.info(frame ? streamOf(frame) : (await fetchObject(row.r2_key)).body),
@@ -117,7 +130,7 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
     alt = alt.trim().slice(0, 150)
 
     if (!alt) return yield* problem("Invalid", NO_ALT_TEXT)
-    yield* run("UPDATE media_asset SET description = ?1 WHERE workspace_id = ?2 AND id = ?3", alt, row.workspace_id, row.id)
+    yield* run("UPDATE media_asset SET description = ?1, described_at = ?4 WHERE workspace_id = ?2 AND id = ?3", alt, row.workspace_id, row.id, Date.now())
 
     return alt
   })

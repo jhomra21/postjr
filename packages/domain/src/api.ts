@@ -3,7 +3,7 @@ import { ABUSE } from "./abuse.ts"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
 import { metricsReported, Networks, readableOn, TikTokModes, TikTokPrivacyLevels, VIDEO_TARGET, YouTubePrivacyLevels } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
-import { BillingStatuses, GRACE_DAYS, Intervals, METRICS_REFRESH_WORDS, PlanIds, PLANS, TRIAL_DAYS } from "./billing.ts"
+import { BillingStatuses, CARD_CHECK_CENTS, GRACE_DAYS, Intervals, METRICS_REFRESH_WORDS, PlanIds, PLANS, TRIAL_DAYS, TRIAL_DESCRIPTIONS_PER_DAY, TRIAL_POSTS_PER_DAY } from "./billing.ts"
 import { RepeatRule } from "./recurrence.ts"
 
 // ---------------------------------------------------------------- errors
@@ -37,10 +37,10 @@ export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "
 /** The network refused a request made for the owner: a connect attempt (bad password, unknown instance), or reading an account's options. */
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
 
-/** The plan does not allow this: `reason` says whether it is missing, lapsed (past_due after its grace, canceled) or full (account_limit), or a post to more accounts than the plan sends to (post_limit). Nothing was changed. */
+/** The plan does not allow this: `reason` says whether it is missing, lapsed (past_due after its grace, canceled) or full (account_limit), or a post to more accounts than the plan sends to (post_limit), or more different accounts than the free trial allows (trial_limit). Nothing was changed. */
 export class PlanRequired extends Schema.TaggedError<PlanRequired>()(
   "PlanRequired",
-  { message: Schema.String, reason: Schema.Literals(["no_plan", "past_due", "canceled", "account_limit", "post_limit"]) },
+  { message: Schema.String, reason: Schema.Literals(["no_plan", "past_due", "canceled", "account_limit", "post_limit", "trial_limit"]) },
   { httpApiStatus: 402 },
 ) {}
 
@@ -1044,7 +1044,7 @@ const Id = { id: Schema.String }
 const doc = (summary: string, description?: string) => OpenApi.annotations({ summary, description })
 
 /** What a plan refuses, for every endpoint that adds an account or schedules a post. */
-const PLAN_GATE = `A workspace without a plan (no subscription, a payment failed more than ${GRACE_DAYS} days ago, or cancelled), or one at its plan's account limit, or a post to more accounts than its plan allows (Starter ${PLANS.starter.accounts}, Pro ${PLANS.pro.accounts}, Agency ${PLANS.agency.accounts}), is refused with 402 PlanRequired and nothing changes. See GET /v1/billing.`
+const PLAN_GATE = `A workspace without a plan (no subscription, a payment failed more than ${GRACE_DAYS} days ago, or cancelled), or one at its plan's account limit, or a post to more accounts than its plan allows (Starter ${PLANS.starter.accounts}, Pro ${PLANS.pro.accounts}, Agency ${PLANS.agency.accounts}), is refused with 402 PlanRequired and nothing changes. In the free trial, connecting more different accounts than the plan's limit over the whole trial (disconnecting one frees no place; reconnecting the same account is fine) is refused the same way with reason trial_limit, and a schedule that would put more than ${TRIAL_POSTS_PER_DAY} copies on one UTC day before the trial ends is refused with 422. See GET /v1/billing.`
 
 /** What a plan means for webhooks: they follow the same entitlement as scheduling. */
 const PLAN_GATE_DELIVERY = "Deliveries follow the plan: a workspace that may not schedule (402 PlanRequired) gets no new events, and cannot add an endpoint or send a test. Events already queued are still delivered."
@@ -1327,7 +1327,7 @@ export class MediaGroup extends HttpApiGroup.make("media")
   )
   .add(
     HttpApiEndpoint.post("describe", "/media/:id/describe", { params: Id, success: Schema.Struct({ alt: Schema.String }), error: [Invalid, NotFound] })
-      .annotateMerge(doc("Suggest alt text", "From the image's own caption, else from Workers AI. Scheduling fills missing alt text the same way; a draft save does not call the model.")),
+      .annotateMerge(doc("Suggest alt text", `From the image's own caption, else from Workers AI. Scheduling fills missing alt text the same way; a draft save does not call the model. In the free trial, up to ${TRIAL_DESCRIPTIONS_PER_DAY} descriptions a day are written this way (422 after that; alt text you type yourself is never limited).`)),
   )
   .middleware(Authenticated) {}
 
@@ -1488,7 +1488,7 @@ export class Publications extends HttpApiGroup.make("publications")
   .add(
     HttpApiEndpoint.post("refreshMetrics", "/publications/:id/metrics/refresh", { params: Id, success: PostMetrics, error: [NotFound, Invalid, TooManyRequests, BadGateway] }).annotateMerge(doc(
       "Read a post's numbers now",
-      `Reads this published copy from its network now, stores what came back and returns it: ${metricsReported()}. A number a network does not report is null. Each copy can be read once every ${METRICS_REFRESH_WORDS}, a scheduled read counted; sooner answers 429 with \`retryAfter\` seconds. It does not change the schedule of later reads. 422 for a copy that is not published, one on a network PostJr does not read (Discord, Slack, Telegram, LinkedIn, Pinterest, and TikTok unless this instance sets TIKTOK_READS), a TikTok account that has not given PostJr the permissions to read (it must reconnect), a TikTok copy with no public video (a draft in the inbox, or a private post), or one the network no longer returns. 502 when the network does not answer.`,
+      `Reads this published copy from its network now, stores what came back and returns it: ${metricsReported()}. A number a network does not report is null. Each copy can be read once every ${METRICS_REFRESH_WORDS}, a scheduled read counted; sooner answers 429 with \`retryAfter\` seconds. It does not change the schedule of later reads. 422 for a copy that is not published, one on a network PostJr does not read (Discord, Slack, Telegram, LinkedIn, Pinterest, and TikTok unless this instance sets TIKTOK_READS), a TikTok account that has not given PostJr the permissions to read (it must reconnect), a TikTok copy with no public video (a draft in the inbox, or a private post), an X copy while the workspace is in its free trial (X numbers start when the plan starts), or one the network no longer returns. 502 when the network does not answer.`,
     )),
   )
   .add(
@@ -1743,6 +1743,8 @@ export const BillingStatus = Schema.Struct({
   trialAvailable: Schema.Boolean,
   /** The last checkout was cancelled at once because its card had already had a free trial (for another workspace): starting the plan now charges at once. */
   trialRefused: Schema.Boolean,
+  /** The last checkout was cancelled at once because its card did not pass the $1 check. The trial is not used up: another card may start it. */
+  cardCheckFailed: Schema.Boolean,
   accountsUsed: Schema.Int,
   /** Null when there is no limit. Also the most accounts one post may go to. */
   accountLimit: Nullable(Schema.Int),
@@ -1771,13 +1773,19 @@ export class Billing extends HttpApiGroup.make("billing")
   .add(
     HttpApiEndpoint.post("checkout", "/billing/checkout", { payload: PlanChoiceInput, success: BillingUrl, error: [Conflict, BadGateway] }).annotateMerge(doc(
       "Start a plan",
-      `Answers the Stripe Checkout page to send the browser to, for \`plan\` (starter $${PLANS.starter.monthlyCents / 100} a month, pro $${PLANS.pro.monthlyCents / 100}, agency $${PLANS.agency.monthlyCents / 100}; about 20% less a year) and \`interval\` (month or year). ${TRIAL_DAYS}-day free trial (once per workspace), card required. 409 when this instance has no billing, the workspace is exempt, it already has a plan, or it does not sell that plan and interval.`,
+      `Answers the Stripe Checkout page to send the browser to, for \`plan\` (starter $${PLANS.starter.monthlyCents / 100} a month, pro $${PLANS.pro.monthlyCents / 100}, agency $${PLANS.agency.monthlyCents / 100}; about 20% less a year) and \`interval\` (month or year). ${TRIAL_DAYS}-day free trial (once per workspace and per card), card required: PostJr holds $${CARD_CHECK_CENTS / 100} on the card to check it and releases the hold at once, and a card that fails the check starts no trial. During the trial a workspace may connect as many different accounts as its plan's limit in all (disconnecting one does not free a place), ${TRIAL_POSTS_PER_DAY} posts may go out per UTC day, X numbers are not read, and ${TRIAL_DESCRIPTIONS_PER_DAY} alt texts a day are written with AI. 409 when this instance has no billing, the workspace is exempt, it already has a plan, or it does not sell that plan and interval.`,
     )),
   )
   .add(
     HttpApiEndpoint.post("changePlan", "/billing/plan", { payload: PlanChoiceInput, success: BillingStatus, error: [Conflict, BadGateway] }).annotateMerge(doc(
       "Change plan",
       "Moves a running plan to another plan or interval through Stripe, at once, prorated. Going up a plan charges the difference for what is left of the period straight away; going down, or changing interval, credits the unused time of the old price to the next invoice (Stripe's default). A plan in its free trial keeps the trial and is charged nothing yet. A card that is declined leaves the plan as it was (409). Nothing is disconnected on a downgrade: accounts stay connected, but one post may go to at most the new plan's accounts, and no account is added while the plan is full. Answers the new status. 409 when there is no running plan, it is already on that plan and interval, or this instance does not sell it.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("endTrial", "/billing/trial/end", { success: BillingStatus, error: [Conflict, BadGateway] }).annotateMerge(doc(
+      "Start the plan now",
+      "Ends the free trial at once: Stripe charges the first period now, and the trial's limits stop. Answers the new status. 409 when the workspace is not in its free trial.",
     )),
   )
   .add(

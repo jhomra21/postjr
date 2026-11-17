@@ -28,6 +28,28 @@ export const METRICS_REFRESH_WORDS = `${PLANS.starter.metricsRefreshMinutes} min
 /** One free trial per workspace, on whichever plan it starts. */
 export const TRIAL_DAYS = 7
 
+/** The card check that starts a trial: a hold of this many US cents, cancelled at once, never captured. */
+export const CARD_CHECK_CENTS = 100
+
+/** Copies that may go out per UTC day during the trial (docs/abuse-limits.md). */
+export const TRIAL_POSTS_PER_DAY = 20
+
+/** Alt texts PostJr writes with AI per 24 hours during the trial. */
+export const TRIAL_DESCRIPTIONS_PER_DAY = 20
+
+/** Networks that bill PostJr for each read of numbers: during the trial their post numbers and follower counts are not read. */
+export const TRIAL_UNREAD_NETWORKS: ReadonlyArray<string> = ["x"]
+
+export const CARD_CHECK_FAILED_MESSAGE = `Your card did not pass the $${CARD_CHECK_CENTS / 100} check, so the trial did not start. The check is released at once. Try another card.`
+
+export const trialAccountsMessage = (limit: number) => `During the free trial you can connect up to ${limit} different accounts. Start your plan now to connect more.`
+
+export const TRIAL_POSTS_MESSAGE = `During the free trial, up to ${TRIAL_POSTS_PER_DAY} posts go out a day. Pick another day, or start your plan now.`
+
+export const TRIAL_DESCRIPTIONS_MESSAGE = `During the free trial, PostJr writes alt text for up to ${TRIAL_DESCRIPTIONS_PER_DAY} images a day. Write the rest yourself, or start your plan now.`
+
+export const trialReadsMessage = (network: string) => `${network} numbers start when your plan starts.`
+
 /** How long a failed payment keeps scheduling and connecting open. */
 export const GRACE_DAYS = 7
 

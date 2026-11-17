@@ -180,7 +180,7 @@ const byId = (a: { readonly id: string }) => ({ params: { id: a.id } })
 const TOOLS: ReadonlyArray<Tool> = [
   tool({
     name: "get_billing", annotations: reads("Get plan and billing status"), group: "billing", endpoint: "status", request: () => ({}),
-    summary: "The workspace's plan (Starter, Pro or Agency, monthly or yearly): status, trial end or next charge, accounts used of the limit, how many accounts one post may go to, and whether it can schedule and connect now. Read-only; a refused schedule or connect (402 PlanRequired) is explained here.",
+    summary: "The workspace's plan (Starter, Pro or Agency, monthly or yearly): status, trial end or next charge, accounts used of the limit, how many accounts one post may go to, and whether it can schedule and connect now. Read-only; a refused schedule or connect (402 PlanRequired) is explained here. In the free trial (which starts only once a $1 card check, released at once, passes) a workspace connects up to its plan's number of different accounts in all, up to 20 posts go out a UTC day, and X numbers are not read until the plan starts.",
   }),
   tool({ name: "whoami", annotations: reads("Show who this key acts for"), group: "account", endpoint: "me", request: () => ({}), summary: "The user and workspace this key acts for." }),
   tool({

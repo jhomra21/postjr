@@ -1,9 +1,9 @@
 import { BadGateway, Invalid, NotFound, type Publication, TooManyRequests } from "@postjr/domain/api"
-import { PLANS } from "@postjr/domain/billing"
+import { PLANS, TRIAL_UNREAD_NETWORKS, trialReadsMessage } from "@postjr/domain/billing"
 import { ANALYTICS, nextRead, rulesFor } from "@postjr/domain/networks"
 import { type Counts, type PublishError, Rejected } from "@postjr/providers/adapter"
 import { Effect, Result } from "effect"
-import { lapsedWorkspaces, planOf } from "./billing.ts"
+import { lapsedWorkspaces, onTrial, planOf } from "./billing.ts"
 import { channelById, freshCredentials, registry } from "./channels.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { PUBLICATION_SELECT, type PublicationRow } from "./publications.ts"
@@ -41,8 +41,9 @@ export const sweepMetrics = (now: number) =>
   Effect.gen(function* () {
     const channels = yield* all<{ channel_id: string }>(
       `SELECT DISTINCT p.channel_id FROM publication p JOIN channel c ON c.id = p.channel_id
-       WHERE p.metrics_due_at <= ?1 AND c.status != 'needs_reconnect' AND c.reads_numbers = 1`,
-      now,
+       WHERE p.metrics_due_at <= ?1 AND c.status != 'needs_reconnect' AND c.reads_numbers = 1
+         AND NOT (c.network IN (SELECT value FROM json_each(?2)) AND c.workspace_id IN (SELECT workspace_id FROM subscription WHERE status = 'trialing'))`,
+      now, JSON.stringify(TRIAL_UNREAD_NETWORKS),
     )
 
     yield* send(channels.map((c) => ({ kind: "metrics", channelId: c.channel_id, at: now })))
@@ -74,6 +75,8 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
       return
     }
 
+    // A message queued before the trial's turn: its posts stay due, and the sweep after the plan starts reads them.
+    if (TRIAL_UNREAD_NETWORKS.includes(channel.network) && (yield* onTrial(channel.workspace_id))) return
     const adapter = registry.get(channel.network)
     const countsMany = adapter?.countsMany
     const countsOne = adapter?.counts
@@ -167,6 +170,8 @@ export const refreshMetrics = (workspaceId: string, publicationId: string) =>
 
     // An adapter that reads nothing here (TikTok with TIKTOK_READS off) is a network PostJr does not read.
     if (!ANALYTICS[row.network] || (adapter && !(countsMany || countsOne))) return yield* new Invalid({ message: `PostJr does not read ${label} numbers yet.` })
+
+    if (TRIAL_UNREAD_NETWORKS.includes(row.network) && (yield* onTrial(workspaceId))) return yield* new Invalid({ message: trialReadsMessage(label) })
 
     if (row.state !== "published" || row.external_id === null) return yield* new Invalid({ message: "Only a published post has numbers to read." })
 

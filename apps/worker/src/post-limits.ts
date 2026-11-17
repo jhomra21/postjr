@@ -1,8 +1,8 @@
 import { TooManyRequests } from "@postjr/domain/api"
-import { TRIAL_DAYS } from "@postjr/domain/billing"
+import { TRIAL_DAYS, TRIAL_POSTS_MESSAGE, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
 import { type Network, rulesFor, sendsParts } from "@postjr/domain/networks"
 import { Effect } from "effect"
-import { isEntitled, onTrial } from "./billing.ts"
+import { isEntitled, trialOf } from "./billing.ts"
 import type { ChannelRow } from "./channels.ts"
 import { all, first } from "./db.ts"
 import { DAY_MS, limits, postsPerDayFor, secondsUntil, waitWords } from "./limits.ts"
@@ -47,10 +47,10 @@ export const requirePostRoom = (workspaceId: string, adding: number) =>
 
 type Target = Pick<ChannelRow, "id" | "network" | "handle">
 
-/** What scheduling would break: one message list per channel (the shape the composer marks accounts with), and the waiting limit, which no channel owns. */
+/** What scheduling would break: one message list per channel (the shape the composer marks accounts with), and what no channel owns: the trial's day, or the waiting limit. */
 export interface ScheduleLimits {
   readonly channels: Readonly<Record<string, ReadonlyArray<string>>>
-  readonly waiting: string | null
+  readonly schedule: string | null
 }
 
 /**
@@ -85,6 +85,16 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
       }
     }
 
+    const trial = yield* trialOf(o.workspaceId)
+
+    // The trial's UTC day: copies due that day, counted up to the trial's end, so a copy due after it is never counted and never refused.
+    const trialDay = trial && o.dueAt < trial.end
+      ? (yield* first<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND post_id <> ?2 AND state NOT IN ('cancelled', 'failed') AND due_at >= ?3 AND due_at < ?4",
+        o.workspaceId, own, Math.floor(o.dueAt / DAY_MS) * DAY_MS, Math.min((Math.floor(o.dueAt / DAY_MS) + 1) * DAY_MS, trial.end),
+      ))!.n
+      : null
+
     // Networks that cost the instance something per post (X's credits, YouTube's shared upload quota) also have a workspace-wide cap.
     const workspaceCaps = [
       { network: "x", noun: "X posts", to: "X accounts", cap: limits.xPerDay, trialCap: limits.xPerDayTrial },
@@ -96,7 +106,6 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
       const cappedTargets = o.targets.filter((t) => t.network === capped.network)
 
       if (cappedTargets.length === 0) continue
-      const trial = yield* onTrial(o.workspaceId)
       const cap = trial ? capped.trialCap : capped.cap
       const existing = used.filter((row) => row.network === capped.network).reduce((sum, row) => sum + row.units, 0)
 
@@ -111,8 +120,10 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
 
     return {
       channels,
-      waiting: waiting + o.targets.length > limits.postsWaiting
-        ? `This workspace has ${count(waiting)} posts waiting to go out. Cancel some, or wait for some to publish, then schedule more.`
-        : null,
+      schedule: trialDay !== null && trialDay + o.targets.length > TRIAL_POSTS_PER_DAY
+        ? TRIAL_POSTS_MESSAGE
+        : waiting + o.targets.length > limits.postsWaiting
+          ? `This workspace has ${count(waiting)} posts waiting to go out. Cancel some, or wait for some to publish, then schedule more.`
+          : null,
     } satisfies ScheduleLimits
   })
