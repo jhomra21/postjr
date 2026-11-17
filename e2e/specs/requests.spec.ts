@@ -116,7 +116,9 @@ test.describe("requests at 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
   for (const { name, path } of PAGES) {
-    test(`first load of ${path}`, async ({ page, request }) => {
+    test(`first load of ${path}`, async ({ browser, baseURL }) => {
+      // Its own workspace: another test's writes send live events that refetch lists, and a refetch is not a duplicate this counts.
+      const { context, request, page } = await freshUser(browser, baseURL!)
       await seed(request)
 
       // A fresh context has an empty browser cache: this is a first visit.
@@ -133,10 +135,12 @@ test.describe("requests at 1440", () => {
       await page.goto(path)
       await settle(page)
       await write(`${name}-repeat`, await repeat.stop())
+      await context.close()
     })
   }
 
-  test("moving between the pages", async ({ page, request }) => {
+  test("moving between the pages", async ({ browser, baseURL }) => {
+    const { context, request, page } = await freshUser(browser, baseURL!)
     await seed(request)
     await page.goto("/calendar")
     await settle(page)
@@ -149,6 +153,7 @@ test.describe("requests at 1440", () => {
     }
 
     await write("navigation", await log.stop())
+    await context.close()
   })
 
   /** What the app asks the API for: reads only, since the sequence below changes nothing. */
