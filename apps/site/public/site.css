@@ -628,7 +628,7 @@ h1 {
 .faq details::details-content {
   block-size: 0;
   overflow: clip;
-  transition: block-size 200ms ease-out, content-visibility 200ms allow-discrete;
+  transition: block-size 250ms cubic-bezier(0.23, 1, 0.32, 1), content-visibility 250ms allow-discrete;
 }
 .faq details[open]::details-content {
   block-size: auto;
@@ -662,13 +662,15 @@ h1 {
   border-right: 1.5px solid var(--muted-foreground);
   border-bottom: 1.5px solid var(--muted-foreground);
   transform: translateY(-2px) rotate(45deg);
-  transition: transform 200ms ease-out;
+  transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .faq details[open] > summary::after {
   transform: translateY(2px) rotate(225deg);
 }
+/* Padding, not margin: a bottom margin escapes the clipped answer box, so the row ended 16px off and snapped at the end of each open and close. */
 .faq p {
-  margin: 0 0 16px;
+  margin: 0;
+  padding-bottom: 16px;
   color: var(--muted-foreground);
 }
 .plan {
