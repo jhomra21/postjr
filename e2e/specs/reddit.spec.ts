@@ -311,7 +311,6 @@ test("Reddit's own post limit waits for the time it names, says so, posts nothin
 })
 
 test("a lost answer is unconfirmed, then found in the person's submitted listing, and the post is never sent again", async ({ request }) => {
-  test.setTimeout(180_000)
   const handle = unique("rd-late")
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.

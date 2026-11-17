@@ -63,8 +63,6 @@ const setup = async (request: APIRequestContext, label: string) => {
 }
 
 test("a write that commits after the timeout is found by the later look and never posted twice", async ({ request }) => {
-  test.setTimeout(180_000)
-
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.
   await setTimings(request, { providerTimeoutMs: 1000, reconcileMs: 8000 })
   const { handle, channel, post } = await setup(request, "late")
@@ -93,8 +91,6 @@ test("a write that commits after the timeout is found by the later look and neve
 })
 
 test("a look delivered before the copy's deadline does nothing: no provider call, no new attempt", async ({ request }) => {
-  test.setTimeout(120_000)
-
   // The deadline is 60 s away; the write commits far later than any look in this test.
   await setTimings(request, { reconcileMs: 60000 })
   const { handle, channel, post } = await setup(request, "early-look")
@@ -250,7 +246,6 @@ test("a retry does not take the sent parts of a copy that is being deleted", asy
 })
 
 test("a delete request and a retry made at the same moment never leave the new copy on parts that were deleted", async ({ request }) => {
-  test.setTimeout(240_000)
   const ids: Array<string> = []
   let handle = ""
 
@@ -290,7 +285,6 @@ test("a delete request and a retry made at the same moment never leave the new c
 })
 
 test("each time a thread copy needs review, the owner's webhook hears it", async ({ request }) => {
-  test.setTimeout(240_000)
   const handle = unique("hook-x")
   const channelId = await connectVia(request, "x", handle)
   const name = unique("unconfirmed")

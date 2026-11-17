@@ -239,7 +239,6 @@ test("Discord's rate limit waits as long as it asks, spends no attempt, and the 
 })
 
 test("a lost answer is unconfirmed, then found in the channel by its nonce, and the message is never sent again", async ({ request }) => {
-  test.setTimeout(180_000)
   const handle = unique("dc-late")
 
   // A short fake timeout and late commit preserve the lost-answer ordering without a 9-second network wait.

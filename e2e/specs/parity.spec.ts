@@ -233,7 +233,6 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
 }
 
 test("the same flow through REST, MCP and the CLI gives the same results", async ({ request, baseURL }) => {
-  test.setTimeout(120_000)
   const transcripts: Record<string, Array<unknown>> = {}
   const surfaces = [["rest", rest], ["mcp", mcp], ["cli", (url: string, key: string) => cli(url, key, test.info().outputDir)]] as const
 
@@ -480,7 +479,6 @@ const SURFACES = {
 } satisfies Record<string, ReadonlyArray<"web" | "mcp" | "cli">>
 
 test("a post made with shortenLinks on any surface reads the same, short links and clicks included, on all three", async ({ request, baseURL }) => {
-  test.setTimeout(90_000)
   const channel = await connectFake(request, unique("short-parity"))
   const key = await json(await request.post("/v1/api-keys", { data: { name: "short link parity" } }), CreatedKey)
   const restClient = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: key.key }))
@@ -537,7 +535,6 @@ test("a post made with shortenLinks on any surface reads the same, short links a
 })
 
 test("the tools and commands an agent was missing do what the web app does: groups, feeds, review, channels, alt text, whoami, and whole posts from a file", async ({ request, baseURL }) => {
-  test.setTimeout(120_000)
   const dir = test.info().outputDir
   mkdirSync(dir, { recursive: true })
   const key = await json(await request.post("/v1/api-keys", { data: { name: unique("parity more") } }), CreatedKey)

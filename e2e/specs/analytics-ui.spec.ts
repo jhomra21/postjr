@@ -87,7 +87,6 @@ let seed: Seed
 test.describe.configure({ mode: "serial" })
 
 test.beforeAll(async ({ browser, baseURL }) => {
-  test.setTimeout(180_000)
   mkdirSync(OUT, { recursive: true })
   const { context, request, page } = await freshUser(browser, baseURL!)
   const tag = unique("an")
@@ -170,6 +169,7 @@ test("History rows show a post's numbers with a word beside each, only those the
   await small.page.goto("/history")
   await small.page.getByRole("searchbox", { name: "Search history" }).fill(`One ${tag}`)
   const row = small.page.getByTestId("post-block")
+  await expect(row).toHaveCount(1)
   await expect(row.getByTestId("numbers")).toBeVisible()
   const box = async (name: string) => (await row.locator(`[data-part=${name}]`).boundingBox())!
   const [state, accounts, nums] = [await box("state"), await box("accounts"), await box("numbers")]

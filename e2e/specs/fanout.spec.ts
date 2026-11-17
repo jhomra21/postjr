@@ -18,7 +18,6 @@ type Instrumented = Window & { stateLog?: Array<{ handle: string; state: string;
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
 test("ten channels finish independently in the browser", async ({ page, request }) => {
-  test.setTimeout(120_000)
   const handles = Array.from({ length: 10 }, (_, i) => unique(`f${String(i + 1).padStart(2, "0")}`))
   const channels = await Promise.all(handles.map((h) => connectFake(request, h)))
   const rejected = handles[2]!

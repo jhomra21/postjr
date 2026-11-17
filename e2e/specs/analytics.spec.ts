@@ -166,7 +166,6 @@ const THREE = { views: 500, likes: 12, replies: 3, reposts: 4, quotes: 1, saves:
 // ---------------------------------------------------------------- the schedule
 
 test("each post is read at every step of the free schedule, an account's posts in one request, and never again after the last", async ({ request }) => {
-  test.setTimeout(150_000)
   const account = await connectBluesky(request)
   const tag = unique("t")
   const posts = [await publishNow(request, account, "bluesky", `A ${tag}`), await publishNow(request, account, "bluesky", `B ${tag}`), await publishNow(request, account, "bluesky", `C ${tag}`)]
@@ -209,7 +208,6 @@ test("each post is read at every step of the free schedule, an account's posts i
 })
 
 test("X is read on its own schedule, with every number it reports, and a profile check stores one follower count a day", async ({ request }) => {
-  test.setTimeout(120_000)
   const account = await connectX(request)
   const post = await publishNow(request, account, "x", `X ${unique("t")}`)
   await give(request, post.networkId, THREE)
@@ -378,7 +376,6 @@ const runCli = (args: ReadonlyArray<string>, env: Record<string, string>) =>
   })
 
 test("analytics totals, top posts and followers match the stored rows, and REST, MCP and the CLI answer the same numbers", async ({ request, baseURL }) => {
-  test.setTimeout(150_000)
   const bluesky = await connectBluesky(request)
   const x = await connectX(request)
   const tag = unique("t")

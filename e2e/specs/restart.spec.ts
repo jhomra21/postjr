@@ -9,7 +9,6 @@ import { instance } from "../instance.ts"
  * - the look at it waits for the killed instance's channel lease on the real clock: a sweep's look is held against the sweep's time
  */
 test("an attempt cut off by a restart is reconciled, then published once", async ({ playwright, request }) => {
-  test.setTimeout(120_000)
   const inst = instance("restart", 0)
 
   // Its own stage, so its local queue is not shared with the main e2e instance.

@@ -418,7 +418,6 @@ test("a refusal is told apart by its reason: the channel's own limit, a short ra
 })
 
 test("a lost final answer is unconfirmed, then found in the channel's uploads, and the video is never uploaded again", async ({ request }) => {
-  test.setTimeout(180_000)
   const handle = unique("yt-late")
 
   // Keep an early alarm from finding the video before the test observes the lost answer as unconfirmed.
@@ -628,7 +627,6 @@ test("a channel Google stopped trusting is erased 30 days after, unless it recon
 })
 
 test("YouTube numbers are reread every 30 days after day 30, and erased when a later check cannot find the video", async ({ request }) => {
-  test.setTimeout(120_000)
   const handle = unique("yt-metrics")
   const channelId = await connectVia(request, "youtube", handle)
   const id = await publishNow(request, channelId, `Numbers ${handle}`, await vertical(request))

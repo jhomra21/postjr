@@ -276,7 +276,6 @@ test("a video goes up in segments, intact, and posts once processed; lost append
 })
 
 test("lost post answers settle without posting twice", async ({ request }) => {
-  test.setTimeout(180_000)
   // A short fake timeout keeps the lost-answer orderings (a lag past the timeout, a look after the wait) without 6-second waits.
   await setTimings(request, { providerTimeoutMs: 1000 })
   const handle = unique("x-lost")

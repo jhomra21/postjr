@@ -240,7 +240,6 @@ test("one-chunk and two-chunk videos publish once each, intact, and a public pos
 })
 
 test("lost answers settle without posting twice: init, a chunk, the final chunk, an expired link and a status outage", async ({ request }) => {
-  test.setTimeout(180_000)
   // A short fake timeout keeps each lost answer in order (the answer is lost, then the look) without a 6-second wait per case.
   await setTimings(request, { providerTimeoutMs: 1000 })
   const handle = unique("tt-lost")

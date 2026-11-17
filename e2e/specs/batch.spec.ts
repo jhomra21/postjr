@@ -133,7 +133,6 @@ test("deleting a post everywhere cancels its scheduled copies, so a lagging netw
 })
 
 test("deleting posts with more network copies than one queue batch deletes them all", async ({ request }) => {
-  test.setTimeout(240_000)
   const handles = [unique("many-a"), unique("many-b")]
   const channelIds = (await Promise.all(handles.map((h) => connectFake(request, h)))).map((c) => c.id)
   const items = Array.from({ length: 51 }, (_, n) => ({ id: clientId(), body: `Copy ${n}`, schedule: { channelIds } }))

@@ -59,7 +59,6 @@ const edit = async (request: APIRequestContext, id: string, body: string) => {
 }
 
 test("a cursor pages posts in a stable order and a row edited between pages is neither repeated nor drops a neighbour", async ({ request }) => {
-  test.setTimeout(120_000)
   const all = await postsIn(request, 45, "Paged")
 
   const whole = await readPages(request, "/v1/posts", Schema.Array(Post), 20)
@@ -98,7 +97,6 @@ test("a cursor pages posts in a stable order and a row edited between pages is n
 })
 
 test("a cursor pages copies that share a due time, each once", async ({ request }) => {
-  test.setTimeout(120_000)
   const channel = await connectFake(request, unique("paging"))
   const dueAt = later(240)
   const ids: Array<string> = []
@@ -118,7 +116,6 @@ test("a cursor pages copies that share a due time, each once", async ({ request 
 })
 
 test("posts search ignores case, keeps to the limit and answers nothing for a miss", async ({ request }) => {
-
   for (let n = 0; n < 12; n += 1) await createPost(request, `Mixed CASE Needle ${n}`)
   await createPost(request, "Something else")
   const found = await json(await request.get("/v1/posts?q=case%20needle&limit=8"), Schema.Array(Post))
@@ -142,7 +139,6 @@ const postReads = (page: Page) => {
 }
 
 test("Load more reads one page after the cursor, and a row edited during it shows once after the list refreshes", async ({ request, page }) => {
-  test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const ids = await postsIn(request, 205, "Rail row")
 
@@ -183,7 +179,6 @@ test("Load more reads one page after the cursor, and a row edited during it show
 })
 
 test("the palette asks the server for one bounded search, only once something is typed, and cancels it on close", async ({ request, page }) => {
-  test.setTimeout(120_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await connectFake(request, unique("palette"))
   await postsIn(request, 30, "Palette filler")
@@ -229,7 +224,6 @@ test("the palette asks the server for one bounded search, only once something is
 })
 
 test("the Agenda's first-run steps and its drafts each read the posts list in their own shape", async ({ request, page }) => {
-  test.setTimeout(120_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await connectFake(request, unique("first-run"))
   await createPost(request, "Draft beside the first-run steps")
@@ -246,7 +240,6 @@ test("the Agenda's first-run steps and its drafts each read the posts list in th
 })
 
 test("Delete account counts every published copy, not only the first page the Agenda reads", async ({ request, page }) => {
-  test.setTimeout(240_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, unique("published"))
 
@@ -269,7 +262,6 @@ test("Delete account counts every published copy, not only the first page the Ag
 })
 
 test("a post saved while Load more is in flight shows once, and Load more still continues from the refreshed list", async ({ request, page }) => {
-  test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const [first] = await postsIn(request, 1, "Held read")
   const ids = [first!, ...localDb().clonePosts({ template: first!, count: 204, prefix: "Held read", from: 1 }).posts]

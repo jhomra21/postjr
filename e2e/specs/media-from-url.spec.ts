@@ -205,7 +205,6 @@ test("slow headers, bodies and redirects share one short local deadline and erro
 })
 
 test("without the guarded fake setting HTTP, private hosts and non-default ports remain refused", async ({ playwright }) => {
-  test.setTimeout(120_000)
   const inst = instance("url-production-gate", 7)
   const child = await inst.start({ stage: "prod", env: { FAKE_PROVIDER_URL: "", FAKE_PROVIDER_TIMEOUT_MS: "", FAKE_CHANNEL_LEASE_MS: "" } })
   const client = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })

@@ -171,7 +171,6 @@ test("without the password only a recent sign-in can delete, and a raw or wrong 
 })
 
 test("Delete them from the networks first tries every post, and says how many a network refused", async ({ browser, playwright, baseURL }) => {
-  test.setTimeout(120_000)
   const account = await signUpUser(playwright, baseURL!, "192.0.2.67")
   const handle = unique("gone")
   const channel = await connectFake(account.api, handle)

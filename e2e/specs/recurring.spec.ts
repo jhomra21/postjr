@@ -300,7 +300,6 @@ test("the alarm alone publishes an occurrence and schedules the next, with no ti
 })
 
 test("a series survives a Worker restart and publishes its next occurrence", async ({ playwright, request }) => {
-  test.setTimeout(180_000)
   const inst = instance("series", 2)
   const options = { stage: `e2e-series-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE() } }
   const api: APIRequestContext = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })

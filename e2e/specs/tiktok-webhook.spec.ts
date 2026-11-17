@@ -48,7 +48,6 @@ const uploaded = async (handle: string) => {
 }
 
 test.describe.serial("TikTok's publish events", () => {
-  test.setTimeout(240_000)
   let inst: Instance
   let worker: ChildProcess | undefined
   let api: APIRequestContext

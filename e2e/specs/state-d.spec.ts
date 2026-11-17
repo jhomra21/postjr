@@ -190,7 +190,6 @@ test("the composer at 390, empty and filled", async ({ browser, baseURL, request
 })
 
 test("a Load more that fails says so and Try again reads the page", async ({ request, page }) => {
-  test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
 
   for (let start = 0; start < 205; start += 20) {

@@ -285,7 +285,6 @@ test("F6 a post at its decision limit takes decisions again once the owner chang
 })
 
 test("F7 public requests are limited per caller and per link, by a budget that a new token does not reset", async ({ request, playwright, baseURL }) => {
-  test.setTimeout(90_000)
   const guest = await guestOf(playwright, baseURL!)
   const a = await draft(request, unique("rate-a"))
   const b = await draft(request, unique("rate-b"))

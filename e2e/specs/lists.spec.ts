@@ -41,7 +41,6 @@ const scheduleCopies = async (request: APIRequestContext, channelId: string, cou
 }
 
 test("the Agenda lists the nearest departure and every draft with more than 200 posts scheduled", async ({ request, page }) => {
-  test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, unique("lists"))
   const drafts = await Promise.all([1, 2, 3].map((n) => createPost(request, `Old draft ${n}`)))
@@ -76,7 +75,6 @@ test("the Agenda lists the nearest departure and every draft with more than 200 
 })
 
 test("History pages past 200 copies with Load more", async ({ request, page }) => {
-  test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, unique("history-pages"))
   const [earliest] = await scheduleMany(request, channel.id, 1, later(60), "Earliest copy")
@@ -99,7 +97,6 @@ test("History pages past 200 copies with Load more", async ({ request, page }) =
 })
 
 test("Load more shows a draft that moved to the top after the first page was read", async ({ request, page }) => {
-  test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
 
   // The first draft is the oldest, and the copies sort after it.
@@ -138,7 +135,6 @@ test("Load more shows a draft that moved to the top after the first page was rea
 })
 
 test("the Agenda lists every copy when one leaves the first 500-row read before the second", async ({ request, page }) => {
-  test.setTimeout(240_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const channel = await connectFake(request, unique("agenda-shift"))
   const ids = await scheduleCopies(request, channel.id, 510, later(600), "Shift copy")

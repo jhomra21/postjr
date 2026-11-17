@@ -209,7 +209,6 @@ test("Slack's refusal fails with what to change, and a rate limit waits for Retr
 })
 
 test("a lost answer is unconfirmed, then found in the channel's history by its marker, and the message is never posted again", async ({ request }) => {
-  test.setTimeout(180_000)
   const handle = unique("slk-late")
   const name = `${handle}-general`
 
