@@ -406,7 +406,7 @@ test.describe.serial("abuse limits on instances with lowered numbers", () => {
     await page.getByRole("button", { name: /^Schedule · / }).click()
     const refusal = page.getByText(/This Test network account already has 2 posts in the 24 hours around this time\. Choose another time or account\./)
     await expect(refusal).toBeVisible()
-    await expect(refusal).toContainText(handle)
+    await expect(refusal.locator("xpath=ancestor::li")).toContainText(handle)
     await expect(page).toHaveURL(/\/compose/)
     // The refused schedule saves the draft once more; the shots wait for that.
     await expect(page.getByText(/Saving/)).toHaveCount(0)
