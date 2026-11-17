@@ -82,7 +82,7 @@ At 100 posts a day, that's about 600 row writes a day, far inside D1's free limi
 | Phase | Networks | Why |
 | --- | --- | --- |
 | 1 | Bluesky, Mastodon, X, Threads, YouTube, Reddit, Instagram (likes and comments) | Today's permissions are enough. No app review. |
-| 2 | Instagram insights (views, saves), TikTok, Pinterest | Each needs an extra permission and the network's review. |
+| 2 | Instagram insights (views, saves), TikTok (built behind `TIKTOK_READS`, waiting for the scopes), Pinterest | Each needs an extra permission and the network's review. |
 | Waiting | LinkedIn personal | Needs a partner-only analytics permission. |
 | Skip | Discord, Slack, Telegram | Only emoji reactions, or no way to read views later. |
 

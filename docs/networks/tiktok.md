@@ -77,6 +77,8 @@ The existing audit is still pending. Request Display API access as a distinct pr
 
 ## Code changes after approval
 
+Built (`TIKTOK_READS=true`, off by default; set it only once the app has both scopes): the scopes are requested only then, reads go through `POST /v2/video/query/` (`filters.video_ids`, up to 20 per call; fields `id`, `view_count`, `like_count`, `comment_count`, `share_count`) for copies whose public video id is known, and `GET /v2/user/info/?fields=follower_count` for followers. Accounts whose stored scope lacks them are not asked (`channel.reads_numbers = 0`, migration 0057) and show "Reconnect TikTok to let PostJr read its numbers." A `scope_not_authorized` answer sets the same flag without failing the publication. `e2e/specs/tiktok-reads.spec.ts` covers it against the fake network; not yet run against TikTok's sandbox. The list below was the plan.
+
 - Add `video.list` and `user.info.stats` to the TikTok authorization scopes in `packages/providers/src/tiktok.ts` and handle users who have not granted them.
 - Add Display API calls to list videos and request `user.info.stats`; paginate/limit results as required by TikTok's API.
 - Parse the per-video views, likes, comments and shares and the account follower count into PostJr's metrics model.
