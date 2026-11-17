@@ -15,8 +15,6 @@ interface Copy {
   readonly soon?: string
   /** Who reviews the app while `soon` is set; Meta unless this says otherwise. */
   readonly waitingOn?: string
-  /** The social card's line while `soon` is set, when it is not a review (Telegram has none). */
-  readonly waiting?: string
   readonly counted: string
   readonly does: ReadonlyArray<string>
   readonly know: ReadonlyArray<string>
@@ -239,12 +237,10 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   telegram: {
-    title: "Schedule Telegram Channel Posts (Coming Soon) | PostJr",
-    description: "PostJr's Telegram support is built and waits for its bot to go live. Post text, photos and video to a channel or group, with Telegram's own limits checked first.",
+    title: "Schedule Telegram Channel Posts | PostJr",
+    description: "Schedule Telegram posts with PostJr: text, photos and video to a channel or group, with Telegram's own limits checked first.",
     headline: "Schedule Telegram channel posts",
-    lede: "Add PostJr's bot to your channel or group, write once, and pick a time. PostJr posts it when the time comes. The connection is built and waits for PostJr's bot to go live.",
-    soon: "Telegram is coming soon. PostJr's bot is built but not switched on yet, so a channel cannot be connected until it is. Until then you can write and check posts against these limits, but not send them.",
-    waiting: "Coming soon, waiting for PostJr's Telegram bot to go live.",
+    lede: "Add PostJr's bot to your channel or group, write once, and pick a time. PostJr posts it when the time comes.",
     counted: "Telegram counts characters after parsing; PostJr sends plain text, so what you type is what shows. With a photo or video the text is a caption of up to 1,024 characters.",
     does: [
       "Posts to a channel or a group where you add PostJr's bot as an administrator, one chat per connection.",
@@ -392,6 +388,16 @@ const others = (id: Id) => `<ul class="chips">${NETWORK_PAGES.filter((n) => n.id
 /** Whether a network's page says it is coming soon; the home page lists the others as live. */
 export const isComingSoon = (id: Id) => COPY[id].soon !== undefined
 
+/** "A, B and C". */
+const joinNames = (names: ReadonlyArray<string>) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
+
+/** The networks PostJr publishes to now, as a sentence list; `labels` rewrites a name (LinkedIn's "(personal profiles)"). */
+export const liveNetworkNames = (labels: Partial<Record<Id, string>> = {}) =>
+  joinNames(NETWORK_PAGES.filter((n) => !isComingSoon(n.id)).map((n) => labels[n.id] ?? n.name))
+
+/** The networks still to come, Facebook included (PostJr has no page for it). */
+export const soonNetworkNames = () => joinNames([...NETWORK_PAGES.filter((n) => isComingSoon(n.id)).map((n) => n.name), "Facebook"])
+
 export const networkPage = (id: Id): Page => {
   const copy = COPY[id]
   const entry = NETWORK_PAGES.find((n) => n.id === id)!
@@ -433,7 +439,7 @@ export const networkPage = (id: Id): Page => {
     body,
     main: "doc",
     crumbs: [["Features", "/features"]],
-    card: [copy.headline, copy.soon ? copy.waiting ?? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published on time."],
+    card: [copy.headline, copy.soon ? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published on time."],
     faq: copy.faq,
     logos: true,
     imageAlt: `${copy.headline} with PostJr`,

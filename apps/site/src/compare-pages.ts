@@ -1,4 +1,5 @@
 import { esc } from "./layout.ts"
+import { liveNetworkNames, soonNetworkNames } from "./network-pages.ts"
 import { APP, CHECKED, CHECKED_LONG, SUPPORT, type Faq, type Page } from "./page.ts"
 import { PLANS_SENTENCE, PRICE_TEXT } from "./plans.ts"
 
@@ -21,7 +22,7 @@ const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a
 
 const POSTJR_FACTS: ReadonlyArray<string> = [
   `PostJr has three plans: ${PLANS_SENTENCE} Every plan has a 7-day free trial. The card is taken at the start and charged on day 7.`,
-  "PostJr publishes to X, Bluesky, Mastodon, LinkedIn (personal profiles) and TikTok. Threads and Instagram are built and wait on Meta's app review.",
+  `PostJr publishes to ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr.`,
   "PostJr reads post numbers and follower counts on X, Bluesky and Mastodon, and nothing from LinkedIn or TikTok yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
 ]
 

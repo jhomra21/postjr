@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { logo } from "./layout.ts"
-import { isComingSoon } from "./network-pages.ts"
+import { isComingSoon, liveNetworkNames, soonNetworkNames } from "./network-pages.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { APP, CHECKED, ORIGIN, type Faq, type Page } from "./page.ts"
 import { playbookLinks } from "./playbook-pages.ts"
@@ -19,7 +19,7 @@ const SOFTWARE = {
   url: `${ORIGIN}/`,
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
-  description: "Schedules and publishes your own posts to X, Bluesky, Mastodon, LinkedIn and TikTok from one calendar, by hand or through an AI agent.",
+  description: `Schedules and publishes your own posts to ${liveNetworkNames()} from one calendar, by hand or through an AI agent.`,
   offers,
 }
 
@@ -28,7 +28,7 @@ const networkChips = () => `<ul class="chips">${NETWORK_PAGES.map((n) => `<li><a
 const HOME_FAQ: Faq = [
   ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes at that time."],
   ["How much does PostJr cost?", `${PLANS_SENTENCE} You start with 7 days free on any plan. A card is required, and it is charged on day 7.`],
-  ["Which networks does PostJr publish to?", "X, Bluesky, Mastodon, LinkedIn (personal profiles) and TikTok. Threads, Instagram, Facebook, YouTube Shorts, Discord, Telegram, Pinterest and Reddit are coming soon, once Meta, Google, Discord, Pinterest and Reddit approve the apps."],
+  ["Which networks does PostJr publish to?", `${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr.`],
   ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude, Claude Code, Codex or ChatGPT, sign in once, and ask. The same API is open to scripts through API keys."],
   ["Does PostJr post when my computer is off?", "Yes. Publishing runs on Cloudflare, so no tab or laptop has to be open at the time."],
 ]
@@ -128,7 +128,7 @@ const homeBody = () => {
 export const homePage = (): Page => ({
   path: "/",
   title: "PostJr: Social Media Scheduler for You and Your AI Agent",
-  description: "Schedule posts to X, Bluesky, Mastodon, LinkedIn and TikTok from one calendar, by hand or through your AI agent. 7 days free, then from $29 a month.",
+  description: `Schedule posts to ${liveNetworkNames()} from one calendar, by hand or your AI agent. 7 days free, from $29 a month.`,
   body: homeBody(),
   main: "",
   crumbs: [],
@@ -199,7 +199,7 @@ export const featuresPage = (): Page => ({
       <div class="wave" aria-hidden="true"></div>
       <p class="lede">PostJr schedules and publishes your own posts to your social accounts. These are the parts of it, and the parts it does not have.</p>
       ${networkChips()}
-      <p>Threads and Instagram are coming soon, once Meta approves the app. Each network above has a page with its exact limits.</p>
+      <p>${soonNetworkNames()} are coming soon, once each network approves PostJr. Each network above has a page with its exact limits.</p>
 
       <section aria-labelledby="schedule">
         <h2 id="schedule">Schedule once, published on time</h2>

@@ -10,6 +10,7 @@ import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { render } from "./src/layout.ts"
+import { liveNetworkNames } from "./src/network-pages.ts"
 import { CHECKED, ORIGIN, url, type Page } from "./src/page.ts"
 import { pages } from "./src/pages.ts"
 
@@ -83,7 +84,7 @@ await write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap
 
 await write(
   "llms.txt",
-  `# PostJr\n\n> PostJr schedules and publishes your own posts to X, Bluesky, Mastodon, LinkedIn and TikTok from one calendar, by hand or through an AI agent. Three plans from $29 a month (6, 30 or 100 accounts), 7 days free.\n\n## Pages\n\n${all.map((page) => `- [${page.title}](${url(page.path)}): ${page.description}`).join("\n")}\n\n## Connect an agent\n\n- MCP server: https://app.postjr.com/mcp\n- OpenAPI description: https://app.postjr.com/v1/openapi.json\n`,
+  `# PostJr\n\n> PostJr schedules and publishes your own posts to ${liveNetworkNames()} from one calendar, by hand or through an AI agent. Three plans from $29 a month (6, 30 or 100 accounts), 7 days free.\n\n## Pages\n\n${all.map((page) => `- [${page.title}](${url(page.path)}): ${page.description}`).join("\n")}\n\n## Connect an agent\n\n- MCP server: https://app.postjr.com/mcp\n- OpenAPI description: https://app.postjr.com/v1/openapi.json\n`,
 )
 
 console.log(`Built ${all.length} pages into ${dist}`)
