@@ -11,7 +11,7 @@
  */
 import { Channel } from "../../packages/domain/src/api.ts"
 import { Schema } from "effect"
-import { connectFake, createPost, expect, fakeFor, json, pause, publication, schedule, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { connectFake, createPost, expect, fakeFor, json, pause, publication, schedule, test, unique, untilIdle, untilState, type APIRequestContext } from "../support.ts"
 
 const statusOf = async (request: APIRequestContext, id: string) =>
   (await json(await request.get("/v1/channels"), Schema.Array(Channel))).find((c) => c.id === id)?.status
@@ -30,7 +30,7 @@ test("a publish refused on old credentials does not mark a reconnected channel",
 
   const failed = await untilState(request, id, ["failed"])
   expect(failed.errorCode).toBe("unauthorized")
-  await pause(500)
+  await untilIdle(request)
   expect(await statusOf(request, channel.id)).toBe("active")
 })
 
@@ -48,6 +48,6 @@ test("a delete refused on old credentials does not mark a reconnected channel", 
   expect(await connectFake(request, handle)).toMatchObject({ id: channel.id, status: "active" })
 
   await expect.poll(async () => (await publication(request, id)).deletion, { timeout: 20_000 }).toBe("failed")
-  await pause(500)
+  await untilIdle(request)
   expect(await statusOf(request, channel.id)).toBe("active")
 })

@@ -1,6 +1,6 @@
 /**
  * A button that waits on the network says so: a spinner covers its label, it reads aria-busy, keeps its width, and a second press sends nothing.
- * Each case slows its request by a route delay so the busy state can be looked at.
+ * Each case holds its request until the busy state has been looked at.
  *
  * Failure modes guarded against:
  * - the button looks idle (no spinner, no aria-busy) while its request is out
@@ -15,27 +15,9 @@
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import type { Locator, Page } from "@playwright/test"
-import { addAccounts, connectFake, expect, OWNER, workspaceState, SIGNED_OUT, test, unique } from "../support.ts"
+import { addAccounts, connectFake, expect, holdRequests, OWNER, workspaceState, SIGNED_OUT, test, unique } from "../support.ts"
 
 const out = fileURLToPath(new URL("../results/ux-pass/pending/", import.meta.url))
-const HOLD_MS = 1500
-
-/** Holds every request the filter accepts for HOLD_MS before it goes on, and counts them. */
-const slow = async (page: Page, accepts: (method: string, path: string) => boolean) => {
-  const seen: Array<string> = []
-
-  await page.route("**/*", async (route) => {
-    const request = route.request()
-    const { pathname } = new URL(request.url())
-
-    if (!accepts(request.method(), pathname)) return route.continue()
-    seen.push(`${request.method()} ${pathname}`)
-    await new Promise((resolve) => setTimeout(resolve, HOLD_MS))
-    await route.continue().catch(() => undefined)
-  })
-
-  return seen
-}
 
 /** The button is busy with a spinner and its own width; the frame is saved. */
 const expectBusy = async (page: Page, button: Locator, width: number, name: string) => {
@@ -57,13 +39,14 @@ test("Publish now shows a spinner on the button that was pressed, and only that 
   const publish = page.getByRole("button", { name: "Post now", exact: true })
   const draft = page.getByRole("button", { name: "Save draft" })
   const width = (await publish.boundingBox())!.width
-  const writes = await slow(page, (method, path) => method !== "GET" && path.startsWith("/v1/posts"))
+  const writes = await holdRequests(page, (method, path) => method !== "GET" && path.startsWith("/v1/posts"))
   await publish.click()
   await expectBusy(page, publish, width, "publish")
   await expect(draft, "Save draft waits without a spinner").toBeDisabled()
   await expect(draft.locator("[data-slot=spinner]")).toHaveCount(0)
+  writes.release()
   await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible({ timeout: 15_000 })
-  expect(writes, "one send, however long it took").toHaveLength(1)
+  expect(writes.seen, "one send, however long it took").toHaveLength(1)
 })
 
 test("Save draft shows its own spinner while it saves", async ({ page, request }) => {
@@ -75,7 +58,7 @@ test("Save draft shows its own spinner while it saves", async ({ page, request }
   await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const draft = page.getByRole("button", { name: "Save draft" })
   const width = (await draft.boundingBox())!.width
-  await slow(page, (method, path) => method !== "GET" && path.startsWith("/v1/posts"))
+  await holdRequests(page, (method, path) => method !== "GET" && path.startsWith("/v1/posts"))
   await page.getByLabel("Text", { exact: true }).fill("Pending draft, edited")
   await draft.click()
   await expectBusy(page, draft, width, "draft")
@@ -89,9 +72,10 @@ test("Connect test channel shows a spinner while the account is added", async ({
   await sheet.getByLabel("Test handle").fill(unique("pend"))
   const connect = sheet.getByRole("button", { name: "Connect test channel" })
   const width = (await connect.boundingBox())!.width
-  await slow(page, (method, path) => method === "POST" && path.startsWith("/v1/channels"))
+  const held = await holdRequests(page, (method, path) => method === "POST" && path.startsWith("/v1/channels"))
   await connect.click()
   await expectBusy(page, connect, width, "connect")
+  held.release()
   await expect(sheet).toBeHidden({ timeout: 15_000 })
 })
 
@@ -101,10 +85,10 @@ test("an OAuth network's Connect button keeps its spinner while the browser is o
   await page.goto("/accounts")
   const connect = page.getByTestId("addable").filter({ hasText: "X" }).getByRole("button", { name: "Connect X" })
   const width = (await connect.boundingBox())!.width
-  const calls = await slow(page, (method, path) => method !== "GET" && path.startsWith("/v1/channels"))
+  const calls = await holdRequests(page, (method, path) => method !== "GET" && path.startsWith("/v1/channels"))
   await connect.click()
   await expectBusy(page, connect, width, "oauth")
-  expect(calls.length).toBeGreaterThan(0)
+  expect(calls.seen.length).toBeGreaterThan(0)
 })
 
 test("Back from a consent page brings the Connect button back free", async ({ page, request }) => {
@@ -130,11 +114,12 @@ test("Sign in shows a spinner while the password is checked", async ({ browser, 
   await page.getByLabel("Password").fill(OWNER.password)
   const signIn = page.getByRole("button", { name: "Sign in", exact: true })
   const width = (await signIn.boundingBox())!.width
-  const calls = await slow(page, (method, path) => method === "POST" && path.startsWith("/api/auth/sign-in"))
+  const calls = await holdRequests(page, (method, path) => method === "POST" && path.startsWith("/api/auth/sign-in"))
   await signIn.click()
   await expectBusy(page, signIn, width, "sign-in")
+  calls.release()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible({ timeout: 15_000 })
-  expect(calls, "one request, however long it took").toHaveLength(1)
+  expect(calls.seen, "one request, however long it took").toHaveLength(1)
   await context.close()
 })
 
@@ -146,7 +131,7 @@ test("the busy spinner stands still under reduced motion", async ({ browser, bas
   const sheet = page.getByRole("dialog", { name: "Add account" })
   await sheet.getByRole("button", { name: "Test network", exact: true }).click()
   await sheet.getByLabel("Test handle").fill(unique("pend"))
-  await slow(page, (method, path) => method === "POST" && path.startsWith("/v1/channels"))
+  await holdRequests(page, (method, path) => method === "POST" && path.startsWith("/v1/channels"))
   await sheet.getByRole("button", { name: "Connect test channel" }).click()
   const spinner = sheet.locator("[data-slot=spinner]")
   await expect(spinner).toBeVisible()

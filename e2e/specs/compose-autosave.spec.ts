@@ -31,7 +31,7 @@
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, customizeFor, connectFake, createPost, expect, json, workspaceState, pause, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, customizeFor, connectFake, createPost, expect, json, workspaceState, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 const saved = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
@@ -73,11 +73,12 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
   const second = await connectFake(request, b)
   await page.goto("/compose")
   const sent = writes(page)
+  await page.clock.install()
   await addAccounts(page, a, b)
   // Accounts alone are not a draft: nothing is written while the composer is empty.
   await expect(state(page)).toHaveCount(0)
   // Negative: nothing is written in the 1.2 s after that, which outlasts the 800 ms autosave debounce (IDLE_MS).
-  await page.waitForTimeout(1200)
+  await page.clock.fastForward(1200)
   expect(sent).toEqual([])
   await expect(page).toHaveURL(/\/compose$/)
 
@@ -140,12 +141,13 @@ test("a post edited elsewhere stops the autosave with a message, and typing afte
   const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "Theirs", channelIds: [channel.id], expectedRevision: post.revision } })
   expect(edited.ok(), await edited.text()).toBe(true)
   const sent = writes(page)
+  await page.clock.install()
   await page.getByLabel("Text", { exact: true }).fill("Mine, revised")
   await expect(page.getByRole("alert")).toHaveText("This post was edited elsewhere. Reload it to keep editing.")
   await expect(state(page)).toHaveText("Edited elsewhere")
   await page.getByLabel("Text", { exact: true }).fill("Mine, revised again")
   // Negative: no PATCH fires in the 1.2 s after the edit, which outlasts the 800 ms autosave debounce (IDLE_MS).
-  await page.waitForTimeout(1200)
+  await page.clock.fastForward(1200)
   expect(sent).toEqual([`PATCH /v1/posts/${post.id}`])
   expect((await saved(request, post.id)).body).toBe("Theirs")
   await page.screenshot({ path: test.info().outputPath("autosave-conflict.png") })
@@ -241,7 +243,8 @@ test("leaving a draft with an edit pending and coming straight back keeps saving
   await page.getByRole("link", { name: "New post" }).click()
   await expect(page).toHaveURL(/\/compose$/)
   await page.goBack()
-  setTimeout(release, 500)
+  await expect(text).toBeVisible()
+  release()
   await page.unrouteAll({ behavior: "wait" }).catch(() => {})
 
   // The reopened composer waited for that save: it shows it, and its own next save is not refused.
@@ -349,11 +352,13 @@ test("an autosave refetches the drafts list, and no other list or the open post"
     if (r.method() === "GET" && new URL(r.url()).pathname.startsWith("/v1/")) reads.push(new URL(r.url()).pathname)
   })
 
+  await page.clock.install()
   await text.fill("Quiet save, revised")
   await expect(state(page)).toHaveText("All changes saved")
   await expect.poll(() => reads.filter((p) => p === "/v1/posts")).toHaveLength(1)
   // Negative: nothing else is read in the 500 ms after the save.
-  await page.waitForTimeout(500)
+  await page.clock.fastForward(500)
+  await page.waitForLoadState("networkidle")
   expect(reads).toEqual(["/v1/posts"])
 })
 
@@ -383,6 +388,7 @@ const raceExplicitSave = async (page: Page, id: string, button: string | RegExp)
   const text = page.getByLabel("Text", { exact: true })
   const hold = await holdFirst(page, `**/v1/posts/${id}`, "PATCH")
   const bodies: Array<string> = []
+  await page.clock.install()
   page.on("request", (r) => {
     if (r.method() === "PATCH" && new URL(r.url()).pathname === `/v1/posts/${id}`) bodies.push(r.postDataJSON().body)
   })
@@ -390,11 +396,11 @@ const raceExplicitSave = async (page: Page, id: string, button: string | RegExp)
   await hold.started
   await text.fill("Words B")
   // The debounce for B expires while A is held, so an autosave is queued behind it. The 1.1 s wait outlasts IDLE_MS (800 ms).
-  await page.waitForTimeout(1_100)
+  await page.clock.fastForward(1_100)
   await page.getByRole("button", { name: button, exact: true }).click()
   await text.fill("Words C")
   // C's debounce fires while B waits behind A; the 1.1 s wait outlasts IDLE_MS (800 ms).
-  await page.waitForTimeout(1_100)
+  await page.clock.fastForward(1_100)
   hold.release()
   await page.unrouteAll({ behavior: "wait" })
 
@@ -562,10 +568,11 @@ test("command text is not autosaved while the slash menu is open, and is once it
   await page.goto(`/posts/${draft.id}`)
   const text = page.getByLabel("Text", { exact: true })
   await expect(text).toHaveValue("Original")
+  await page.clock.install()
   await text.fill("Ready for tomorrow /to editor")
   await expect(page.getByRole("listbox")).toBeVisible()
   // Negative: nothing is written in the 1.5 s after that, which outlasts the 800 ms autosave debounce (IDLE_MS).
-  await pause(1500)
+  await page.clock.fastForward(1500)
   expect((await saved(request, draft.id)).body).toBe("Original")
   await page.keyboard.press("Escape")
   await expect(state(page)).toHaveText("All changes saved")

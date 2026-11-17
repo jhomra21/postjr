@@ -30,7 +30,7 @@
  */
 import { Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
-import { connectFake, createPost, json, schedule, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, holdRequests, json, schedule, tick, unique, untilState } from "../support.ts"
 import { dateKey, dayStart, laterThisWeek } from "../dates.ts"
 
 const block = (page: Page, postId: string) => page.locator(`[data-testid=calendar-post][data-post="${postId}"]`)
@@ -569,11 +569,8 @@ test("Week: three quick drags of one card end where the last drop put it, and it
   const card = block(page, post.id)
   await expect(card).toBeVisible()
 
-  // Every answer is slow, so each drop lands while the one before is still on its way.
-  await page.route(`**/v1/posts/${post.id}/schedule`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    await route.continue()
-  })
+  // No answer comes until released, so each drop lands while the one before is still on its way.
+  const held = await holdRequests(page, (_, path) => path === `/v1/posts/${post.id}/schedule`)
   const label = (await page.getByTestId("calendar-week").getByText("11:00", { exact: true }).first().boundingBox())!
   const targets = [MONDAY + 1, MONDAY + 2, MONDAY + 3]
 
@@ -587,15 +584,18 @@ test("Week: three quick drags of one card end where the last drop put it, and it
   // From here until every answer is in, the card only ever shows in the last column.
   const last = dayStart(targets.at(-1)!)
   const seen = new Set<string>()
-  const deadline = Date.now() + 4_000
+  const columnOfCard = async () => seen.add((await card.locator("xpath=ancestor::*[@data-testid='calendar-column']").getAttribute("data-date")) ?? "none")
+  await columnOfCard()
+  held.release()
+  await expect
+    .poll(async () => {
+      await columnOfCard()
 
-  while (Date.now() < deadline) {
-    seen.add((await card.locator("xpath=ancestor::*[@data-testid='calendar-column']").getAttribute("data-date")) ?? "none")
-    await page.waitForTimeout(50)
-  }
+      return card.getAttribute("data-pending")
+    })
+    .toBeNull()
 
   expect([...seen]).toEqual([dateKey(last)])
-  await expect(card).not.toHaveAttribute("data-pending", "")
   const moved = await json(await request.get(`/v1/posts/${post.id}`), Post)
   expect(moved.publications.filter((p) => p.state === "scheduled").map((p) => p.dueAt)).toEqual([last + 11 * 3_600_000])
 })

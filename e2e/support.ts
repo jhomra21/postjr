@@ -1,4 +1,4 @@
-import { type APIRequestContext, type APIResponse, type Browser, type BrowserContext, expect, type Locator, type Page, type PlaywrightWorkerArgs, test as playwrightTest, type TestInfo } from "@playwright/test"
+import { type APIRequestContext, type APIResponse, type Browser, type BrowserContext, expect, type Locator, type Page, type PlaywrightWorkerArgs, type Route, test as playwrightTest, type TestInfo } from "@playwright/test"
 import { Schema } from "effect"
 import { execFileSync, spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
@@ -547,6 +547,30 @@ export const later = (minutes = 120) => Date.now() + minutes * MINUTE
  * test acts. A wait for an observable state polls it instead (expect.poll, untilState).
  */
 export const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Holds every request the filter accepts until `release()`, so a test asserts a pending state for as long as it needs and a loaded
+ * machine cannot end the hold early. Held requests then continue, or `fulfill` answers them. `seen` lists what was held.
+ */
+export const holdRequests = async (page: Page, accepts: (method: string, path: string) => boolean, fulfill?: (route: Route) => Promise<void>) => {
+  const seen: Array<string> = []
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+
+  await page.route("**/*", async (route) => {
+    const request = route.request()
+    const { pathname } = new URL(request.url())
+
+    if (!accepts(request.method(), pathname)) return route.fallback()
+    seen.push(`${request.method()} ${pathname}`)
+    await gate
+
+    if (fulfill) return fulfill(route)
+    await route.continue().catch(() => undefined)
+  })
+
+  return { seen, release }
+}
 
 const DESIGN_SHOTS = new URL("../docs/design/round-2/built/", import.meta.url)
 

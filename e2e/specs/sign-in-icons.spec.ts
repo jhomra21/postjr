@@ -14,10 +14,9 @@
 import { mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import type { Browser, Locator, Page } from "@playwright/test"
-import { expect, OWNER, SIGNED_OUT, test } from "../support.ts"
+import { expect, holdRequests, OWNER, SIGNED_OUT, test } from "../support.ts"
 
 const out = fileURLToPath(new URL("../results/sign-in-icons/", import.meta.url))
-const HOLD_MS = 1500
 
 const openSignIn = async (browser: Browser, baseURL: string, ip: string, width = 1440) => {
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": ip }, viewport: { width, height: 900 } })
@@ -34,14 +33,6 @@ const openSignIn = async (browser: Browser, baseURL: string, ip: string, width =
 
   return { context, page }
 }
-
-const holdPost = (page: Page, path: string, fulfill?: Parameters<Page["route"]>[1]) =>
-  page.route(`**${path}`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, HOLD_MS))
-
-    if (fulfill) return fulfill(route, route.request())
-    await route.continue().catch(() => undefined)
-  })
 
 const shot = async (page: Page, name: string) => {
   mkdirSync(out, { recursive: true })
@@ -88,7 +79,7 @@ test("pressing Sign in swaps the icon for the spinner in place, then a wrong pas
   const github = page.getByRole("button", { name: "GitHub", exact: true })
   const before = (await signIn.boundingBox())!
   const slotBefore = await labelBox(signIn)
-  await holdPost(page, "/api/auth/sign-in/email")
+  const held = await holdRequests(page, (method, path) => method === "POST" && path === "/api/auth/sign-in/email")
   await signIn.click()
   await expectSlot(signIn, true)
   await expect(signIn).toBeDisabled()
@@ -102,6 +93,7 @@ test("pressing Sign in swaps the icon for the spinner in place, then a wrong pas
   await shot(page, "1440-pending")
   await page.setViewportSize({ width: 390, height: 844 })
   await shot(page, "390-pending")
+  held.release()
   await expect(page.getByRole("alert")).toHaveText("Invalid email or password", { timeout: 15_000 })
   await expectSlot(signIn, false)
   await expect(signIn).toBeEnabled()
@@ -112,7 +104,7 @@ test("pressing Sign in swaps the icon for the spinner in place, then a wrong pas
 test("an OAuth button stays busy until the page leaves, and is free again after Back", async ({ browser, baseURL }) => {
   const { context, page } = await openSignIn(browser, baseURL!, "192.0.2.83")
   await page.route("**/consent-fake", (route) => route.fulfill({ contentType: "text/html", body: "<title>Consent</title><p>Consent page</p>" }))
-  await holdPost(page, "/api/auth/sign-in/social", (route) => route.fulfill({ json: { url: `${baseURL}/consent-fake`, redirect: true } }))
+  const held = await holdRequests(page, (method, path) => method === "POST" && path === "/api/auth/sign-in/social", (route) => route.fulfill({ json: { url: `${baseURL}/consent-fake`, redirect: true } }))
   const github = page.getByRole("button", { name: "GitHub", exact: true })
   const google = page.getByRole("button", { name: "Google", exact: true })
   const before = (await github.boundingBox())!
@@ -121,6 +113,7 @@ test("an OAuth button stays busy until the page leaves, and is free again after 
   await expect(google).toBeDisabled()
   await expectSlot(google, false)
   expect(Math.abs((await github.boundingBox())!.width - before.width)).toBeLessThan(1)
+  held.release()
   await page.waitForURL("**/consent-fake")
   await page.goBack()
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible()

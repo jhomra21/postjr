@@ -19,7 +19,7 @@
 import { Schema } from "effect"
 import type { ChildProcess } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { Receipt, expect, FAKE, fakeFor, freshUser, json, jsonLine, parallelIndex, pause, publication, receiptsFile, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { Receipt, expect, FAKE, fakeFor, freshUser, json, jsonLine, parallelIndex, publication, receiptsFile, test, unique, untilIdle, untilState, type APIRequestContext } from "../support.ts"
 import { Post } from "../../packages/domain/src/api.ts"
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
@@ -92,10 +92,10 @@ test.describe.serial("TikTok's publish events", () => {
   })
 
   test("a post completes from TikTok's event long before the backstop poll, and a repeated event changes nothing", async () => {
-    const t = await publishing("tt-event", { processMs: 1500 })
+    const t = await publishing("tt-event", { processMs: 1 })
     const finishedUploadAt = await uploaded(t.handle)
     // TikTok has finished its processing, and no poll has asked yet: the first check is 8 s after the last byte.
-    await pause(2000)
+    await untilIdle(api)
     expect(statusChecks(t.handle)).toBe(0)
     expect((await publication(api, t.id)).state).toBe("processing")
 
@@ -109,13 +109,13 @@ test.describe.serial("TikTok's publish events", () => {
     // TikTok retries and sends a second kind for the same post: none of it checks again or adds an attempt.
     expect((await send(complete)).status()).toBe(200)
     expect((await send(await t.event("post.publish.publicly_available"))).status()).toBe(200)
-    await pause(1500)
+    await untilIdle(api)
     expect(statusChecks(t.handle)).toBe(1)
     expect((await publication(api, t.id)).attempts).toHaveLength(1)
   })
 
   test("a delivery that is not signed by TikTok, or not for this post, changes nothing", async () => {
-    const t = await publishing("tt-forged", { processMs: 1500 })
+    const t = await publishing("tt-forged", { processMs: 1 })
     await uploaded(t.handle)
     const real = await t.event("post.publish.complete")
 
@@ -126,7 +126,7 @@ test.describe.serial("TikTok's publish events", () => {
     expect((await send({ ...real, publishId: "v_pub_file~someone-else" })).status()).toBe(200)
     expect((await send({ ...real, openId: "open-someone-else" })).status()).toBe(200)
     expect((await send({ ...real, event: "post.publish.no_longer_publicaly_available" })).status()).toBe(200)
-    await pause(2500)
+    await untilIdle(api)
     expect((await publication(api, t.id)).state).toBe("processing")
     expect(statusChecks(t.handle)).toBe(0)
 
@@ -137,9 +137,8 @@ test.describe.serial("TikTok's publish events", () => {
   })
 
   test("an event does not decide the outcome: TikTok's status does, so a failed event fails the post with TikTok's reason", async () => {
-    const t = await publishing("tt-failed", { processMs: 1000, processResult: "error", failReason: "duration_check_failed" })
+    const t = await publishing("tt-failed", { processMs: 1, processResult: "error", failReason: "duration_check_failed" })
     await uploaded(t.handle)
-    await pause(1500)
     expect((await send(await t.event("post.publish.failed", "duration_check_failed"))).status()).toBe(200)
     const failed = await untilState(api, t.id, ["failed"], 6000)
     expect(failed.errorCode).toBe("duration_check_failed")
@@ -155,10 +154,10 @@ test.describe.serial("TikTok's publish events", () => {
   })
 
   test("a draft sent to the inbox finishes from TikTok's inbox_delivered event, and is sent to the inbox, not published", async () => {
-    const t = await publishing("tt-inbox", { processMs: 1500 }, { mode: "inbox" })
+    const t = await publishing("tt-inbox", { processMs: 1 }, { mode: "inbox" })
     await uploaded(t.handle)
     // TikTok has the draft in the inbox, and no poll has asked yet.
-    await pause(2000)
+    await untilIdle(api)
     expect(statusChecks(t.handle)).toBe(0)
     expect((await publication(api, t.id)).state).toBe("processing")
 

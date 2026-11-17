@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url"
 import { Me, Media, Post, PublicReview, Review, ReviewComment, ReviewCommentInput, ReviewDecisionInput, ReviewLinkCreated, ReviewStatus } from "../../packages/domain/src/api.ts"
 import { LANDSCAPE_PNG } from "../fixtures.ts"
 import {
-  attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, fakePosts, freshUser, json, jsonLine, later, MINUTE, OWNER, pause, passwordAccount, publication, schedule, SIGNED_OUT,
+  attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, fakePosts, freshUser, json, jsonLine, later, MINUTE, OWNER, pause, passwordAccount, publication, schedule, SIGNED_OUT, untilIdle,
   stateDir, test, tick, unique, untilState,
 } from "../support.ts"
 import type { APIRequestContext, Browser, Page, Playwright } from "../support.ts"
@@ -396,7 +396,7 @@ test("F10 a post that needs approval is held until a reviewer approves it, then 
   expect(copy).toMatchObject({ state: "scheduled", held: true, review: "none" })
   const { token } = await share(request, post.id)
   await tick(request, Date.now() + MINUTE)
-  await pause(1500)
+  await untilIdle(request)
   expect(await publication(request, copy.id)).toMatchObject({ state: "scheduled", held: true, review: "waiting" })
   expect(await fakePosts(request, handle)).toHaveLength(0)
 
@@ -404,7 +404,7 @@ test("F10 a post that needs approval is held until a reviewer approves it, then 
   const { revision } = await viewOf(guest, token)
   expect((await decide(guest, token, { decision: "changes_requested", author: "Ana", revision })).status()).toBe(200)
   await tick(request, Date.now() + 2 * MINUTE)
-  await pause(1000)
+  await untilIdle(request)
   expect(await publication(request, copy.id)).toMatchObject({ state: "scheduled", held: true, review: "changes_requested" })
   expect(await fakePosts(request, handle)).toHaveLength(0)
 
@@ -413,7 +413,7 @@ test("F10 a post that needs approval is held until a reviewer approves it, then 
   const published = await untilState(request, copy.id, ["published"])
   expect(published).toMatchObject({ held: false, review: "approved" })
   await tick(request, Date.now() + 3 * MINUTE)
-  await pause(1000)
+  await untilIdle(request)
   const receipts = (await attachReceipts(handle)).filter((r) => r.path.includes("post"))
   expect(await fakePosts(request, handle)).toHaveLength(1)
   expect(receipts.length).toBeGreaterThan(0)
@@ -431,7 +431,7 @@ test("F10 a copy scheduled for later is held at its time, released by approval, 
 
   // Its time comes and nothing is waiting on a reviewer's answer: it is not published.
   await tick(request, dueAt + 1000)
-  await pause(1000)
+  await untilIdle(request)
   expect(await publication(request, copy.id)).toMatchObject({ state: "scheduled", held: true })
   expect(await fakePosts(request, handle)).toHaveLength(0)
 
@@ -447,7 +447,7 @@ test("F10 a copy scheduled for later is held at its time, released by approval, 
   const held = (await postOf(request, post.id)).publications.find((p) => p.state === "scheduled")!
   expect(held).toMatchObject({ held: true, review: "waiting" })
   await tick(request, dueAt + 2000)
-  await pause(1000)
+  await untilIdle(request)
   expect(await fakePosts(request, handle)).toHaveLength(0)
 
   // Approving the new version releases the overdue copy.
@@ -479,7 +479,7 @@ test("F10 turning the gate off releases a held copy; a post without the gate pub
 
   const copy = (await schedule(request, a.post.id, [a.channel.id])).publications[0]!
   expect(copy.held).toBe(true)
-  await pause(1000)
+  await untilIdle(request)
   expect(await fakePosts(request, held)).toHaveLength(0)
   const off = await request.patch(`/v1/posts/${a.post.id}/review`, { data: { needsApproval: false } })
   expect(await json(off, ReviewStatus)).toMatchObject({ needsApproval: false })
