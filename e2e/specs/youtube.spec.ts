@@ -447,20 +447,20 @@ test("a lost final answer is unconfirmed, then found in the channel's uploads, a
   test.setTimeout(180_000)
   const handle = unique("yt-late")
 
-  // YouTube's chunk upload needs the usual timeout; the fake commits three seconds after it gives up.
-  await withWorker(playwright, { FAKE_RECONCILE_MS: "15000" }, async (api) => {
+  // Keep an early alarm from finding the video before the test observes the lost answer as unconfirmed.
+  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "4000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
     const channelId = await connectVia(api, "youtube", handle)
-    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 9000 })
+    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 9000, readback: "down" })
     const sent = await clip(api)
     const id = await publishNow(api, channelId, `Late answer ${handle}`, sent.id)
-    await untilState(api, id, ["scheduled", "unconfirmed"], 60_000)
+    await untilState(api, id, ["unconfirmed"], 60_000)
     // Right after the lost answer the session holds every byte but has not said it is done. That is not proof of anything: the copy waits.
     expect((await publication(api, id)).state).toBe("unconfirmed")
 
-    await fakeFor(request, handle, { publish: "ok" })
     await expect.poll(async () => (await videosOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
     const deadline = await armedAlarm(api)
     expect(deadline).not.toBeNull()
+    await fakeFor(request, handle, { publish: "ok", readback: "ok" })
     await fireAlarm(api, deadline! - 1000)
     expect((await publication(api, id)).state).toBe("unconfirmed")
     // The look at the copy's own deadline: the alarm moved to the time it is armed for.
