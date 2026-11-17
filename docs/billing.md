@@ -55,7 +55,7 @@ Create the webhook endpoint in the Stripe dashboard for: `checkout.session.compl
 
 ### From test mode to live mode
 
-Stripe keeps test and live data apart: no product, price, customer, subscription, webhook endpoint or portal setting made in test mode exists in live mode. Production runs on a test key (`sk_test_…`) until the owner switches. To take real payments:
+Stripe keeps test and live data apart: no product, price, customer, subscription, webhook endpoint or portal setting made in test mode exists in live mode. Production switched to live mode on 2026-11-17 with a restricted live key (`rk_live_…`, created in the dashboard for the Worker); the steps below are how it was done. To take real payments:
 
 1. In the Stripe dashboard, finish the account's business and bank details so live mode is allowed.
 2. In live mode, create the three products and six prices with the amounts in the table above (lookup keys `postjr_starter_monthly` and so on, as in test mode).
