@@ -447,10 +447,10 @@ test("a lost final answer is unconfirmed, then found in the channel's uploads, a
   test.setTimeout(180_000)
   const handle = unique("yt-late")
 
-  // Keep YouTube's chunk upload under timeout, and commit it after timeout without a 9-second network wait.
-  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "4000", FAKE_RECONCILE_MS: "15000" }, async (api) => {
+  // YouTube's chunk upload needs the usual timeout; the fake commits three seconds after it gives up.
+  await withWorker(playwright, { FAKE_RECONCILE_MS: "15000" }, async (api) => {
     const channelId = await connectVia(api, "youtube", handle)
-    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 5000 })
+    await fakeFor(request, handle, { publish: "timeout-after", lateMs: 9000 })
     const sent = await clip(api)
     const id = await publishNow(api, channelId, `Late answer ${handle}`, sent.id)
     await untilState(api, id, ["scheduled", "unconfirmed"], 60_000)
