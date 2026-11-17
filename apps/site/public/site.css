@@ -546,16 +546,55 @@ h1 {
 .faq details:last-child {
   border-bottom: 1px solid var(--border);
 }
+/* An accordion from <details>: the answer's height eases open where the browser can animate to auto, and opens at once elsewhere. */
+.faq details {
+  interpolate-size: allow-keywords;
+}
+.faq details::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition: block-size 200ms ease-out, content-visibility 200ms allow-discrete;
+}
+.faq details[open]::details-content {
+  block-size: auto;
+}
 .faq summary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   min-height: 48px;
   padding-block: 8px;
+  border-radius: 4px;
   font-weight: 500;
+  list-style: none;
   cursor: pointer;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The chevron: two borders of a square turned 45 degrees, down when closed and up when open. */
+.faq summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 1.5px solid var(--muted-foreground);
+  border-bottom: 1.5px solid var(--muted-foreground);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 200ms ease-out;
+}
+.faq details[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
 }
 .faq p {
   margin: 0 0 16px;
+  color: var(--muted-foreground);
 }
 .plan {
   max-width: 28rem;
@@ -851,7 +890,9 @@ h1 {
 }
 @media (prefers-reduced-motion: reduce) {
   .button,
-  .door {
+  .door,
+  .faq details::details-content,
+  .faq summary::after {
     transition: none;
   }
 }

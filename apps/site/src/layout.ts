@@ -46,7 +46,7 @@ const footer = () => `<footer class="foot">
 
 const faqSection = (faq: NonNullable<Page["faq"]>) => `<section class="faq" aria-labelledby="faq-title">
         <h2 id="faq-title">Questions</h2>
-        ${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("\n        ")}
+        ${faq.map(([q, a]) => `<details name="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("\n        ")}
       </section>`
 
 const crumbs = (page: Page) =>
