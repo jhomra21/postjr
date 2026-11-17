@@ -2,13 +2,13 @@ import type { BillingStatus } from "@postjr/domain/api"
 import { CARD_CHECK_CENTS, CARD_CHECK_FAILED_MESSAGE, DAY_MS, PLANS, TRIAL_DAYS, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
 import type { JSX } from "@solidjs/web"
 import { useLocation } from "@solidjs/router"
-import { createMemo, Errored, Show } from "solid-js"
+import { createMemo, createSignal, Errored, Show } from "solid-js"
 import { api, getBilling } from "../api.ts"
 import { formatDayShort } from "../format.ts"
 import { useAction } from "../form.ts"
 import { Button } from "../ui/button.tsx"
 import { PageBody, PageHeader } from "./PageHeader.tsx"
-import { PlanPicker } from "./PlanPicker.tsx"
+import { PlanPicker, priceLine } from "./PlanPicker.tsx"
 import { SettingRow, SettingsCard } from "./SettingsCard.tsx"
 
 type Billing = BillingStatus
@@ -163,6 +163,8 @@ export const BillingCard = () => {
   const billing = createMemo(() => getBilling())
   const portal = useLeave(api.openPortal)
   const trial = useAction()
+  // Starting the plan charges the card today, so it asks once, as a plan change does.
+  const [ending, setEnding] = createSignal(false)
   const managed = () => billing().status === "trialing" || billing().status === "active" || billing().status === "past_due"
   const location = useLocation()
   // Back from Stripe with a payment whose confirmation (a webhook) has not arrived: the plan is on its way, so Checkout is not offered again. The server refuses it too.
@@ -186,7 +188,19 @@ export const BillingCard = () => {
       <Show when={billing().status === "trialing" && !billing().exempt}>
         <SettingRow compact label="Trial" help={`Until the trial ends: up to ${TRIAL_POSTS_PER_DAY} posts a day, ${billing().accountLimit ?? PLANS[billing().plan].accounts} different accounts, and X numbers start with your plan.`}>
           <div class="space-y-2">
-            <Button variant="secondary" pending={trial.busy()} onClick={() => void trial.run(async () => void (await api.endTrial()))}>Start plan now</Button>
+            <Show
+              when={ending()}
+              fallback={<Button variant="secondary" onClick={() => setEnding(true)}>Start plan now</Button>}
+            >
+              <div class="space-y-2 rounded-field border border-control bg-card p-3" role="group" aria-label="Confirm starting the plan" data-testid="end-trial-confirm">
+                <p class="t-task">{`Start ${PLANS[billing().plan].name} now, ${priceLine(billing().plan, billing().interval)}`}</p>
+                <p class="t-meta text-muted-foreground">Your card is charged today and the trial's limits end.</p>
+                <div class="flex flex-wrap gap-2">
+                  <Button pending={trial.busy()} onClick={() => void trial.run(async () => void (await api.endTrial())).then((ok) => ok && setEnding(false))}>Confirm</Button>
+                  <Button variant="ghost" disabled={trial.busy()} onClick={() => setEnding(false)}>Cancel</Button>
+                </div>
+              </div>
+            </Show>
             <ActionError error={trial.error()} />
           </div>
         </SettingRow>

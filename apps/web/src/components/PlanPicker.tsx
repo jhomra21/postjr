@@ -8,7 +8,7 @@ import { ActionError } from "./Billing.tsx"
 
 const dollars = (cents: number) => `$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`
 
-const priceLine = (plan: PlanId, interval: Interval) => `${dollars(priceCentsOf(plan, interval))} per ${interval}`
+export const priceLine = (plan: PlanId, interval: Interval) => `${dollars(priceCentsOf(plan, interval))} per ${interval}`
 
 const chip = "inline-flex h-7 items-center justify-center rounded-field border border-control bg-card px-2.5 t-meta font-medium hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:px-3"
 
