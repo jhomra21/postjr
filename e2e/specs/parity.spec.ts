@@ -408,6 +408,7 @@ const SURFACES = {
   "billing.status": ["web", "mcp", "cli"],
   "billing.checkout": ["web", "cli"],
   "billing.changePlan": ["web", "cli"],
+  "billing.endTrial": ["web", "cli"],
   "billing.portal": ["web"],
   "channels.list": ["web", "mcp", "cli"],
   "channels.connectFake": ["web"],

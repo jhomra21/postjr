@@ -45,14 +45,17 @@ import { mkdir, writeFile } from "node:fs/promises"
 import { readFileSync } from "node:fs"
 import type { ChildProcess } from "node:child_process"
 import { Schema } from "effect"
-import { BillingStatus, BillingUrl, Me, Post, Publication, Series } from "../../packages/domain/src/api.ts"
+import { BillingStatus, BillingUrl, Channel, Me, Post, Publication, Series } from "../../packages/domain/src/api.ts"
 import { DAY_MS } from "../../packages/domain/src/billing.ts"
+import { ANALYTICS_CRON } from "../../packages/domain/src/publication.ts"
+import { connectVia } from "../oauth.ts"
 import { type Instance, instance } from "../instance.ts"
 import { change, PRICE_ENV, setupStripe, STARTER, startsTrial, type StripeSetup } from "../stripe.ts"
-import { type APIRequestContext, connectFake, createPost, expect, FAKE, freshUser, json, jsonLine, later, parallelIndex, passwordAccount, type Playwright, receiptsFile, Receipt, schedule, SIGNED_OUT, test, tick, unique, untilState, signUp, newAccount } from "../support.ts"
+import { type APIRequestContext, connectFake, createPost, expect, FAKE, freshUser, json, jsonLine, later, MINUTE, parallelIndex, pause, passwordAccount, publication, type Playwright, receiptsFile, Receipt, schedule, SIGNED_OUT, test, tick, unique, untilState, signUp, newAccount } from "../support.ts"
 
 const SECRET = "whsec_e2e_billing"
 const PLAN_LIMIT_MESSAGE = "Your Starter plan includes 6 accounts"
+const TRIAL_ACCOUNTS_MESSAGE = "During the free trial you can connect up to 6 different accounts. Start your plan now to connect more."
 const POST_LIMIT_MESSAGE = "Your Starter plan sends a post to up to 6 accounts. Choose 6 or fewer, or upgrade."
 
 /** What the fake wrote of a Checkout session it was asked for, with the form it received. */
@@ -170,10 +173,12 @@ test.describe.serial("billing on an instance with Stripe", () => {
     expect(seventh).toEqual({ message: expect.stringContaining(PLAN_LIMIT_MESSAGE), reason: "account_limit" })
     expect((await plan(api, "trial", "seventh refused")).accountsUsed).toBe(6)
 
-    // Disconnecting one makes room.
+    // Disconnecting one makes room on the plan, not in the trial: a different account is refused, the same one signs in again.
     expect((await api.delete(`/v1/channels/${channels[5]!.id}`)).ok()).toBe(true)
     expect((await plan(api, "trial", "one disconnected")).accountsUsed).toBe(5)
-    await connectFake(api, unique("replacement"))
+    expect(await refusal(await api.post("/v1/channels/fake", { data: { handle: unique("replacement") } }))).toEqual({ message: TRIAL_ACCOUNTS_MESSAGE, reason: "trial_limit" })
+    await connectFake(api, handles[5]!)
+    expect((await plan(api, "trial", "same account again")).accountsUsed).toBe(6)
   })
 
   test("a bad, unsigned, old or repeated webhook changes nothing", async ({ playwright, request }) => {
@@ -387,7 +392,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
     await expect(page.getByRole("heading", { name: "Start your 7-day free trial" })).toBeVisible()
     await expect(page.getByTestId("plan-card")).toHaveCount(3)
     await expect(page.getByTestId("plan-card").first().getByText("Up to 6 connected accounts")).toBeVisible()
-    await expect(page.getByText(/Card required; your first charge is on .+ unless you cancel\./)).toBeVisible()
+    await expect(page.getByText(/Card required; \$1 is held to check it and released at once\. Your first charge is on .+ unless you cancel\./)).toBeVisible()
     await shoot("trial-step")
 
     // A plan's button leads to Checkout; paying there returns to Billing with the trial running.
@@ -656,11 +661,13 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("a downgrade keeps every connected account but limits one post to the plan's accounts, through every way of scheduling", async ({ playwright, request }) => {
-    const { api } = await newTenant(playwright, "downgrade")
+    const { api, workspaceId } = await newTenant(playwright, "downgrade")
     await startsTrial(api, request, { plan: "pro", interval: "month" })
     const channels = []
 
     for (let i = 0; i < 8; i++) channels.push(await connectFake(api, unique("dg")))
+    // Past the trial, whose 20 copies a day this test would pass.
+    await change(request, workspaceId, { status: "active" }, "subscription.updated")
     const ids = channels.map((c) => c.id)
     const connected = async () => (await json(await api.get("/v1/channels"), Schema.Array(Schema.Struct({ id: Schema.String, status: Schema.String })))).filter((c) => c.status !== "disconnected").length
     const drafts = async () => (await json(await api.get("/v1/posts?limit=200&view=brief"), Schema.Array(Schema.Struct({ id: Schema.String })))).length
@@ -733,6 +740,224 @@ test.describe.serial("billing on an instance with Stripe", () => {
     // Upgrading again lifts it at once.
     expect(await json(await change_(api, { plan: "pro", interval: "month" }), BillingStatus)).toMatchObject({ accountLimit: 30, canConnect: true })
     expect((await schedule(api, (await createPost(api, "Eight again")).id, ids, later(300))).publications).toHaveLength(8)
+  })
+
+  // ------------------------------------------------------------ trial protections
+  //
+  // Failure modes guarded against:
+  // - the $1 hold is captured (any capture call), is left standing, or is placed again when the webhook is delivered again
+  // - a card refused for a reused trial is also held (the refusal must come first, with no hold)
+  // - a failed hold leaves the subscription running, leaves the card on the customer, or uses up the trial; the page does not say why
+  // - disconnecting and connecting other accounts gets past the plan's account count during the trial; re-authorizing one of its accounts is refused
+  // - the 21st copy of a trial day schedules, the 20th does not, or a copy due after the trial ends counts toward a trial day
+  // - X numbers (a post's or a refresh) are read during the trial, Bluesky's are held back too, or X is not read once the plan runs
+  // - ending the trial early leaves the trial limits on, or can be done twice, or without a plan
+
+  const Intents = Schema.Struct({
+    paymentIntents: Schema.Array(Schema.Struct({ id: Schema.String, customer: Schema.String, amount: Schema.Finite, status: Schema.String })),
+    detached: Schema.Array(Schema.String),
+    subscriptions: Schema.Array(Schema.Struct({ id: Schema.String, workspaceId: Schema.String, customer: Schema.String, status: Schema.String, fingerprint: Schema.String })),
+    events: Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String, workspaceId: Schema.NullOr(Schema.String) })),
+  })
+
+  const holds = async (request: APIRequestContext, workspaceId: string) => {
+    const state = await json(await request.get(`${FAKE()}/__stripe/state`), Intents)
+    const subs = state.subscriptions.filter((s) => s.workspaceId === workspaceId)
+    const customers = new Set(subs.map((s) => s.customer))
+    const captures = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Receipt)).filter((r) => r.path === "/v1/payment_intents/capture")
+
+    return { state, subs, intents: state.paymentIntents.filter((p) => customers.has(p.customer)), captured: captures.length }
+  }
+
+  test("the trial's $1 card check is released at once, never captured, and a repeated webhook places no second one", async ({ playwright, request }) => {
+    const { api, workspaceId } = await newTenant(playwright, "hold")
+    await setStripe(request, { card: unique("fp_hold") })
+
+    try {
+      await startsTrial(api, request)
+      expect(await plan(api, "hold", "trial")).toMatchObject({ status: "trialing", cardCheckFailed: false })
+      const first = await holds(request, workspaceId)
+      expect(first.intents).toMatchObject([{ amount: 100, status: "canceled" }])
+      expect(first.captured, "nothing is ever captured").toBe(0)
+
+      // The same Checkout event delivered again: acknowledged, no second hold.
+      const event = first.state.events.find((e) => e.type === "checkout.session.completed" && e.workspaceId === workspaceId)!
+      const again = await json(await request.post(`${FAKE()}/__stripe/replay`, { data: { eventId: event.id } }), Handled)
+      expect(again.status).toBe(200)
+      const second = await holds(request, workspaceId)
+      expect(second.intents).toHaveLength(1)
+      expect(second.captured).toBe(0)
+    } finally {
+      await setStripe(request, { card: "" })
+    }
+  })
+
+  test("a hold that stays up after a failed release is released on the retry and still never captured", async ({ playwright, request }) => {
+    const { api, workspaceId } = await newTenant(playwright, "stuck")
+    await setStripe(request, { card: unique("fp_stuck"), refuseRelease: true })
+
+    try {
+      await startsTrial(api, request).catch(() => undefined)
+    } finally {
+      await setStripe(request, { refuseRelease: false })
+    }
+
+    const before = await holds(request, workspaceId)
+    expect(before.intents).toMatchObject([{ status: "requires_capture" }])
+    const event = before.state.events.find((e) => e.type === "checkout.session.completed" && e.workspaceId === workspaceId)!
+    expect((await json(await request.post(`${FAKE()}/__stripe/replay`, { data: { eventId: event.id } }), Handled)).status).toBe(200)
+    const after = await holds(request, workspaceId)
+    expect(after.intents, "the retry reuses the hold").toMatchObject([{ status: "canceled" }])
+    expect(after.captured).toBe(0)
+    await setStripe(request, { card: "" })
+  })
+
+  test("a card that fails the $1 check cancels the plan, comes off the customer, keeps the trial available and says why", async ({ browser, request }) => {
+    const { context, page, request: api } = await freshUser(browser, inst.base)
+    const me = await json(await api.get("/v1/me"), Me)
+    await setStripe(request, { card: unique("fp_fail"), failHold: true })
+
+    try {
+      await startsTrial(api, request)
+    } finally {
+      await setStripe(request, { failHold: false })
+    }
+
+    const status = await plan(api, "hold-failed", "after a failed hold")
+    expect(status).toMatchObject({ status: "canceled", trialAvailable: true, trialRefused: false, cardCheckFailed: true, canSchedule: false, canConnect: false })
+    const held = await holds(request, me.workspaceId)
+    expect(held.intents, "nothing was held").toEqual([])
+    expect(held.subs.map((s) => s.status)).toEqual(["canceled"])
+    expect(held.state.detached).toContain(`pm_${held.subs[0]!.fingerprint}`)
+    await page.goto("/settings?section=billing")
+    await expect(page.getByTestId("billing-card-check")).toHaveText("Your card did not pass the $1 check, so the trial did not start. The check is released at once. Try another card.")
+
+    // Another card starts the trial: it was not used up.
+    await setStripe(request, { card: "" })
+    await startsTrial(api, request)
+    expect(await plan(api, "hold-failed", "another card")).toMatchObject({ status: "trialing", cardCheckFailed: false })
+    expect((await holds(request, me.workspaceId)).captured).toBe(0)
+    await context.close()
+  })
+
+  test("a card already used for a trial is refused before any hold is placed", async ({ playwright, request }) => {
+    const first = await newTenant(playwright, "reuse-a")
+    const second = await newTenant(playwright, "reuse-b")
+    await setStripe(request, { card: unique("fp_reuse") })
+
+    try {
+      await startsTrial(first.api, request)
+      await startsTrial(second.api, request)
+      expect(await plan(second.api, "reuse-b", "same card")).toMatchObject({ trialRefused: true, cardCheckFailed: false, trialAvailable: false })
+      expect((await holds(request, first.workspaceId)).intents).toHaveLength(1)
+      expect((await holds(request, second.workspaceId)).intents, "no hold for the refused one").toEqual([])
+    } finally {
+      await setStripe(request, { card: "" })
+    }
+  })
+
+  test("a trial connects up to the plan's number of different accounts, and ending it early lifts the limit", async ({ playwright, request }) => {
+    const { api } = await newTenant(playwright, "cycle")
+    expect((await api.post("/v1/billing/trial/end")).status(), "no plan to end").toBe(409)
+    await startsTrial(api, request)
+    const handles = Array.from({ length: 6 }, (_, i) => unique(`cy${i}`))
+    const channels = []
+
+    for (const handle of handles) channels.push(await connectFake(api, handle))
+
+    // Cycling: disconnect one, connect another each time. The plan's count says there is room; the trial says no.
+    for (const i of [0, 1, 2]) {
+      expect((await api.delete(`/v1/channels/${channels[i]!.id}`)).ok()).toBe(true)
+      expect(await refusal(await api.post("/v1/channels/fake", { data: { handle: unique("cycled") } }))).toEqual({ message: TRIAL_ACCOUNTS_MESSAGE, reason: "trial_limit" })
+    }
+
+    // The same accounts come back, whether disconnected or still connected.
+    for (const i of [0, 1, 2, 3]) await connectFake(api, handles[i]!)
+    expect((await plan(api, "cycle", "re-authorized")).accountsUsed).toBe(6)
+    expect((await api.delete(`/v1/channels/${channels[0]!.id}`)).ok()).toBe(true)
+
+    // Start the plan now: no longer a trial, and any account may be connected.
+    const ended = await json(await api.post("/v1/billing/trial/end"), BillingStatus)
+    expect(ended).toMatchObject({ status: "active", canSchedule: true })
+    expect(ended.trialEnd === null || ended.trialEnd <= Date.now() + MINUTE, "Stripe's trial end is now").toBe(true)
+    await connectFake(api, unique("after"))
+    expect((await api.post("/v1/billing/trial/end")).status(), "not twice").toBe(409)
+  })
+
+  test("a trial day takes 20 copies, the 21st is refused, and a copy due after the trial ends is not counted", async ({ playwright, request }) => {
+    const { api } = await newTenant(playwright, "daily")
+    await startsTrial(api, request)
+    const end = (await plan(api, "daily", "trial")).trialEnd!
+    const ids = (await Promise.all(Array.from({ length: 6 }, (_, i) => connectFake(api, unique(`dy${i}`))))).map((c) => c.id)
+
+    // A time on the trial's last UTC day, before it ends.
+    const dayStart = Math.floor(end / DAY_MS) * DAY_MS
+    const day = dayStart + Math.floor((end - dayStart) / 2)
+    const copies = async (n: number, at: number) => schedule(api, (await createPost(api, `copies ${unique("t")}`)).id, ids.slice(0, n), at)
+
+    for (const n of [6, 6, 6, 2]) expect((await copies(n, day)).publications).toHaveLength(n)
+
+    // 20 are scheduled; one more is refused, and so is a post made with a time on that day, and nothing is left behind.
+    const extra = await createPost(api, "the 21st")
+    const refused = await api.post(`/v1/posts/${extra.id}/schedule`, { data: { channelIds: [ids[0]], dueAt: day } })
+    expect(refused.status()).toBe(422)
+    expect(JSON.stringify(await refused.json())).toContain("During the free trial, up to 20 posts go out a day. Pick another day, or start your plan now.")
+    expect((await json(await api.get(`/v1/posts/${extra.id}`), Post)).publications).toHaveLength(0)
+    const viaCreate = await api.post("/v1/posts", { data: { body: "21st by create", schedule: { channelIds: [ids[0]], dueAt: day } } })
+    expect(viaCreate.status()).toBe(422)
+
+    // Another day takes copies, and so does the moment after the trial ends on the same UTC day.
+    expect((await copies(6, day - DAY_MS)).publications).toHaveLength(6)
+    expect((await schedule(api, extra.id, ids, end + 1000)).publications).toHaveLength(6)
+
+    // The plan running lifts the cap.
+    await change(request, (await json(await api.get("/v1/me"), Me)).workspaceId, { status: "active" }, "subscription.updated")
+    expect((await schedule(api, (await createPost(api, "after trial")).id, [ids[0]!], day)).publications).toHaveLength(1)
+  })
+
+  test("X numbers wait for the plan, Bluesky's do not, and the X read resumes when the plan runs", async ({ playwright, request }) => {
+    const { api, workspaceId } = await newTenant(playwright, "reads")
+    await startsTrial(api, request)
+    const xHandle = unique("tr-x")
+    const x = { channelId: await connectVia(api, "x", xHandle) }
+    const bsky = unique("tr-bsky")
+    const bskyChannel = await api.post("/v1/channels/bluesky", { data: { identifier: bsky, appPassword: "app-password", service: FAKE() } })
+    expect(bskyChannel.ok(), await bskyChannel.text()).toBe(true)
+    const bskyId = (await json(bskyChannel, Channel)).id
+    const reads = (handle: string, path: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Receipt)).filter((r) => r.path === path && r.handle === handle).length
+    const sweep = async (time: number) => expect((await api.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(ANALYTICS_CRON)}&time=${time}`)).ok()).toBe(true)
+
+    const publish = async (channelId: string, body: string) => {
+      const post = await createPost(api, body)
+      const copy = (await schedule(api, post.id, [channelId])).publications[0]!
+      await untilState(api, copy.id, ["published"])
+
+      return copy.id
+    }
+
+    const xCopy = await publish(x.channelId, `trial x ${unique("t")}`)
+    const bskyCopy = await publish(bskyId, `trial bsky ${unique("t")}`)
+    const farOn = Date.now() + 2 * DAY_MS
+
+    // Everything is due. The sweep reads Bluesky's post and leaves X's.
+    await sweep(farOn)
+    await expect.poll(() => reads(bsky, "/xrpc/getPosts"), { timeout: 20_000 }).toBe(1)
+    await pause(1500)
+    expect(reads(xHandle, "/x/tweets/read"), "no X read in the trial").toBe(0)
+    expect((await publication(api, xCopy)).metrics).toBeNull()
+    expect((await publication(api, bskyCopy)).metrics).not.toBeNull()
+
+    // A manual refresh is refused in plain words, and the profile check keeps working for Bluesky.
+    const refresh = await api.post(`/v1/publications/${xCopy}/metrics/refresh`)
+    expect(refresh.status()).toBe(422)
+    expect(await refresh.text()).toContain("X numbers start when your plan starts.")
+    expect(reads(xHandle, "/x/tweets/read")).toBe(0)
+
+    // The plan starts: the next sweep reads the X post, with nothing done by the person.
+    await change(request, workspaceId, { status: "active" }, "subscription.updated")
+    await sweep(farOn)
+    await expect.poll(() => reads(xHandle, "/x/tweets/read"), { timeout: 20_000 }).toBe(1)
+    await expect.poll(async () => (await publication(api, xCopy)).metrics, { timeout: 20_000 }).not.toBeNull()
   })
 
   test("an exempt workspace is entitled whatever its subscription says", async ({ playwright, request }) => {
