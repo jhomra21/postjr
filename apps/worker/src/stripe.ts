@@ -106,6 +106,8 @@ export const Subscription = Schema.Struct({
   current_period_end: Seconds,
   items: Schema.optional(Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.optional(Schema.String), current_period_end: Seconds, price: Schema.optional(Schema.Struct({ id: Schema.String })) })) })),
   cancel_at_period_end: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  // On flexible billing (the mode Stripe now gives new subscriptions) the portal's cancel sets this date and leaves cancel_at_period_end false.
+  cancel_at: Seconds,
   metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 })
 

@@ -14,6 +14,7 @@
  * - a failed payment closes scheduling at once instead of after 7 days, or never closes it
  * - after the grace a workspace can still schedule or connect, or a post already scheduled stops publishing, or a published copy is touched
  * - a cancelled plan can schedule or connect
+ * - a portal cancel on flexible billing (a cancel date, the old flag left false) is read as still renewing, or "Don't cancel" leaves it cancelling
  * - the same event delivered twice is applied twice; a stale event overwrites a newer state
  * - a badly signed, unsigned or old-timestamp webhook changes anything, or is answered 200
  * - a series keeps creating occurrences after its plan ends, or its already scheduled copy stops publishing, or it does not resume (or resumes with a burst of missed days) when the plan returns
@@ -319,6 +320,11 @@ test.describe.serial("billing on an instance with Stripe", () => {
     const { api, workspaceId } = await signUp(playwright, "cancel")
     await startsTrial(api, request)
     await change(request, workspaceId, { status: "active" }, "subscription.updated")
+    // Flexible billing: the portal sets a cancel date and leaves the flag false. "Don't cancel" clears the date.
+    await change(request, workspaceId, { cancelAt: true }, "subscription.updated")
+    expect(await plan(api, "cancel", "cancel date")).toMatchObject({ status: "active", cancelAtPeriodEnd: true, canSchedule: true })
+    await change(request, workspaceId, { cancelAt: false }, "subscription.updated")
+    expect(await plan(api, "cancel", "cancel date undone")).toMatchObject({ status: "active", cancelAtPeriodEnd: false })
     await change(request, workspaceId, { cancelAtPeriodEnd: true }, "subscription.updated")
     expect(await plan(api, "cancel", "cancel at period end")).toMatchObject({ status: "active", cancelAtPeriodEnd: true, canSchedule: true })
     const portal = await json(await api.post("/v1/billing/portal"), BillingUrl)

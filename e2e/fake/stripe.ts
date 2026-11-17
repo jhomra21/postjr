@@ -22,8 +22,9 @@
  * - An endpoint is the origin of a Checkout's success_url plus `/v1/billing/webhook` (PostJr's APP_URL). The Checkout's webhooks, and every event about its subscription, go there, so instances sharing this fake each get their own.
  * - A workspace may hold several subscriptions (a second Checkout pays a second one); the calls below that name a workspace mean its newest, or the subscription `id` when one is given.
  * - POST /__stripe/subscribe { workspaceId, status? } makes a second subscription for the workspace (active unless told) and sends its created event; answers its `id`.
- * - POST /__stripe/subscription { workspaceId, id?, status?, cancelAtPeriodEnd?, createdAgoMs?, events } changes the
+ * - POST /__stripe/subscription { workspaceId, id?, status?, cancelAtPeriodEnd?, cancelAt?, createdAgoMs?, events } changes the
  *   subscription and sends those events: "subscription.updated", "subscription.deleted", "invoice.payment_failed".
+ *   `cancelAt: true` cancels as the portal does on flexible billing: `cancel_at` set to the period end, `cancel_at_period_end` left false; `false` undoes it.
  *   `createdAgoMs` backdates the events' `created`, which is how a failure 8 days ago is made without waiting.
  * - POST /__stripe/send { type, object, id?, sign, webhookUrl? } sends one event as given; sign is "valid", "bad", "stale" or "none". It goes to `webhookUrl`, else to the endpoint of the workspace its object's metadata names, else to the last endpoint named.
  * - POST /__stripe/replay { eventId } sends an event it already sent again (a duplicate delivery), freshly signed, to the endpoint it went to.
@@ -45,6 +46,8 @@ interface Sub {
   trialEnd: number | null
   periodEnd: number
   cancelAtPeriodEnd: boolean
+  /** A cancel date (seconds), set instead of the flag on flexible billing. */
+  cancelAt: number | null
   /** The Price the subscription is on, and the id of its one item (what an update names). */
   priceId: string
   readonly itemId: string
@@ -87,6 +90,7 @@ const Control = Schema.Struct({
   workspaceId: Schema.optional(Schema.String),
   status: Schema.optional(Schema.Literals(["trialing", "active", "past_due", "canceled", "incomplete"])),
   cancelAtPeriodEnd: Schema.optional(Schema.Boolean),
+  cancelAt: Schema.optional(Schema.Boolean),
   createdAgoMs: Schema.optional(Schema.Finite),
   events: Schema.optional(Schema.Array(Schema.String)),
   type: Schema.optional(Schema.String),
@@ -193,6 +197,7 @@ export const stripeFake = (deps: Deps) => {
     status: sub.status,
     trial_end: sub.trialEnd,
     cancel_at_period_end: sub.cancelAtPeriodEnd,
+    cancel_at: sub.cancelAt,
     metadata: { workspace_id: sub.workspaceId },
     items: { data: [{ id: sub.itemId, price: { id: sub.priceId }, ...(periodOn === "items" && { current_period_end: sub.periodEnd }) }] },
     ...(periodOn === "top" && { current_period_end: sub.periodEnd }),
@@ -339,7 +344,7 @@ export const stripeFake = (deps: Deps) => {
       session.completed = true
       const now = Math.floor(clockOf(session.webhookUrl) / 1000)
       const trialEnd = session.trialDays ? now + session.trialDays * DAY_S : null
-      const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, webhookUrl: session.webhookUrl, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false, priceId: session.priceId, itemId: next("si"), fingerprint: card || next("fp") }
+      const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, webhookUrl: session.webhookUrl, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false, cancelAt: null, priceId: session.priceId, itemId: next("si"), fingerprint: card || next("fp") }
       subs.set(sub.id, sub)
 
       // Held events keep the time they were made, and the subscription exists 2s before its Checkout completes, so a late delivery in either order carries true times.
@@ -421,6 +426,8 @@ export const stripeFake = (deps: Deps) => {
     if (body.status) sub.status = body.status
 
     if (body.cancelAtPeriodEnd !== undefined) sub.cancelAtPeriodEnd = body.cancelAtPeriodEnd
+
+    if (body.cancelAt !== undefined) sub.cancelAt = body.cancelAt ? sub.periodEnd : null
 
     if (body.status === "active" && sub.trialEnd) sub.periodEnd = Math.floor(clockOf(sub.webhookUrl) / 1000) + 30 * DAY_S
     const delivered = []

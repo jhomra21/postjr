@@ -31,6 +31,8 @@ export const setupStripe = async (request: APIRequestContext, setup: StripeSetup
 export interface Change {
   readonly status?: "trialing" | "active" | "canceled"
   readonly cancelAtPeriodEnd?: boolean
+  /** Cancel as the portal does on flexible billing: a cancel date at the period end, the flag left false. */
+  readonly cancelAt?: boolean
   readonly createdAgoMs?: number
 }
 

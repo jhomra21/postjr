@@ -100,7 +100,7 @@ export const subscriptionWrite = (workspaceId: string, sub: Subscription, status
      WHERE excluded.event_created >= subscription.event_created
        AND (subscription.stripe_subscription_id IS NULL OR subscription.stripe_subscription_id = excluded.stripe_subscription_id OR subscription.status IN ('canceled', 'incomplete'))`,
     workspaceId, sub.customer, sub.id, status, toMillis(sub.trial_end), toMillis(sub.current_period_end ?? sub.items?.data[0]?.current_period_end),
-    sub.cancel_at_period_end ? 1 : 0, sub.trial_end ? 1 : 0, now, at, sub.items?.data[0]?.price?.id ?? null,
+    sub.cancel_at_period_end || sub.cancel_at ? 1 : 0, sub.trial_end ? 1 : 0, now, at, sub.items?.data[0]?.price?.id ?? null,
   )
 
 /** The workspace an event is about and the statements that record it (a null workspace needs no announcement); null for an event that is not about a workspace's plan. */
