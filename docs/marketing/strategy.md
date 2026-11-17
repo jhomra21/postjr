@@ -84,7 +84,7 @@ Postiz and Post Bridge grew mostly through their founders posting near-daily. We
 
 ## Pricing to test
 
-From docs/product-and-business.md and docs/product/launch-decisions.md (2026-11-13): one plan, $29/month for six accounts with the API, and a 7-day trial. Team at $49 is not offered at launch. Competitors (re-check before publishing): Postiz $29–$99, Post Bridge $39 for 15 accounts with API and MCP, Buffer free plan then about $5 per channel, Publer's MCP only on Business. Agent access on every plan is table stakes, so it is not a pricing lever.
+From docs/billing.md (2026-11-16): Starter $29/month for 6 accounts, Pro $49 for 30, Agency $99 for 100, each with the API and a 7-day trial, and yearly billing about 20% below twelve months. Competitors (re-check before publishing): Postiz $29–$99, Post Bridge $39 for 15 accounts with API and MCP, Buffer free plan then about $5 per channel, Publer's MCP only on Business. Agent access on every plan is table stakes, so it is not a pricing lever.
 
 ## What we measure
 

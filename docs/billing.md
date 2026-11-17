@@ -53,6 +53,17 @@ A plan whose price id is unset is not offered (`offered` in `GET /v1/billing`, a
 
 Create the webhook endpoint in the Stripe dashboard for: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`. Turn on the customer portal (cancel, update card) in the dashboard's portal settings.
 
+### From test mode to live mode
+
+Stripe keeps test and live data apart: no product, price, customer, subscription, webhook endpoint or portal setting made in test mode exists in live mode. Production runs on a test key (`sk_test_…`) until the owner switches. To take real payments:
+
+1. In the Stripe dashboard, finish the account's business and bank details so live mode is allowed.
+2. In live mode, create the three products and six prices with the amounts in the table above (lookup keys `postjr_starter_monthly` and so on, as in test mode).
+3. In live mode, create the webhook endpoint `https://app.postjr.com/v1/billing/webhook` with the five events above, and turn on the customer portal.
+4. In `.env.prod`, replace `STRIPE_SECRET_KEY` with the live key, `STRIPE_WEBHOOK_SECRET` with the live endpoint's signing secret, and all six `STRIPE_PRICE_*` with the live price ids.
+5. Remove the test-mode rows from production's `subscription` table: their customer and subscription ids do not exist in live mode, so the portal and plan changes would fail for those workspaces. `SELECT workspace_id, status, stripe_customer_id FROM subscription` lists them.
+6. Deploy, then buy the cheapest plan with a real card, check Settings > Billing shows it, and refund and cancel it in the dashboard.
+
 ### What an account costs
 
 Reads are what a connected account costs PostJr, and X is the dearest network (prices from `docs/research/analytics-networks.md`, 2026-11-15: $0.010 per user read, $0.005 per post read). Every connected X account has one daily health check that reads one user: 30 × $0.010 = **$0.30 a month while it does nothing**. Each published post adds three post reads (`ANALYTICS.x`: 1, 7 and 30 days) = $0.015, so an account posting daily adds $0.45. Publishing itself is about $0.015 a post (`docs/self-hosting.md`), $0.45 at a post a day. Worst case below means every connected account is an X account; the other networks' reads are free or far cheaper.

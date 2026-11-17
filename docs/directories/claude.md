@@ -72,7 +72,7 @@ Synced from the server. Expect 49 tools, none flagged for a missing title or ann
   3. "Which posts failed this week, and why?"
   4. "Cancel everything scheduled for Friday."
   5. "Share this post with my client for approval."
-- User prerequisites: a PostJr account (7-day trial, card required, then $29 a month for up to 6 accounts) and at least one connected social account.
+- User prerequisites: a PostJr account (7-day trial, card required, then Starter at $29 a month for 6 accounts, Pro at $49 for 30 or Agency at $99 for 100) and at least one connected social account.
 - Read and write: both.
 
 ### 5. Company

@@ -47,8 +47,8 @@ That makes the approved integrations the managed tier's centerpiece, ahead of ho
 Do not undercut. A $10 gap does not move anyone off Buffer's free plan or Postiz's free self-host, and it signals a weaker product. Price at parity with Postiz per account and win on deployment model.
 
 - Self-host: free application source, with users covering cloud costs and developer-app access; licensing decision remains open.
-- Managed, launch plan (owner decision, 2026-11-13): $29/month for up to six connected accounts per workspace, API included, 7-day free trial. One plan only; see `docs/billing.md`.
-- Managed Team: $49/month for up to twenty-five accounts, shared workspaces, and per-member API keys. Not offered at launch: shared workspaces are not built.
+- Managed plans (owner decision, 2026-11-16, replacing the one $29 plan of 2026-11-13): Starter $29/month for 6 connected accounts, Pro $49 for 30, Agency $99 for 100, each also yearly ($279, $470, $950), API on every plan, 7-day free trial on any of them. The numbers live in `PLANS` (`packages/domain/src/billing.ts`); see `docs/billing.md`.
+- Shared workspaces and per-member API keys are not built, so no plan offers them yet.
 
 Start with a manual beta before offering yearly contracts. Avoid claims of unlimited media processing or guaranteed availability. Set fair-use and API quota policies after real measurements. Check Stripe fees, OAuth platform charges, media storage/egress, backups, observability, payment disputes, and support per paying workspace.
 
