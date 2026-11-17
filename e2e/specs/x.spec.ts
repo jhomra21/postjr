@@ -16,7 +16,9 @@
  * - deleting leaves the post on X, or a post already gone fails to count as deleted
  * - a timeline outage's unconfirmed copy is retried instead of remaining in review
  */
-import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, type Playwright, FAKE, OWNER, parallelIndex, passwordAccount, receiptsFile, SIGNED_OUT } from "../support.ts"
+import type { ChildProcess } from "node:child_process"
+import { instance } from "../instance.ts"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -110,7 +112,7 @@ const stealTokens = async (request: APIRequestContext, handle: string) => {
 
 /** A text of exactly 280 weighted characters by X's own count, with emoji, CJK, flags, keycaps, a URL and a bare domain. */
 const at280 = (tag: string) => {
-  const base = `${tag} 世界 👋🏽 🇯🇵 1️⃣ café © https://example.com/a?b=1 and example.app, then `
+  const base = `${tag} ä¸–ç•Œ ðŸ‘‹ðŸ½ ðŸ‡¯ðŸ‡µ 1ï¸âƒ£ cafÃ© Â© https://example.com/a?b=1 and example.app, then `
 
   return base + "x".repeat(280 - twitterText.parseTweet(base).weightedLength)
 }
@@ -178,14 +180,14 @@ test("the composer counts as X does and never shows a cost; the rules refuse wha
   await page.goto(`/posts/${draft.id}`)
   await addAccounts(page, handle)
   await expect(page.getByTestId("counter")).toHaveText("0 left")
-  await expect(page.getByText(/¢|cost/i)).toHaveCount(0)
+  await expect(page.getByText(/Â¢|cost/i)).toHaveCount(0)
   const body = page.getByLabel("Text", { exact: true })
   await body.fill(`${exact}x`)
   await expect(page.getByTestId("counter")).toHaveText("1 over")
   await expect(page.getByTestId("issues").getByText("X allows 280 characters; this has 281.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Post now", exact: true })).toBeDisabled()
   await page.screenshot({ path: test.info().outputPath("x-counter-over.png"), fullPage: true })
-  const plain = "Kana かな and an emoji 🎉, no link"
+  const plain = "Kana ã‹ãª and an emoji ðŸŽ‰, no link"
   await body.fill(plain)
   await expect(page.getByTestId("counter")).toHaveText(`${280 - twitterText.parseTweet(plain).weightedLength} left`)
   await body.fill("$AAPL beats $GOOG")
@@ -275,53 +277,73 @@ test("a video goes up in segments, intact, and posts once processed; lost append
   expect(postCalls(handle)).toEqual([201, 201, 201])
 })
 
-test("lost post answers settle without posting twice", async ({ request }) => {
-  const handle = unique("x-lost")
-  const channelId = await connectVia(request, "x", handle)
+/** Runs `body` against a worker of its own on the fake network, with `env` on top, so a test can set the waits it is about. */
+const withWorker = async (playwright: Playwright, env: Record<string, string>, body: (api: APIRequestContext) => Promise<void>) => {
+  const inst = instance("x-lost", 0)
+  let worker: ChildProcess | undefined
+  const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
 
-  // The answer is lost after X posted: the account's recent posts show it.
-  await fakeFor(request, handle, { publish: "timeout-after" })
-  const lost = await untilState(request, await publishNow(request, channelId, `Lost answer ${handle}`), ["published"], 60_000)
-  expect(lost.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
-  expect(lost.externalUrl).toMatch(/\/status\/\d{19}$/)
+  try {
+    worker = await inst.start({ stage: `e2e-x-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), ...env } })
+    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
+    await body(api)
+  } finally {
+    if (worker) await inst.stop(worker)
+    await api.dispose()
+  }
+}
 
-  // The post shows in the timeline only after PostJr's request gave up (6 s): the wait before looking finds it anyway.
-  await fakeFor(request, handle, { publish: "timeout-after", lagMs: 6500 })
-  const lagged = await untilState(request, await publishNow(request, channelId, `Lagging timeline ${handle}`), ["published"], 60_000)
-  expect(lagged.attemptCount).toBe(1)
+test("lost post answers settle without posting twice", async ({ playwright, request }) => {
+  test.setTimeout(180_000)
+  // A short fake timeout keeps the lost-answer orderings (a lag past the timeout, a look after the wait) without 6-second waits.
+  await withWorker(playwright, { FAKE_PROVIDER_TIMEOUT_MS: "1000" }, async (api) => {
+    const handle = unique("x-lost")
+    const channelId = await connectVia(api, "x", handle)
 
-  // The request never arrived: nothing is posted, and one fresh attempt follows.
-  await fakeFor(request, handle, { publish: "timeout-before" })
-  const never = await untilRetried(request, await publishNow(request, channelId, `Never arrived ${handle}`))
-  await fakeFor(request, handle, {})
-  await tick(request, never.dueAt + 1000)
-  await untilState(request, never.id, ["published"])
+    // The answer is lost after X posted: the account's recent posts show it.
+    await fakeFor(request, handle, { publish: "timeout-after" })
+    const lost = await untilState(api, await publishNow(api, channelId, `Lost answer ${handle}`), ["published"], 60_000)
+    expect(lost.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
+    expect(lost.externalUrl).toMatch(/\/status\/\d{19}$/)
 
-  // X posted, but its timeline had not caught up when PostJr looked, so PostJr tried again. X refuses the
-  // repeat as duplicate content, and the earlier post is found by its text instead of being posted twice.
-  await fakeFor(request, handle, { publish: "timeout-after", lagMs: 120_000 })
-  const hidden = await untilRetried(request, await publishNow(request, channelId, `Duplicate & <check> ${handle} https://example.com/dup`))
-  await fakeFor(request, handle, {})
-  await tick(request, hidden.dueAt + 1000)
-  const duplicate = await untilState(request, hidden.id, ["published"])
-  expect(duplicate.attempts.map((a) => a.outcome)).toEqual(["ambiguous", "reconciled"])
+    // The post shows in the timeline only after PostJr's request gave up (1 s): the wait before looking finds it anyway.
+    await fakeFor(request, handle, { publish: "timeout-after", lagMs: 1500 })
+    const lagged = await untilState(api, await publishNow(api, channelId, `Lagging timeline ${handle}`), ["published"], 60_000)
+    expect(lagged.attemptCount).toBe(1)
 
-  // While the timeline is down, a lost answer waits for review and is never retried.
-  await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
-  const outage = await untilState(request, await publishNow(request, channelId, `Timeline down ${handle}`), ["unconfirmed"], 60_000)
-  const deadline = await armedAlarm(request)
-  expect(deadline).not.toBeNull()
-  await fireAlarm(request, deadline! - 1000)
-  expect((await publication(request, outage.id)).state).toBe("unconfirmed")
-  await fireAlarm(request, deadline!)
-  await expect.poll(async () => (await publication(request, outage.id)).errorMessage ?? "").toContain("Needs review")
-  expect((await publication(request, outage.id)).attemptCount).toBe(1)
+    // The request never arrived: nothing is posted, and one fresh attempt follows.
+    await fakeFor(request, handle, { publish: "timeout-before" })
+    const never = await untilRetried(api, await publishNow(api, channelId, `Never arrived ${handle}`))
+    await fakeFor(request, handle, {})
+    await tick(api, never.dueAt + 1000)
+    await untilState(api, never.id, ["published"])
 
-  expect((await xPosts(request, handle)).map((p) => p.text)).toEqual([
-    `Lost answer ${handle}`, `Lagging timeline ${handle}`, `Never arrived ${handle}`, `Duplicate & <check> ${handle} https://example.com/dup`, `Timeline down ${handle}`,
-  ])
-  expect(postCalls(handle)).toEqual([201, 201, 0, 201, 201, 403, 201])
-  await attachReceipts(handle)
+    // X posted, but its timeline had not caught up when PostJr looked, so PostJr tried again. X refuses the
+    // repeat as duplicate content, and the earlier post is found by its text instead of being posted twice.
+    await fakeFor(request, handle, { publish: "timeout-after", lagMs: 120_000 })
+    const hidden = await untilRetried(api, await publishNow(api, channelId, `Duplicate & <check> ${handle} https://example.com/dup`))
+    await fakeFor(request, handle, {})
+    await tick(api, hidden.dueAt + 1000)
+    const duplicate = await untilState(api, hidden.id, ["published"])
+    expect(duplicate.attempts.map((a) => a.outcome)).toEqual(["ambiguous", "reconciled"])
+
+    // While the timeline is down, a lost answer waits for review and is never retried.
+    await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
+    const outage = await untilState(api, await publishNow(api, channelId, `Timeline down ${handle}`), ["unconfirmed"], 60_000)
+    const deadline = await armedAlarm(api)
+    expect(deadline).not.toBeNull()
+    await fireAlarm(api, deadline! - 1000)
+    expect((await publication(api, outage.id)).state).toBe("unconfirmed")
+    await fireAlarm(api, deadline!)
+    await expect.poll(async () => (await publication(api, outage.id)).errorMessage ?? "").toContain("Needs review")
+    expect((await publication(api, outage.id)).attemptCount).toBe(1)
+
+    expect((await xPosts(request, handle)).map((p) => p.text)).toEqual([
+      `Lost answer ${handle}`, `Lagging timeline ${handle}`, `Never arrived ${handle}`, `Duplicate & <check> ${handle} https://example.com/dup`, `Timeline down ${handle}`,
+    ])
+    expect(postCalls(handle)).toEqual([201, 201, 0, 201, 201, 403, 201])
+    await attachReceipts(handle)
+  })
 })
 
 test("X's refusals: a rate limit waits for its reset, spent credits fail with the reason, a revoked token asks to reconnect", async ({ request }) => {
