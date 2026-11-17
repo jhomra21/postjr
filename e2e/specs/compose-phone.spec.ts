@@ -11,12 +11,15 @@
  * - Pick a time scrolls the page to the writing card instead of opening beside its own button
  * - a panel taller or wider than the screen, or a date field that takes no time
  * - a popover that vanishes with no closing state, or stays clickable after it closes
+ * - with 6+ recipients and a very long handle, a chip's handle runs past its border, or two chips overlap
+ * - the problem list reads as one run-on paragraph: no mark per problem, eight handles before the problem, rows touching
+ * - the same crowded draft is checked at 390 and at 1440, since nothing in the composer may change place by width
  *
  * COMPOSE_PHONE_LABEL=before keeps the frames of a run on unfixed code beside the fixed ones.
  */
 import { fileURLToPath } from "node:url"
 import { devices, type Page, webkit } from "@playwright/test"
-import { connectFake, expect, ownerState, postNowButton, test, unique } from "../support.ts"
+import { addAccounts, connectFake, customizeFor, expect, ownerState, postNowButton, test, unique } from "../support.ts"
 
 const label = process.env.COMPOSE_PHONE_LABEL ?? "after"
 const frames = fileURLToPath(new URL("../results/compose-phone/", import.meta.url))
@@ -115,7 +118,7 @@ phoneTest("an untouched draft lists no requirement problems, and a real problem 
 
   await page.getByLabel("Text", { exact: true }).fill("x".repeat(600))
   await expect(issues.locator("li")).toHaveCount(1)
-  await expect(issues.locator("li").first()).toContainText(handles.join(", "))
+  await expect(issues.locator("li").first().getByRole("group")).toHaveAttribute("aria-label", handles.map((h) => `${h} on Test network`).join(", "))
   await shot(page, "5-over-limit")
 })
 
@@ -241,4 +244,80 @@ phoneTest("a popover closes through a closing state, then leaves nothing clickab
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
   await expect(left, "no scaling under reduced motion").toHaveAttribute("data-reduced-scale", "none")
+})
+
+/** Eight recipients (one handle of 60+ characters), the shared text and one account's own text both over the limit, and a reply. */
+const crowd = async (page: Page, request: Parameters<typeof connectFake>[0]) => {
+  const handles = [unique("very-long-handle-".padEnd(60, "x")), ...Array.from({ length: 7 }, () => unique("crowd"))]
+
+  for (const handle of handles) await connectFake(request, handle)
+  await page.goto("/compose")
+  await addAccounts(page, ...handles)
+  await page.getByLabel("Text", { exact: true }).fill("x".repeat(600))
+  await customizeFor(page, new RegExp(handles[1]!))
+  await page.getByRole("tabpanel").getByLabel(new RegExp(`^Text for .*${handles[1]}`)).fill("z".repeat(700))
+  await page.getByRole("tab", { name: "Shared" }).click()
+  await page.getByRole("button", { name: "Add reply" }).click()
+  await page.getByLabel("Reply 1", { exact: true }).fill("a reply")
+  await page.getByLabel("Reply 1", { exact: true }).blur()
+
+  return handles
+}
+
+/** Whether any two of the boxes cross: rows of one list may touch at an edge but never overlap. */
+const overlapping = (boxes: ReadonlyArray<{ x: number; y: number; width: number; height: number }>) =>
+  boxes.some((a, i) => boxes.slice(i + 1).some((b) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1))
+
+const checkCrowd = async (page: Page, handles: ReadonlyArray<string>) => {
+  const row = page.getByTestId("to-row")
+  const chips = row.locator("span.border-control")
+  await expect(chips).toHaveCount(6)
+
+  const chipBoxes = await chips.evaluateAll((els) => els.map((el) => {
+    const box = el.getBoundingClientRect()
+    const inner = [...el.children].map((child) => child.getBoundingClientRect())
+
+    return { box: { x: box.x, y: box.y, width: box.width, height: box.height }, held: inner.every((c) => c.top >= box.top - 1 && c.bottom <= box.bottom + 1 && c.left >= box.left - 1 && c.right <= box.right + 1) }
+  }))
+
+  expect(chipBoxes.map((c) => c.held), "each chip holds its logo, handle and remove button").toEqual(chipBoxes.map(() => true))
+  expect(overlapping(chipBoxes.map((c) => c.box)), "chips do not overlap").toBe(false)
+  expect(Math.max(...chipBoxes.map((c) => c.box.x + c.box.width)), "chips stay on screen").toBeLessThanOrEqual(page.viewportSize()!.width)
+  const [first, last] = [chipBoxes[0]!.box, chipBoxes.at(-1)!.box]
+  await expect(row.getByRole("button", { name: "2 more accounts" })).toBeVisible()
+  const add = (await row.getByRole("button", { name: /Add recipient/ }).boundingBox())!
+
+  if (add.y > last.y + last.height) expect(Math.abs(add.x - first.x), "a wrapped add control starts under the first chip").toBeLessThanOrEqual(1)
+
+  const issues = page.getByTestId("issues").locator("li")
+  await expect(issues).toHaveCount(2)
+
+  const rows = await issues.evaluateAll((els) => els.map((el) => {
+    const box = el.getBoundingClientRect()
+    const [dot, words, who] = [el.querySelector("i"), el.querySelector("span"), el.querySelector("[role=group]")]
+
+    return { box: { x: box.x, y: box.y, width: box.width, height: box.height }, marked: dot !== null, leads: words !== null && who !== null && !!(words.compareDocumentPosition(who) & Node.DOCUMENT_POSITION_FOLLOWING), fits: el.scrollWidth <= el.clientWidth }
+  }))
+
+  expect(rows.map((r) => r.marked), "every problem has a mark").toEqual([true, true])
+  expect(rows.map((r) => r.leads), "the problem comes before its accounts").toEqual([true, true])
+  expect(rows.map((r) => r.fits), "no problem runs past its row").toEqual([true, true])
+  expect(overlapping(rows.map((r) => r.box)), "problems do not overlap").toBe(false)
+  await expect(page.getByTestId("issues").getByRole("group").first()).toHaveAttribute("aria-label", expect.stringContaining(handles[0]!))
+}
+
+phoneTest("a crowded draft keeps chips, versions and problems inside their boxes on a phone", async ({ phone: page, request }) => {
+  const handles = await crowd(page, request)
+  await checkCrowd(page, handles)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shot(page, "10-crowd-top")
+  await page.getByTestId("issues").scrollIntoViewIfNeeded()
+  await shot(page, "11-crowd-problems")
+})
+
+test("the same crowded draft at 1440 keeps chips, versions and problems inside their boxes", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const handles = await crowd(page, request)
+  await checkCrowd(page, handles)
+  await shot(page, "12-crowd-1440")
 })

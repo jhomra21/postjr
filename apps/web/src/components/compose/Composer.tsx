@@ -1,6 +1,7 @@
 import { hasLinks } from "@postjr/domain/text"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
+import { AccountSet } from "../Account.tsx"
 import { ActionError } from "../Billing.tsx"
 import { MediaStrip } from "../canvas/MediaStrip.tsx"
 import { Icon } from "../Icons.tsx"
@@ -146,21 +147,26 @@ export const Composer = (props: { composer: ComposerSession }) => {
         </div>
 
         <Show when={issues().length > 0}>
-          <ul class="t-meta space-y-1 px-4 wrap-anywhere text-rust-ink" data-testid="issues">
+          {/* One row per problem: a dot (the colour is never the only sign), the problem, then who it is about as one account set. */}
+          <ul class="t-meta space-y-2 px-4 wrap-anywhere text-rust-ink" data-testid="issues">
             <For each={issues()}>
               {({ channels, issue }, i) => (
-                <li>
-                  {channels.map((c) => c.handle).join(", ")}: {issue}
-                  {/* The fix leads: said once per account, on its first problem. */}
-                  <For each={channels.filter((c) => needsMedia(c, draft) && issues().findIndex((x) => x.channels.includes(c)) === i())}>
-                    {(channel) => (
-                      <>
-                        {" "}<button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => addMediaFor(channel.id)}>
-                          Add image or video{channels.length > 1 ? ` for ${channel.handle}` : ""}
-                        </button>
-                      </>
-                    )}
-                  </For>
+                <li class="flex items-start gap-2">
+                  <i class="mt-[0.4rem] size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
+                  <div class="min-w-0 flex-1">
+                    <span>{issue}</span>
+                    {/* The fix leads: said once per account, on its first problem. */}
+                    <For each={channels.filter((c) => needsMedia(c, draft) && issues().findIndex((x) => x.channels.includes(c)) === i())}>
+                      {(channel) => (
+                        <>
+                          {" "}<button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => addMediaFor(channel.id)}>
+                            Add image or video{channels.length > 1 ? ` for ${channel.handle}` : ""}
+                          </button>
+                        </>
+                      )}
+                    </For>
+                    <div><AccountSet channels={channels} /></div>
+                  </div>
                 </li>
               )}
             </For>
