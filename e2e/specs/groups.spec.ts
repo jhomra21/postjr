@@ -14,8 +14,8 @@
  */
 import { Schema } from "effect"
 import { Conflict, Group, Invalid } from "../../packages/domain/src/api.ts"
-import { expect, test, type APIRequestContext } from "../support.ts"
-import { connectFake, json, OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
+import { expect, test, type APIRequestContext, signUp, newAccount } from "../support.ts"
+import { connectFake, json, SIGNED_OUT, unique } from "../support.ts"
 
 const groups = (request: APIRequestContext) => request.get("/v1/groups").then((r) => json(r, Schema.Array(Group)))
 
@@ -47,7 +47,7 @@ test("a group is created, renamed, re-membered and deleted within its own worksp
   const other = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.81" } })
 
   try {
-    expect((await other.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email: `${unique("group-tenant")}@example.com` }, baseURL!) })).status()).toBe(200)
+    await signUp(other, baseURL!, newAccount("group-tenant"), { quick: true })
     const foreign = await connectFake(other, unique("group-foreign"))
     const refused = await request.patch(`/v1/groups/${group.id}`, { data: { channelIds: [a.id, foreign.id] } })
     expect(refused.status()).toBe(422)

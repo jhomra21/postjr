@@ -39,24 +39,10 @@ import { execFile, execFileSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { Conflict, CreateFeedInput, Feed, FeedBrief, FeedPreview, FEED_INTERVAL_MS, FEED_PAUSE_AFTER, Group, Invalid } from "../../packages/domain/src/api.ts"
 import { backdate, entries, feedDrafts, feedHits, feedUrl, maintenance, rss, runDue, setFeed } from "../feed-fixtures.ts"
-import type { APIRequestContext, Playwright } from "../support.ts"
-import { armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, OWNER, passwordAccount, pause, receiptsFor, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState } from "../support.ts"
+import type { APIRequestContext } from "../support.ts"
+import { armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, pause, receiptsFor, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState, signUp, newAccount } from "../support.ts"
 
 const Feeds = Schema.Array(Feed)
-
-/** A workspace of its own, so feed counts and drafts are exactly this test's. */
-const tenant = async (playwright: Playwright, baseURL: string) => {
-  const request = await playwright.request.newContext({
-    baseURL,
-    storageState: SIGNED_OUT,
-    extraHTTPHeaders: { origin: baseURL, "cf-connecting-ip": `192.0.2.${100 + Math.floor(Math.random() * 150)}` },
-  })
-
-  const signUp = await request.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email: `${unique("feeds")}@example.com` }, baseURL) })
-  expect(signUp.status(), await signUp.text()).toBe(200)
-
-  return request
-}
 
 const follow = async (request: APIRequestContext, data: typeof CreateFeedInput.Type) => {
   const response = await request.post("/v1/feeds", { data })
@@ -67,32 +53,26 @@ const follow = async (request: APIRequestContext, data: typeof CreateFeedInput.T
 
 const feeds = (request: APIRequestContext) => request.get("/v1/feeds").then((r) => json(r, Feeds))
 
-/** Removes the workspace's feeds, so a later test's cron run finds none of them due. */
-const clear = async (request: APIRequestContext) => {
-  for (const feed of await feeds(request)) await request.delete(`/v1/feeds/${feed.id}`)
-}
-
 const feedOf = async (request: APIRequestContext, id: string) => (await feeds(request)).find((f) => f.id === id)!
 
 /** Makes the feeds due, lets the daily run arm their workspace, and waits for the alarm's read of each to be recorded (a 304 counts). */
-const readDue = async (api: APIRequestContext, ids: ReadonlyArray<string>) => {
+const readDue = async (request: APIRequestContext, ids: ReadonlyArray<string>) => {
   const since = Date.now()
-  await runDue(api, ids)
+  await runDue(request, ids)
 
   for (const id of ids) {
-    await expect.poll(async () => (await feedOf(api, id)).lastSuccessAt ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(since)
+    await expect.poll(async () => (await feedOf(request, id)).lastSuccessAt ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(since)
   }
 }
 
 const titles = async (request: APIRequestContext) => (await feedDrafts(request)).map((p) => p.body).sort()
 
-test("the parser reads RSS 2.0, Atom and RSS 1.0 as feeds really write them, and expands nothing a DOCTYPE defines", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
+test("the parser reads RSS 2.0, Atom and RSS 1.0 as feeds really write them, and expands nothing a DOCTYPE defines", async ({ request }) => {
   const name = unique("parse")
 
   const preview = async (body: string) => {
     await setFeed(request, name, { body })
-    const response = await api.post("/v1/feeds/preview", { data: { url: feedUrl(name) } })
+    const response = await request.post("/v1/feeds/preview", { data: { url: feedUrl(name) } })
     expect(response.ok(), await response.text()).toBe(true)
 
     return json(response, FeedPreview)
@@ -132,16 +112,13 @@ test("the parser reads RSS 2.0, Atom and RSS 1.0 as feeds really write them, and
 
   expect(rdf).toEqual({ title: "RDF Feed", items: [{ title: "RDF one", link: "https://example.com/r/1", publishedAt: null }] })
   await test.info().attach("parsed-feeds.json", { body: JSON.stringify({ mixed, atom, rdf }, null, 2), contentType: "application/json" })
-  await clear(api)
-  await api.dispose()
 })
 
-test("what is not a feed, or not safe to fetch, is refused with 422 and saves nothing", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
+test("what is not a feed, or not safe to fetch, is refused with 422 and saves nothing", async ({ request }) => {
   const refusals: Array<{ url: string; message: string }> = []
 
   const refuse = async (url: string, message: RegExp) => {
-    const response = await api.post("/v1/feeds", { data: { url } })
+    const response = await request.post("/v1/feeds", { data: { url } })
     expect(response.status(), url).toBe(422)
     const body = await json(response, Invalid)
     expect(body.message, url).toMatch(message)
@@ -172,26 +149,23 @@ test("what is not a feed, or not safe to fetch, is refused with 422 and saves no
   await setFeed(request, huge, { body: rss("Huge", entries("huge", 1, 1)), padBytes: 1_100_000 })
   await refuse(feedUrl(huge), /over 1 MiB/)
 
-  expect(await feeds(api)).toEqual([])
-  expect((await api.post("/v1/feeds/preview", { data: { url: "https://127.0.0.1/feed" } })).status()).toBe(422)
+  expect(await feeds(request)).toEqual([])
+  expect((await request.post("/v1/feeds/preview", { data: { url: "https://127.0.0.1/feed" } })).status()).toBe(422)
   await test.info().attach("refusals.json", { body: JSON.stringify(refusals, null, 2), contentType: "application/json" })
-  await clear(api)
-  await api.dispose()
 })
 
-test("a new feed drafts only its newest item, labelled, from the template, to its accounts, and never publishes", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
+test("a new feed drafts only its newest item, labelled, from the template, to its accounts, and never publishes", async ({ request }) => {
   const handle = unique("feed-acct")
-  const channel = await connectFake(api, handle)
+  const channel = await connectFake(request, handle)
   const name = unique("daily")
   await setFeed(request, name, { body: rss("Daily Notes", entries("b", 5, 5)) })
 
-  const feed = await follow(api, { url: feedUrl(name), template: "{feed}: {title} {link}", channelIds: [channel.id] })
+  const feed = await follow(request, { url: feedUrl(name), template: "{feed}: {title} {link}", channelIds: [channel.id] })
   expect(feed).toMatchObject({ name: "Daily Notes", status: "active", firstFetch: "latest", drafts: 1, failures: 0, lastError: null, channelIds: [channel.id], groupId: null })
   expect(feed.latest.map((i) => i.title)).toEqual(["b 5", "b 4", "b 3", "b 2", "b 1"])
   expect(feed.nextCheckAt - feed.lastCheckedAt!).toBe(FEED_INTERVAL_MS)
 
-  const [draft, ...others] = await feedDrafts(api)
+  const [draft, ...others] = await feedDrafts(request)
   expect(others).toEqual([])
   expect(draft).toMatchObject({
     body: "Daily Notes: b 5 https://example.com/b/5",
@@ -203,62 +177,56 @@ test("a new feed drafts only its newest item, labelled, from the template, to it
   expect(draft!.canvas).toEqual([expect.objectContaining({ noteId: draft!.notes[0]!.id })])
 
   // Time passes, the publisher's catch-up and a feed check run: a draft stays a draft, and the network hears nothing.
-  await tick(api, Date.now() + 3 * 60 * MINUTE)
-  await readDue(api, [feed.id])
-  expect((await feedDrafts(api))[0]!.publications).toEqual([])
+  await tick(request, Date.now() + 3 * 60 * MINUTE)
+  await readDue(request, [feed.id])
+  expect((await feedDrafts(request))[0]!.publications).toEqual([])
   expect(await fakePosts(request, handle)).toEqual([])
 
   // firstFetch "none" drafts nothing at first, then the next new item.
   const quiet = unique("quiet")
   await setFeed(request, quiet, { body: rss("Quiet", entries("q", 3, 3)) })
-  const none = await follow(api, { url: feedUrl(quiet), firstFetch: "none" })
+  const none = await follow(request, { url: feedUrl(quiet), firstFetch: "none" })
   expect(none).toMatchObject({ drafts: 0, firstFetch: "none", template: "{title} {link}", channelIds: [] })
   await setFeed(request, quiet, { body: rss("Quiet", [...entries("q", 4, 1, Date.now() + 3_600_000), ...entries("q", 3, 3)]) })
-  await readDue(api, [none.id])
-  expect(await feedOf(api, none.id)).toMatchObject({ drafts: 1 })
-  expect(await titles(api)).toEqual(["Daily Notes: b 5 https://example.com/b/5", "q 4 https://example.com/q/4"])
+  await readDue(request, [none.id])
+  expect(await feedOf(request, none.id)).toMatchObject({ drafts: 1 })
+  expect(await titles(request)).toEqual(["Daily Notes: b 5 https://example.com/b/5", "q 4 https://example.com/q/4"])
 
   // Removing the feed keeps its drafts; removing again is a 404.
-  expect((await api.delete(`/v1/feeds/${feed.id}`)).ok()).toBe(true)
-  expect((await feeds(api)).map((f) => f.id)).toEqual([none.id])
-  expect(await feedDrafts(api)).toHaveLength(2)
-  expect((await api.delete(`/v1/feeds/${feed.id}`)).status()).toBe(404)
+  expect((await request.delete(`/v1/feeds/${feed.id}`)).ok()).toBe(true)
+  expect((await feeds(request)).map((f) => f.id)).toEqual([none.id])
+  expect(await feedDrafts(request)).toHaveLength(2)
+  expect((await request.delete(`/v1/feeds/${feed.id}`)).status()).toBe(404)
   await test.info().attach("first-fetch-draft.json", { body: JSON.stringify({ feed, draft }, null, 2), contentType: "application/json" })
-  await clear(api)
-  await api.dispose()
 })
 
-test("a group addresses the drafts to its connected members, and a disconnected account is left out", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
-  const [a, b] = await Promise.all([connectFake(api, unique("fg-a")), connectFake(api, unique("fg-b"))])
-  const group = await json(await api.post("/v1/groups", { data: { name: "Everywhere", channelIds: [a.id, b.id] } }), Group)
+test("a group addresses the drafts to its connected members, and a disconnected account is left out", async ({ request }) => {
+  const [a, b] = await Promise.all([connectFake(request, unique("fg-a")), connectFake(request, unique("fg-b"))])
+  const group = await json(await request.post("/v1/groups", { data: { name: "Everywhere", channelIds: [a.id, b.id] } }), Group)
   const name = unique("group")
   await setFeed(request, name, { body: rss("Grouped", entries("g", 2, 2)) })
-  expect((await api.post("/v1/feeds", { data: { url: feedUrl(name), channelIds: [a.id], groupId: group.id } })).status()).toBe(422)
-  const feed = await follow(api, { url: feedUrl(name), groupId: group.id })
+  expect((await request.post("/v1/feeds", { data: { url: feedUrl(name), channelIds: [a.id], groupId: group.id } })).status()).toBe(422)
+  const feed = await follow(request, { url: feedUrl(name), groupId: group.id })
   expect(feed).toMatchObject({ groupId: group.id, channelIds: [] })
-  expect((await feedDrafts(api))[0]!.channelIds).toEqual([a.id, b.id])
+  expect((await feedDrafts(request))[0]!.channelIds).toEqual([a.id, b.id])
 
-  expect((await api.delete(`/v1/channels/${b.id}`)).ok()).toBe(true)
+  expect((await request.delete(`/v1/channels/${b.id}`)).ok()).toBe(true)
   await setFeed(request, name, { body: rss("Grouped", [...entries("g", 3, 1, Date.now() + 3_600_000), ...entries("g", 2, 2)]) })
-  await readDue(api, [feed.id])
-  const newest = (await feedDrafts(api)).find((p) => p.body.includes("g 3"))!
+  await readDue(request, [feed.id])
+  const newest = (await feedDrafts(request)).find((p) => p.body.includes("g 3"))!
   expect(newest.channelIds).toEqual([a.id])
 
   // Accounts chosen directly: a disconnected one is refused when chosen, and left out when it disconnects later.
-  const named = await api.patch(`/v1/feeds/${feed.id}`, { data: { channelIds: [a.id, b.id] } })
+  const named = await request.patch(`/v1/feeds/${feed.id}`, { data: { channelIds: [a.id, b.id] } })
   expect(named.status()).toBe(422)
-  const moved = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { channelIds: [a.id] } }), Feed)
+  const moved = await json(await request.patch(`/v1/feeds/${feed.id}`, { data: { channelIds: [a.id] } }), Feed)
   expect(moved).toMatchObject({ channelIds: [a.id], groupId: null })
-  await clear(api)
-  await api.dispose()
 })
 
-test("the alarm reads a due feed with the validators; a feed not due is left alone, a lost alarm waits for the daily run, and an item is never drafted twice, even from three wakes at once", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
+test("the alarm reads a due feed with the validators; a feed not due is left alone, a lost alarm waits for the daily run, and an item is never drafted twice, even from three wakes at once", async ({ request }) => {
   const name = unique("alarm")
   await setFeed(request, name, { body: rss("Alarm", entries("c", 3, 3)), etag: '"v1"' })
-  const feed = await follow(api, { url: feedUrl(name) })
+  const feed = await follow(request, { url: feedUrl(name) })
   expect(await feedHits(request, name)).toHaveLength(1)
 
   // Not due: the daily run arms nothing for it and no request is made.
@@ -268,111 +236,102 @@ test("the alarm reads a due feed with the validators; a feed not due is left alo
 
   // Due with its alarm lost: nothing reads it, there is no cron and no timer, until the daily run re-arms the workspace.
   const since = Date.now()
-  await backdate(api, [feed.id])
+  await backdate(request, [feed.id])
   await pause(2500)
   expect(await feedHits(request, name)).toHaveLength(1)
   await maintenance(request)
-  await expect.poll(async () => (await feedOf(api, feed.id)).lastSuccessAt ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(since)
+  await expect.poll(async () => (await feedOf(request, feed.id)).lastSuccessAt ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(since)
 
   // The validator goes along; the 304 changes nothing and is a success, and the next check is an interval out.
   const hits = await feedHits(request, name)
   expect(hits).toHaveLength(2)
   expect(hits[1]!.ifNoneMatch).toBe('"v1"')
-  const read = await feedOf(api, feed.id)
+  const read = await feedOf(request, feed.id)
   expect(read).toMatchObject({ drafts: 1, failures: 0, lastError: null })
   expect(read.lastSuccessAt).toBe(read.lastCheckedAt)
   expect(read.nextCheckAt - read.lastCheckedAt!).toBe(FEED_INTERVAL_MS)
 
   // Three new items: exactly those become drafts, once each, and the old newest stays one draft.
   await setFeed(request, name, { body: rss("Alarm", entries("c", 6, 6)), etag: '"v2"' })
-  await readDue(api, [feed.id])
-  expect(await titles(api)).toEqual(["c 3 https://example.com/c/3", "c 4 https://example.com/c/4", "c 5 https://example.com/c/5", "c 6 https://example.com/c/6"])
+  await readDue(request, [feed.id])
+  expect(await titles(request)).toEqual(["c 3 https://example.com/c/3", "c 4 https://example.com/c/4", "c 5 https://example.com/c/5", "c 6 https://example.com/c/6"])
 
   // The same guid retitled is the same item.
   await setFeed(request, name, { body: rss("Alarm", [{ ...entries("c", 6, 1)[0]!, title: "Edited title" }, ...entries("c", 5, 5)]), etag: '"v3"' })
-  await readDue(api, [feed.id])
-  expect(await feedDrafts(api)).toHaveLength(4)
+  await readDue(request, [feed.id])
+  expect(await feedDrafts(request)).toHaveLength(4)
 
   // One new item, three maintenance runs at the same instant arm the workspace three times: one fetch, one draft.
   const before = (await feedHits(request, name)).length
   await setFeed(request, name, { body: rss("Alarm", [...entries("c", 7, 1), ...entries("c", 6, 6)]), etag: '"v4"' })
   const third = Date.now()
-  await backdate(api, [feed.id])
+  await backdate(request, [feed.id])
   await Promise.all([maintenance(request), maintenance(request), maintenance(request)])
-  await expect.poll(async () => (await feedOf(api, feed.id)).lastSuccessAt ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(third)
+  await expect.poll(async () => (await feedOf(request, feed.id)).lastSuccessAt ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(third)
   await pause(2500)
   expect((await feedHits(request, name)).length).toBe(before + 1)
-  expect(await titles(api)).toContain("c 7 https://example.com/c/7")
-  expect(await feedDrafts(api)).toHaveLength(5)
-  await test.info().attach("alarm-hits.json", { body: JSON.stringify({ hits: await feedHits(request, name), feed: await feedOf(api, feed.id) }, null, 2), contentType: "application/json" })
-  await clear(api)
-  await api.dispose()
+  expect(await titles(request)).toContain("c 7 https://example.com/c/7")
+  expect(await feedDrafts(request)).toHaveLength(5)
+  await test.info().attach("alarm-hits.json", { body: JSON.stringify({ hits: await feedHits(request, name), feed: await feedOf(request, feed.id) }, null, 2), contentType: "application/json" })
 })
 
-test("a manual check is once a minute, and racing the alarm still reads once and drafts an item once", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
+test("a manual check is once a minute, and racing the alarm still reads once and drafts an item once", async ({ request }) => {
   const name = unique("manual")
   await setFeed(request, name, { body: rss("Manual", entries("m", 2, 2)) })
-  const feed = await follow(api, { url: feedUrl(name) })
-  const tooSoon = await api.post(`/v1/feeds/${feed.id}/check`)
+  const feed = await follow(request, { url: feedUrl(name) })
+  const tooSoon = await request.post(`/v1/feeds/${feed.id}/check`)
   expect(tooSoon.status()).toBe(409)
   expect((await json(tooSoon, Conflict)).message).toMatch(/less than a minute/)
 
   // Due and checked long ago, so the manual check and the alarm both want it. Both claim the same row: one reads.
   await setFeed(request, name, { body: rss("Manual", [...entries("m", 3, 1, Date.now() + 3_600_000), ...entries("m", 2, 2)]) })
   const before = (await feedHits(request, name)).length
-  await backdate(api, [feed.id])
-  const [manual] = await Promise.all([api.post(`/v1/feeds/${feed.id}/check`), maintenance(request)])
+  await backdate(request, [feed.id])
+  const [manual] = await Promise.all([request.post(`/v1/feeds/${feed.id}/check`), maintenance(request)])
   expect([200, 409]).toContain(manual.status())
-  await expect.poll(async () => (await feedOf(api, feed.id)).drafts, { timeout: 30_000 }).toBe(2)
+  await expect.poll(async () => (await feedOf(request, feed.id)).drafts, { timeout: 30_000 }).toBe(2)
   await pause(2500)
   expect((await feedHits(request, name)).length).toBe(before + 1)
-  expect(await titles(api)).toEqual(["m 2 https://example.com/m/2", "m 3 https://example.com/m/3"])
-  await clear(api)
-  await api.dispose()
+  expect(await titles(request)).toEqual(["m 2 https://example.com/m/2", "m 3 https://example.com/m/3"])
 })
 
-test("a feed read and a publication due in the same wake do not wait for each other", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
+test("a feed read and a publication due in the same wake do not wait for each other", async ({ request }) => {
   const handle = unique("wake-acct")
-  const channel = await connectFake(api, handle)
+  const channel = await connectFake(request, handle)
   const name = unique("slow")
   await setFeed(request, name, { body: rss("Slow", entries("w", 2, 2)) })
-  const feed = await follow(api, { url: feedUrl(name) })
+  const feed = await follow(request, { url: feedUrl(name) })
   await setFeed(request, name, { body: rss("Slow", [...entries("w", 3, 1, Date.now() + 3_600_000), ...entries("w", 2, 2)]), delayMs: 4000 })
 
   // The post's alarm is armed for its time; the feed is due at the same moment, with no alarm of its own.
   const due = Date.now() + 5000
-  const post = await createPost(api, "Due with a feed read")
-  const { publications } = await schedule(api, post.id, [channel.id], due)
-  await backdate(api, [feed.id], due)
-  await untilState(api, publications[0]!.id, ["published"])
+  const post = await createPost(request, "Due with a feed read")
+  const { publications } = await schedule(request, post.id, [channel.id], due)
+  await backdate(request, [feed.id], due)
+  await untilState(request, publications[0]!.id, ["published"])
   const published = receiptsFor([handle]).filter((r) => r.path === "/posts" && r.status === 200).map((r) => r.receivedAt)
   expect(published).toHaveLength(1)
   // A read that took the four seconds first would have held the post back by that much.
   expect(published[0]! - due).toBeLessThan(3000)
   expect((await feedHits(request, name)).length).toBeLessThanOrEqual(2)
 
-  await expect.poll(async () => (await feedOf(api, feed.id)).drafts, { timeout: 30_000 }).toBe(2)
+  await expect.poll(async () => (await feedOf(request, feed.id)).drafts, { timeout: 30_000 }).toBe(2)
   expect((await feedHits(request, name)).length).toBe(2)
-  await clear(api)
-  await api.dispose()
 })
 
-test("a failing feed shows its error, backs off to a day, recovers, a paused feed is left alone, and resuming it arms the alarm", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
+test("a failing feed shows its error, backs off to a day, recovers, a paused feed is left alone, and resuming it arms the alarm", async ({ request }) => {
   const handle = unique("flaky-acct")
-  const channel = await connectFake(api, handle)
+  const channel = await connectFake(request, handle)
   const name = unique("flaky")
   await setFeed(request, name, { body: rss("Flaky", entries("f", 2, 2)) })
-  const feed = await follow(api, { url: feedUrl(name) })
+  const feed = await follow(request, { url: feedUrl(name) })
   await setFeed(request, name, { status: 503, body: "down" })
   const waits: Array<number> = []
 
   for (let failures = 1; failures <= 8; failures++) {
-    await runDue(api, [feed.id])
-    await expect.poll(async () => (await feedOf(api, feed.id)).failures, { timeout: 30_000 }).toBe(failures)
-    const failing = await feedOf(api, feed.id)
+    await runDue(request, [feed.id])
+    await expect.poll(async () => (await feedOf(request, feed.id)).failures, { timeout: 30_000 }).toBe(failures)
+    const failing = await feedOf(request, feed.id)
     const wait = Math.min(FEED_INTERVAL_MS * 2 ** (failures - 1), 24 * 60 * MINUTE)
     expect(failing, `failure ${failures}`).toMatchObject({ failures, lastError: "The feed answered 503.", status: "active" })
     expect(failing.nextCheckAt - failing.lastCheckedAt!).toBe(wait)
@@ -384,78 +343,74 @@ test("a failing feed shows its error, backs off to a day, recovers, a paused fee
 
   // Backed off, the feed is not read when the workspace wakes for something else, or when the daily run passes.
   const hitsBefore = (await feedHits(request, name)).length
-  const post = await createPost(api, "Wakes the workspace")
+  const post = await createPost(request, "Wakes the workspace")
   const wake = Date.now() + 3000
-  const { publications } = await schedule(api, post.id, [channel.id], wake)
-  await fireAlarm(api, wake)
-  await untilState(api, publications[0]!.id, ["published"])
+  const { publications } = await schedule(request, post.id, [channel.id], wake)
+  await fireAlarm(request, wake)
+  await untilState(request, publications[0]!.id, ["published"])
   await maintenance(request)
   await pause(2500)
   expect(await feedHits(request, name)).toHaveLength(hitsBefore)
 
   // Paused: due, and not read, even when the daily run re-arms the workspace for everything else.
-  const stale = await api.patch(`/v1/feeds/${feed.id}`, { data: { status: "paused", expectedRevision: 99 } })
+  const stale = await request.patch(`/v1/feeds/${feed.id}`, { data: { status: "paused", expectedRevision: 99 } })
   expect(stale.status()).toBe(409)
-  const paused = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { status: "paused", expectedRevision: 1 } }), Feed)
+  const paused = await json(await request.patch(`/v1/feeds/${feed.id}`, { data: { status: "paused", expectedRevision: 1 } }), Feed)
   expect(paused).toMatchObject({ status: "paused", revision: 2, failures: 8 })
-  await runDue(api, [feed.id])
+  await runDue(request, [feed.id])
   await pause(2500)
   expect(await feedHits(request, name)).toHaveLength(hitsBefore)
 
   // Resumed and recovered with a new item: resuming arms the alarm itself (no maintenance run here) for about a minute on,
   // and the alarm moved there reads it, the error cleared, the item drafted.
   await setFeed(request, name, { body: rss("Flaky", [...entries("f", 3, 1, Date.now() + 3_600_000), ...entries("f", 2, 2)]) })
-  const resumed = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { status: "active", name: "Flaky renamed", template: "{title}!" } }), Feed)
+  const resumed = await json(await request.patch(`/v1/feeds/${feed.id}`, { data: { status: "active", name: "Flaky renamed", template: "{title}!" } }), Feed)
   // Resuming starts the count again; the read that follows clears the old error.
   expect(resumed).toMatchObject({ status: "active", name: "Flaky renamed", template: "{title}!", revision: 3, failures: 0 })
-  expect(await armedAlarm(api)).toBeLessThanOrEqual(Date.now() + 2 * MINUTE)
-  await fireAlarm(api)
-  await expect.poll(async () => (await feedOf(api, feed.id)).lastError, { timeout: 15_000 }).toBeNull()
-  expect(await feedOf(api, feed.id)).toMatchObject({ failures: 0, lastError: null, drafts: 2 })
-  expect(await titles(api)).toEqual(["f 2 https://example.com/f/2", "f 3!"])
+  expect(await armedAlarm(request)).toBeLessThanOrEqual(Date.now() + 2 * MINUTE)
+  await fireAlarm(request)
+  await expect.poll(async () => (await feedOf(request, feed.id)).lastError, { timeout: 15_000 }).toBeNull()
+  expect(await feedOf(request, feed.id)).toMatchObject({ failures: 0, lastError: null, drafts: 2 })
+  expect(await titles(request)).toEqual(["f 2 https://example.com/f/2", "f 3!"])
   await test.info().attach("backoff.json", { body: JSON.stringify({ waitsInMinutes: waits }, null, 2), contentType: "application/json" })
-  await clear(api)
-  await api.dispose()
 })
 
-test("a feed that fails ten checks in a row is paused, says so, is left alone, and resuming it starts clean; a rename keeps the next check", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
+test("a feed that fails ten checks in a row is paused, says so, is left alone, and resuming it starts clean; a rename keeps the next check", async ({ request }) => {
   const name = unique("dead")
   await setFeed(request, name, { body: rss("Dead", entries("d", 2, 2)) })
-  const feed = await follow(api, { url: feedUrl(name) })
+  const feed = await follow(request, { url: feedUrl(name) })
   await setFeed(request, name, { status: 503, body: "down" })
 
   // A rename is not a check: the next check stays where the last one put it.
-  const before = await feedOf(api, feed.id)
-  const renamed = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { name: "Dead renamed", expectedRevision: before.revision } }), Feed)
+  const before = await feedOf(request, feed.id)
+  const renamed = await json(await request.patch(`/v1/feeds/${feed.id}`, { data: { name: "Dead renamed", expectedRevision: before.revision } }), Feed)
   expect(renamed.nextCheckAt).toBe(before.nextCheckAt)
 
   // Nine failures are on record; the tenth ends it.
   execFileSync("bun", ["--no-env-file", "local-state.ts", "sql", `UPDATE feed SET failures = ${FEED_PAUSE_AFTER - 1} WHERE id = '${feed.id}'`], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
-  await runDue(api, [feed.id])
-  await expect.poll(async () => (await feedOf(api, feed.id)).status, { timeout: 30_000 }).toBe("paused")
-  expect(await feedOf(api, feed.id)).toMatchObject({ failures: FEED_PAUSE_AFTER, lastError: "The feed answered 503." })
+  await runDue(request, [feed.id])
+  await expect.poll(async () => (await feedOf(request, feed.id)).status, { timeout: 30_000 }).toBe("paused")
+  expect(await feedOf(request, feed.id)).toMatchObject({ failures: FEED_PAUSE_AFTER, lastError: "The feed answered 503." })
 
   const hits = (await feedHits(request, name)).length
-  await runDue(api, [feed.id])
+  await runDue(request, [feed.id])
   await pause(2500)
   expect(await feedHits(request, name)).toHaveLength(hits)
 
   // Resumed once the address works: the count starts again and the next check is now.
   await setFeed(request, name, { body: rss("Dead", entries("d", 3, 3)) })
-  const resumed = await json(await api.patch(`/v1/feeds/${feed.id}`, { data: { status: "active" } }), Feed)
+  const resumed = await json(await request.patch(`/v1/feeds/${feed.id}`, { data: { status: "active" } }), Feed)
   expect(resumed).toMatchObject({ status: "active", failures: 0 })
-  expect(await armedAlarm(api)).toBeLessThanOrEqual(Date.now() + 2 * MINUTE)
-  await fireAlarm(api)
-  await expect.poll(async () => (await feedOf(api, feed.id)).lastError, { timeout: 15_000 }).toBeNull()
-  await clear(api)
-  await api.dispose()
+  expect(await armedAlarm(request)).toBeLessThanOrEqual(Date.now() + 2 * MINUTE)
+  await fireAlarm(request)
+  await expect.poll(async () => (await feedOf(request, feed.id)).lastError, { timeout: 15_000 }).toBeNull()
 })
 
-test("feeds are private to their workspace, followed once per URL, and limited to twenty even at the boundary", async ({ request, playwright, baseURL }) => {
-  const [mine, theirs] = await Promise.all([tenant(playwright, baseURL!), tenant(playwright, baseURL!)])
+test("feeds are private to their workspace, followed once per URL, and limited to twenty even at the boundary", async ({ request: mine, playwright, baseURL }) => {
+  const theirs = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+  await signUp(theirs, baseURL!, newAccount("feeds"), { quick: true })
   const shared = unique("shared")
-  await setFeed(request, shared, { body: rss("Shared", entries("s", 2, 2)) })
+  await setFeed(mine, shared, { body: rss("Shared", entries("s", 2, 2)) })
   const [first, second] = await Promise.all([follow(mine, { url: feedUrl(shared) }), follow(mine, { url: feedUrl(shared) })])
   expect(second.id).toBe(first.id)
   expect(await feeds(mine)).toHaveLength(1)
@@ -479,7 +434,7 @@ test("feeds are private to their workspace, followed once per URL, and limited t
 
   // Twenty feeds fill a workspace; at the boundary only the ones that fit are followed.
   const names = Array.from({ length: 22 }, () => unique("limit"))
-  await Promise.all(names.map((n, i) => setFeed(request, n, { body: rss(`Limit ${i}`, entries(`l${i}`, 1, 1)) })))
+  await Promise.all(names.map((n, i) => setFeed(mine, n, { body: rss(`Limit ${i}`, entries(`l${i}`, 1, 1)) })))
 
   for (const n of names.slice(0, 16)) await follow(mine, { url: feedUrl(n) })
   expect(await feeds(mine)).toHaveLength(17)
@@ -490,26 +445,22 @@ test("feeds are private to their workspace, followed once per URL, and limited t
   expect(await feeds(mine)).toHaveLength(20)
   expect((await feeds(theirs))).toHaveLength(1)
 
-  // One wake checks ten feeds at most, the oldest due first; the alarm re-arms itself a second later for the rest.
-  // Only this workspace's twenty are due, so each is read exactly once, and the eleventh read comes a wake later.
-  const mineNow = await feeds(mine)
-  const urls = mineNow.map((f) => f.url.split("/").pop()!)
+  // One wake checks ten feeds at most, the oldest due first; the alarm re-arms itself for the rest.
+  // Only this workspace's twenty are due, so each is read exactly once: ten by the first wake, the rest by the next.
+  const urls = (await feeds(mine)).map((f) => f.url.split("/").pop()!)
   const since = Date.now()
-  await runDue(mine)
-
-  await expect.poll(async () => (await Promise.all(urls.map((n) => feedHits(request, n)))).flat().filter((h) => h.at >= since).length, { timeout: 60_000 }).toBe(20)
-  await pause(2500)
-  const reads = (await Promise.all(urls.map((n) => feedHits(request, n)))).flat().filter((h) => h.at >= since).map((h) => h.at).sort((a, b) => a - b)
-  expect(reads).toHaveLength(20)
-  expect(reads[10]! - reads[9]!).toBeGreaterThanOrEqual(900)
-  await clear(mine)
-  await clear(theirs)
-  await Promise.all([mine.dispose(), theirs.dispose()])
+  const reads = async () => (await Promise.all(urls.map((n) => feedHits(mine, n)))).flat().filter((h) => h.at >= since).length
+  await backdate(mine)
+  const wake = await fireAlarm(mine)
+  expect(await reads()).toBe(10)
+  expect(wake.armed).not.toBeNull()
+  await fireAlarm(mine)
+  await expect.poll(reads).toBe(20)
+  await theirs.dispose()
 })
 
-test("MCP and the CLI follow, list and remove feeds like the API, and the brief view is brief", async ({ request, playwright, baseURL }) => {
-  const api = await tenant(playwright, baseURL!)
-  const key = await json(await api.post("/v1/api-keys", { data: { name: unique("feeds tools") } }), CreatedKey)
+test("MCP and the CLI follow, list and remove feeds like the API, and the brief view is brief", async ({ request, baseURL }) => {
+  const key = await json(await request.post("/v1/api-keys", { data: { name: unique("feeds tools") } }), CreatedKey)
   const name = unique("tools")
   await setFeed(request, name, { body: rss("Tools", entries("t", 2, 2)) })
   const client = new Client({ name: "e2e", version: "1" })
@@ -546,11 +497,9 @@ test("MCP and the CLI follow, list and remove feeds like the API, and the brief 
     await expect(cli("check", added.value.id)).rejects.toThrow(/paused/)
     expect(await cli("remove", added.value.id)).toEqual({ id: added.value.id, removed: true })
     expect((await call("remove_feed", { id: added.value.id })).isError).toBe(true)
-    expect(await feeds(api)).toEqual([])
-    expect(await feedDrafts(api)).toHaveLength(1)
+    expect(await feeds(request)).toEqual([])
+    expect(await feedDrafts(request)).toHaveLength(1)
   } finally {
     await client.close()
-    await clear(api)
-  await api.dispose()
   }
 })

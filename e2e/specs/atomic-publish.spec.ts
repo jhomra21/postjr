@@ -15,8 +15,8 @@
  */
 import { Schema } from "effect"
 import { Post, Publication } from "../../packages/domain/src/api.ts"
-import { addAccounts, expect, test, type APIRequestContext, type Page } from "../support.ts"
-import { attachReceipts, clientId, connectFake, fakePosts, json, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, type Page, signUp, newAccount } from "../support.ts"
+import { attachReceipts, clientId, connectFake, fakePosts, json, later, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const postId = clientId
 
@@ -260,11 +260,7 @@ test("create refuses another workspace's id without exposing its post", async ({
   const other = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
 
   try {
-    const signup = await other.post("/api/auth/sign-up/email", { data: await passwordAccount({
-      email: `${unique("atomic-tenant")}@example.com`, password: OWNER.password, name: "Other workspace",
-    }, baseURL!), headers: { origin: baseURL! } })
-
-    expect(signup.status()).toBe(200)
+    await signUp(other, baseURL!, newAccount("atomic-tenant", { name: "Other workspace" }), { quick: true })
     const response = await other.post("/v1/posts", { data: { id: original.id, body: original.body } })
     expect(response.status()).toBe(409)
     expect(await response.text()).not.toContain(original.body)

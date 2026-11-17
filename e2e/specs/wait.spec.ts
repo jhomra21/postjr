@@ -7,10 +7,10 @@
  * - `processing` is mistaken for final, or times out without returning its latest state
  * - a database polling loop hides missed event notifications or adds interval latency
  */
-import { expect, test } from "../support.ts"
+import { expect, test, signUp, newAccount } from "../support.ts"
 import { Schema } from "effect"
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, fakeFor, json, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, unique } from "../support.ts"
+import { connectFake, createPost, fakeFor, json, publication, schedule, SIGNED_OUT, unique } from "../support.ts"
 
 const WaitResult = Schema.Struct({
   done: Schema.Boolean,
@@ -62,19 +62,10 @@ test("wait returns final fan-out states and timeout state without polling", asyn
   const missing = await request.post("/v1/publications/wait", { data: { ids: ["01JPOSTUNKNOWN00000000000000"], timeoutMs: 100 } })
   expect(missing.status()).toBe(404)
 
-  const userB = await playwright.request.newContext({
-    baseURL,
-    storageState: SIGNED_OUT,
-    extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.91" },
-  })
+  const userB = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
 
   try {
-    const signup = await userB.post("/api/auth/sign-up/email", {
-      data: await passwordAccount({ email: `${unique("wait-tenant")}@example.com`, password: OWNER.password, name: "Tenant B" }, baseURL!),
-      headers: { origin: baseURL! },
-    })
-
-    expect(signup.ok()).toBe(true)
+    await signUp(userB, baseURL!, newAccount("wait-tenant", { name: "Tenant B" }), { quick: true })
     const foreignChannel = await connectFake(userB, unique("wait-foreign"))
     const foreignPost = await json(await userB.post("/v1/posts", { data: { body: "Foreign publication" } }), Post)
     const foreignSchedule = await schedule(userB, foreignPost.id, [foreignChannel.id])

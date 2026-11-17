@@ -9,14 +9,14 @@
  * - a value sealed with the old key after a run reported 0 left is not re-sealed by the next run, so dropping the old key breaks it
  * - a re-seal writes something the current key cannot open, so the channel breaks after the daily run
  */
-import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
+import { FAKE, type APIRequestContext, expect, test, signUp } from "../support.ts"
 import type { ChildProcess } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { Channel } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { instance } from "../instance.ts"
-import { connectFake, createPost, fakePosts, json, OWNER, parallelIndex, passwordAccount, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fakePosts, json, parallelIndex, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const check = (api: APIRequestContext, channelId: string) => api.post(`/v1/channels/${channelId}/check`)
 
@@ -52,7 +52,7 @@ test("rotating the master key keeps every channel, and the old key can go after 
 
   try {
     worker = await start(oldKey)
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
+    await signUp(api, inst.base)
     const handle = unique("rotate")
     const channel = await connectFake(api, handle)
 

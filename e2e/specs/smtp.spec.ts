@@ -14,7 +14,7 @@
  */
 import { readFileSync } from "node:fs"
 import { Schema } from "effect"
-import { expect, FAKE, jsonLine, Receipt, receiptsFile, stateDir, test, unique, type APIRequestContext, SIGNED_OUT, OWNER, passwordAccount } from "../support.ts"
+import { expect, FAKE, jsonLine, Receipt, receiptsFile, stateDir, test, unique, type APIRequestContext, SIGNED_OUT, signUp, OWNER } from "../support.ts"
 
 const Mail = Schema.Struct({
   from: Schema.String,
@@ -68,7 +68,7 @@ test("a refused sign-in is logged without the password, answers the caller, and 
   const to = `${unique("refused")}@example.com`
   const accountEmail = `${unique("refused-account")}@example.com`
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.91" } })
-  expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email: accountEmail, password: "a password for the refused test" }, baseURL!) })).status()).toBe(200)
+  await signUp(api, baseURL!, { ...OWNER, email: accountEmail, password: "a password for the refused test" })
 
   await request.post(`${FAKE()}/__smtp`, { data: { refuseAuth: true } })
 

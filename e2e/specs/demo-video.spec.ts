@@ -18,7 +18,7 @@
  * - Classic: the composer picks a time of its own, or the clock is the real one, so the post is due now and publishes: the time is chosen from the fixed 2031 clock
  */
 import { HILL_CLIMB_PHOTOS } from "../fixtures.ts"
-import { at, connectPersonas, dragToColumn, drawAs, glide, HANDLES, id, makePost, NETWORKS, outDir, recordPublished, signUp, startTake, takeContext, upload } from "../demo-video-support.ts"
+import { at, connectPersonas, dragToColumn, drawAs, glide, HANDLES, id, makePost, NETWORKS, outDir, recordPublished, signUpDemo, startTake, takeContext, upload } from "../demo-video-support.ts"
 import type { Network } from "../demo-video-support.ts"
 import { expect, pause, test } from "../support.ts"
 
@@ -33,7 +33,7 @@ test("record the real-app footage for the Agentic video", async ({ browser, base
   const OUT = outDir("demo-video")
   const origin = baseURL!
 
-  const { context: setup, api, session } = await signUp(browser, origin, "corner@example.com", "192.0.2.81")
+  const { context: setup, api, session } = await signUpDemo(browser, origin, "corner@example.com", "192.0.2.81")
   const channels = await connectPersonas(api)
   const desk = await upload(api, HILL_CLIMB_PHOTOS.desk)
   const ch = (...networks: Array<Network>) => networks.map((n) => channels[n])
@@ -100,7 +100,7 @@ test("record the real-app footage for the Classic video", async ({ browser, base
   const OUT = outDir("demo-video-classic")
   const origin = baseURL!
 
-  const { context: setup, api, session } = await signUp(browser, origin, "corner@example.com", "192.0.2.81")
+  const { context: setup, api, session } = await signUpDemo(browser, origin, "corner@example.com", "192.0.2.81")
   const channels = await connectPersonas(api)
   const ch = (...networks: Array<Network>) => networks.map((n) => channels[n])
   // Two earlier posts, so the week is not empty when the new one lands. Friday's column stays free for the drag.

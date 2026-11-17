@@ -12,7 +12,7 @@
 import { Schema } from "effect"
 import { ApiKey } from "../../packages/domain/src/api.ts"
 import { execFileSync } from "node:child_process"
-import { expect, freshUser, json, OWNER, passwordAccount, SIGNED_OUT, stateDir, test, unique } from "../support.ts"
+import { expect, freshUser, json, OWNER, SIGNED_OUT, stateDir, test, unique, signUp } from "../support.ts"
 
 const OFFLINE = "Can't reach PostJr. Check your connection."
 const fits = (page: import("@playwright/test").Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
@@ -91,8 +91,7 @@ test("Revoke asks first, and a refused revoke is reported with the key still lis
 test("on a 360 phone long key names and a long email wrap inside their cards and Revoke stays on screen", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, viewport: { width: 360, height: 740 }, extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${100 + Math.floor(Math.random() * 150)}` } })
   const account = { email: `${"e".repeat(60)}@example.com`, password: OWNER.password, name: "Ferry" }
-  const signUp = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, baseURL!), headers: { origin: baseURL! } })
-  expect(signUp.ok(), await signUp.text()).toBe(true)
+  await signUp(context.request, baseURL!, account, { quick: true })
 
   for (const name of ["Quarterly reporting agent, production", "k".repeat(60)]) {
     expect((await context.request.post("/v1/api-keys", { data: { name } })).ok()).toBe(true)

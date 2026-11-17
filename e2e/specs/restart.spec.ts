@@ -1,5 +1,5 @@
-import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
-import { connectFake, createPost, fake, fakePosts, OWNER, parallelIndex, passwordAccount, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { FAKE, type APIRequestContext, expect, test, signUp } from "../support.ts"
+import { connectFake, createPost, fake, fakePosts, parallelIndex, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 import type { ChildProcess } from "node:child_process"
 import { instance } from "../instance.ts"
 
@@ -25,7 +25,7 @@ test("an attempt cut off by a restart is reconciled, then published once", async
 
   try {
     worker = await inst.start(options)
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
+    await signUp(api, inst.base)
     const handle = unique("restart")
     const channel = await connectFake(api, handle)
     const post = await createPost(api, "Survives a restart")

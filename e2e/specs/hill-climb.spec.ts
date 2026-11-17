@@ -55,7 +55,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { CreatePostInput, Media, Post, Publication } from "../../packages/domain/src/api.ts"
 import { HILL_CLIMB_PHOTOS } from "../fixtures.ts"
-import { connectFake, expect, FAKE, fakeFor, json, OWNER, passwordAccount, publication, SIGNED_OUT, stateDir, test, tick } from "../support.ts"
+import { connectFake, expect, FAKE, fakeFor, json, OWNER, publication, SIGNED_OUT, stateDir, test, tick, signUp } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 
 const LABEL = process.env.HILL_LABEL
@@ -530,8 +530,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
   const ip = { "cf-connecting-ip": "192.0.2.77" }
   const setup = await browser.newContext({ baseURL: origin, storageState: SIGNED_OUT, extraHTTPHeaders: ip })
   const account = { email: "jordan@example.com", password: OWNER.password, name: "Jordan Ellis" }
-  const signUp = await setup.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, origin), headers: { origin } })
-  expect(signUp.ok(), await signUp.text()).toBe(true)
+  await signUp(setup.request, origin, account, { address: "192.0.2.77" })
   const { composerId, composerInput, reviewUrl } = await seed(setup.request)
   const session = await setup.storageState()
 

@@ -19,7 +19,7 @@
 import { auth, Client, type FetchLike, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client"
 import { execFileSync } from "node:child_process"
 import { Schema } from "effect"
-import { type APIRequestContext, connectFake, CreatedKey, designShot, expect, fakePosts, FAKE, freshUser, json, OWNER, passwordAccount, type Page, SIGNED_OUT, stateDir, test, unique, untilState } from "../support.ts"
+import { type APIRequestContext, connectFake, CreatedKey, designShot, expect, fakePosts, FAKE, freshUser, json, OWNER, type Page, SIGNED_OUT, stateDir, test, unique, untilState, signUp } from "../support.ts"
 
 const callback = "http://127.0.0.1:19876/callback"
 const Token = Schema.Struct({ access_token: Schema.String, refresh_token: Schema.String, token_type: Schema.String, expires_in: Schema.Finite })
@@ -364,8 +364,7 @@ test("OAuth password reset revokes access and offline refresh tokens", async ({ 
   const anonymous = anonymousContext.request
 
   try {
-    const signedUp = await anonymous.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL!) })
-    expect(signedUp.status(), await signedUp.text()).toBe(200)
+    await signUp(anonymous, baseURL!, { ...OWNER, email, password }, { address: "192.0.2.202" })
 
     await page.goto("/")
     await page.getByLabel("Email", { exact: true }).fill(email)

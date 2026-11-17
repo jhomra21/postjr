@@ -32,7 +32,7 @@ import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontex
 import { Effect, Schema } from "effect"
 import { execFile } from "node:child_process"
 import { fileURLToPath } from "node:url"
-import { addAccounts, armedAlarm, attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, FAKE, fakePosts, fireAlarm, freshUser, json, MINUTE, OWNER, parallelIndex, passwordAccount, pause, scheduleAt, SIGNED_OUT, test, tick, unique, untilState } from "../support.ts"
+import { addAccounts, armedAlarm, attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, FAKE, fakePosts, fireAlarm, freshUser, json, MINUTE, parallelIndex, pause, scheduleAt, SIGNED_OUT, test, tick, unique, untilState, signUp } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 import { instance } from "../instance.ts"
 import type { ChildProcess } from "node:child_process"
@@ -306,7 +306,7 @@ test("a series survives a Worker restart and publishes its next occurrence", asy
 
   try {
     worker = await inst.start(options)
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
+    await signUp(api, inst.base)
     const { handle, seriesId } = await startSeries(api, daily("09:00", "UTC"), "2030-12-01T09:00:00Z")
     await depart(api, seriesId)
     await inst.stop(worker)

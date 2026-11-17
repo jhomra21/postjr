@@ -6,9 +6,9 @@
  * - deletion does not persist, or a deleted credential can still sign in
  * - a stolen session older than 10 minutes registers its own passkey, and with it a fresh sign-in at will
  */
-import { expect, openAccountMenu, test, stateDir } from "../support.ts"
+import { expect, openAccountMenu, test, stateDir, signUp, newAccount } from "../support.ts"
 import { execFileSync } from "node:child_process"
-import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
+import { OWNER, SIGNED_OUT, unique } from "../support.ts"
 import { workerPorts } from "../ports.ts"
 
 test("a passkey can be added, used to sign in, and deleted", async ({ browser, playwright, baseURL }) => {
@@ -51,11 +51,7 @@ test("a passkey can be added, used to sign in, and deleted", async ({ browser, p
       expect((await anonymous.get("/api/auth/passkey/list-user-passkeys")).status()).toBe(401)
       expect((await anonymous.post("/api/auth/passkey/delete-passkey", { data: { id: credential.id }, headers: { origin: baseURL! } })).status()).toBe(401)
 
-      const signup = await anonymous.post("/api/auth/sign-up/email", {
-        data: await passwordAccount({ ...OWNER, email: `${unique("passkey-tenant")}@example.com` }, baseURL!), headers: { origin: baseURL! },
-      })
-
-      expect(signup.status()).toBe(200)
+      await signUp(anonymous, baseURL!, newAccount("passkey-tenant"), { quick: true })
       expect(await (await anonymous.get("/api/auth/passkey/list-user-passkeys")).json()).toEqual([])
       expect((await anonymous.post("/api/auth/passkey/delete-passkey", { data: { id: credential.id }, headers: { origin: baseURL! } })).status()).toBe(401)
     } finally {
@@ -108,8 +104,7 @@ test("adding a passkey on an older session asks to sign in again first", async (
   } })
 
   try {
-    const signUp = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL!), headers: { origin: baseURL! } })
-    expect(signUp.status()).toBe(200)
+    await signUp(context.request, baseURL!, { ...OWNER, email, password })
     execFileSync("bun", ["--no-env-file", "local-state.ts", "age-sessions", email, "11"], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
 
     const options = await context.request.get("/api/auth/passkey/generate-register-options")

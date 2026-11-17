@@ -49,7 +49,7 @@ import { BillingStatus, BillingUrl, Me, Post, Publication, Series } from "../../
 import { DAY_MS } from "../../packages/domain/src/billing.ts"
 import { type Instance, instance } from "../instance.ts"
 import { change, PRICE_ENV, setupStripe, STARTER, startsTrial, type StripeSetup } from "../stripe.ts"
-import { type APIRequestContext, connectFake, createPost, expect, FAKE, freshUser, json, jsonLine, later, OWNER, parallelIndex, passwordAccount, type Playwright, receiptsFile, Receipt, schedule, SIGNED_OUT, test, tick, unique, untilState } from "../support.ts"
+import { type APIRequestContext, connectFake, createPost, expect, FAKE, freshUser, json, jsonLine, later, parallelIndex, passwordAccount, type Playwright, receiptsFile, Receipt, schedule, SIGNED_OUT, test, tick, unique, untilState, signUp, newAccount } from "../support.ts"
 
 const SECRET = "whsec_e2e_billing"
 const PLAN_LIMIT_MESSAGE = "Your Starter plan includes 6 accounts"
@@ -110,10 +110,9 @@ test.describe.serial("billing on an instance with Stripe", () => {
   const webhook = (request: APIRequestContext, send: Sent) => request.post(`${FAKE()}/__stripe/send`, { data: { ...send, webhookUrl: endpoint() } })
 
   /** A new user, with a workspace of their own on the billing instance. */
-  const signUp = async (playwright: Playwright, label: string) => {
-    const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${100 + Math.floor(Math.random() * 150)}` } })
-    const account = { ...OWNER, email: `${unique(label)}@example.com` }
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(account, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
+  const newTenant = async (playwright: Playwright, label: string) => {
+    const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
+    const account = await signUp(api, inst.base, newAccount(label))
     const me = await json(await api.get("/v1/me"), Me)
 
     return { api, workspaceId: me.workspaceId, account }
@@ -138,7 +137,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("a trial starts in Checkout, 6 accounts fit and the 7th is refused", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "trial")
+    const { api, workspaceId } = await newTenant(playwright, "trial")
 
     // No plan yet: nothing opens.
     const none = await plan(api, "trial", "no plan")
@@ -178,7 +177,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("a bad, unsigned, old or repeated webhook changes nothing", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "hooks")
+    const { api, workspaceId } = await newTenant(playwright, "hooks")
     await startsTrial(api, request)
     expect((await plan(api, "hooks", "trial")).status).toBe("trialing")
 
@@ -207,7 +206,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("trial to active, a failed payment keeps scheduling open for 7 days and scheduled posts publish, then it closes", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "grace")
+    const { api, workspaceId } = await newTenant(playwright, "grace")
     await startsTrial(api, request)
     const handle = unique("grace")
     const channel = await connectFake(api, handle)
@@ -239,7 +238,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("after the grace new scheduling and connecting are refused, and what was scheduled or published is untouched", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "lapsed")
+    const { api, workspaceId } = await newTenant(playwright, "lapsed")
     // The whole life of this subscription is 8 days old on Stripe's clock, so its failure is older than the 7-day grace.
     await setStripe(request, { clockBehindMs: 8 * DAY_MS })
 
@@ -288,7 +287,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("a series creates no new occurrence while the plan is cancelled, and resumes once, after now, when it comes back", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "series")
+    const { api, workspaceId } = await newTenant(playwright, "series")
     await startsTrial(api, request)
     await change(request, workspaceId, { status: "active" }, "subscription.updated")
     const handle = unique("series")
@@ -317,7 +316,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("cancelling in the portal runs to the period end, then the plan stops", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "cancel")
+    const { api, workspaceId } = await newTenant(playwright, "cancel")
     await startsTrial(api, request)
     await change(request, workspaceId, { status: "active" }, "subscription.updated")
     // Flexible billing: the portal sets a cancel date and leaves the flag false. "Don't cancel" clears the date.
@@ -335,7 +334,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("deleting the account cancels the subscription at Stripe first, and stays if Stripe refuses", async ({ playwright, request }) => {
-    const { api, workspaceId, account } = await signUp(playwright, "delete")
+    const { api, workspaceId, account } = await newTenant(playwright, "delete")
     await startsTrial(api, request)
     await change(request, workspaceId, { status: "active" }, "subscription.updated")
     await connectFake(api, unique("delete"))
@@ -509,8 +508,8 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("a card gets one free trial: a second workspace paying with it is charged from the start", async ({ playwright, request }) => {
-    const first = await signUp(playwright, "card-a")
-    const second = await signUp(playwright, "card-b")
+    const first = await newTenant(playwright, "card-a")
+    const second = await newTenant(playwright, "card-b")
     const checkouts = (workspaceId: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).filter((l) => l.includes('"path":"/v1/checkout/sessions"')).map(jsonLine(CheckoutReceipt)).filter((r) => r.handle === workspaceId)
     await setStripe(request, { card: "fp_one_card" })
 
@@ -555,7 +554,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   const change_ = (api: APIRequestContext, choice: { plan: string; interval: string }) => api.post("/v1/billing/plan", { data: choice })
 
   test("each plan checks out on its own Price, and a Price that is not set is not offered", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "prices")
+    const { api, workspaceId } = await newTenant(playwright, "prices")
     const status = await plan(api, "prices", "before")
     expect(status.offered).toEqual([
       { plan: "starter", intervals: ["month", "year"] },
@@ -586,7 +585,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
     worker = await start("", true, { E2E_STRIPE_PRICE_ID: PRICE_ENV.E2E_STRIPE_PRICE_ID })
 
     try {
-      const only = await signUp(playwright, "only-starter")
+      const only = await newTenant(playwright, "only-starter")
       expect((await plan(only.api, "only-starter", "one price")).offered).toEqual([{ plan: "starter", intervals: ["month"] }])
 
       for (const choice of [{ plan: "pro", interval: "month" }, { plan: "starter", interval: "year" }, { plan: "agency", interval: "year" }]) {
@@ -602,7 +601,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("a plan changes through Stripe's update with proration, and a refused card or a repeat changes nothing", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "change")
+    const { api, workspaceId } = await newTenant(playwright, "change")
     expect((await change_(api, { plan: "pro", interval: "month" })).status(), "no plan to change yet").toBe(409)
     await startsTrial(api, request)
     const sub = await subscriptionOf(request, workspaceId)
@@ -646,7 +645,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("a subscription made before plans stays Starter monthly at its limit", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "legacy")
+    const { api, workspaceId } = await newTenant(playwright, "legacy")
     // A subscription event as Stripe sent it before plans: no price on the row the Worker keeps.
     const legacy = { id: "sub_legacy", object: "subscription", customer: "cus_legacy", status: "active", metadata: { workspace_id: workspaceId }, current_period_end: Math.floor(Date.now() / 1000) + 30 * 86_400 }
     expect((await json(await webhook(request, { type: "customer.subscription.created", object: legacy }), Handled)).status).toBe(200)
@@ -657,7 +656,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("a downgrade keeps every connected account but limits one post to the plan's accounts, through every way of scheduling", async ({ playwright, request }) => {
-    const { api } = await signUp(playwright, "downgrade")
+    const { api } = await newTenant(playwright, "downgrade")
     await startsTrial(api, request, { plan: "pro", interval: "month" })
     const channels = []
 
@@ -737,7 +736,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
   })
 
   test("an exempt workspace is entitled whatever its subscription says", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "exempt")
+    const { api, workspaceId } = await newTenant(playwright, "exempt")
     expect((await plan(api, "exempt", "before")).canSchedule).toBe(false)
 
     // Restarted with the workspace named in BILLING_EXEMPT_WORKSPACES, keeping its database.

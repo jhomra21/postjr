@@ -20,7 +20,7 @@ import { createHash } from "node:crypto"
 import { hasLocation } from "../../packages/image/src/metadata.ts"
 import { CLIP_MP4, LOCATION_PNG, SQUARE_JPG, uploadImage } from "../fixtures.ts"
 import { instance } from "../instance.ts"
-import { connectFake, createPost, expect, FAKE, fakePostsOf, freshUser, json, OWNER, passwordAccount, schedule, SIGNED_OUT, test, unique, untilState } from "../support.ts"
+import { connectFake, createPost, expect, FAKE, fakePostsOf, freshUser, json, schedule, SIGNED_OUT, test, unique, untilState, signUp } from "../support.ts"
 
 const remote = (path: string) => `${FAKE()}/__url/${path}`
 
@@ -213,8 +213,7 @@ test("without the guarded fake setting HTTP, private hosts and non-default ports
   const client = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
 
   try {
-    const signup = await client.post("/api/auth/sign-up/email", { headers: { origin: inst.base }, data: await passwordAccount(OWNER, inst.base) })
-    expect(signup.ok(), await signup.text()).toBe(true)
+    await signUp(client, inst.base)
 
     for (const url of [remote("jpeg"), "http://example.com/x", "https://example.com:8443/x", "https://127.0.0.1/x"]) {
       const response = await client.post("/v1/media/from-url", { data: { url } })

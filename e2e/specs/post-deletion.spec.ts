@@ -12,8 +12,8 @@
  */
 import { execFileSync } from "node:child_process"
 import { DeletePostsResult, Post } from "../../packages/domain/src/api.ts"
-import { expect, stateDir, test } from "../support.ts"
-import { connectFake, createPost, fakeFor, fakePosts, json, later, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { expect, stateDir, test, signUp, newAccount } from "../support.ts"
+import { connectFake, createPost, fakeFor, fakePosts, json, later, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 test("a draft or a scheduled post is deleted with its publications, and never publishes", async ({ request }) => {
   const handle = unique("del-post")
@@ -80,7 +80,7 @@ test("a storage failure while deleting is an error, not a post that is publishin
 test("another workspace cannot delete a post", async ({ request, playwright, baseURL }) => {
   const post = await createPost(request, "Not theirs to delete")
   const other = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.71" } })
-  expect((await other.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email: `${unique("del-tenant")}@example.com` }, baseURL!) })).status()).toBe(200)
+  await signUp(other, baseURL!, newAccount("del-tenant"), { quick: true })
   expect((await other.delete(`/v1/posts/${post.id}`)).status()).toBe(404)
   expect((await request.get(`/v1/posts/${post.id}`)).ok()).toBe(true)
   await other.dispose()

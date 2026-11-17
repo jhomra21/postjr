@@ -9,10 +9,10 @@
  * - the password check on deletion can be guessed faster than sign-in allows
  * - a table that points at the workspace (series, channel groups, feeds, a subscription) blocks the delete with a foreign-key 500, or its rows stay behind
  */
-import { expect, test, type APIRequestContext, type Browser, type Playwright, stateDir } from "../support.ts"
+import { expect, test, type APIRequestContext, type Browser, type Playwright, stateDir, signUp, OWNER } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { Me, Media } from "../../packages/domain/src/api.ts"
-import { connectFake, CreatedKey, createPost, FAKE, fakeFor, fakePosts, json, later, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { connectFake, CreatedKey, createPost, FAKE, fakeFor, fakePosts, json, later, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 import { CLIP_MP4, LANDSCAPE_PNG, uploadVideo } from "../fixtures.ts"
 import { entries, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
 
@@ -28,11 +28,11 @@ interface Account {
 }
 
 /** A fresh password account with its own client address (Better Auth rate-limits sign-ups per IP). */
-const signUp = async (playwright: Pick<Playwright, "request">, baseURL: string, ip: string): Promise<Account> => {
+const signUpUser = async (playwright: Pick<Playwright, "request">, baseURL: string, ip: string): Promise<Account> => {
   const email = `${unique("gone")}@example.com`
   const password = "a password for a short-lived account"
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL, "cf-connecting-ip": ip } })
-  expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL) })).status()).toBe(200)
+  await signUp(api, baseURL, { ...OWNER, email, password })
   const me = await json(await api.get("/v1/me"), Me)
 
   return { email, password, api, userId: me.userId, workspaceId: me.workspaceId }
@@ -66,8 +66,8 @@ const signInPage = async (browser: Browser, baseURL: string, account: Account, i
 }
 
 test("deleting an account removes everything in it, and nothing of another account's", async ({ browser, playwright, baseURL }) => {
-  const doomed = await signUp(playwright, baseURL!, "192.0.2.61")
-  const kept = await signUp(playwright, baseURL!, "192.0.2.62")
+  const doomed = await signUpUser(playwright, baseURL!, "192.0.2.61")
+  const kept = await signUpUser(playwright, baseURL!, "192.0.2.62")
   const { handle, key } = await fill(doomed)
   await fill(kept)
   const keptBefore = localState("footprint", kept.userId, kept.workspaceId)
@@ -118,7 +118,7 @@ test("deleting an account removes everything in it, and nothing of another accou
 })
 
 test("an account with a recurring series, a channel group and a feed deletes, and nothing of them is left", async ({ playwright, baseURL }) => {
-  const account = await signUp(playwright, baseURL!, "192.0.2.66")
+  const account = await signUpUser(playwright, baseURL!, "192.0.2.66")
   const channel = await connectFake(account.api, unique("gone"))
   const due = Math.ceil(later(180) / 60_000) * 60_000
   const repeat = { frequency: "daily", time: new Date(due).toISOString().slice(11, 16), timeZone: "UTC" }
@@ -145,7 +145,7 @@ test("an account with a recurring series, a channel group and a feed deletes, an
 })
 
 test("without the password only a recent sign-in can delete, and a raw or wrong password never can", async ({ playwright, baseURL }) => {
-  const account = await signUp(playwright, baseURL!, "192.0.2.64")
+  const account = await signUpUser(playwright, baseURL!, "192.0.2.64")
   const raw = await account.api.post("/api/auth/delete-user", { data: { password: account.password } })
   expect(raw.status()).toBe(400)
   expect((await raw.json()).code).toBe("PASSWORD_KEY_REQUIRED")
@@ -176,7 +176,7 @@ test("without the password only a recent sign-in can delete, and a raw or wrong 
 
 test("Delete them from the networks first tries every post, and says how many a network refused", async ({ browser, playwright, baseURL }) => {
   test.setTimeout(120_000)
-  const account = await signUp(playwright, baseURL!, "192.0.2.67")
+  const account = await signUpUser(playwright, baseURL!, "192.0.2.67")
   const handle = unique("gone")
   const channel = await connectFake(account.api, handle)
 

@@ -10,8 +10,8 @@
  */
 import { Schema } from "effect"
 import { Channel } from "../../packages/domain/src/api.ts"
-import { expect, test } from "../support.ts"
-import { connectFake, createPost, fakeFor, fakePosts, json, passwordAccount, OWNER, publication, receiptsFor, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { expect, test, signUp, newAccount } from "../support.ts"
+import { connectFake, createPost, fakeFor, fakePosts, json, publication, receiptsFor, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 
 const untilDeletion = async (request: Parameters<typeof publication>[0], id: string, deletion: string) => {
   await expect.poll(async () => (await publication(request, id)).deletion, { timeout: 20_000 }).toBe(deletion)
@@ -31,8 +31,7 @@ test("a published post is deleted from the network once, and only once", async (
   const other = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.50" } })
 
   try {
-    const account = await passwordAccount({ ...OWNER, email: `${unique("delete-tenant")}@example.com` }, baseURL!)
-    expect((await other.post("/api/auth/sign-up/email", { data: account })).status()).toBe(200)
+    await signUp(other, baseURL!, newAccount("delete-tenant"), { quick: true })
     expect((await other.post(`/v1/publications/${id}/delete`)).status()).toBe(404)
   } finally {
     await other.dispose()

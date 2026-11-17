@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process"
 import { mkdir, rm, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { Media, Post } from "../packages/domain/src/api.ts"
-import { connectFake, expect, FAKE, json, OWNER, passwordAccount, pause, SIGNED_OUT, stateDir, tick } from "./support.ts"
+import { connectFake, expect, FAKE, json, OWNER, pause, SIGNED_OUT, signUp, stateDir, tick } from "./support.ts"
 import type { APIRequestContext, Browser, Locator, Page } from "./support.ts"
 
 export const NOW = Date.UTC(2031, 2, 12, 10, 0, 0)
@@ -42,11 +42,9 @@ export const drawAs = (handle: string, network: string) =>
     env: { ...process.env, E2E_STATE_DIR: stateDir() },
   })
 
-export const signUp = async (browser: Browser, baseURL: string, email: string, ip: string) => {
-  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": ip } })
-  const account = { email, password: OWNER.password, name: "Corner Roast" }
-  const response = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, baseURL), headers: { origin: baseURL } })
-  expect(response.ok(), await response.text()).toBe(true)
+export const signUpDemo = async (browser: Browser, baseURL: string, email: string, ip: string) => {
+  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
+  await signUp(context.request, baseURL, { email, password: OWNER.password, name: "Corner Roast" }, { address: ip })
 
   return { context, api: context.request, session: await context.storageState() }
 }
@@ -125,7 +123,7 @@ export const decorate = (ids: Array<string>) => {
 }
 
 /** The signed-in browser context both takes are recorded in: zoomed, at a fixed 2031 clock, with the decoration installed. */
-export const takeContext = async (browser: Browser, origin: string, session: Awaited<ReturnType<typeof signUp>>["session"], ip: string, arrivals: Array<string>) => {
+export const takeContext = async (browser: Browser, origin: string, session: Awaited<ReturnType<typeof signUpDemo>>["session"], ip: string, arrivals: Array<string>) => {
   const context = await browser.newContext({
     baseURL: origin,
     storageState: session,
@@ -227,7 +225,7 @@ export const dragToColumn = async (page: Page, mark: (name: string) => void, car
 
 /** The last scene: a Bluesky post in a workspace of its own, so the tick that publishes it touches nothing else. Writes row-scheduled.png and row-published.png. */
 export const recordPublished = async (browser: Browser, origin: string, out: string, body: string) => {
-  const second = await signUp(browser, origin, "corner2@example.com", "192.0.2.82")
+  const second = await signUpDemo(browser, origin, "corner2@example.com", "192.0.2.82")
   await persona(second.api, HANDLES.bluesky)
   const channel = await connectFake(second.api, HANDLES.bluesky)
   const scheduled = await second.api.post("/v1/posts", { data: { id: id(5), body, channelIds: [channel.id], schedule: { channelIds: [channel.id], dueAt: NOW } } })

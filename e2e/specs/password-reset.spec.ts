@@ -14,8 +14,8 @@
  */
 import { Schema } from "effect"
 import { Me } from "../../packages/domain/src/api.ts"
-import { expect, openAccountMenu, test, type APIRequestContext, type Playwright, FAKE } from "../support.ts"
-import { CreatedKey, json, OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
+import { expect, openAccountMenu, test, type APIRequestContext, type Playwright, FAKE, signUp, newAccount, OWNER } from "../support.ts"
+import { CreatedKey, json, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
 
 /** A mail the fake network received (e2e/fake/smtp.ts, over SMTP). */
@@ -32,17 +32,16 @@ const linkFrom = async (request: APIRequestContext, to: string, subject: RegExp,
   return new URL(mail.text.match(/https?:\/\/\S+/)![0])
 }
 
-const signUp = async (playwright: Pick<Playwright, "request">, baseURL: string, ip: string) => {
-  const email = `${unique("reset")}@example.com`
-  const password = "the password before the reset"
+const signUpUser = async (playwright: Pick<Playwright, "request">, baseURL: string, ip: string) => {
+  const { email, password } = newAccount("reset", { password: "the password before the reset" })
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL, "cf-connecting-ip": ip } })
-  expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL) })).status()).toBe(200)
+  await signUp(api, baseURL, { ...OWNER, email, password }, { address: ip })
 
   return { email, password, api }
 }
 
 test("a forgotten password is reset from an emailed link, once, and signs out everything else", async ({ browser, page: signedIn, playwright, baseURL, request }) => {
-  const account = await signUp(playwright, baseURL!, "192.0.2.71")
+  const account = await signUpUser(playwright, baseURL!, "192.0.2.71")
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.72" } })
   const page = await context.newPage()
   await page.goto("/")
@@ -88,7 +87,7 @@ test("a forgotten password is reset from an emailed link, once, and signs out ev
 })
 
 test("a reset whose sign-in fails afterwards leaves a plain sign-in form, not a reset form with a spent link", async ({ browser, playwright, baseURL, request }) => {
-  const account = await signUp(playwright, baseURL!, "192.0.2.80")
+  const account = await signUpUser(playwright, baseURL!, "192.0.2.80")
   expect((await account.api.post("/api/auth/request-password-reset", { data: { email: account.email } })).ok()).toBe(true)
   const link = await linkFrom(request, account.email, /password/i)
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.81" } })
@@ -118,7 +117,7 @@ test("a reset whose sign-in fails afterwards leaves a plain sign-in form, not a 
 })
 
 test("a reset answers the same for unknown addresses and refuses a raw password", async ({ playwright, baseURL, request }) => {
-  const account = await signUp(playwright, baseURL!, "192.0.2.74")
+  const account = await signUpUser(playwright, baseURL!, "192.0.2.74")
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.75" } })
 
   const ask = async (email: string) => {
@@ -141,7 +140,7 @@ test("a reset answers the same for unknown addresses and refuses a raw password"
 })
 
 test("sign-up emails a verification link, and Settings can send another", async ({ browser, playwright, baseURL, request }) => {
-  const account = await signUp(playwright, baseURL!, "192.0.2.76")
+  const account = await signUpUser(playwright, baseURL!, "192.0.2.76")
   const first = await linkFrom(request, account.email, /verify/i)
   expect((await json(await account.api.get("/v1/me"), Me)).emailVerified).toBe(false)
 
@@ -168,7 +167,7 @@ test("sign-up emails a verification link, and Settings can send another", async 
 })
 
 test("a verification link verifies only for whoever is signed in to its account", async ({ playwright, baseURL, request }) => {
-  const account = await signUp(playwright, baseURL!, "192.0.2.78")
+  const account = await signUpUser(playwright, baseURL!, "192.0.2.78")
   const link = await linkFrom(request, account.email, /verify/i)
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
 
@@ -188,7 +187,7 @@ test("a verification link verifies only for whoever is signed in to its account"
 })
 
 test("resetting an account someone else signed up with your address shuts them out", async ({ playwright, baseURL, request }) => {
-  const squatter = await signUp(playwright, baseURL!, "192.0.2.79")
+  const squatter = await signUpUser(playwright, baseURL!, "192.0.2.79")
   const key = (await json(await squatter.api.post("/v1/api-keys", { data: { name: "left behind" } }), CreatedKey)).key
   const owner = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.80" } })
   expect((await owner.post("/api/auth/request-password-reset", { data: { email: squatter.email } })).ok()).toBe(true)

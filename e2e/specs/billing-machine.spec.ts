@@ -25,7 +25,7 @@ import type { ReceiptEntry } from "../fake/meta.ts"
 import { type Instance, instance } from "../instance.ts"
 import { maintain } from "../oauth.ts"
 import { change, PRICE_ENV, releaseWebhooks, setupStripe, STARTER, startsTrial, subscribesAgain, type StripeSetup } from "../stripe.ts"
-import { type APIRequestContext, expect, FAKE, freshUser, json, jsonLine, OWNER, parallelIndex, passwordAccount, type Playwright, Receipt, receiptsFile, SIGNED_OUT, test, unique } from "../support.ts"
+import { type APIRequestContext, expect, FAKE, freshUser, json, jsonLine, parallelIndex, passwordAccount, type Playwright, Receipt, receiptsFile, SIGNED_OUT, test, signUp, newAccount } from "../support.ts"
 
 const SECRET = "whsec_e2e_billing_machine"
 
@@ -46,10 +46,9 @@ test.describe.serial("the subscription machine", () => {
   const endpoint = () => `${inst.base}/v1/billing/webhook`
   const setStripe = (request: APIRequestContext, setup: Omit<StripeSetup, "webhookUrl" | "secret">) => setupStripe(request, { webhookUrl: endpoint(), secret: SECRET, ...setup })
 
-  const signUp = async (playwright: Playwright, label: string) => {
-    const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${100 + Math.floor(Math.random() * 150)}` } })
-    const account = { ...OWNER, email: `${unique(label)}@example.com` }
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(account, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
+  const newTenant = async (playwright: Playwright, label: string) => {
+    const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
+    const account = await signUp(api, inst.base, newAccount(label))
     const me = await json(await api.get("/v1/me"), Me)
 
     return { api, workspaceId: me.workspaceId, account }
@@ -90,7 +89,7 @@ test.describe.serial("the subscription machine", () => {
   })
 
   test("P-M1-1: a Checkout paid just before the account was deleted is cancelled when its webhooks arrive", async ({ playwright, request }) => {
-    const { api, workspaceId, account } = await signUp(playwright, "gone")
+    const { api, workspaceId, account } = await newTenant(playwright, "gone")
     await setStripe(request, { hold: true })
 
     try {
@@ -113,7 +112,7 @@ test.describe.serial("the subscription machine", () => {
   })
 
   test("P-M1-2: a second Checkout is not opened while the first is open or paid and late", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "twice")
+    const { api, workspaceId } = await newTenant(playwright, "twice")
     await setStripe(request, { hold: true })
 
     try {
@@ -139,7 +138,7 @@ test.describe.serial("the subscription machine", () => {
   })
 
   test("a person who picks another plan while a Checkout is open gets a Checkout for that plan, and the same pick gets the open one", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "repick")
+    const { api, workspaceId } = await newTenant(playwright, "repick")
     const open = (choice: { plan: string; interval: string }) => api.post("/v1/billing/checkout", { data: choice }).then((r) => json(r, BillingUrl))
     const starter = await open(STARTER)
     expect((await open(STARTER)).url, "the same plan is the open Checkout").toBe(starter.url)
@@ -154,7 +153,7 @@ test.describe.serial("the subscription machine", () => {
   })
 
   test("P-M1-2: a second subscription for a workspace with a live one is cancelled, and the row stays on the first", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "extra")
+    const { api, workspaceId } = await newTenant(playwright, "extra")
     await startsTrial(api, request)
     const first = (await stripeState(request)).subscriptions.find((s) => s.workspaceId === workspaceId)!
 
@@ -169,7 +168,7 @@ test.describe.serial("the subscription machine", () => {
   })
 
   test("P-M1-4: a subscription cancelled at Stripe with no webhook is read at the daily run, and a fresh row is not", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "reconcile")
+    const { api, workspaceId } = await newTenant(playwright, "reconcile")
     await startsTrial(api, request)
     const sub = (await stripeState(request)).subscriptions.find((s) => s.workspaceId === workspaceId)!
     const reads = () => calls(sub.id).filter((c) => c.startsWith("GET")).length
@@ -246,7 +245,7 @@ test.describe.serial("the subscription machine", () => {
   const deletes = (subscriptionId: string) => calls(subscriptionId).filter((c) => c.startsWith("DELETE"))
 
   test("P-M1-1: two subscriptions for one workspace arriving together leave one, and the other is cancelled", async ({ playwright, request }) => {
-    const rounds = await Promise.all(["race-a", "race-b", "race-c", "race-d"].map((label) => signUp(playwright, label)))
+    const rounds = await Promise.all(["race-a", "race-b", "race-c", "race-d"].map((label) => newTenant(playwright, label)))
     const ids = (workspaceId: string) => ["a", "b"].map((side) => `sub_race_${workspaceId}_${side}`)
 
     const answers = await Promise.all(
@@ -266,7 +265,7 @@ test.describe.serial("the subscription machine", () => {
   })
 
   test("P-M1-2: two Checkout clicks at once open one session", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "clicks")
+    const { api, workspaceId } = await newTenant(playwright, "clicks")
     const [first, second] = await Promise.all([api.post("/v1/billing/checkout", { data: STARTER }), api.post("/v1/billing/checkout", { data: STARTER })])
     const urls = [(await json(first, BillingUrl)).url, (await json(second, BillingUrl)).url]
     const sessions = (await stripeState(request)).sessions.filter((s) => s.workspaceId === workspaceId)
@@ -276,7 +275,7 @@ test.describe.serial("the subscription machine", () => {
   })
 
   test("P-M1-1: a subscription that reaches a workspace deleted while the webhook was mid-way is cancelled", async ({ playwright, request }) => {
-    const { api, workspaceId, account } = await signUp(playwright, "midway")
+    const { api, workspaceId, account } = await newTenant(playwright, "midway")
     await setStripe(request, { hold: true })
 
     try {
@@ -306,7 +305,7 @@ test.describe.serial("the subscription machine", () => {
   })
 
   test("P-M1-4: a cancellation made in the second of a reconcile still applies", async ({ playwright, request }) => {
-    const { api, workspaceId } = await signUp(playwright, "same-second")
+    const { api, workspaceId } = await newTenant(playwright, "same-second")
     await startsTrial(api, request)
     await change(request, workspaceId, { status: "active" })
 
@@ -319,8 +318,8 @@ test.describe.serial("the subscription machine", () => {
   })
 
   test("P-M1-5: the subscription's created event arriving after the refusal cannot bring it back", async ({ playwright, request }) => {
-    const first = await signUp(playwright, "fp-a")
-    const second = await signUp(playwright, "fp-b")
+    const first = await newTenant(playwright, "fp-a")
+    const second = await newTenant(playwright, "fp-b")
     await setStripe(request, { card: "fp_machine_card" })
 
     try {

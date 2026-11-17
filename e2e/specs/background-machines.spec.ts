@@ -19,7 +19,7 @@ import { readFileSync } from "node:fs"
 import { LANDSCAPE_PNG, uploadImage, uploadRaw } from "../fixtures.ts"
 import { maintenance } from "../feed-fixtures.ts"
 import { instance } from "../instance.ts"
-import { armedAlarm, connectFake, createPost, expect, FAKE, fireAlarm, freshUser, json, later, MINUTE, OWNER, parallelIndex, passwordAccount, pause, publication, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState } from "../support.ts"
+import { armedAlarm, connectFake, createPost, expect, FAKE, fireAlarm, freshUser, json, later, MINUTE, parallelIndex, pause, publication, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilState, signUp } from "../support.ts"
 import type { APIRequestContext, Playwright } from "../support.ts"
 
 const DAY = 24 * MINUTE * 60
@@ -154,7 +154,7 @@ const withWorker = async (playwright: Playwright, state: (state: string) => void
 
   try {
     worker = await inst.start({ stage: `e2e-background-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), FAKE_ALARM_RETRY_MS: "300" } })
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
+    await signUp(api, inst.base)
     state(inst.state)
     await body(api)
   } finally {

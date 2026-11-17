@@ -5,7 +5,7 @@
  * - the old password still signs in after a change, or the new one does not
  * - other signed-in devices keep their sessions after a change, or the device that changed it is signed out
  */
-import { expect, test } from "../support.ts"
+import { expect, test, signUp } from "../support.ts"
 import { passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
 const OLD = "first password for change"
@@ -29,7 +29,7 @@ test("a password change needs the current password, signs out other devices, and
   }
 
   const signup = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.40" } })
-  expect((await signup.post("/api/auth/sign-up/email", { data: await passwordAccount({ email, password: OLD, name: "Changer" }, baseURL!) })).status()).toBe(200)
+  await signUp(signup, baseURL!, { email, password: OLD, name: "Changer" })
 
   // A raw new password is refused even with the right current key. Padding to
   // the key's length gets past Better Auth's length check to PostJr's own.
