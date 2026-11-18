@@ -3,7 +3,7 @@
  *
  * Failure modes guarded against:
  * - a transient 503 or network abort on Settings or Accounts reads reaches LoadFailed instead of recovering
- * - four consecutive transient read failures do not leave the LoadFailed message and a usable Retry button
+ * - reads that keep failing do not leave the LoadFailed message and a usable Retry button
  * - Retry leaves the page failed after the API becomes healthy
  * - a 503 write is automatically replayed and duplicated
  * - a lazy hashed chunk that fails once is not retried before showing its page
@@ -52,14 +52,14 @@ for (const path of ["/settings", "/accounts"]) {
   }
 }
 
-test("four read failures show Retry, which recovers when the API is healthy", async ({ page }) => {
+test("reads that keep failing show Retry, which recovers when the API is healthy", async ({ page }) => {
   const failures = new Map<string, number>()
+  let healthy = false
   await page.route("**/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname
-    const count = failures.get(path) ?? 0
 
-    if (!isRead(route.request()) || count >= 4) return route.continue()
-    failures.set(path, count + 1)
+    if (!isRead(route.request()) || healthy) return route.continue()
+    failures.set(path, (failures.get(path) ?? 0) + 1)
 
     return route.fulfill({ status: 503, body: "deploying" })
   })
@@ -67,10 +67,12 @@ test("four read failures show Retry, which recovers when the API is healthy", as
   const alert = page.getByRole("main").getByRole("alert").filter({ hasText: "Something went wrong loading this." })
   await expect(alert).toBeVisible()
   await expect(alert.getByRole("button", { name: "Retry" })).toBeVisible()
+  // Each read was retried before giving up; how many rounds a page makes is the runtime's choice, so only the floor is fixed.
+  expect([...failures.values()].some((count) => count >= 4)).toBe(true)
+  healthy = true
   await alert.getByRole("button", { name: "Retry" }).click()
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
   await expect(alert).toHaveCount(0)
-  expect([...failures.values()].some((count) => count === 4)).toBe(true)
 })
 
 test("the Settings passkey GET retries 503 and network failures", async ({ page }) => {

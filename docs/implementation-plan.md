@@ -50,7 +50,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Networks, in order | Bluesky, Mastodon, Threads, Instagram, TikTok, X. |
 | Skipped networks | LinkedIn, YouTube. Reasons are under "Out of scope". |
 | Agent access | REST API with API keys; the web app, the CLI and the MCP server are clients of that one API (`docs/one-api-many-clients.md`). |
-| Stack | Solid 2 RC, Effect 4, Alchemy 2 beta, all pinned exactly. |
+| Stack | Solid 2, Effect 4, Alchemy 2 beta, all pinned exactly. |
 | UI bar | Clean and usable. Tailwind and native HTML elements, no component library. |
 | Builder | Claude Code sessions, one milestone or less per session. |
 | Timeline | No fixed date. The plan is ordered so each milestone leaves a working product. |
@@ -117,9 +117,9 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 |---|---|---|
 | bun | 1.4.4 | Runtime for scripts and the fake provider |
 | typescript | 7.0.2 | Native compiler; `baseUrl` is removed in 7, use package `exports` |
-| solid-js, @solidjs/web | 2.0.0-rc.21 | `next` tag; stores live in `solid-js`; JSX types come from `@solidjs/web` |
-| @solidjs/vite-plugin | 3.0.0-next.56 | Replaces `vite-plugin-solid` |
-| @solidjs/router | 2.0.0-next.44 | Config routes, plain `<a>` links, `query` with async `createMemo` |
+| solid-js, @solidjs/web | 2.0.1 | Stable since 2.0.0 (2026-11-17); stores live in `solid-js`; JSX types come from `@solidjs/web` |
+| @solidjs/vite-plugin | 3.0.1 | Replaces `vite-plugin-solid` |
+| @solidjs/router | 2.0.0 | Config routes, plain `<a>` links, `query` with async `createMemo` |
 | vite | 8.3.5 | |
 | tailwindcss, @tailwindcss/vite | 4.3.4 | Custom classes use `@utility` |
 | effect | 4.1.2 | HttpApi at `effect/http-api`, HTTP at `effect/http`; Alchemy beta.85 needs 4.1 or later |
@@ -791,7 +791,6 @@ Exit: all five done criteria hold.
 - `alchemy dev` 2.0.0-beta.85 leaves its `workerd` runtime running when stopped, and `workerd` sits in its own process group. `e2e/start-worker.ts` stops the whole process tree; stop a manual `bun run dev` with Ctrl+C and check for a leftover `workerd` if a port stays busy. Re-check on each Alchemy upgrade.
 - The batch size of 4 stays: production queue invocations run 7–59 ms with no `exceededCpu` outcome so far, and Cloudflare tolerates infrequent overruns per isolate. Lower it when Workers Logs shows `exceededCpu` on a queue invocation (item 5 in `docs/handoff.md`).
 
-- Solid 2 is at RC 18 and the router at `2.0.0-next.42`. Pin both. Upgrade when Solid 2.0.0 ships, in its own PR, after the e2e suite passes.
 - Alchemy 2 is a beta with breaking changes between betas. Pin it, keep `alchemy.run.ts` short, and read the changelog before every bump.
 - Better Auth issues 11651 and 10315 can hang Workers isolates. Upgrade when they close and remove `validateSchema: false`.
 - Instagram Standard Access for tester accounts is documented but some features "might not work properly until your app has been granted Advanced Access". Milestone 6 proves feed images and carousels with a real account before calling the milestone done.
