@@ -242,7 +242,7 @@ export const featuresPage = (): Page => ({
 
       <section aria-labelledby="api">
         <h2 id="api">One API for the app, the command line and your agent</h2>
-        <p>The web app, the command line and the MCP server all call the same REST API, so an agent can do what you do. It can check a post against each network's limits before saving it, retry a create safely, wait for a post to publish, and delete a published post from the network where the network allows it. Webhooks tell your tools when a post changes state. <a href="/agents">Connect Claude, Codex or ChatGPT</a>, or read the <a href="/api">API reference</a>.</p>
+        <p>The web app, the command line and the MCP server all call the same REST API, so an agent can do what you do. It can check a post against each network's limits before saving it, retry a create safely, wait for a post to publish, and delete a published post from the network where the network allows it. Webhooks tell your tools when a post changes state. <a href="/agents">Connect Claude, Codex or ChatGPT</a>, use the <a href="/cli">command line</a>, or read the <a href="/api">API reference</a>.</p>
       </section>
 
       <section aria-labelledby="not">

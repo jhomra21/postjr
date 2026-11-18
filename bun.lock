@@ -20,7 +20,7 @@
         "postjr": "./src/main.ts",
       },
       "dependencies": {
-        "@effect/platform-bun": "catalog:",
+        "@effect/platform-node": "catalog:",
         "@postjr/client": "workspace:*",
         "@postjr/domain": "workspace:*",
         "effect": "catalog:",

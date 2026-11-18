@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { BunRuntime, BunServices } from "@effect/platform-bun"
+import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { type Client, makeClient, toProblem } from "@postjr/client"
 import { OAuthNetwork, Post, type ScheduleInput } from "@postjr/domain/api"
 import { Intervals, METRICS_REFRESH_WORDS, PlanIds } from "@postjr/domain/billing"
@@ -9,13 +9,14 @@ import { Array as Arr, Data, Effect, Option, Predicate, Schema } from "effect"
 import { Argument, CliError, CliOutput, Command, Flag } from "effect/cli"
 import { readFileSync, writeFileSync } from "node:fs"
 import { extname } from "node:path"
-import { readConfig, writeConfig } from "./config.ts"
+import { DEFAULT_URL, readConfig, writeConfig } from "./config.ts"
 
 /**
  * postjr: the PostJr API from a terminal. Every command is one call through
  * @postjr/client, so it sends what the web app and the MCP tools send.
  * Output is JSON on stdout; a failure, a mistyped command included, prints its
- * problem as JSON on stderr and exits 1. Only --help and --version print text. Configure it with `postjr login`, or JPOST_URL and JPOST_API_KEY.
+ * problem as JSON on stderr and exits 1. Only --help and --version print text. Configure it with `postjr login`, or POSTJR_API_KEY (with POSTJR_URL for another instance).
+ * It runs on Node as well as Bun (npm publishes it as `postjr`, see ../npm), so nothing here may use a Bun global.
  * API keys are made in the web app's Settings (the API refuses a key that
  * manages keys).
  */
@@ -58,7 +59,14 @@ const at = Flag.String("at").pipe(Flag.optional, Flag.withDescription("When to p
 const opt = <A>(o: Option.Option<A>) => Option.getOrUndefined(o)
 
 /** The whole of stdin, trimmed: how secrets reach the CLI without a flag. */
-const stdin = Effect.promise(async () => (await Bun.stdin.text()).trim())
+const stdin = Effect.promise(async () => {
+  let text = ""
+  process.stdin.setEncoding("utf8")
+
+  for await (const chunk of process.stdin) text += chunk
+
+  return text.trim()
+})
 
 /**
  * A secret typed at a terminal, never echoed. The prompt goes to stderr, so
@@ -183,7 +191,7 @@ const billing = Command.make("billing").pipe(
 
 const login = Command.make(
   "login",
-  { url: Flag.String("url").pipe(Flag.withDescription("The instance, such as https://postjr.example.workers.dev")) },
+  { url: Flag.String("url").pipe(Flag.withDefault(DEFAULT_URL), Flag.withDescription(`Another instance, such as https://postjr.example.workers.dev (default ${DEFAULT_URL})`)) },
   ({ url }) =>
     Effect.gen(function* () {
       const apiKey = yield* secret("API key (made in Settings)")
@@ -622,6 +630,6 @@ const usage = (error: CliError.ShowHelp) =>
 postjr.pipe(
   Command.run({ version: "0.1.0", renderErrors: false }),
   Effect.catch((cause) => (cause instanceof CliError.ShowHelp ? usage(cause) : failed(cause))),
-  Effect.provide([BunServices.layer, CliOutput.layerPresenter(presenter)]),
-  BunRuntime.runMain,
+  Effect.provide([NodeServices.layer, CliOutput.layerPresenter(presenter)]),
+  NodeRuntime.runMain,
 )

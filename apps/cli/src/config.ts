@@ -3,6 +3,9 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "n
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 
+/** The hosted service, where `postjr login` and POSTJR_API_KEY go unless told otherwise. */
+export const DEFAULT_URL = "https://app.postjr.com"
+
 /** Where the CLI finds its instance and API key. */
 export interface Config {
   readonly url: string
@@ -35,27 +38,34 @@ const readFile = (): Partial<Config> | string | undefined => {
     return `${path} could not be read: ${Predicate.isError(cause) ? cause.message : String(cause)}`
   }
 
-  return Option.getOrElse(Schema.decodeOption(SavedConfig)(text), () => `${path} is not a PostJr config: run \`postjr login --url <url>\` to write it again.`)
+  return Option.getOrElse(Schema.decodeOption(SavedConfig)(text), () => `${path} is not a PostJr config: run \`postjr login\` to write it again.`)
 }
 
 /**
- * The instance and key to call, or why there are none. JPOST_URL and
- * JPOST_API_KEY take precedence over the file, but a saved key goes only to
- * its saved URL: JPOST_URL alone would send that key to another host. A key
- * never comes from a flag: process lists show flags.
+ * The instance and key to call, or why there are none. POSTJR_URL and
+ * POSTJR_API_KEY (JPOST_* from before the rename work too) take precedence
+ * over the file, but a saved key goes only to its saved URL: a URL variable
+ * alone would send that key to another host. A key with no URL anywhere goes
+ * to the hosted service. A key never comes from a flag: process lists show flags.
  */
 export const readConfig = (): Config | string => {
-  const { JPOST_URL: url, JPOST_API_KEY: apiKey } = process.env
+  const url = process.env.POSTJR_URL || process.env.JPOST_URL
+  const apiKey = process.env.POSTJR_API_KEY || process.env.JPOST_API_KEY
 
   if (url && apiKey) return { url, apiKey }
 
-  if (url) return "JPOST_URL needs JPOST_API_KEY: a saved key is only sent to the instance it was saved with."
+  if (url) {
+    const prefix = process.env.POSTJR_URL ? "POSTJR" : "JPOST"
+
+    return `${prefix}_URL needs ${prefix}_API_KEY: a saved key is only sent to the instance it was saved with.`
+  }
+
   const file = readFile()
 
   if (Predicate.isString(file)) return file
   const saved = file?.url && file.apiKey ? { url: file.url, apiKey: file.apiKey } : undefined
 
-  if (!saved) return "No PostJr configured: run `postjr login --url <url>`, or set JPOST_URL and JPOST_API_KEY."
+  if (!saved) return apiKey ? { url: DEFAULT_URL, apiKey } : "No PostJr configured: run `postjr login`, or set POSTJR_API_KEY."
 
   return apiKey ? { url: saved.url, apiKey } : saved
 }

@@ -2,6 +2,7 @@ import { agentsPage } from "./agents-page.ts"
 import { apiPage } from "./api-pages.ts"
 import { mcpSchedulersPage, postizVsPostBridgePage } from "./compare-mcp-pages.ts"
 import { alternativesPage, bufferPage, postBridgePage, postizPage } from "./compare-pages.ts"
+import { cliPage } from "./cli-page.ts"
 import { dataDeletionPage, privacyPage, termsPage } from "./legal-pages.ts"
 import { autoReplyGuide, releasesGuide } from "./guide-pages.ts"
 import { featuresPage, homePage, pricingPage } from "./main-pages.ts"
@@ -20,6 +21,7 @@ export const pages = (): ReadonlyArray<Page> => [
   agentsPage(),
   ...MCP_PAGE_IDS.map(mcpPage),
   apiPage(),
+  cliPage(),
   ...NETWORK_PAGES.map((n) => networkPage(n.id)),
   counterPage(),
   mastodonLimitsPage(),

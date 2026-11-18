@@ -10,3 +10,5 @@ e2e/.state*/
 e2e/report*
 docs/design/hill-climb/references/*/
 apps/site/dist
+apps/cli/npm/postjr.js
+apps/cli/npm/*.tgz

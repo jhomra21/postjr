@@ -29,7 +29,8 @@
           "effect/http",
           "effect/http-api",
           "effect/cli",
-          "@effect/platform-bun"
+          "@effect/platform-bun",
+          "@effect/platform-node"
         ]
       }
     ]

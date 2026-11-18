@@ -3,8 +3,11 @@
   "private": true,
   "type": "module",
   "bin": { "postjr": "./src/main.ts" },
+  "scripts": {
+    "pack:npm": "bun build.ts"
+  },
   "dependencies": {
-    "@effect/platform-bun": "catalog:",
+    "@effect/platform-node": "catalog:",
     "@postjr/client": "workspace:*",
     "@postjr/domain": "workspace:*",
     "effect": "catalog:"

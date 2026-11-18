@@ -1,0 +1,13 @@
+{
+  "name": "postjr",
+  "version": "0.1.0",
+  "description": "Schedule and publish social posts from the command line with PostJr. JSON output for scripts and AI agents.",
+  "keywords": ["postjr", "cli", "social-media", "scheduling", "scheduler", "api", "agents", "automation"],
+  "homepage": "https://postjr.com/cli",
+  "license": "UNLICENSED",
+  "type": "module",
+  "bin": { "postjr": "postjr.js" },
+  "files": ["postjr.js", "README.md"],
+  "engines": { "node": ">=20" },
+  "publishConfig": { "access": "public" }
+}

@@ -132,7 +132,7 @@ export const apiPage = (): Page => {
     nodes: [{ "@type": "WebAPI", name: "PostJr REST API", url: `${APP}/v1`, documentation: `${ORIGIN}/api`, description: "REST API for scheduling and publishing social posts, described by an OpenAPI document.", provider: { "@id": `${ORIGIN}/#org` } }],
     body: `<h1>PostJr API reference</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">PostJr's web app, command line and MCP server all call this one REST API. It describes itself in an OpenAPI document, and this page is built from that document.</p>
+      <p class="lede">PostJr's web app, <a href="/cli">command line</a> and MCP server all call this one REST API. It describes itself in an OpenAPI document, and this page is built from that document.</p>
 
       <section aria-labelledby="start">
         <h2 id="start">Start here</h2>
