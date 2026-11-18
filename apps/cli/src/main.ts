@@ -628,7 +628,7 @@ const usage = (error: CliError.ShowHelp) =>
   )
 
 postjr.pipe(
-  Command.run({ version: "0.1.0", renderErrors: false }),
+  Command.run({ version: "0.1.1", renderErrors: false }),
   Effect.catch((cause) => (cause instanceof CliError.ShowHelp ? usage(cause) : failed(cause))),
   Effect.provide([NodeServices.layer, CliOutput.layerPresenter(presenter)]),
   NodeRuntime.runMain,
