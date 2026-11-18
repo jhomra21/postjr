@@ -1,0 +1,98 @@
+name: publish-cli
+
+# Publishes apps/cli/npm as the npm package `postjr` through npm trusted publishing (OIDC): no token is stored
+# anywhere. It runs when apps/cli/npm/package.json changes and publishes only a version npm does not have yet,
+# so a rerun or an unrelated edit to that file publishes nothing.
+
+on:
+  push:
+    branches:
+      - main
+      - claude/keen-noether-1lmham
+    paths:
+      - apps/cli/npm/package.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-cli
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Use an npm version with trusted publishing support
+        run: npm install --global 'npm@^11.15.0'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Release gate
+        run: bun run check
+
+      - name: Build the package
+        run: bun run --cwd apps/cli pack:npm
+
+      - name: Resolve the version
+        id: release
+        shell: bash
+        working-directory: apps/cli/npm
+        run: |
+          set -euo pipefail
+          NAME="$(node -p "require('./package.json').name")"
+          VERSION="$(node -p "require('./package.json').version")"
+          if [[ "$NAME" != "postjr" ]]; then
+            echo "Expected package name postjr, got $NAME" >&2
+            exit 1
+          fi
+          if [[ "$(node postjr.js --version)" != "postjr v$VERSION" ]]; then
+            echo "The built file does not report version $VERSION" >&2
+            exit 1
+          fi
+          if npm view "postjr@$VERSION" version --prefer-online >/dev/null 2>&1; then
+            echo "needs_publish=false" >> "$GITHUB_OUTPUT"
+            echo "postjr@$VERSION is already on npm; nothing to publish."
+          else
+            echo "needs_publish=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Publish with trusted publishing
+        if: steps.release.outputs.needs_publish == 'true'
+        working-directory: apps/cli/npm
+        run: npm publish --access public
+
+      - name: Verify the publication
+        if: steps.release.outputs.needs_publish == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..60}; do
+            if [[ "$(npm view "postjr@$VERSION" version --prefer-online 2>/dev/null || true)" == "$VERSION" ]]; then
+              echo "Verified postjr@$VERSION on npm."
+              exit 0
+            fi
+            echo "Waiting for npm ($attempt/60)..."
+            sleep 10
+          done
+          echo "npm did not show postjr@$VERSION in time." >&2
+          exit 1
