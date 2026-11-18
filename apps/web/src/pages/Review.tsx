@@ -482,6 +482,10 @@ export const ReviewPage = (props: { token: string }) => {
       <Errored fallback={(error) => <><Brand /><Unavailable error={error()} /></>}>
         <Loading fallback={<><Brand /><Skeleton class="h-96 w-full" /></>}><Content token={props.token} /></Loading>
       </Errored>
+      {/* Every review page credits PostJr, as other schedulers' share pages do; the no-referrer meta keeps the link's secret out of the visit. */}
+      <footer class="t-meta pt-4 text-center text-muted-foreground" data-testid="review-credit">
+        <a class="link" href="https://postjr.com/" target="_blank" rel="noopener">Scheduled with PostJr</a>
+      </footer>
     </main>
   )
 }

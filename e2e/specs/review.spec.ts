@@ -750,6 +750,9 @@ test("F16 the page at 1440 shows each network's preview, handles a changed post 
   // Read-only: the text cannot be edited and there is no Reset.
   await expect(preview.getByRole("textbox")).toHaveAttribute("readonly", "")
   await expect(preview.getByRole("button", { name: /Reset/ })).toHaveCount(0)
+  // Every review page credits PostJr with a link to the site, and the page sends no Referer, so the link's secret stays here.
+  await expect(wide.page.getByTestId("review-credit").getByRole("link", { name: "Scheduled with PostJr" })).toHaveAttribute("href", "https://postjr.com/")
+  await expect(wide.page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer")
   await designShot(wide.page, "review", "public-page-1440.png", true)
 
   // The post changes under the reviewer: the decision is refused, the page now shows what changed, and says why.
@@ -767,6 +770,7 @@ test("F16 the page at 1440 shows each network's preview, handles a changed post 
   await wide.page.goto(`/review/jpr_${"q".repeat(43)}`)
   await expect(wide.page.getByTestId("review-unavailable")).toHaveAttribute("data-status", "404")
   await expect(wide.page.getByText("Ask the person who sent it for a new link.")).toBeVisible()
+  await expect(wide.page.getByTestId("review-credit")).toBeVisible()
   await expect(owner.locator("body")).toBeVisible()
   expect(token).toBeTruthy()
   await wide.context.close()
