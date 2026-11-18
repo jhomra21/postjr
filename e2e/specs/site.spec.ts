@@ -97,7 +97,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(page.locator("main")).toContainText("$0 today")
       await expect(page.locator("main")).toContainText(`from ${usd(PLANS.starter.monthlyCents)} a month`)
       await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "Discord", "Telegram", "Slack"])
-      await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["TikTok", "Threads", "Instagram", "YouTube Shorts", "Pinterest", "Reddit", "Facebook", "Coming soon"])
+      await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["TikTok", "Threads", "Instagram", "YouTube Shorts", "Pinterest", "Reddit", "Coming soon"])
 
       // The FAQ is closed, so read the answer's text, not what is visible.
       const answer = (await page.locator("details", { hasText: "Which networks does PostJr publish to?" }).locator("p").textContent()) ?? ""
@@ -113,7 +113,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       // Google's brand review reads the page for what the app is for and what a Google sign-in is used for.
       const about = page.locator("main")
       await expect(about).toContainText("PostJr schedules and publishes your own posts to your social accounts")
-      await expect(about).toContainText("Fill it from your agent or the API")
+      await expect(about).toContainText("Your agent uses the same API you do")
       await expect(about).toContainText("Signing in with Google or GitHub is only used to create and sign in to your PostJr account")
       await expect(about).toContainText("no access to your Gmail, Drive or contacts")
 
@@ -174,7 +174,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
 
       // The agents page: what an agent needs to connect.
       await page.goto(`${origin}/agents`)
-      await expect(page.getByRole("heading", { level: 1 })).toContainText("Connect your AI agent")
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Schedule social posts from Claude, ChatGPT or Codex")
       await expect(page.getByRole("link", { name: "Start for $0" }).first()).toHaveAttribute("href", `${APP}/`)
       const doc = page.locator("main")
       await expect(doc).toContainText("https://app.postjr.com/mcp")

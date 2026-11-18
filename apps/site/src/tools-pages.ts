@@ -23,7 +23,7 @@ const row = (id: (typeof NETWORK_PAGES)[number]["id"], name: string, path: strin
 
 export const counterPage = (): Page => ({
   path: "/tools/character-counter",
-  title: "Social Media Character Counter for Every Network | PostJr",
+  title: `Social Media Character Counter for ${NETWORK_PAGES.length} Networks | PostJr`,
   description: "Paste a post and see its length on X, Bluesky, Mastodon, Threads, Instagram, LinkedIn and TikTok at once, counted the way each network counts. Free, in your browser.",
   main: "doc",
   crumbs: [],
@@ -46,7 +46,7 @@ export const counterPage = (): Page => ({
   ],
   body: `<h1>Social media character counter</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">Paste or type a post. See how long it is on every network PostJr supports, counted the way each network counts: links, emoji, mentions and all.</p>
+      <p class="lede">Paste or type a post. See how long it is on all ${NETWORK_PAGES.length} networks listed here, counted the way each network counts: links, emoji, mentions and all.</p>
       <noscript><p class="note">The counter needs JavaScript. The limits are listed beside each network.</p></noscript>
 
       <label class="count-label" for="draft">Your post</label>
@@ -56,7 +56,63 @@ export const counterPage = (): Page => ({
       <ul class="count-list">
           ${NETWORK_PAGES.map((n) => row(n.id, n.name, n.path)).join("\n          ")}
       </ul>
-      <p class="price">Mastodon uses its default limit here. Instagram and TikTok also need an image or a video, which this tool does not check. PostJr checks that when you save the post.</p>
+      <p class="price">Mastodon uses its default limit here; <a href="/tools/mastodon-server-limits">look up your own server's limit</a>. Instagram and TikTok also need an image or a video, which this tool does not check. PostJr checks that when you save the post.</p>
+      <p class="doc-cta"><a class="button" href="${APP}/">Schedule it with PostJr</a></p>
+      <p class="price">${PRICE_TEXT}</p>`,
+})
+
+const LIMITS_FAQ: Faq = [
+  ["How does the tool find a server's limits?", "Your browser asks the server you type for its public instance document, at /api/v2/instance and, if that fails, /api/v1/instance, and shows the limits in it. The request goes from your browser to that server, and nothing goes through PostJr."],
+  ["Why is a server's limit not 500?", "500 characters is Mastodon's default. A server's admin can change it, and some servers raise it. The lookup shows what the server reports, and marks a value that is Mastodon's default."],
+  ["Why does the tool say it could not read a server?", "The server has to let other websites read its public data (CORS). Mastodon allows this by default, but a server can turn it off, be down, or run software that does not offer the endpoint. The server's own About page lists the same limits."],
+  ["Does it work for Pleroma, Akkoma or GoToSocial?", "It reads Mastodon's instance document and shows what a server reports, so a server that offers the same document may answer. PostJr does not promise to post to Mastodon-compatible software."],
+  ["Does PostJr use these limits?", "Yes. When you connect a Mastodon account, PostJr reads the same document and checks each post against that server's limits before it is saved."],
+  ["Does the server see my address?", "Yes. The request goes from your browser to the server you typed, as any visit would. PostJr receives nothing."],
+]
+
+export const mastodonLimitsPage = (): Page => ({
+  path: "/tools/mastodon-server-limits",
+  title: "Mastodon Server Character Limit Lookup | PostJr",
+  description: "Type a Mastodon server and see its post length limit, media count and file sizes, read from the server's own public instance data. Free, in your browser.",
+  main: "doc",
+  crumbs: [],
+  card: ["Mastodon server limits", "Type a server. See its real post length."],
+  scripts: ["tools/mastodon-limits.js"],
+  faq: LIMITS_FAQ,
+  imageAlt: "PostJr's Mastodon server limits lookup",
+  nodes: [
+    {
+      "@type": "WebApplication",
+      name: "PostJr Mastodon server limits lookup",
+      url: "https://postjr.com/tools/mastodon-server-limits",
+      applicationCategory: "UtilitiesApplication",
+      operatingSystem: "Any",
+      browserRequirements: "Requires JavaScript",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      publisher: { "@id": "https://postjr.com/#org" },
+    },
+  ],
+  body: `<h1>Mastodon server limits lookup</h1>
+      <div class="wave" aria-hidden="true"></div>
+      <p class="lede">Most post counters assume 500 characters. Each Mastodon server sets its own. Type a server to see its post length, how many images or videos a post takes, and its file size limits.</p>
+      <noscript><p class="note">The lookup needs JavaScript. A server's About page lists its limits too.</p></noscript>
+
+      <form id="lookup" novalidate>
+        <label class="count-label" for="server">Mastodon server</label>
+        <input id="server" class="count-input" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="example.social" />
+        <p><button class="button" type="submit">Look up limits</button></p>
+      </form>
+      <p class="price" id="status" role="status"></p>
+
+      <div id="result" class="table-wrap" hidden>
+        <table>
+          <caption class="sr-only">Limits the server reports</caption>
+          <thead><tr><th scope="col">What</th><th scope="col">Limit</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <p>PostJr reads the same document when you connect a Mastodon account, and checks every post against it. See <a href="/schedule-mastodon-posts">scheduling Mastodon posts</a>, <a href="/mcp/mastodon">the Mastodon MCP page</a> for agents, or count a draft on every network with the <a href="/tools/character-counter">character counter</a>.</p>
       <p class="doc-cta"><a class="button" href="${APP}/">Schedule it with PostJr</a></p>
       <p class="price">${PRICE_TEXT}</p>`,
 })

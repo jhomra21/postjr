@@ -1,53 +1,53 @@
 import { esc } from "./layout.ts"
-import { liveNetworkNames, soonNetworkNames } from "./network-pages.ts"
-import { APP, CHECKED, CHECKED_LONG, SUPPORT, type Faq, type Page } from "./page.ts"
+import { liveNetworkNames, NO_FACEBOOK, soonNetworkNames } from "./network-pages.ts"
+import { APP, CHECKED, CHECKED_LONG, MCP_CHECKED_LONG, SUPPORT, type Faq, type Page } from "./page.ts"
 import { PLANS, TRIAL_DAYS } from "@postjr/domain/billing"
 import { PLAN_PRICES, PLANS_SENTENCE, PRICE, PRICE_TEXT } from "./plans.ts"
 
 type Row = readonly [feature: string, postjr: string, other: string]
 
-type Source = readonly [label: string, href: string]
+export type Source = readonly [label: string, href: string]
 
 const table = (caption: string, otherName: string, rows: ReadonlyArray<Row>) =>
   `<div class="table-wrap"><table><caption class="sr-only">${esc(caption)}</caption><thead><tr><th scope="col">&nbsp;</th><th scope="col">PostJr</th><th scope="col">${esc(otherName)}</th></tr></thead><tbody>${rows
     .map(([feature, a, b]) => `<tr><th scope="row">${esc(feature)}</th><td>${esc(a)}</td><td>${esc(b)}</td></tr>`)
     .join("")}</tbody></table></div>`
 
-const sources = (list: ReadonlyArray<Source>) =>
+export const sources = (list: ReadonlyArray<Source>) =>
   `<ul>${list.map(([label, href]) => `<li><a href="${href}" rel="noopener">${esc(label)}</a></li>`).join("")}</ul>`
 
 const disclosure = `<p class="note">We make PostJr, so read this with that in mind. Every figure for another product comes from the public page linked under Sources, which we read on ${CHECKED_LONG}. Prices change. If something here is out of date, write to <a href="mailto:${SUPPORT}">${SUPPORT}</a> and we will fix it.</p>`
 
-const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
+export const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
       <p class="price">${PRICE_TEXT}</p>`
 
 const POSTJR_FACTS: ReadonlyArray<string> = [
   `PostJr has three plans: ${PLANS_SENTENCE} Every plan has a ${TRIAL_DAYS}-day free trial. A card is required, and it is charged on day ${TRIAL_DAYS}.`,
-  `PostJr publishes to ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr.`,
+  `PostJr publishes to ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr. ${NO_FACEBOOK}`,
   "PostJr reads post numbers and follower counts on X, Bluesky and Mastodon, and nothing from LinkedIn yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
 ]
 
 const NUMBERS_CELL = "Post numbers and follower counts on X, Bluesky and Mastodon only. Nothing from LinkedIn yet"
 
 /** PostJr's "Networks" cell in every comparison table. */
-const NETWORKS_CELL = `${liveNetworkNames({ linkedin: "LinkedIn profiles" })}. ${soonNetworkNames()} coming soon`
+const NETWORKS_CELL = `${liveNetworkNames({ linkedin: "LinkedIn profiles" })}. ${soonNetworkNames()} coming soon. No Facebook`
 
-const link = (path: string, label: string) => `<a href="${path}">${esc(label)}</a>`
+export const link = (path: string, label: string) => `<a href="${path}">${esc(label)}</a>`
 
-const BUFFER_SOURCES: ReadonlyArray<Source> = [
+export const BUFFER_SOURCES: ReadonlyArray<Source> = [
   ["Buffer pricing and feature table", "https://buffer.com/pricing"],
   ["Buffer's machine-readable pricing", "https://buffer.com/pricing.md"],
   ["Buffer MCP server", "https://buffer.com/mcp"],
 ]
 
-const POSTIZ_SOURCES: ReadonlyArray<Source> = [
+export const POSTIZ_SOURCES: ReadonlyArray<Source> = [
   ["Postiz pricing", "https://postiz.com/pricing"],
   ["Postiz MCP server", "https://postiz.com/mcp"],
   ["Postiz documentation", "https://docs.postiz.com/"],
   ["Postiz source code (AGPL-3.0)", "https://github.com/gitroomhq/postiz-app"],
 ]
 
-const POST_BRIDGE_SOURCES: ReadonlyArray<Source> = [
+export const POST_BRIDGE_SOURCES: ReadonlyArray<Source> = [
   ["Post Bridge pricing", "https://www.post-bridge.com/pricing"],
   ["Post Bridge MCP", "https://www.post-bridge.com/mcp"],
   ["Post Bridge's own Postiz comparison", "https://www.post-bridge.com/postiz-alternative"],
@@ -70,7 +70,7 @@ const BUFFER_ROWS: ReadonlyArray<Row> = [
 const BUFFER_FAQ: Faq = [
   ["Is PostJr cheaper than Buffer?", `It depends on how many accounts you connect. Buffer's Essentials plan is $5 a month per channel when billed yearly, so up to five channels cost less than PostJr Starter's ${PRICE.starter} a month. At six channels the two cost about the same, and Buffer's price per channel falls once you pass ten. PostJr's price is set by plan: ${PRICE.pro} a month covers ${PLANS.pro.accounts} accounts and ${PRICE.agency} covers ${PLANS.agency.accounts}. PostJr can be paid monthly or yearly.`],
   ["Does PostJr have a free plan like Buffer?", `No. PostJr has a ${TRIAL_DAYS}-day free trial with a card required. Buffer has a free plan for 3 channels.`],
-  ["Which should I pick to schedule posts from an AI agent?", "Both have an MCP server. PostJr is built around one API that the app, the command line and agents all use, and its agent setup is on the AI agents page. Buffer's agent integrations are listed on its site."],
+  ["Which should I pick to schedule posts from an AI agent?", `Both have an MCP server. Buffer's MCP page lists drafting posts, scheduling them, checking the queue, saving ideas and reviewing past posts. PostJr's agent can also check a post against each network's limits before saving it, wait for a post to publish and report the result, and delete a published post from the network. Buffer's page does not list those three. Read Buffer's page as of ${MCP_CHECKED_LONG}.`],
 ]
 
 const POSTIZ_ROWS: ReadonlyArray<Row> = [
@@ -79,7 +79,7 @@ const POSTIZ_ROWS: ReadonlyArray<Row> = [
   ["Networks", NETWORKS_CELL, "More than 30 channels, including Facebook, YouTube, Pinterest, Reddit, Discord and Telegram, by Postiz's count"],
   ["Open source", "No. PostJr is a hosted service", "Yes, AGPL-3.0. You can self-host it"],
   ["Posts per month", "No limit set by the plan", "Unlimited on every plan"],
-  ["API, webhooks and MCP", "REST API, webhooks and an MCP server on every plan", "API, webhooks, MCP server and a command-line tool on every plan"],
+  ["API, webhooks and MCP", "REST API, webhooks, an MCP server and a command-line tool on every plan", "API, webhooks, MCP server and a command-line tool on every plan"],
   ["Recurring posts and threads", "Yes", "Yes (repeated posts and scheduled comments or threads)"],
   ["Team members", "One owner per workspace", "Not on Standard. Unlimited on Team and above"],
   ["Analytics", NUMBERS_CELL, "Yes, on every plan"],
@@ -88,7 +88,7 @@ const POSTIZ_ROWS: ReadonlyArray<Row> = [
 ]
 
 const POSTIZ_FAQ: Faq = [
-  ["Is Postiz or PostJr better for me?", "If you want the most networks, built-in AI tools, analytics beyond X, Bluesky and Mastodon, or the option to self-host, Postiz does more. If you want a smaller tool with three plans, a calendar and an API that agents use, PostJr is simpler. Both have a 7-day trial."],
+  ["Is Postiz or PostJr better for me?", "If you want the most networks, built-in AI tools, analytics beyond X, Bluesky and Mastodon, or the option to self-host, Postiz does more. If you post mostly to X, Bluesky, Mastodon and LinkedIn and want every post checked against each network's limits before it is saved, PostJr fits. Both have a 7-day trial."],
   ["Are PostJr and Postiz priced the same?", "Close. Both start at $29 a month: PostJr Starter includes 6 accounts and Postiz Standard 5 channels. Both charge $49 for 30 and $99 for 100. Postiz also has a $39 plan for 10 channels, which PostJr does not. Postiz Standard has no team members, and Postiz's higher plans add AI allowances."],
   ["Can I self-host PostJr?", "PostJr is sold as a hosted service at app.postjr.com. Postiz is open source and can be self-hosted."],
 ]
@@ -122,6 +122,9 @@ const page = (
   list: ReadonlyArray<Source>,
   faq: Faq,
   home: string,
+  quick: readonly [string, string],
+  heading = `PostJr vs ${other}`,
+  more = "",
 ): Page => ({
   path,
   title,
@@ -131,9 +134,10 @@ const page = (
   card: [`PostJr vs ${other}`, `Prices and features, checked ${CHECKED}.`],
   faq,
   imageAlt: `PostJr compared with ${other}`,
-  body: `<h1>PostJr vs ${esc(other)}</h1>
+  body: `<h1>${esc(heading)}</h1>
       <div class="wave" aria-hidden="true"></div>
       <p class="lede">${esc(home)}</p>
+      <p><strong>${esc(other)} fits if</strong> ${esc(quick[0])} <strong>PostJr fits if</strong> ${esc(quick[1])}</p>
       ${disclosure}
       <section aria-labelledby="table">
         <h2 id="table">Side by side, as of ${CHECKED_LONG}</h2>
@@ -145,7 +149,7 @@ const page = (
         <p><strong>Choose PostJr if</strong> ${esc(verdict[1])}</p>
         <p>What PostJr has today, in short:</p>
         <ul>${POSTJR_FACTS.map((fact) => `<li>${esc(fact)}</li>`).join("")}</ul>
-        <p>See the other comparisons on the ${link("/alternatives", "alternatives page")}, or read about ${link("/pricing", "PostJr's pricing")} and ${link("/features", "features")}.</p>
+        <p>See the other comparisons on the ${link("/alternatives", "alternatives page")}${more}, or read about ${link("/pricing", "PostJr's pricing")} and ${link("/features", "features")}.</p>
       </section>
       ${cta}
       <section aria-labelledby="sources">
@@ -159,40 +163,46 @@ export const bufferPage = () =>
   page(
     "/vs/buffer",
     "Buffer",
-    "PostJr vs Buffer: Prices and Features Compared (2026)",
-    `PostJr vs Buffer, side by side: per-channel pricing against plans from ${PRICE.starter}, networks, approvals, analytics, API and MCP. Checked ${CHECKED_LONG}, with sources.`,
+    "Buffer Alternative With API and MCP on Every Plan (2026)",
+    `Looking for a Buffer alternative? PostJr vs Buffer: per-channel pricing against plans from ${PRICE.starter}, networks, approvals, API and MCP. Checked ${CHECKED_LONG}.`,
     BUFFER_ROWS,
     [
       "you want a free plan, analytics beyond X, Bluesky and Mastodon, a comment inbox, or Facebook, Instagram, YouTube or Pinterest today, or you need team approvals. Buffer also costs less when you connect fewer than six channels.",
-      "you connect six or more accounts on X, Bluesky, Mastodon or LinkedIn, want a price set by plan, not by channel, and want the same API for the app, the command line and your AI agent.",
+      "you connect six or more accounts on X, Bluesky, Mastodon, LinkedIn, Discord, Telegram or Slack (Buffer lists none of the last three), want a price set by plan, not by channel, and want the same API for the app, the command line and your AI agent.",
     ],
     BUFFER_SOURCES,
     BUFFER_FAQ,
     "Buffer is the best-known scheduler and charges per channel. PostJr charges by plan, for a set number of accounts. This page puts the facts next to each other so you can decide.",
+    ["you want a free plan, a comment inbox, or Instagram, Facebook, YouTube or Pinterest today.", "you post to X, Bluesky, Mastodon, LinkedIn, Discord, Telegram or Slack, or want your agent to check posts before it saves them."],
+    undefined,
+    ` and ${link("/compare/mcp-schedulers", "MCP schedulers compared")}`,
   )
 
 export const postizPage = () =>
   page(
     "/vs/postiz",
     "Postiz",
-    "PostJr vs Postiz: Prices and Features Compared (2026)",
-    "PostJr vs Postiz, side by side: price, networks, open source, API, MCP, analytics and AI tools. Checked 14 November 2026, with sources.",
+    "Postiz Alternative: PostJr vs Postiz Compared (2026)",
+    "Looking for a Postiz alternative? PostJr vs Postiz: price, networks, open source, API, MCP, analytics and AI tools. Checked 14 November 2026, with sources.",
     POSTIZ_ROWS,
     [
       "you want the widest choice of networks, built-in AI tools, analytics beyond X, Bluesky and Mastodon, team members or the option to run it yourself. Postiz is open source and does more than PostJr today.",
-      "you want a smaller tool with three plans, a calendar that shows each network's version of a post, and an API that checks a post before saving it.",
+      `you post mostly to X, Bluesky, Mastodon and LinkedIn, want every post checked against each network's limits before it is saved, by you or by your agent, and want to delete a published post from the network without leaving the calendar. PostJr does less than Postiz, and at ${PLANS.pro.accounts} and ${PLANS.agency.accounts} accounts it costs the same.`,
     ],
     POSTIZ_SOURCES,
     POSTIZ_FAQ,
-    "Postiz is the open-source scheduler with the longest feature list. PostJr is smaller and has three plans. This page puts the facts next to each other so you can decide.",
+    "Postiz is the open-source scheduler with the longest feature list. PostJr does less, and checks every post against each network's limits before it is saved. This page puts the facts next to each other so you can decide.",
+    ["you want more networks, built-in AI tools or to run the software yourself.", "you post mostly to X, Bluesky, Mastodon and LinkedIn and want every post checked before it is saved."],
+    "PostJr vs Postiz: a hosted Postiz alternative",
+    ` and ${link("/compare/postiz-vs-post-bridge", "Postiz vs Post Bridge")}`,
   )
 
 export const postBridgePage = () =>
   page(
     "/vs/post-bridge",
     "Post Bridge",
-    "PostJr vs Post Bridge: Prices and Features Compared (2026)",
-    "PostJr vs Post Bridge, side by side: price per account, networks, approvals, analytics, API and MCP. Checked 14 November 2026, with sources.",
+    "Post Bridge Alternative: PostJr vs Post Bridge (2026)",
+    "Looking for a Post Bridge alternative? PostJr vs Post Bridge: price per account, networks, approvals, analytics, API and MCP. Checked 14 November 2026, with sources.",
     POST_BRIDGE_ROWS,
     [
       "you post to many accounts, need YouTube, Pinterest, Facebook or Instagram today, or want to schedule video in bulk. Post Bridge includes 15 accounts for $39.",
@@ -201,6 +211,9 @@ export const postBridgePage = () =>
     POST_BRIDGE_SOURCES,
     POST_BRIDGE_FAQ,
     "Post Bridge is a scheduler aimed at one person posting everywhere, priced by plan. PostJr is priced by plan too. This page puts the facts next to each other so you can decide.",
+    ["you post on video networks or need Instagram, YouTube, TikTok, Pinterest or Facebook today.", "you want Mastodon, Discord, Telegram or Slack, a review link for clients, or every post checked before it is saved."],
+    undefined,
+    ` and ${link("/compare/postiz-vs-post-bridge", "Postiz vs Post Bridge")}`,
   )
 
 const ALT_ROWS: ReadonlyArray<readonly [string, string, string, string, string]> = [
@@ -215,7 +228,7 @@ const ALT_ROWS: ReadonlyArray<readonly [string, string, string, string, string]>
 
 export const alternativesPage = (): Page => ({
   path: "/alternatives",
-  title: "Buffer, Postiz and Post Bridge Alternatives (2026)",
+  title: "Scheduler Comparison: PostJr, Buffer, Postiz, Post Bridge",
   description: "Four social media schedulers side by side: PostJr, Buffer, Postiz and Post Bridge. Prices, free plans, MCP, analytics and who each fits. Checked 14 November 2026.",
   main: "doc",
   crumbs: [],
@@ -223,7 +236,7 @@ export const alternativesPage = (): Page => ({
   imageAlt: "A comparison of four social media schedulers",
   body: `<h1>Social media scheduler alternatives, compared</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">Four schedulers that suit people who run their own accounts, with the facts we could check on ${CHECKED_LONG}. Each has its own page with more.</p>
+      <p class="lede">Four schedulers that suit people who run their own accounts, with the facts we could check on ${CHECKED_LONG}. Each has its own page with more, and ${link("/compare/mcp-schedulers", "MCP schedulers compared")} looks only at what an agent can do.</p>
       ${disclosure}
       <section aria-labelledby="table">
         <h2 id="table">At a glance</h2>
@@ -240,7 +253,7 @@ export const alternativesPage = (): Page => ({
         <h3>Post Bridge</h3>
         <p>You post to many accounts and want a flat price for 15 of them. Read ${link("/vs/post-bridge", "PostJr vs Post Bridge")}.</p>
         <h3>PostJr</h3>
-        <p>You want a price set by plan, one calendar, a preview of each network's version of a post, and one API for the app, the command line and your AI agent. PostJr reads post numbers only on X, Bluesky and Mastodon and has no team seats yet. Read the ${link("/features", "features")} and the ${link("/pricing", "pricing")}.</p>
+        <p>You want a price set by plan, one calendar, a preview of each network's version of a post, every post checked against each network's limits before it is saved, and one API for the app, the command line and your AI agent. PostJr reads post numbers only on X, Bluesky and Mastodon and has no team seats yet. Read the ${link("/features", "features")} and the ${link("/pricing", "pricing")}.</p>
       </section>
       ${cta}
       <section aria-labelledby="sources">

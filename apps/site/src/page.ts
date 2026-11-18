@@ -6,6 +6,10 @@ export const SUPPORT = "support@postjr.com"
 export const CHECKED = "2026-11-14"
 export const CHECKED_LONG = "14 November 2026"
 
+/** The day the MCP pages of the other products were read for /compare/mcp-schedulers and /compare/postiz-vs-post-bridge. */
+export const MCP_CHECKED = "2026-11-18"
+export const MCP_CHECKED_LONG = "18 November 2026"
+
 export type Faq = ReadonlyArray<readonly [question: string, answer: string]>
 
 export interface Page {

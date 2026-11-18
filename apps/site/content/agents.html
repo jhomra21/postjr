@@ -1,6 +1,6 @@
-<h1>Connect your AI agent to PostJr</h1>
+<h1>Schedule social posts from Claude, ChatGPT or Codex</h1>
 <div class="wave" aria-hidden="true"></div>
-<p class="lede">Add one address to Claude, Claude Code, Codex or ChatGPT, sign in to PostJr once, and ask. Your agent can write, schedule, check and cancel posts on the same calendar you see.</p>
+<p class="lede">PostJr is a social media scheduler with an MCP server. Add one address to Claude, Claude Code, Codex or ChatGPT, sign in once, and your agent can write, check, schedule, cancel and delete posts on {{LIVE}}, on the same calendar you see.</p>
 
 <section aria-labelledby="endpoint">
   <h2 id="endpoint">The address</h2>
@@ -8,6 +8,10 @@
   <p>This is PostJr's MCP server. Your agent finds the sign-in on its own: it opens PostJr in a browser, you sign in and approve what the app may do, and you are done. You need a PostJr account first, and the trial starts at $0 today.</p>
   <p>To stop an agent, open Settings in PostJr. Connected agent apps are listed beside your API keys, and revoking one cuts its access at once.</p>
 </section>
+
+{{SAFETY}}
+
+<p>Steps for Claude and ChatGPT were checked on {{CHECKED_LONG}}. They describe other companies' menus and can change.</p>
 
 <section aria-labelledby="claude-ai">
   <h2 id="claude-ai">Claude and Claude Desktop</h2>
@@ -72,15 +76,19 @@ url = "https://app.postjr.com/mcp"</code></pre>
   <p>Your agent can also list your accounts, check a post against each network's limits before saving it, edit scheduled posts and delete them from the networks. It cannot make or remove API keys.</p>
 </section>
 
+{{TOOLS}}
+
 <section aria-labelledby="keys">
   <h2 id="keys">API keys</h2>
-  <p>For a script, or a tool that cannot sign in through a browser, make an API key in PostJr's Settings and send it as a bearer token. It works on the MCP address and on the REST API, which describes itself at <code>https://app.postjr.com/v1/openapi.json</code>.</p>
+  <p>For a script, or a tool that cannot sign in through a browser, make an API key in PostJr's Settings and send it as a bearer token. It works on the MCP address and on the REST API, which describes itself at <code>https://app.postjr.com/v1/openapi.json</code>. The same description is read out as an <a href="/api">API reference</a> on this site.</p>
   <pre><code>claude mcp add --transport http postjr https://app.postjr.com/mcp \
   --header "Authorization: Bearer $POSTJR_API_KEY"</code></pre>
   <pre><code>[mcp_servers.postjr]
 url = "https://app.postjr.com/mcp"
 bearer_token_env_var = "POSTJR_API_KEY"</code></pre>
 </section>
+
+{{LINKS}}
 
 <p class="doc-cta"><a class="button" href="https://app.postjr.com/">Start for $0</a></p>
 <p class="price">{{PRICE_TEXT}}</p>

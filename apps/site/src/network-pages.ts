@@ -73,9 +73,9 @@ const limitsTable = (id: Id, copy: Copy) => {
 const COPY: Record<Id, Copy> = {
   x: {
     title: "Schedule X (Twitter) Posts and Threads | PostJr",
-    description: `Schedule X posts and threads from one calendar. PostJr counts characters the way X does, checks images, and publishes on time. ${TRIAL_DAYS} days free.`,
+    description: `Schedule X posts and threads from one calendar. PostJr counts characters the way X does, checks images, and publishes at the time you choose. ${TRIAL_DAYS} days free.`,
     headline: "Schedule X posts and threads",
-    lede: "Write the post, pick your X account, choose a time. PostJr counts it the way X counts it and publishes it on time.",
+    lede: "Write the post, pick your X account, choose a time. PostJr counts it the way X counts it and publishes it at that time.",
     counted: "A link counts as 23 characters, and characters such as Chinese, Japanese and Korean count double, as X counts them.",
     does: [
       "Shows the X preview next to your text, so a cut-off line or a wrong image is visible before it goes out.",
@@ -96,8 +96,8 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   bluesky: {
-    title: "Schedule Bluesky Posts and Threads | PostJr",
-    description: `Schedule Bluesky posts and threads from one calendar. PostJr counts the 300-character limit as Bluesky does and publishes on time. ${TRIAL_DAYS} days free.`,
+    title: "Bluesky Post and Thread Scheduler | PostJr",
+    description: `Schedule Bluesky posts and threads from one calendar. PostJr counts the 300-character limit as Bluesky does and publishes at the time you choose. ${TRIAL_DAYS} days free.`,
     headline: "Schedule Bluesky posts and threads",
     lede: "Connect Bluesky with an app password, write once, and choose a time. PostJr checks the post against Bluesky's limits and publishes it when the time comes.",
     counted: "Bluesky counts what you see as one character each (graphemes), so an emoji is one, and caps the post at 3,000 bytes as well.",
@@ -119,10 +119,10 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   mastodon: {
-    title: "Schedule Mastodon Posts on Any Server | PostJr",
-    description: "Schedule Mastodon posts and threads on any server. PostJr reads your server's own limits, counts links the way Mastodon does, and publishes on time.",
+    title: "Mastodon Post Scheduler for Any Server, With Threads | PostJr",
+    description: "Schedule Mastodon posts and threads on any server. PostJr reads your server's own limits, counts links the way Mastodon does, and publishes at the time you choose.",
     headline: "Schedule Mastodon posts and threads",
-    lede: "Enter your server, sign in on it, and schedule posts from one calendar. PostJr reads the limits your server sets and checks each post against them.",
+    lede: "Enter your server, sign in on it, and schedule posts from one calendar. PostJr reads the limits your server sets and checks each post against them. It works with any Mastodon server, and with servers that raise the 500-character limit.",
     counted: "The limit is your server's. The figures here are Mastodon's defaults, and every link counts as 23 characters.",
     does: [
       "Reads your server's own post length, image count and file size limits, and uses those once you connect.",
@@ -133,6 +133,7 @@ const COPY: Record<Id, Copy> = {
     know: [
       "Mastodon connects the account signed in on that server in your browser. To connect another account, sign out there first.",
       "Mastodon caps animated GIFs at a smaller size than still images.",
+      "PostJr is built for Mastodon's own API. It does not promise support for Mastodon-compatible software such as Pleroma, Akkoma or GoToSocial.",
     ],
     faq: [
       ["Does PostJr work with any Mastodon server?", "You enter the address of your server and sign in on it. PostJr then reads that server's limits."],
@@ -142,7 +143,7 @@ const COPY: Record<Id, Copy> = {
   },
   linkedin: {
     title: "Schedule LinkedIn Posts to Your Profile | PostJr",
-    description: "Schedule LinkedIn posts to your personal profile with text, images or video. PostJr checks the 3,000-character limit and publishes on time.",
+    description: "Schedule LinkedIn posts to your personal profile with text, images or video. PostJr checks the 3,000-character limit and publishes at that time.",
     headline: "Schedule LinkedIn posts to your profile",
     lede: "Write once, choose a time, and PostJr publishes to your LinkedIn profile at that time. Company Pages are not supported yet.",
     counted: "LinkedIn counts the text after escaping its reserved characters, so PostJr counts it that way too.",
@@ -165,9 +166,9 @@ const COPY: Record<Id, Copy> = {
   },
   tiktok: {
     title: "Schedule TikTok Videos (Coming Soon) | PostJr",
-    description: "Schedule TikTok videos with PostJr: the privacy and interaction choices TikTok requires, set on each post, and a video trimmed in your browser.",
+    description: "PostJr's TikTok support is built and waiting on TikTok's approval. Here is what it will check: privacy and interaction choices, photo carousels and video.",
     headline: "Schedule TikTok videos and photos",
-    lede: "Upload a video or photos, choose who can see it, and pick a time. PostJr trims and compresses the file in your browser and sends it to TikTok when the time comes. The connection is ready and waits for TikTok's approval of the app.",
+    lede: "TikTok support is built and waits for TikTok's approval of the app. Once it opens, you upload a video or photos, choose who can see it and pick a time, and PostJr trims the file in your browser and sends it to TikTok at that time.",
     soon: "TikTok is coming soon. PostJr cannot publish to TikTok for the public until TikTok approves the app, and TikTok has not yet. Until then you can write and check posts against these limits, but not send them.",
     waitingOn: "TikTok",
     counted: "The caption is TikTok's title field.",
@@ -184,16 +185,16 @@ const COPY: Record<Id, Copy> = {
       "TikTok connects the account signed in on TikTok in your browser. To connect another account, choose Switch account on the TikTok screen.",
     ],
     faq: [
-      ["Can I schedule TikTok photo posts with PostJr?", "Yes. Add up to 35 JPEG or WebP photos and PostJr sends them to TikTok as a carousel. Photo posts take a title, a description and comments; Duet and Stitch do not apply."],
-      ["Who can see a video posted through PostJr?", "You choose the visibility on each post from the options your account offers. Until TikTok approves PostJr's app, TikTok shows these posts only to you."],
+      ["Will PostJr schedule TikTok photo posts?", "Yes, once TikTok approves the app. You will add up to 35 JPEG or WebP photos and PostJr will send them to TikTok as a carousel. Photo posts take a title, a description and comments; Duet and Stitch do not apply."],
+      ["Who will be able to see a video posted through PostJr?", "You choose the visibility on each post from the options your account offers. Until TikTok approves PostJr's app, TikTok shows these posts only to you."],
       ["How long can a TikTok video be?", "Up to 10 minutes, and no more than your own account allows. PostJr reads your account's limit before it publishes."],
     ],
   },
   youtube: {
     title: "Schedule YouTube Shorts (Coming Soon) | PostJr",
-    description: "Schedule YouTube Shorts with PostJr: one vertical or square video of up to 3 minutes, who can see it, and whether it is made for kids.",
+    description: "PostJr's YouTube Shorts support is built and waiting on Google's verification. Here is what it will check: one video of up to 3 minutes, visibility, made for kids.",
     headline: "Schedule YouTube Shorts",
-    lede: "Upload a vertical or square video, choose who can see it, and pick a time. PostJr sends it to your channel when the time comes. The connection is ready and waits for Google's app verification.",
+    lede: "YouTube Shorts support is built and waits for Google's app verification. Once it opens, you upload a vertical or square video, choose who can see it and pick a time, and PostJr sends it to your channel at that time.",
     soon: "YouTube Shorts is coming soon. PostJr cannot connect to YouTube until Google verifies the app, and Google has not yet. Until then you can write and check posts against these limits, but not send them.",
     waitingOn: "Google",
     counted: "The title is yours to edit, up to 100 characters (the first line until you change it); the whole text is the description, up to 5,000 bytes.",
@@ -212,7 +213,7 @@ const COPY: Record<Id, Copy> = {
     faq: [
       ["How long can a YouTube Short be?", "Up to 3 minutes, in a vertical or square video."],
       ["Can I schedule a long video or a playlist?", "No. PostJr sends Shorts only."],
-      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+      ["Will PostJr publish when my computer is off?", "Yes, once it opens. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
   discord: {
@@ -265,9 +266,9 @@ const COPY: Record<Id, Copy> = {
   },
   pinterest: {
     title: "Schedule Pinterest Pins (Coming Soon) | PostJr",
-    description: "Schedule Pinterest Pins with PostJr: an image, a carousel or a video, on the board you choose, with a title, description, link and alt text.",
+    description: "PostJr's Pinterest support is built and waiting on Pinterest's approval. Here is what it will check: an image, carousel or video, the board, link and alt text.",
     headline: "Schedule Pinterest Pins",
-    lede: "Write once, choose the board, and pick a time. PostJr creates the Pin when the time comes. The connection is ready and waits for Pinterest's approval of the app.",
+    lede: "Pinterest support is built and waits for Pinterest's approval of the app. Once it opens, you write once, choose the board and pick a time, and PostJr creates the Pin at that time.",
     soon: "Pinterest is coming soon. Until Pinterest approves PostJr's app for general use, Pins it creates are visible only to the app's owner. Until then you can write and check posts against these limits, but not send them to others' boards.",
     waitingOn: "Pinterest",
     counted: "The first line is the title, cut to 100 characters; the lines after it are the description, up to 800 characters. The first link in the text becomes the Pin's link.",
@@ -283,8 +284,8 @@ const COPY: Record<Id, Copy> = {
       "A new Pinterest app starts with Trial access, where Pins are visible only to the app's owner, until Pinterest reviews a demo and upgrades it.",
     ],
     faq: [
-      ["Can I pin to a group board?", "Yes, when your account can pin to it. PostJr lists every board your account can pin to."],
-      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+      ["Can I pin to a group board?", "Yes, when your account can pin to it. PostJr will list every board your account can pin to."],
+      ["Will PostJr publish when my computer is off?", "Yes, once it opens. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
   slack: {
@@ -313,9 +314,9 @@ const COPY: Record<Id, Copy> = {
   },
   reddit: {
     title: "Schedule Reddit Posts (Coming Soon) | PostJr",
-    description: "Schedule Reddit posts with PostJr: pick the subreddit and flair, write a title and text or add one image, and it posts as you at the time you choose.",
+    description: "PostJr's Reddit support is built and waiting on Reddit's approval. Here is what it will check: the subreddit and flair, a 300-character title, text or one image.",
     headline: "Schedule Reddit posts",
-    lede: "Write a title and text, choose the subreddit and its flair, and pick a time. PostJr posts it as you when the time comes. The connection is built and waits for Reddit's approval of the app.",
+    lede: "Reddit support is built and waits for Reddit's approval of the app. Once it opens, you write a title and text, choose the subreddit and its flair and pick a time, and PostJr posts it as you at that time.",
     soon: "Reddit is coming soon. PostJr cannot connect to Reddit until Reddit approves the app for Data API access, and it has not yet. Until then you can write and check posts against these limits, but not send them.",
     waitingOn: "Reddit",
     counted: "The first line is the title, up to 300 characters; the lines after it are the body of the post.",
@@ -333,15 +334,15 @@ const COPY: Record<Id, Copy> = {
     ],
     faq: [
       ["How long can a Reddit title be?", "Up to 300 characters, on the first line of the post. PostJr does not cut it: it tells you when it is too long."],
-      ["Can I post to several subreddits at once?", "No. A post goes to one subreddit. For another, make another post and change what it says; Reddit treats the same text across subreddits as spam."],
-      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+      ["Can I post to several subreddits at once?", "No. A post will go to one subreddit. For another, make another post and change what it says; Reddit treats the same text across subreddits as spam."],
+      ["Will PostJr publish when my computer is off?", "Yes, once it opens. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
   threads: {
     title: "Schedule Threads Posts (Coming Soon) | PostJr",
     description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",
     headline: "Schedule Threads posts",
-    lede: "Write once, choose a time, and PostJr publishes to Threads at that time. The connection is ready and waits for Meta's app review.",
+    lede: "Threads support is built and waits for Meta's app review. Once it opens, you write once, choose a time, and PostJr publishes to Threads at that time.",
     soon: "Threads is coming soon. PostJr cannot connect to Threads until Meta approves the app, and Meta has not yet. Until then you can write and check posts against these limits, but not send them.",
     counted: "Threads counts what you see as one character each.",
     does: [
@@ -362,7 +363,7 @@ const COPY: Record<Id, Copy> = {
     title: "Schedule Instagram Posts (Coming Soon) | PostJr",
     description: "PostJr's Instagram support is built and waiting on Meta's app review. Here is what it will check: captions, hashtags, image shape, and Reels.",
     headline: "Schedule Instagram posts",
-    lede: "Write a caption, attach an image or video, and choose a time. PostJr publishes it to your professional Instagram account. The connection is ready and waits for Meta's app review.",
+    lede: "Instagram support is built and waits for Meta's app review. Once it opens, you write a caption, attach an image or video and choose a time, and PostJr publishes it to your professional Instagram account at that time.",
     soon: "Instagram is coming soon. PostJr cannot connect to Instagram until Meta approves the app, and Meta has not yet. Until then you can write and check posts against these limits, but not send them.",
     counted: "Meta does not say how it counts, so PostJr counts the longest way and never undercounts. A post can have at most 30 hashtags and 20 @mentions.",
     does: [
@@ -385,6 +386,40 @@ const COPY: Record<Id, Copy> = {
   },
 }
 
+/** One prompt for each live network's "From your agent" section. */
+const AGENT_PROMPTS: Partial<Record<Id, string>> = {
+  x: "Post this to my X account tomorrow at 9:00 and tell me if it is over the limit.",
+  bluesky: "Post this to my Bluesky account tomorrow at 9:00 and tell me if it is over the limit.",
+  mastodon: "Post this to my Mastodon account tomorrow at 9:00 and tell me if it is over my server's limit.",
+  linkedin: "Schedule this for my LinkedIn profile on Thursday at 8:30 and tell me if it breaks a limit.",
+  discord: "Post this announcement in my news channel on Friday at 10:00 and tell me if it is over the limit.",
+  telegram: "Post this to my Telegram channel tomorrow at 9:00 and tell me if it is too long.",
+  slack: "Post this in my launches channel on Monday at 9:30 and tell me if it breaks a limit.",
+}
+
+/** The pages that hold what differs for one network's agent. */
+const MCP_PAGES: Partial<Record<Id, string>> = { mastodon: "/mcp/mastodon", bluesky: "/mcp/bluesky", telegram: "/mcp/telegram" }
+
+/** Worked guides worth a link from the networks they apply to. */
+const GUIDE_LINKS: Partial<Record<Id, string>> = {
+  x: ` To follow a post with a reply once it has the likes you set, see <a href="/guides/auto-reply-after-likes">replying after likes</a>.`,
+  bluesky: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a> and <a href="/guides/announce-github-releases">announcing a GitHub release</a>.`,
+  mastodon: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a> and <a href="/guides/announce-github-releases">announcing a GitHub release</a>.`,
+  discord: ` See <a href="/guides/announce-github-releases">announcing a GitHub release</a>.`,
+}
+
+const fromAgent = (id: Id, label: string) => {
+  const prompt = AGENT_PROMPTS[id]
+  const more = MCP_PAGES[id]
+
+  return prompt
+    ? `<section aria-labelledby="agent">
+        <h2 id="agent">From your agent</h2>
+        <p>Ask Claude, ChatGPT or Codex: <q>${esc(prompt)}</q> Your agent checks the post against ${esc(label)}'s limits before it saves it. <a href="/agents">Connect your agent</a>${more ? `, or read <a href="${more}">PostJr's ${esc(label)} MCP page</a>` : ""}.${GUIDE_LINKS[id] ?? ""}</p>
+      </section>`
+    : ""
+}
+
 /** What each network page offers in the "Other networks" list: live ones first, as in the footer. */
 const others = (id: Id) => `<ul class="chips">${NETWORK_PAGES.filter((n) => n.id !== id).map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("")}</ul>`
 
@@ -398,30 +433,51 @@ const joinNames = (names: ReadonlyArray<string>) => (names.length < 2 ? names.jo
 export const liveNetworkNames = (labels: Partial<Record<Id, string>> = {}) =>
   joinNames(NETWORK_PAGES.filter((n) => !isComingSoon(n.id)).map((n) => labels[n.id] ?? n.name))
 
-/** The networks still to come, Facebook included (PostJr has no page for it). */
-export const soonNetworkNames = () => joinNames([...NETWORK_PAGES.filter((n) => isComingSoon(n.id)).map((n) => n.name), "Facebook"])
+/** The networks that are built and wait on their owner's approval. Facebook is not among them: PostJr has no Facebook adapter (see NO_FACEBOOK). */
+export const soonNetworkNames = () => joinNames(NETWORK_PAGES.filter((n) => isComingSoon(n.id)).map((n) => n.name))
+
+/** How many networks PostJr publishes to now. */
+export const liveNetworkCount = () => NETWORK_PAGES.filter((n) => !isComingSoon(n.id)).length
+
+/** The one true statement about Facebook: packages/domain/src/networks.ts says it has no adapter yet. */
+export const NO_FACEBOOK = "PostJr does not publish to Facebook."
+
+/** A network's limits table, for the pages that quote it (the agent pages). */
+export const limitsTableFor = (id: Id) => limitsTable(id, COPY[id])
+
+export const networkDisplayName = (id: Id) => rulesFor(id).label
 
 export const networkPage = (id: Id): Page => {
   const copy = COPY[id]
   const entry = NETWORK_PAGES.find((n) => n.id === id)!
   const rules = rulesFor(id)
 
-  const body = `<h1>${esc(copy.headline)}</h1>
+  const soon = copy.soon !== undefined
+
+  const questions = soon
+    ? `<section aria-labelledby="questions">
+        <h2 id="questions">Questions</h2>
+        ${copy.faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("")}
+      </section>`
+    : ""
+
+  const body = `<h1>${esc(copy.headline)}${soon ? " (coming soon)" : ""}</h1>
       <div class="wave" aria-hidden="true"></div>
       <p class="lede">${esc(copy.lede)}</p>
       ${copy.soon ? `<p class="note">${esc(copy.soon)}</p>` : ""}
-      <p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
-      <p class="price">${PRICE_TEXT}</p>
+      ${soon ? `<p>PostJr publishes to ${liveNetworkNames()} today. <a href="/features">See what works now</a>.</p>` : `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
+      <p class="price">${PRICE_TEXT}</p>`}
 
       <section aria-labelledby="limits">
         <h2 id="limits">What PostJr checks for ${esc(rules.label)}</h2>
         <p>These come from the same rules PostJr applies when you save a post, so a post that breaks one is flagged before it is scheduled.</p>
         ${limitsTable(id, copy)}
+        ${id === "mastodon" ? `<p>These are Mastodon's defaults. To see what your own server allows, use the <a href="/tools/mastodon-server-limits">server limits lookup</a>.</p>` : ""}
         <p>To count a draft against ${esc(rules.label)} and every other network at once, use the <a href="/tools/character-counter">character counter</a>.</p>
       </section>
 
       <section aria-labelledby="does">
-        <h2 id="does">What PostJr does for ${esc(rules.label)}</h2>
+        <h2 id="does">What PostJr ${soon ? "will do" : "does"} for ${esc(rules.label)}</h2>
         <ul>${copy.does.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
       </section>
 
@@ -429,6 +485,10 @@ export const networkPage = (id: Id): Page => {
         <h2 id="know">Worth knowing</h2>
         <ul>${copy.know.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
       </section>
+
+      ${soon ? "" : fromAgent(id, rules.label)}
+
+      ${questions}
 
       <section aria-labelledby="more">
         <h2 id="more">Other networks</h2>
@@ -442,9 +502,9 @@ export const networkPage = (id: Id): Page => {
     body,
     main: "doc",
     crumbs: [["Features", "/features"]],
-    card: [copy.headline, copy.soon ? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published on time."],
-    faq: copy.faq,
+    card: [copy.headline, copy.soon ? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published at the time you choose."],
+    faq: soon ? undefined : copy.faq,
     logos: true,
-    imageAlt: `${copy.headline} with PostJr`,
+    imageAlt: soon ? `${copy.headline}, coming soon` : `${copy.headline} with PostJr`,
   }
 }

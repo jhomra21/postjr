@@ -20,7 +20,7 @@ export const PRICE_TEXT = `$0 today. ${TRIAL_DAYS} days free, card required, the
 /** The same facts as a sentence for descriptions and the FAQ. */
 export const PLANS_SENTENCE = `Starter is ${monthlyWords("starter")}, Pro is ${monthlyWords("pro")} and Agency is ${monthlyWords("agency")}. Each costs less billed yearly.`
 
-export const planCards = (startHref: string) => {
+export const planCards = (startHref: string, liveNetworks: number) => {
   const cards = PlanIds.map((id) => {
     const p = PLANS[id]
     const saved = p.monthlyCents * 12 - p.yearlyCents
@@ -33,7 +33,7 @@ export const planCards = (startHref: string) => {
             <li>Up to ${p.accounts} connected accounts</li>
             <li>One post can go to all ${p.accounts}</li>
             <li>Post numbers refresh every ${p.metricsRefreshMinutes} minutes</li>
-            <li>Every network, the calendar, API, command line and MCP server</li>
+            <li>All ${liveNetworks} live networks, and each new one when it opens, plus the calendar, API, command line and MCP server</li>
           </ul>
           <p><a class="button" href="${startHref}" aria-label="Start for $0 on ${p.name}">Start for $0</a></p>
         </section>`
