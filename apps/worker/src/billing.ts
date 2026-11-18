@@ -32,11 +32,11 @@ export interface SubscriptionRow {
   readonly price_id: string | null
 }
 
-/** What `subscription.trial_refused` records: the card had a trial on another workspace, or it did not pass the $1 check (that trial is not used up). */
-export const TRIAL_REFUSED = { card_reused: 1, card_check_failed: 2 } as const
+/** What `subscription.trial_refused` records: the card had a trial on another workspace. */
+export const TRIAL_REFUSED = { card_reused: 1 } as const
 
-/** The first checkout starts a free trial, and so does one after a card that failed the check. */
-const trialAvailable = (row: SubscriptionRow | null) => !row || row.trial_used === 0 || row.trial_refused === TRIAL_REFUSED.card_check_failed
+/** The first checkout starts a free trial. */
+const trialAvailable = (row: SubscriptionRow | null) => !row || row.trial_used === 0
 
 export const billingOn = () => Boolean(env.STRIPE_SECRET_KEY)
 
@@ -105,7 +105,6 @@ export const billingStatus = (workspaceId: string) =>
       lapsed: enforced(workspaceId) && lapsed(factsOf(row), now),
       trialAvailable: trialAvailable(row),
       trialRefused: row?.status === "canceled" && row.trial_refused === TRIAL_REFUSED.card_reused,
-      cardCheckFailed: row?.status === "canceled" && row.trial_refused === TRIAL_REFUSED.card_check_failed,
       accountsUsed: used,
       accountLimit: limit,
       plan,

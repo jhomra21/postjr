@@ -20,7 +20,6 @@ A refusal is never only logged. It is a `429 TooManyRequests` (`message` in plai
 | Sign-in mail per address (verification, password reset) | 5 an hour | 429 | same |
 | Sign-up check | Cloudflare Turnstile, managed mode | 400 without a token, 403 when refused | Better Auth `captcha` plugin in `auth.ts`; widget in `apps/web/src/components/Captcha.tsx` |
 | Free trial per card | one | the second workspace pays from the start | `docs/billing.md` |
-| Free trial card check | a $1 hold (manual capture), released at once and never captured | the subscription is cancelled and the card detached; the trial is not used up | `checkCard` in `apps/worker/src/stripe.ts`, called from `billing-webhook.ts`; `docs/billing.md` |
 | Different accounts connected during the free trial | the plan's account limit, counted over the whole trial: disconnecting one frees no place; reconnecting the same account is always allowed | 402 `trial_limit` | `requireTrialRoom` in `billing.ts`, called from `upsertChannel` |
 | Copies per UTC day during the free trial | 20 per workspace (`TRIAL_POSTS_PER_DAY`), counted for days before the trial ends only | 422 on the schedule | `scheduleLimits` in `post-limits.ts`; recurring series occurrences are not checked (open gap) |
 | X numbers during the free trial | none read (post metrics, follower counts, the daily account check, manual refresh) | refresh answers 422; the sweep skips the account | `metrics.ts`, `checkChannel` in `channels.ts`; they resume with the plan |

@@ -1,5 +1,4 @@
 import { BadGateway } from "@postjr/domain/api"
-import { CARD_CHECK_CENTS } from "@postjr/domain/billing"
 import { Effect, Schema } from "effect"
 import { env } from "./env.ts"
 import { outboundSignal } from "./outbound.ts"
@@ -86,74 +85,19 @@ const read = (path: string) =>
 
 const TrialCard = Schema.Struct({
   trial_end: Schema.optional(Schema.NullOr(Schema.Finite)),
-  default_payment_method: Schema.optional(Schema.NullOr(Schema.Struct({ id: Schema.optional(Schema.String), card: Schema.optional(Schema.NullOr(Schema.Struct({ fingerprint: Schema.optional(Schema.NullOr(Schema.String)) }))) }))),
+  default_payment_method: Schema.optional(Schema.NullOr(Schema.Struct({ card: Schema.optional(Schema.NullOr(Schema.Struct({ fingerprint: Schema.optional(Schema.NullOr(Schema.String)) }))) }))),
 })
 
 /**
  * https://docs.stripe.com/api/subscriptions/retrieve : whether the subscription began with a trial, and its card: the
- * Stripe fingerprint (the same for one card number across customers) and the payment method's id. Checkout makes the
- * card the subscription's default payment method. A subscription Stripe no longer has leaves nothing to compare.
+ * Stripe fingerprint (the same for one card number across customers). Checkout makes the card the subscription's
+ * default payment method. A subscription Stripe no longer has leaves nothing to compare.
  */
 export const trialCardOf = (subscriptionId: string) =>
   read(`subscriptions/${encodeURIComponent(subscriptionId)}?expand[]=default_payment_method`).pipe(
     Effect.flatMap((body) => (body === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(TrialCard)(body))),
     Effect.mapError(() => unavailable),
-    Effect.map((sub) => ({ trial: Boolean(sub?.trial_end), fingerprint: sub?.default_payment_method?.card?.fingerprint ?? null, paymentMethodId: sub?.default_payment_method?.id ?? null })),
-  )
-
-const PaymentIntent = Schema.Struct({ id: Schema.String, status: Schema.String })
-
-/**
- * https://docs.stripe.com/api/payment_intents/cancel : ends a hold, which returns the money to the card. A refusal is
- * checked against the intent: one already cancelled (a retry after the first cancel landed) is what this wants.
- */
-const releaseHold = (intentId: string) =>
-  post(`payment_intents/${encodeURIComponent(intentId)}/cancel`, []).pipe(
-    Effect.flatMap((body) =>
-      body !== undefined
-        ? Effect.void
-        : read(`payment_intents/${encodeURIComponent(intentId)}`).pipe(
-          Effect.flatMap((intent) => Schema.decodeUnknownEffect(PaymentIntent)(intent)),
-          Effect.filterOrFail((intent) => intent.status === "canceled", () => unavailable),
-          Effect.asVoid,
-        ),
-    ),
-    Effect.mapError(() => unavailable),
-  )
-
-/**
- * https://docs.stripe.com/api/payment_intents/create : the trial's card check, a hold of CARD_CHECK_CENTS that is
- * cancelled at once and never captured. The key comes from the subscription, so a replayed webhook finds the intent it
- * made instead of holding again. Answers whether the card passed (the hold was placed). A hold that was placed is
- * always released, including on a retry, and a release that fails fails the call so the webhook is retried. A refusal
- * (a decline, a card that needs authentication) is a card that did not pass; Stripe not answering fails the call
- * instead, so an outage retries the webhook rather than cancelling a good card's trial.
- */
-export const checkCard = (o: { readonly subscriptionId: string; readonly customerId: string; readonly paymentMethodId: string }) =>
-  post("payment_intents", [
-    ["amount", String(CARD_CHECK_CENTS)],
-    ["currency", "usd"],
-    ["customer", o.customerId],
-    ["payment_method", o.paymentMethodId],
-    ["capture_method", "manual"],
-    ["confirm", "true"],
-    ["off_session", "true"],
-  ], `card-check-${o.subscriptionId}`).pipe(
-    Effect.flatMap((body) =>
-      body === undefined
-        ? Effect.succeed(false)
-        : Schema.decodeUnknownEffect(PaymentIntent)(body).pipe(
-          Effect.mapError(() => unavailable),
-          // An intent that is not a placed hold (it wants authentication) is released too, so nothing is left open on the card.
-          Effect.flatMap((intent) => Effect.as(releaseHold(intent.id), intent.status === "requires_capture")),
-        )),
-  )
-
-/** https://docs.stripe.com/api/payment_methods/detach : takes a card off its customer. */
-export const detachCard = (paymentMethodId: string) =>
-  post(`payment_methods/${encodeURIComponent(paymentMethodId)}/detach`, []).pipe(
-    Effect.filterOrFail((body) => body !== undefined, () => unavailable),
-    Effect.asVoid,
+    Effect.map((sub) => ({ trial: Boolean(sub?.trial_end), fingerprint: sub?.default_payment_method?.card?.fingerprint ?? null })),
   )
 
 const Seconds = Schema.optional(Schema.NullOr(Schema.Finite))
@@ -241,9 +185,11 @@ export const readCheckout = (sessionId: string): Effect.Effect<Checkout, BadGate
 
 /**
  * https://docs.stripe.com/api/checkout/sessions/create : a subscription to one Price with a card always collected.
- * `trial` adds the free days. The workspace id travels on the session and on the subscription, which is how the
- * webhooks find the workspace again. Calls with one `idempotencyKey` (https://docs.stripe.com/api/idempotent_requests)
- * get the same session, so two clicks at once open one.
+ * `trial` adds the free days. Managed Payments makes Stripe the merchant of record, so Stripe adds and files the
+ * sales tax or VAT (https://docs.stripe.com/payments/managed-payments/update-checkout); it refuses `automatic_tax`
+ * and `customer_update`, and each Product needs an eligible `tax_code`. The workspace id travels on the session and
+ * on the subscription, which is how the webhooks find the workspace again. Calls with one `idempotencyKey`
+ * (https://docs.stripe.com/api/idempotent_requests) get the same session, so two clicks at once open one.
  */
 export const createCheckoutSession = (o: { readonly workspaceId: string; readonly priceId: string; readonly email: string; readonly customerId: string | null; readonly trialDays: number | null; readonly idempotencyKey: string }) =>
   createSession("checkout/sessions", [
@@ -251,6 +197,7 @@ export const createCheckoutSession = (o: { readonly workspaceId: string; readonl
     ["line_items[0][price]", o.priceId],
     ["line_items[0][quantity]", "1"],
     ["payment_method_collection", "always"],
+    ["managed_payments[enabled]", "true"],
     ["client_reference_id", o.workspaceId],
     ["metadata[workspace_id]", o.workspaceId],
     ["metadata[price_id]", o.priceId],

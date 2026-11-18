@@ -3,7 +3,7 @@ import { ABUSE } from "./abuse.ts"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
 import { metricsReported, Networks, readableOn, TikTokModes, TikTokPrivacyLevels, VIDEO_TARGET, YouTubePrivacyLevels } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
-import { BillingStatuses, CARD_CHECK_CENTS, GRACE_DAYS, Intervals, METRICS_REFRESH_WORDS, PlanIds, PLANS, TRIAL_DAYS, TRIAL_DESCRIPTIONS_PER_DAY, TRIAL_POSTS_PER_DAY } from "./billing.ts"
+import { BillingStatuses, GRACE_DAYS, Intervals, METRICS_REFRESH_WORDS, PlanIds, PLANS, TRIAL_DAYS, TRIAL_DESCRIPTIONS_PER_DAY, TRIAL_POSTS_PER_DAY } from "./billing.ts"
 import { RepeatRule } from "./recurrence.ts"
 
 // ---------------------------------------------------------------- errors
@@ -1743,8 +1743,6 @@ export const BillingStatus = Schema.Struct({
   trialAvailable: Schema.Boolean,
   /** The last checkout was cancelled at once because its card had already had a free trial (for another workspace): starting the plan now charges at once. */
   trialRefused: Schema.Boolean,
-  /** The last checkout was cancelled at once because its card did not pass the $1 check. The trial is not used up: another card may start it. */
-  cardCheckFailed: Schema.Boolean,
   accountsUsed: Schema.Int,
   /** Null when there is no limit. Also the most accounts one post may go to. */
   accountLimit: Nullable(Schema.Int),
@@ -1773,7 +1771,7 @@ export class Billing extends HttpApiGroup.make("billing")
   .add(
     HttpApiEndpoint.post("checkout", "/billing/checkout", { payload: PlanChoiceInput, success: BillingUrl, error: [Conflict, BadGateway] }).annotateMerge(doc(
       "Start a plan",
-      `Answers the Stripe Checkout page to send the browser to, for \`plan\` (starter $${PLANS.starter.monthlyCents / 100} a month, pro $${PLANS.pro.monthlyCents / 100}, agency $${PLANS.agency.monthlyCents / 100}; about 20% less a year) and \`interval\` (month or year). ${TRIAL_DAYS}-day free trial (once per workspace and per card), card required: PostJr holds $${CARD_CHECK_CENTS / 100} on the card to check it and releases the hold at once, and a card that fails the check starts no trial. During the trial a workspace may connect as many different accounts as its plan's limit in all (disconnecting one does not free a place), ${TRIAL_POSTS_PER_DAY} posts may go out per UTC day, X numbers are not read, and ${TRIAL_DESCRIPTIONS_PER_DAY} alt texts a day are written with AI. 409 when this instance has no billing, the workspace is exempt, it already has a plan, or it does not sell that plan and interval.`,
+      `Answers the Stripe Checkout page to send the browser to, for \`plan\` (starter $${PLANS.starter.monthlyCents / 100} a month, pro $${PLANS.pro.monthlyCents / 100}, agency $${PLANS.agency.monthlyCents / 100}; about 20% less a year) and \`interval\` (month or year). ${TRIAL_DAYS}-day free trial (once per workspace and per card), card required. During the trial a workspace may connect as many different accounts as its plan's limit in all (disconnecting one does not free a place), ${TRIAL_POSTS_PER_DAY} posts may go out per UTC day, X numbers are not read, and ${TRIAL_DESCRIPTIONS_PER_DAY} alt texts a day are written with AI. 409 when this instance has no billing, the workspace is exempt, it already has a plan, or it does not sell that plan and interval.`,
     )),
   )
   .add(

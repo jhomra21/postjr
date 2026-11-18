@@ -394,7 +394,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
     await expect(page.getByRole("heading", { name: "Start your 7-day free trial" })).toBeVisible()
     await expect(page.getByTestId("plan-card")).toHaveCount(3)
     await expect(page.getByTestId("plan-card").first().getByText("Up to 6 connected accounts")).toBeVisible()
-    await expect(page.getByText(/Card required; \$1 is held to check it and released at once\. Your first charge is on .+ unless you cancel\./)).toBeVisible()
+    await expect(page.getByText(/Card required\. Your first charge is on .+ unless you cancel\./)).toBeVisible()
     await shoot("trial-step")
 
     // A plan's button leads to Checkout; paying there returns to Billing with the trial running.
@@ -747,96 +747,12 @@ test.describe.serial("billing on an instance with Stripe", () => {
   // ------------------------------------------------------------ trial protections
   //
   // Failure modes guarded against:
-  // - the $1 hold is captured (any capture call), is left standing, or is placed again when the webhook is delivered again
-  // - a card refused for a reused trial is also held (the refusal must come first, with no hold)
-  // - a failed hold leaves the subscription running, leaves the card on the customer, or uses up the trial; the page does not say why
   // - disconnecting and connecting other accounts gets past the plan's account count during the trial; re-authorizing one of its accounts is refused
   // - the 21st copy of a trial day schedules, the 20th does not, or a copy due after the trial ends counts toward a trial day
   // - X numbers (a post's or a refresh) are read during the trial, Bluesky's are held back too, or X is not read once the plan runs
   // - ending the trial early leaves the trial limits on, or can be done twice, or without a plan
 
-  const Intents = Schema.Struct({
-    paymentIntents: Schema.Array(Schema.Struct({ id: Schema.String, customer: Schema.String, amount: Schema.Finite, status: Schema.String })),
-    detached: Schema.Array(Schema.String),
-    subscriptions: Schema.Array(Schema.Struct({ id: Schema.String, workspaceId: Schema.String, customer: Schema.String, status: Schema.String, fingerprint: Schema.String })),
-    events: Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String, workspaceId: Schema.NullOr(Schema.String) })),
-  })
 
-  const holds = async (request: APIRequestContext, workspaceId: string) => {
-    const state = await json(await request.get(`${FAKE()}/__stripe/state`), Intents)
-    const subs = state.subscriptions.filter((s) => s.workspaceId === workspaceId)
-    const customers = new Set(subs.map((s) => s.customer))
-    const captures = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Receipt)).filter((r) => r.path === "/v1/payment_intents/capture")
-
-    return { state, subs, intents: state.paymentIntents.filter((p) => customers.has(p.customer)), captured: captures.length }
-  }
-
-  test("the trial's $1 card check is released at once, never captured, and a repeated webhook places no second one", async ({ playwright, request }) => {
-    const { api, workspaceId } = await newTenant(playwright, "hold")
-    await setStripe(request, { card: unique("fp_hold") })
-
-    try {
-      await startsTrial(api, request)
-      expect(await plan(api, "hold", "trial")).toMatchObject({ status: "trialing", cardCheckFailed: false })
-      const first = await holds(request, workspaceId)
-      expect(first.intents).toMatchObject([{ amount: 100, status: "canceled" }])
-      expect(first.captured, "nothing is ever captured").toBe(0)
-
-      // The same Checkout event delivered again: acknowledged, no second hold.
-      const event = first.state.events.find((e) => e.type === "checkout.session.completed" && e.workspaceId === workspaceId)!
-      const again = await json(await request.post(`${FAKE()}/__stripe/replay`, { data: { eventId: event.id } }), Handled)
-      expect(again.status).toBe(200)
-      const second = await holds(request, workspaceId)
-      expect(second.intents).toHaveLength(1)
-      expect(second.captured).toBe(0)
-    } finally {
-      await setStripe(request, { card: "" })
-    }
-  })
-
-  test("a hold that stays up after a failed release is released on the retry and still never captured", async ({ playwright, request }) => {
-    const { api, workspaceId } = await newTenant(playwright, "stuck")
-    await setStripe(request, { card: unique("fp_stuck"), refuseRelease: true })
-
-    try {
-      await startsTrial(api, request).catch(() => undefined)
-    } finally {
-      await setStripe(request, { refuseRelease: false })
-    }
-
-    const before = await holds(request, workspaceId)
-    expect(before.intents).toMatchObject([{ status: "requires_capture" }])
-    const event = before.state.events.find((e) => e.type === "checkout.session.completed" && e.workspaceId === workspaceId)!
-    expect((await json(await request.post(`${FAKE()}/__stripe/replay`, { data: { eventId: event.id } }), Handled)).status).toBe(200)
-    const after = await holds(request, workspaceId)
-    expect(after.intents, "the retry reuses the hold").toMatchObject([{ status: "canceled" }])
-    expect(after.captured).toBe(0)
-    await setStripe(request, { card: "" })
-  })
-
-  test("Stripe not answering the $1 check retries the event instead of cancelling a good card's trial", async ({ playwright, request }) => {
-    // Failure modes: a 5xx read as a decline (trial cancelled, card detached); the retry placing a second hold; the hold captured.
-    const { api, workspaceId } = await newTenant(playwright, "outage")
-    await setStripe(request, { card: unique("fp_outage"), outageHold: true })
-
-    try {
-      await startsTrial(api, request).catch(() => undefined)
-    } finally {
-      await setStripe(request, { outageHold: false })
-    }
-
-    const before = await holds(request, workspaceId)
-    expect(before.intents, "no hold was placed").toEqual([])
-    expect(before.subs.map((s) => s.status), "the trial was not cancelled").toEqual(["trialing"])
-    expect(before.state.detached, "the card stays").not.toContain(`pm_${before.subs[0]!.fingerprint}`)
-    const event = before.state.events.find((e) => e.type === "checkout.session.completed" && e.workspaceId === workspaceId)!
-    expect((await json(await request.post(`${FAKE()}/__stripe/replay`, { data: { eventId: event.id } }), Handled)).status).toBe(200)
-    expect(await plan(api, "outage", "after the retry")).toMatchObject({ status: "trialing", cardCheckFailed: false })
-    const after = await holds(request, workspaceId)
-    expect(after.intents).toMatchObject([{ status: "canceled" }])
-    expect(after.captured).toBe(0)
-    await setStripe(request, { card: "" })
-  })
   test("Start plan now asks before it charges, and Confirm ends the trial", async ({ browser, request }) => {
     // Failure modes: one click charges the card; Cancel still ends the trial; Confirm leaves the trial running.
     const { context, page, request: api } = await freshUser(browser, inst.base)
@@ -861,50 +777,6 @@ test.describe.serial("billing on an instance with Stripe", () => {
       await context.close()
     }
   })
-  test("a card that fails the $1 check cancels the plan, comes off the customer, keeps the trial available and says why", async ({ browser, request }) => {
-    const { context, page, request: api } = await freshUser(browser, inst.base)
-    const me = await json(await api.get("/v1/me"), Me)
-    await setStripe(request, { card: unique("fp_fail"), failHold: true })
-
-    try {
-      await startsTrial(api, request)
-    } finally {
-      await setStripe(request, { failHold: false })
-    }
-
-    const status = await plan(api, "hold-failed", "after a failed hold")
-    expect(status).toMatchObject({ status: "canceled", trialAvailable: true, trialRefused: false, cardCheckFailed: true, canSchedule: false, canConnect: false })
-    const held = await holds(request, me.workspaceId)
-    expect(held.intents, "nothing was held").toEqual([])
-    expect(held.subs.map((s) => s.status)).toEqual(["canceled"])
-    expect(held.state.detached).toContain(`pm_${held.subs[0]!.fingerprint}`)
-    await page.goto("/settings?section=billing")
-    await expect(page.getByTestId("billing-card-check")).toHaveText("Your card did not pass the $1 check, so the trial did not start. The check is released at once. Try another card.")
-
-    // Another card starts the trial: it was not used up.
-    await setStripe(request, { card: "" })
-    await startsTrial(api, request)
-    expect(await plan(api, "hold-failed", "another card")).toMatchObject({ status: "trialing", cardCheckFailed: false })
-    expect((await holds(request, me.workspaceId)).captured).toBe(0)
-    await context.close()
-  })
-
-  test("a card already used for a trial is refused before any hold is placed", async ({ playwright, request }) => {
-    const first = await newTenant(playwright, "reuse-a")
-    const second = await newTenant(playwright, "reuse-b")
-    await setStripe(request, { card: unique("fp_reuse") })
-
-    try {
-      await startsTrial(first.api, request)
-      await startsTrial(second.api, request)
-      expect(await plan(second.api, "reuse-b", "same card")).toMatchObject({ trialRefused: true, cardCheckFailed: false, trialAvailable: false })
-      expect((await holds(request, first.workspaceId)).intents).toHaveLength(1)
-      expect((await holds(request, second.workspaceId)).intents, "no hold for the refused one").toEqual([])
-    } finally {
-      await setStripe(request, { card: "" })
-    }
-  })
-
   test("a trial connects up to the plan's number of different accounts, and ending it early lifts the limit", async ({ playwright, request }) => {
     const { api } = await newTenant(playwright, "cycle")
     expect((await api.post("/v1/billing/trial/end")).status(), "no plan to end").toBe(409)

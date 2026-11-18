@@ -1,6 +1,8 @@
 # Billing and plan limits
 
-Three plans, each monthly or yearly, and a 7-day free trial on whichever plan is chosen, with the card checked at the start by a $1 hold that is released at once, and charged on day 7. A workspace gets the trial once, with the limits under "Trial protections". Payment runs through Stripe Checkout and the Stripe customer portal. PostJr calls Stripe's REST API with `fetch` (form-encoded) and keeps no card data.
+Three plans, each monthly or yearly, and a 7-day free trial on whichever plan is chosen, with a card required at the start and charged on day 7. A workspace gets the trial once, with the limits under "Trial protections". Payment runs through Stripe Checkout and the Stripe customer portal. PostJr calls Stripe's REST API with `fetch` (form-encoded) and keeps no card data.
+
+Sales tax and VAT go through Stripe Managed Payments (owner decision, 2026-11-17): Stripe is the merchant of record, adds the tax at checkout, files it in every country, and handles disputes and billing support, for 3.5% of each payment on top of the usual fees. Checkout sends `managed_payments[enabled]=true` and none of the parameters Managed Payments refuses (`automatic_tax`, `customer_update`). Each product carries the SaaS tax code `txcd_10103001`; Checkout refuses a product without an eligible code. Prices are tax-exclusive, so the tax is added on top.
 
 ## Plans
 
@@ -58,7 +60,7 @@ Create the webhook endpoint in the Stripe dashboard for: `checkout.session.compl
 Stripe keeps test and live data apart: no product, price, customer, subscription, webhook endpoint or portal setting made in test mode exists in live mode. Production switched to live mode on 2026-11-17 with a restricted live key (`rk_live_…`, created in the dashboard for the Worker); the steps below are how it was done. To take real payments:
 
 1. In the Stripe dashboard, finish the account's business and bank details so live mode is allowed.
-2. In live mode, create the three products and six prices with the amounts in the table above (lookup keys `postjr_starter_monthly` and so on, as in test mode).
+2. In live mode, create the three products and six prices with the amounts in the table above (lookup keys `postjr_starter_monthly` and so on, as in test mode), each product with tax code `txcd_10103001`.
 3. In live mode, create the webhook endpoint `https://app.postjr.com/v1/billing/webhook` with the five events above, and turn on the customer portal.
 4. In `.env.prod`, replace `STRIPE_SECRET_KEY` with the live key, `STRIPE_WEBHOOK_SECRET` with the live endpoint's signing secret, and all six `STRIPE_PRICE_*` with the live price ids.
 5. Remove the test-mode rows from production's `subscription` table: their customer and subscription ids do not exist in live mode, so the portal and plan changes would fail for those workspaces. `SELECT workspace_id, status, stripe_customer_id FROM subscription` lists them.
@@ -97,16 +99,9 @@ Recurring series stop with the plan: while the workspace is refused (`past_due` 
 
 ## One trial per card
 
-When `checkout.session.completed` arrives for a subscription that began with a trial, PostJr reads the subscription's default card from Stripe (`GET /v1/subscriptions/:id?expand[]=default_payment_method`, `stripe.ts` `trialCardOf`) and keeps the SHA-256 of its fingerprint in `subscription.card_hash` (migration `0041_trial_card.sql`). If another workspace's row holds the same hash, PostJr cancels the new subscription at Stripe, marks the row `canceled` with `trial_refused = 1`, and `GET /v1/billing` says `trialRefused: true`. The Billing section then says "This card has already had a free trial. Choose a plan to continue; you are charged today." The next Checkout has no trial and charges at once; paying clears `trialRefused`. A subscription with no trial is never compared. The card is only known after Stripe has it, so the person has been through Checkout once before this shows. `trial_refused` holds the reason: 1 for this refusal, 2 for a failed card check.
+When `checkout.session.completed` arrives for a subscription that began with a trial, PostJr reads the subscription's default card from Stripe (`GET /v1/subscriptions/:id?expand[]=default_payment_method`, `stripe.ts` `trialCardOf`) and keeps the SHA-256 of its fingerprint in `subscription.card_hash` (migration `0041_trial_card.sql`). If another workspace's row holds the same hash, PostJr cancels the new subscription at Stripe, marks the row `canceled` with `trial_refused = 1`, and `GET /v1/billing` says `trialRefused: true`. The Billing section then says "This card has already had a free trial. Choose a plan to continue; you are charged today." The next Checkout has no trial and charges at once; paying clears `trialRefused`. A subscription with no trial is never compared. The card is only known after Stripe has it, so the person has been through Checkout once before this shows.
 
-## The $1 card check
-
-After the one-trial-per-card refusal (which comes first and places no hold), `checkout.session.completed` for a subscription that began with a trial runs a card check (`stripe.ts` `checkCard`): a PaymentIntent of 100 US cents on the customer's default card, `capture_method=manual`, `confirm=true`, `off_session=true`, with the idempotency key `card-check-<subscription id>`.
-
-- `requires_capture`: the card is good. PostJr cancels the PaymentIntent at once, never captures it (not on a retry either), and the trial goes on. A cancel Stripe refuses is retried by the webhook's own retry, which finds the same intent through the idempotency key and cancels it.
-- Any other status (declined, needs authentication) or any Stripe error on the create: PostJr cancels the subscription and detaches the card, each its own step, and logs each failure with the subscription id. A cancel that fails fails the event, so Stripe sends it again. The row is written `canceled` with `trial_refused = 2` (1 is the reused card). The trial is not used up (`trialAvailable` stays true), `GET /v1/billing` says `cardCheckFailed: true`, and the Billing section says "Your card did not pass the $1 check, so the trial did not start. The check is released at once. Try another card." The next Checkout, with another card, has the trial again.
-
-A repeated delivery of the same event finds its id in `stripe_event` and places no second hold.
+There is no separate card check. Until 2026-11-17 PostJr held $1 on the card and released it at once; the owner removed that when billing moved to Stripe Managed Payments, because a PaymentIntent PostJr makes on the customer's card falls outside what customers authorize there. Stripe's own card validation at Checkout and its fraud handling replace it. Migration `0059_trial_card_check_removed.sql` resets the rows the old check had cancelled (`trial_refused = 2`), so those workspaces keep the trial they were offered.
 
 ## Trial protections
 

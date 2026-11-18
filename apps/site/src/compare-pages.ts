@@ -21,7 +21,7 @@ const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a
       <p class="price">${PRICE_TEXT}</p>`
 
 const POSTJR_FACTS: ReadonlyArray<string> = [
-  `PostJr has three plans: ${PLANS_SENTENCE} Every plan has a 7-day free trial. The card is checked at the start with a $1 hold that is released at once, and charged on day 7.`,
+  `PostJr has three plans: ${PLANS_SENTENCE} Every plan has a 7-day free trial. A card is required, and it is charged on day 7.`,
   `PostJr publishes to ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr.`,
   "PostJr reads post numbers and follower counts on X, Bluesky and Mastodon, and nothing from LinkedIn yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
 ]
@@ -94,7 +94,7 @@ const POSTIZ_FAQ: Faq = [
 
 const POST_BRIDGE_ROWS: ReadonlyArray<Row> = [
   ["Price", "Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100", "Marketer $39 a month for 15 accounts. Operator $99 a month for 99 accounts, then $1 for each account beyond that"],
-  ["Trial", "7 days, card required ($1 hold, released at once), charged on day 7", "7 days, $0 due today"],
+  ["Trial", "7 days, card required, charged on day 7", "7 days, $0 due today"],
   ["Networks", NETWORKS_CELL, "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest, Google Business Profile"],
   ["Mastodon", "Yes", "Not in the list on its pricing page"],
   ["Posts per month", "No limit set by the plan", "Unlimited on paid plans, 5 on the free tier"],

@@ -15,7 +15,6 @@
  * - GET /stripe/v1/checkout/sessions/:id answers `status` ("open", or "complete" once paid) and the pay `url` (404 for an unknown id). Each call is a receipt (path `/v1/checkout/sessions/read`) whose `handle` is the session id.
  * - GET /stripe/v1/subscriptions/:id answers the whole subscription (status, dates, metadata) as well as the card, so PostJr can reconcile a row against it.
  * - POST /__stripe/config { hold? } holds a paid Checkout's webhooks back (Stripe delivers late) until POST /__stripe/release { reverse? } sends them, the Checkout's event first when `reverse` (Stripe keeps no order). Held events carry the time they were made.
- * - POST /stripe/v1/payment_intents is the trial's $1 card check (the form is checked: 100 usd, manual capture, confirmed, off session, a customer and a card, an Idempotency-Key; the same key answers the same intent). `failHold` declines it (402). POST /stripe/v1/payment_intents/:id/cancel releases it (500 while `refuseRelease` is on, 400 once released), GET /stripe/v1/payment_intents/:id reads it, and POST .../capture charges the card: PostJr must never call it, and its receipt (`/v1/payment_intents/capture`) is how a spec proves that. POST /stripe/v1/payment_methods/:id/detach takes a card off its customer (receipt `/v1/payment_methods/detach`).
  * - POST /stripe/v1/subscriptions/:id with `trial_end=now` ends a trial: the subscription turns active, a charge that fails fails the call (402 while `declineChange` is on).
  * - POST /stripe/v1/checkout/sessions honours an Idempotency-Key header: the same key answers the session the first call made (each call is still a receipt).
  * - POST /__stripe/config { gateReads: true } makes every subscription read wait, after its receipt, until a config call sets it false: a webhook handler stops mid-way while a spec acts.
@@ -68,16 +67,6 @@ interface Session {
   completed: boolean
 }
 
-/** A hold: a PaymentIntent with manual capture. `requires_capture` while the hold stands, `canceled` once released; capturing it would charge the card. */
-interface Intent {
-  readonly id: string
-  readonly amount: number
-  readonly currency: string
-  readonly customer: string
-  readonly paymentMethod: string
-  status: "requires_capture" | "canceled" | "succeeded"
-}
-
 interface Sent {
   readonly id: string
   readonly type: string
@@ -95,9 +84,6 @@ const Control = Schema.Struct({
   clockBehindMs: Schema.optional(Schema.Finite),
   refuseCancel: Schema.optional(Schema.Boolean),
   declineChange: Schema.optional(Schema.Boolean),
-  failHold: Schema.optional(Schema.Boolean),
-  outageHold: Schema.optional(Schema.Boolean),
-  refuseRelease: Schema.optional(Schema.Boolean),
   hold: Schema.optional(Schema.Boolean),
   gateReads: Schema.optional(Schema.Boolean),
   reverse: Schema.optional(Schema.Boolean),
@@ -162,17 +148,6 @@ export const stripeFake = (deps: Deps) => {
   let fallback: string | undefined
   let refuseCancel = false
   let declineChange = false
-  /** While on, the $1 hold is declined (402), as a card that fails the check is. */
-  let failHold = false
-  /** While on, the $1 hold answers 500 and holds nothing, as Stripe does when it has an error of its own. */
-  let outageHold = false
-  /** While on, cancelling a PaymentIntent answers 500 and releases nothing. */
-  let refuseRelease = false
-  /** Each hold PostJr placed (by id), and the Idempotency-Key that made it: the same key answers the same intent. */
-  const intents = new Map<string, Intent>()
-  const intentAnswers = new Map<string, unknown>()
-  /** Payment methods taken off their customer. */
-  const detached = new Set<string>()
   let card: string | undefined
   /** While on, a paid Checkout's webhooks wait here (Stripe delivers late) until POST /__stripe/release. */
   let hold = false
@@ -259,6 +234,8 @@ export const stripeFake = (deps: Deps) => {
 
     if (body.payment_method_collection !== "always") problems.push("a card must always be collected")
 
+    if (body["managed_payments[enabled]"] !== "true" || body["automatic_tax[enabled]"] !== undefined || body["customer_update[address]"] !== undefined) problems.push("Managed Payments on, without the parameters it refuses")
+
     if (!workspaceId || body["metadata[workspace_id]"] !== workspaceId || body["subscription_data[metadata][workspace_id]"] !== workspaceId) problems.push("the workspace must be on the session and the subscription")
 
     if (body["subscription_data[trial_period_days]"] !== undefined && body["subscription_data[trial_period_days]"] !== "7") problems.push("trial must be 7 days")
@@ -296,93 +273,6 @@ export const stripeFake = (deps: Deps) => {
     sub!.status = "canceled"
 
     return Response.json({ id, object: "subscription", status: "canceled" })
-  }
-
-  const authorized = (req: Request) => Boolean(req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`))
-
-  /**
-   * The trial's card check: a hold of 100 US cents on the customer's card (manual capture, confirmed, off session) with
-   * an Idempotency-Key, which answers the intent the first call made. `failHold` declines it (402); `outageHold` answers 500. The receipt's handle is the key.
-   */
-  const createIntent = async (req: Request) => {
-    const body = await form(req)
-    const key = req.headers.get("idempotency-key")
-    const problems: Array<string> = []
-
-    if (!authorized(req)) return failure(401, "Invalid API Key provided.")
-
-    if (body.amount !== "100" || body.currency !== "usd") problems.push("a hold of 100 US cents")
-
-    if (body.capture_method !== "manual") problems.push("capture_method must be manual")
-
-    if (body.confirm !== "true" || body.off_session !== "true") problems.push("the hold must be confirmed off session")
-
-    if (!body.customer || !body.payment_method) problems.push("a customer and a payment method")
-
-    if (!key) problems.push("an Idempotency-Key")
-    const replay = key ? intentAnswers.get(key) : undefined
-    const status = problems.length ? 400 : outageHold ? 500 : replay || !failHold ? 200 : 402
-
-    deps.receipt({ method: "POST", path: "/v1/payment_intents", handle: key, form: body, problems, status })
-
-    if (problems.length) return failure(400, problems.join("; "))
-
-    if (outageHold) return failure(500, "An error occurred with our connection to Stripe.")
-
-    if (replay) return Response.json(replay)
-
-    if (failHold) return failure(402, "Your card was declined.")
-    const intent: Intent = { id: next("pi"), amount: 100, currency: "usd", customer: body.customer!, paymentMethod: body.payment_method!, status: "requires_capture" }
-    const answer = { id: intent.id, object: "payment_intent", status: intent.status }
-    intents.set(intent.id, intent)
-    intentAnswers.set(key!, answer)
-
-    return Response.json(answer)
-  }
-
-  /** Releases a hold. A hold that is not standing (already cancelled) is refused with 400, as Stripe does; `refuseRelease` answers 500 and releases nothing. The receipt's handle is the intent id. */
-  const cancelIntent = (req: Request, id: string) => {
-    const intent = intents.get(id)
-    const status = !authorized(req) ? 401 : refuseRelease ? 500 : !intent ? 404 : intent.status === "requires_capture" ? 200 : 400
-
-    deps.receipt({ method: "POST", path: "/v1/payment_intents/cancel", handle: id, status })
-
-    if (status !== 200) return failure(status, status === 404 ? `No such payment_intent: '${id}'` : "Cancel refused")
-    intent!.status = "canceled"
-
-    return Response.json({ id, object: "payment_intent", status: "canceled" })
-  }
-
-  /** Capturing would charge the card. PostJr must never call it; the receipt (path `/v1/payment_intents/capture`) is how a spec proves it did not. */
-  const captureIntent = (req: Request, id: string) => {
-    const intent = intents.get(id)
-
-    deps.receipt({ method: "POST", path: "/v1/payment_intents/capture", handle: id, status: intent ? 200 : 404 })
-
-    if (!authorized(req) || !intent) return failure(404, `No such payment_intent: '${id}'`)
-    intent.status = "succeeded"
-
-    return Response.json({ id, object: "payment_intent", status: "succeeded" })
-  }
-
-  const readIntent = (req: Request, id: string) => {
-    const intent = intents.get(id)
-
-    deps.receipt({ method: "GET", path: "/v1/payment_intents/read", handle: id, status: authorized(req) && intent ? 200 : 404 })
-
-    if (!authorized(req) || !intent) return failure(404, `No such payment_intent: '${id}'`)
-
-    return Response.json({ id, object: "payment_intent", status: intent.status })
-  }
-
-  /** Takes a card off its customer. The receipt's handle is the payment method id. */
-  const detachMethod = (req: Request, id: string) => {
-    deps.receipt({ method: "POST", path: "/v1/payment_methods/detach", handle: id, status: authorized(req) ? 200 : 401 })
-
-    if (!authorized(req)) return failure(401, "Invalid API Key provided.")
-    detached.add(id)
-
-    return Response.json({ id, object: "payment_method", customer: null })
   }
 
   /** What PostJr reads to compare cards: whether the subscription began with a trial, and its default payment method's fingerprint. */
@@ -514,9 +404,6 @@ export const stripeFake = (deps: Deps) => {
       fallback = url
       refuseCancel = body.refuseCancel ?? refuseCancel
       declineChange = body.declineChange ?? declineChange
-      failHold = body.failHold ?? failHold
-      outageHold = body.outageHold ?? outageHold
-      refuseRelease = body.refuseRelease ?? refuseRelease
       card = body.card ?? card
       hold = body.hold ?? hold
 
@@ -592,12 +479,6 @@ export const stripeFake = (deps: Deps) => {
       held.length = 0
       hold = false
       declineChange = false
-      failHold = false
-      outageHold = false
-      refuseRelease = false
-      intents.clear()
-      intentAnswers.clear()
-      detached.clear()
       setGate(false)
       idempotent.clear()
     },
@@ -608,20 +489,6 @@ export const stripeFake = (deps: Deps) => {
       if (route === "POST /stripe/v1/checkout/sessions") return createCheckout(req)
 
       if (route === "POST /stripe/v1/billing_portal/sessions") return createPortal(req)
-
-      if (route === "POST /stripe/v1/payment_intents") return createIntent(req)
-
-      const intentAction = req.method === "POST" ? /^\/stripe\/v1\/payment_intents\/([^/]+)\/(cancel|capture)$/.exec(url.pathname) : null
-
-      if (intentAction) return intentAction[2] === "cancel" ? cancelIntent(req, intentAction[1]!) : captureIntent(req, intentAction[1]!)
-
-      const readIntentRoute = req.method === "GET" ? /^\/stripe\/v1\/payment_intents\/([^/]+)$/.exec(url.pathname) : null
-
-      if (readIntentRoute) return readIntent(req, readIntentRoute[1]!)
-
-      const detach = req.method === "POST" ? /^\/stripe\/v1\/payment_methods\/([^/]+)\/detach$/.exec(url.pathname) : null
-
-      if (detach) return detachMethod(req, detach[1]!)
 
       const readCheckout = req.method === "GET" ? /^\/stripe\/v1\/checkout\/sessions\/([^/]+)$/.exec(url.pathname) : null
 
@@ -641,7 +508,7 @@ export const stripeFake = (deps: Deps) => {
 
       if (req.method === "POST" && url.pathname.startsWith("/__stripe/")) return drive(req, url.pathname)
 
-      if (route === "GET /__stripe/state") return Response.json({ sessions: [...sessions.values()], customers: [...customers], subscriptions: [...subs.values()], paymentIntents: [...intents.values()], detached: [...detached], events: sent.map(({ id, type, workspaceId }) => ({ id, type, workspaceId })) })
+      if (route === "GET /__stripe/state") return Response.json({ sessions: [...sessions.values()], customers: [...customers], subscriptions: [...subs.values()], events: sent.map(({ id, type, workspaceId }) => ({ id, type, workspaceId })) })
 
       const pay = /^\/stripe\/pay\/([^/]+)(\/complete)?$/.exec(url.pathname)
       const session = pay && sessions.get(pay[1]!)

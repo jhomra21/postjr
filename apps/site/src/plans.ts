@@ -9,7 +9,7 @@ const decimal = (cents: number) => (cents / 100).toFixed(2)
 export const monthlyWords = (id: PlanId) => `${usd(PLANS[id].monthlyCents)} a month for up to ${PLANS[id].accounts} accounts`
 
 /** The line under every call to action. */
-export const PRICE_TEXT = `$0 today. ${TRIAL_DAYS} days free, card required ($1 is held to check it and released at once), then from ${usd(PLANS.starter.monthlyCents)} a month. Three plans, by how many accounts you connect.`
+export const PRICE_TEXT = `$0 today. ${TRIAL_DAYS} days free, card required, then from ${usd(PLANS.starter.monthlyCents)} a month. Three plans, by how many accounts you connect.`
 
 /** The same facts as a sentence for descriptions and the FAQ. */
 export const PLANS_SENTENCE = `Starter is ${monthlyWords("starter")}, Pro is ${monthlyWords("pro")} and Agency is ${monthlyWords("agency")}. Each costs less billed yearly.`

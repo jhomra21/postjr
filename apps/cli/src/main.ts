@@ -170,7 +170,7 @@ const billing = Command.make("billing").pipe(
       Command.withDescription("Status, plan and interval, trial end or next charge, accounts used, the plans on offer, and whether it can schedule and connect"),
     ),
     Command.make("start", planArgs, ({ plan, interval }) => out((c) => c.billing.checkout({ payload: { plan, interval } }))).pipe(
-      Command.withDescription("Start a plan (starter, pro or agency): prints the Stripe Checkout link to open in a browser; the 7-day trial is once per workspace and per card, and holds $1 on the card, released at once, to check it"),
+      Command.withDescription("Start a plan (starter, pro or agency): prints the Stripe Checkout link to open in a browser; the 7-day trial is once per workspace and per card"),
     ),
     Command.make("end-trial", {}, () => out((c) => c.billing.endTrial())).pipe(
       Command.withDescription("End the free trial now: Stripe charges the first period and the trial's limits stop"),

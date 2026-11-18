@@ -1,5 +1,5 @@
 import type { BillingStatus } from "@postjr/domain/api"
-import { CARD_CHECK_CENTS, CARD_CHECK_FAILED_MESSAGE, DAY_MS, PLANS, TRIAL_DAYS, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
+import { DAY_MS, PLANS, TRIAL_DAYS, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
 import type { JSX } from "@solidjs/web"
 import { useLocation } from "@solidjs/router"
 import { createMemo, createSignal, Errored, Show } from "solid-js"
@@ -36,7 +36,7 @@ export const statusLine = (b: Billing, returned = false): string => {
     case "past_due":
       return b.lapsed ? "Payment failed · scheduling and connecting are paused until you update your card" : `Payment failed · update your card by ${formatDayShort(b.graceEndsAt ?? Date.now())}`
     case "canceled":
-      return b.cardCheckFailed ? "Card check failed" : b.trialRefused ? "No free trial for this card" : "Cancelled"
+      return b.trialRefused ? "No free trial for this card" : "Cancelled"
   }
 }
 
@@ -63,7 +63,7 @@ const chargeLine = (b: Billing) =>
   b.trialRefused
     ? "This card has already had a free trial. Choose a plan to continue; you are charged today."
     : b.trialAvailable
-      ? `Card required; $${CARD_CHECK_CENTS / 100} is held to check it and released at once. Your first charge is on ${formatDayShort(Date.now() + TRIAL_DAYS * DAY_MS)} unless you cancel.`
+      ? `Card required. Your first charge is on ${formatDayShort(Date.now() + TRIAL_DAYS * DAY_MS)} unless you cancel.`
       : "Your free trial was already used; you are charged today."
 
 /** The plan the workspace is on, as one line; Starter until it has started one. */
@@ -178,12 +178,7 @@ export const BillingCard = () => {
         </SettingRow>
       </Show>
       <SettingRow compact label="Status">
-        <div class="space-y-1">
-          <p class="t-body" data-testid="billing-status">{statusLine(billing(), finishing())}</p>
-          <Show when={billing().cardCheckFailed}>
-            <p class="t-meta text-muted-foreground" data-testid="billing-card-check">{CARD_CHECK_FAILED_MESSAGE}</p>
-          </Show>
-        </div>
+        <p class="t-body" data-testid="billing-status">{statusLine(billing(), finishing())}</p>
       </SettingRow>
       <Show when={billing().status === "trialing" && !billing().exempt}>
         <SettingRow compact label="Trial" help={`Until the trial ends: up to ${TRIAL_POSTS_PER_DAY} posts a day, ${billing().accountLimit ?? PLANS[billing().plan].accounts} different accounts, and X numbers start with your plan.`}>
