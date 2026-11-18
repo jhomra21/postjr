@@ -1,15 +1,21 @@
 import { PLANS, PlanIds, TRIAL_DAYS, type PlanId } from "@postjr/domain/billing"
 import { ORIGIN } from "./page.ts"
 
-const usd = (cents: number) => `$${cents / 100}`
+export const usd = (cents: number) => `$${cents / 100}`
 
 const decimal = (cents: number) => (cents / 100).toFixed(2)
 
 /** What a plan costs and holds, in one clause: "$29 a month for up to 6 accounts". */
 export const monthlyWords = (id: PlanId) => `${usd(PLANS[id].monthlyCents)} a month for up to ${PLANS[id].accounts} accounts`
 
+/** A plan's monthly price: "$29". */
+export const PRICE = { starter: usd(PLANS.starter.monthlyCents), pro: usd(PLANS.pro.monthlyCents), agency: usd(PLANS.agency.monthlyCents) } as const
+
+/** The three plans in one clause: "Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100". */
+export const PLAN_PRICES = `Starter ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts, Pro ${PRICE.pro} for ${PLANS.pro.accounts}, Agency ${PRICE.agency} for ${PLANS.agency.accounts}`
+
 /** The line under every call to action. */
-export const PRICE_TEXT = `$0 today. ${TRIAL_DAYS} days free, card required, then from ${usd(PLANS.starter.monthlyCents)} a month. Three plans, by how many accounts you connect.`
+export const PRICE_TEXT = `$0 today. ${TRIAL_DAYS} days free, card required, then from ${PRICE.starter} a month. <a href="/pricing">Three plans</a>, by how many accounts you connect.`
 
 /** The same facts as a sentence for descriptions and the FAQ. */
 export const PLANS_SENTENCE = `Starter is ${monthlyWords("starter")}, Pro is ${monthlyWords("pro")} and Agency is ${monthlyWords("agency")}. Each costs less billed yearly.`

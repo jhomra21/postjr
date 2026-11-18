@@ -1,4 +1,4 @@
-import { TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
+import { PLANS, TRIAL_DAYS, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
 import { readFileSync } from "node:fs"
 import { logo } from "./layout.ts"
 import { isComingSoon, liveNetworkNames, soonNetworkNames } from "./network-pages.ts"
@@ -6,7 +6,7 @@ import { NETWORK_PAGES } from "./networks.ts"
 import { APP, CHECKED, ORIGIN, type Faq, type Page } from "./page.ts"
 import { playbookLinks } from "./playbook-pages.ts"
 
-import { offers, planCards, PLANS_SENTENCE, PRICE_TEXT } from "./plans.ts"
+import { monthlyWords, offers, PLAN_PRICES, planCards, PLANS_SENTENCE, PRICE, PRICE_TEXT } from "./plans.ts"
 
 const PRICE_LINE = `<p class="price">${PRICE_TEXT}</p>`
 
@@ -28,7 +28,7 @@ const networkChips = () => `<ul class="chips">${NETWORK_PAGES.map((n) => `<li><a
 
 const HOME_FAQ: Faq = [
   ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes at that time."],
-  ["How much does PostJr cost?", `${PLANS_SENTENCE} You start with 7 days free on any plan. A card is required, and it is charged on day 7.`],
+  ["How much does PostJr cost?", `${PLANS_SENTENCE} You start with ${TRIAL_DAYS} days free on any plan. A card is required, and it is charged on day ${TRIAL_DAYS}.`],
   ["Which networks does PostJr publish to?", `${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr.`],
   ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude, Claude Code, Codex or ChatGPT, sign in once, and ask. The same API is open to scripts through API keys."],
   ["Does PostJr post when my computer is off?", "Yes. Publishing runs on Cloudflare, so no tab or laptop has to be open at the time."],
@@ -111,7 +111,7 @@ const homeBody = () => {
             <p>One calendar, however you fill it. <a href="/agents">How to connect an agent</a>.</p>
           </li>
         </ul>
-        <p class="pricing">Start for $0 today: 7 days free, card required. After that plans start at $29 a month for up to 6 accounts. <a href="/pricing">See the three plans</a>.</p>
+        <p class="pricing">Start for $0 today: ${TRIAL_DAYS} days free, card required. After that plans start at ${monthlyWords("starter")}. <a href="/pricing">See the three plans</a>.</p>
         <p class="signin-note">Signing in with Google or GitHub is only used to create and sign in to your PostJr account. PostJr sees your name and email, and has no access to your Gmail, Drive or contacts.</p>
       </section>`
 }
@@ -130,7 +130,7 @@ const homePlaybooks = () => `
 export const homePage = (): Page => ({
   path: "/",
   title: "PostJr: Social Media Scheduler for You and Your AI Agent",
-  description: `Schedule posts to ${liveNetworkNames()} from one calendar, by hand or your AI agent. 7 days free, from $29 a month.`,
+  description: `Schedule posts to ${liveNetworkNames()} from one calendar, by hand or your AI agent. ${TRIAL_DAYS} days free, from ${PRICE.starter} a month.`,
   body: homeBody(),
   main: "",
   crumbs: [],
@@ -144,9 +144,9 @@ export const homePage = (): Page => ({
 })
 
 const PRICING_FAQ: Faq = [
-  ["How does the free trial work?", `You start for $0 today. A card is required. PostJr charges the card on day 7 unless you cancel first. A workspace gets one trial, and so does a card. During the trial you can connect up to your plan's number of different accounts, up to ${TRIAL_POSTS_PER_DAY} posts go out a day, and X numbers (post metrics and followers) start when your plan starts. You can start your plan early from Settings, Billing.`],
+  ["How does the free trial work?", `You start for $0 today. A card is required. PostJr charges the card on day ${TRIAL_DAYS} unless you cancel first. A workspace gets one trial, and so does a card. During the trial you can connect up to your plan's number of different accounts, up to ${TRIAL_POSTS_PER_DAY} posts go out a day, and X numbers (post metrics and followers) start when your plan starts. You can start your plan early from Settings, Billing.`],
   ["What counts as a connected account?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile. A disconnected account does not count. At your plan's limit, a new account is refused until you disconnect one or move to a bigger plan. One post can go to as many accounts as your plan allows."],
-  ["Is there a limit on posts?", `No. A plan limits connected accounts and how often post numbers refresh, not how many posts you schedule. During the 7-day free trial, up to ${TRIAL_POSTS_PER_DAY} posts go out a day.`],
+  ["Is there a limit on posts?", `No. A plan limits connected accounts and how often post numbers refresh, not how many posts you schedule. During the ${TRIAL_DAYS}-day free trial, up to ${TRIAL_POSTS_PER_DAY} posts go out a day.`],
   ["Can I change plan?", "Yes. In Settings, then Billing, you can move to another plan or switch between monthly and yearly. A downgrade disconnects nothing, but a post can then go to only as many accounts as the smaller plan allows."],
   ["Can I cancel at any time?", "Yes. You cancel yourself in the Stripe billing portal, with no message to us."],
   ["What happens if a payment fails?", "You have 7 days from the first failed payment to fix it. After that PostJr stops you from connecting accounts or scheduling new posts. Posts already scheduled keep publishing, and drafts and published posts are never touched."],
@@ -155,21 +155,21 @@ const PRICING_FAQ: Faq = [
 
 export const pricingPage = (): Page => ({
   path: "/pricing",
-  title: "PostJr Pricing: Three Plans, From $29 a Month",
-  description: "Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100. Every feature, API and MCP in all. 7 days free, card required.",
+  title: `PostJr Pricing: Three Plans, From ${PRICE.starter} a Month`,
+  description: `${PLAN_PRICES}. Every feature, API and MCP in all. ${TRIAL_DAYS} days free, card required.`,
   main: "doc doc-wide",
   crumbs: [],
-  card: ["Three plans. From $29 a month.", "6, 30 or 100 accounts. 7 days free."],
+  card: [`Three plans. From ${PRICE.starter} a month.`, `${PLANS.starter.accounts}, ${PLANS.pro.accounts} or ${PLANS.agency.accounts} accounts. ${TRIAL_DAYS} days free.`],
   faq: PRICING_FAQ,
   nodes: [SOFTWARE],
   nav: "/pricing",
-  imageAlt: "PostJr pricing: Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100",
-  body: `<h1>Three plans, from $29 a month</h1>
+  imageAlt: `PostJr pricing: ${PLAN_PRICES}`,
+  body: `<h1>Three plans, from ${PRICE.starter} a month</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">The plans differ in how many accounts you connect and how often post numbers refresh. Every feature is in every plan. You start with 7 days free.</p>
+      <p class="lede">The plans differ in how many accounts you connect and how often post numbers refresh. Every feature is in every plan. You start with ${TRIAL_DAYS} days free.</p>
 
       ${planCards(`${APP}/`)}
-      <p class="price">$0 today. Card required, charged on day 7. Pay monthly or yearly. No limit on posts once your plan starts, and you cancel any time in the billing portal. Sales tax is added at checkout where it applies.</p>
+      <p class="price">$0 today. Card required, charged on day ${TRIAL_DAYS}. Pay monthly or yearly. No limit on posts once your plan starts, and you cancel any time in the billing portal. Sales tax is added at checkout where it applies.</p>
 
       <section aria-labelledby="every">
         <h2 id="every">In every plan</h2>
@@ -179,7 +179,7 @@ export const pricingPage = (): Page => ({
       <section aria-labelledby="not">
         <h2 id="not">What no plan includes</h2>
         <p>PostJr is a scheduler, and it is small on purpose. It reads post numbers only where a network reports them (X, Bluesky and Mastodon today), and it has no inbox for comments, no AI writing or image tools, and no team seats: one person owns a workspace. It does not publish to Facebook.</p>
-        <p>If you need those, <a href="/alternatives">compare the alternatives</a>. We list what each one costs, as of ${CHECKED}.</p>
+        <p>If you need those, <a href="/alternatives">compare the alternatives</a>, or read PostJr against <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>. We list what each one costs, as of ${CHECKED}.</p>
       </section>
 
       <section aria-labelledby="where">
@@ -217,7 +217,7 @@ export const featuresPage = (): Page => ({
 
       <section aria-labelledby="threads">
         <h2 id="threads">Threads and recurring posts</h2>
-        <p>On X, Bluesky, Mastodon and Threads you can write a thread; on Instagram the later parts become your first comments. The rest goes out at once, after a wait, or once the first post gets the likes or comments you choose. A post can repeat daily, weekly or monthly in a time zone you choose, and end on a date or after a number of posts.</p>
+        <p>On X, Bluesky, Mastodon, Discord and Slack you can write a thread. The rest goes out at once, after a wait, or once the first post gets the likes or comments you choose. A post can repeat daily, weekly or monthly in a time zone you choose, and end on a date or after a number of posts.</p>
       </section>
 
       <section aria-labelledby="media">
@@ -268,6 +268,6 @@ export const agentsPage = (): Page => {
     card: ["Connect your AI agent", "Claude, Codex and ChatGPT. One MCP address."],
     nav: "/agents",
     imageAlt: "Connect your AI agent to PostJr",
-    body: source,
+    body: source.replace("{{PRICE_TEXT}}", PRICE_TEXT),
   }
 }

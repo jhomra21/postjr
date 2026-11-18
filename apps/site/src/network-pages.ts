@@ -1,3 +1,4 @@
+import { TRIAL_DAYS } from "@postjr/domain/billing"
 import { COMMENTS, rulesFor, THREADS, VIDEO_TARGET, type Network, type NetworkRules } from "@postjr/domain/networks"
 import { esc, logo } from "./layout.ts"
 import { NETWORK_PAGES } from "./networks.ts"
@@ -72,7 +73,7 @@ const limitsTable = (id: Id, copy: Copy) => {
 const COPY: Record<Id, Copy> = {
   x: {
     title: "Schedule X (Twitter) Posts and Threads | PostJr",
-    description: "Schedule X posts and threads from one calendar. PostJr counts characters the way X does, checks images, and publishes on time. 7 days free.",
+    description: `Schedule X posts and threads from one calendar. PostJr counts characters the way X does, checks images, and publishes on time. ${TRIAL_DAYS} days free.`,
     headline: "Schedule X posts and threads",
     lede: "Write the post, pick your X account, choose a time. PostJr counts it the way X counts it and publishes it on time.",
     counted: "A link counts as 23 characters, and characters such as Chinese, Japanese and Korean count double, as X counts them.",
@@ -96,7 +97,7 @@ const COPY: Record<Id, Copy> = {
   },
   bluesky: {
     title: "Schedule Bluesky Posts and Threads | PostJr",
-    description: "Schedule Bluesky posts and threads from one calendar. PostJr counts the 300-character limit as Bluesky does and publishes on time. 7 days free.",
+    description: `Schedule Bluesky posts and threads from one calendar. PostJr counts the 300-character limit as Bluesky does and publishes on time. ${TRIAL_DAYS} days free.`,
     headline: "Schedule Bluesky posts and threads",
     lede: "Connect Bluesky with an app password, write once, and choose a time. PostJr checks the post against Bluesky's limits and publishes it when the time comes.",
     counted: "Bluesky counts what you see as one character each (graphemes), so an emoji is one, and caps the post at 3,000 bytes as well.",

@@ -1,7 +1,8 @@
 import { esc } from "./layout.ts"
 import { liveNetworkNames, soonNetworkNames } from "./network-pages.ts"
 import { APP, CHECKED, CHECKED_LONG, SUPPORT, type Faq, type Page } from "./page.ts"
-import { PLANS_SENTENCE, PRICE_TEXT } from "./plans.ts"
+import { PLANS, TRIAL_DAYS } from "@postjr/domain/billing"
+import { PLAN_PRICES, PLANS_SENTENCE, PRICE, PRICE_TEXT } from "./plans.ts"
 
 type Row = readonly [feature: string, postjr: string, other: string]
 
@@ -21,7 +22,7 @@ const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a
       <p class="price">${PRICE_TEXT}</p>`
 
 const POSTJR_FACTS: ReadonlyArray<string> = [
-  `PostJr has three plans: ${PLANS_SENTENCE} Every plan has a 7-day free trial. A card is required, and it is charged on day 7.`,
+  `PostJr has three plans: ${PLANS_SENTENCE} Every plan has a ${TRIAL_DAYS}-day free trial. A card is required, and it is charged on day ${TRIAL_DAYS}.`,
   `PostJr publishes to ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr.`,
   "PostJr reads post numbers and follower counts on X, Bluesky and Mastodon, and nothing from LinkedIn yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
 ]
@@ -53,10 +54,10 @@ const POST_BRIDGE_SOURCES: ReadonlyArray<Source> = [
 ]
 
 const BUFFER_ROWS: ReadonlyArray<Row> = [
-  ["Pricing model", "Three plans by account count: Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100", "Per channel: Free, Essentials from $5 a month and Team from $10 a month for each channel, when billed yearly"],
-  ["Free plan", "No. 7-day trial, card required", "Yes. 3 channels, 10 scheduled posts per channel. Paid plans have a 14-day trial"],
+  ["Pricing model", `Three plans by account count: ${PLAN_PRICES}`, "Per channel: Free, Essentials from $5 a month and Team from $10 a month for each channel, when billed yearly"],
+  ["Free plan", `No. ${TRIAL_DAYS}-day trial, card required`, "Yes. 3 channels, 10 scheduled posts per channel. Paid plans have a 14-day trial"],
   ["Networks", NETWORKS_CELL, "Bluesky, Facebook, Google Business Profile, Instagram, LinkedIn, Mastodon, Pinterest, Threads, TikTok, X, YouTube"],
-  ["Threads of posts", "X, Bluesky, Mastodon and Threads, plus first comments on Instagram; sent at once, after a wait, or at a like or comment count", "X, Bluesky, Threads and Mastodon. 1 on Free, unlimited on paid plans"],
+  ["Threads of posts", "X, Bluesky, Mastodon, Discord and Slack; sent at once, after a wait, or at a like or comment count", "X, Bluesky, Threads and Mastodon. 1 on Free, unlimited on paid plans"],
   ["Calendar and drafts", "Yes", "Yes, on every plan"],
   ["Approval", "A review link lets someone without an account approve a post or ask for changes", "Approval workflows for your team, on the Team plan only"],
   ["Team members", "One owner per workspace", "1 user on Free and Essentials, unlimited on Team"],
@@ -67,14 +68,14 @@ const BUFFER_ROWS: ReadonlyArray<Row> = [
 ]
 
 const BUFFER_FAQ: Faq = [
-  ["Is PostJr cheaper than Buffer?", "It depends on how many accounts you connect. Buffer's Essentials plan is $5 a month per channel when billed yearly, so up to five channels cost less than PostJr Starter's $29 a month. At six channels the two cost about the same, and Buffer's price per channel falls once you pass ten. PostJr's price is set by plan: $49 a month covers 30 accounts and $99 covers 100. PostJr can be paid monthly or yearly."],
-  ["Does PostJr have a free plan like Buffer?", "No. PostJr has a 7-day free trial with a card required. Buffer has a free plan for 3 channels."],
+  ["Is PostJr cheaper than Buffer?", `It depends on how many accounts you connect. Buffer's Essentials plan is $5 a month per channel when billed yearly, so up to five channels cost less than PostJr Starter's ${PRICE.starter} a month. At six channels the two cost about the same, and Buffer's price per channel falls once you pass ten. PostJr's price is set by plan: ${PRICE.pro} a month covers ${PLANS.pro.accounts} accounts and ${PRICE.agency} covers ${PLANS.agency.accounts}. PostJr can be paid monthly or yearly.`],
+  ["Does PostJr have a free plan like Buffer?", `No. PostJr has a ${TRIAL_DAYS}-day free trial with a card required. Buffer has a free plan for 3 channels.`],
   ["Which should I pick to schedule posts from an AI agent?", "Both have an MCP server. PostJr is built around one API that the app, the command line and agents all use, and its agent setup is on the AI agents page. Buffer's agent integrations are listed on its site."],
 ]
 
 const POSTIZ_ROWS: ReadonlyArray<Row> = [
-  ["Price", "Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100. About 20% less on yearly billing", "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30, Ultimate $99 for 100. About 20% less on yearly billing"],
-  ["Trial", "7 days, card required", "7 days on every plan"],
+  ["Price", `${PLAN_PRICES}. About 20% less on yearly billing`, "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30, Ultimate $99 for 100. About 20% less on yearly billing"],
+  ["Trial", `${TRIAL_DAYS} days, card required`, "7 days on every plan"],
   ["Networks", NETWORKS_CELL, "More than 30 channels, including Facebook, YouTube, Pinterest, Reddit, Discord and Telegram, by Postiz's count"],
   ["Open source", "No. PostJr is a hosted service", "Yes, AGPL-3.0. You can self-host it"],
   ["Posts per month", "No limit set by the plan", "Unlimited on every plan"],
@@ -93,8 +94,8 @@ const POSTIZ_FAQ: Faq = [
 ]
 
 const POST_BRIDGE_ROWS: ReadonlyArray<Row> = [
-  ["Price", "Starter $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100", "Marketer $39 a month for 15 accounts. Operator $99 a month for 99 accounts, then $1 for each account beyond that"],
-  ["Trial", "7 days, card required, charged on day 7", "7 days, $0 due today"],
+  ["Price", PLAN_PRICES, "Marketer $39 a month for 15 accounts. Operator $99 a month for 99 accounts, then $1 for each account beyond that"],
+  ["Trial", `${TRIAL_DAYS} days, card required, charged on day ${TRIAL_DAYS}`, "7 days, $0 due today"],
   ["Networks", NETWORKS_CELL, "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest, Google Business Profile"],
   ["Mastodon", "Yes", "Not in the list on its pricing page"],
   ["Posts per month", "No limit set by the plan", "Unlimited on paid plans, 5 on the free tier"],
@@ -106,7 +107,7 @@ const POST_BRIDGE_ROWS: ReadonlyArray<Row> = [
 ]
 
 const POST_BRIDGE_FAQ: Faq = [
-  ["Is PostJr cheaper than Post Bridge?", "For six accounts or fewer, yes: PostJr Starter is $29 a month against $39. From 7 to 15 accounts Post Bridge is cheaper: its $39 covers 15, and PostJr Pro is $49 for 30. At the top the two are close: PostJr Agency is $99 for 100 accounts and Post Bridge Operator is $99 for 99."],
+  ["Is PostJr cheaper than Post Bridge?", `For six accounts or fewer, yes: PostJr Starter is ${PRICE.starter} a month against $39. From 7 to 15 accounts Post Bridge is cheaper: its $39 covers 15, and PostJr Pro is ${PRICE.pro} for ${PLANS.pro.accounts}. At the top the two are close: PostJr Agency is ${PRICE.agency} for ${PLANS.agency.accounts} accounts and Post Bridge Operator is $99 for 99.`],
   ["Does PostJr support Mastodon?", "Yes. Post Bridge's pricing page does not list Mastodon."],
   ["Who is each one for?", "Post Bridge is aimed at one person posting to many accounts on many networks, including video-first networks. PostJr is aimed at people who want one calendar, a few networks, per-network checks and one API that agents use."],
 ]
@@ -159,7 +160,7 @@ export const bufferPage = () =>
     "/vs/buffer",
     "Buffer",
     "PostJr vs Buffer: Prices and Features Compared (2026)",
-    "PostJr vs Buffer, side by side: per-channel pricing against plans from $29, networks, approvals, analytics, API and MCP. Checked 14 November 2026, with sources.",
+    `PostJr vs Buffer, side by side: per-channel pricing against plans from ${PRICE.starter}, networks, approvals, analytics, API and MCP. Checked ${CHECKED_LONG}, with sources.`,
     BUFFER_ROWS,
     [
       "you want a free plan, analytics beyond X, Bluesky and Mastodon, a comment inbox, or Facebook, Instagram, YouTube or Pinterest today, or you need team approvals. Buffer also costs less when you connect fewer than six channels.",
@@ -195,7 +196,7 @@ export const postBridgePage = () =>
     POST_BRIDGE_ROWS,
     [
       "you post to many accounts, need YouTube, Pinterest, Facebook or Instagram today, or want to schedule video in bulk. Post Bridge includes 15 accounts for $39.",
-      "you want Mastodon and LinkedIn, a per-post review link for clients, and plans from $29 for six accounts up to 100.",
+      `you want Mastodon and LinkedIn, a per-post review link for clients, and plans from ${PRICE.starter} for ${PLANS.starter.accounts} accounts up to ${PLANS.agency.accounts}.`,
     ],
     POST_BRIDGE_SOURCES,
     POST_BRIDGE_FAQ,
@@ -203,8 +204,8 @@ export const postBridgePage = () =>
   )
 
 const ALT_ROWS: ReadonlyArray<readonly [string, string, string, string, string]> = [
-  ["Starting price", "$29 a month, 6 accounts (Pro $49 for 30, Agency $99 for 100)", "Free; paid from $5 a month per channel, billed yearly", "$29 a month, 5 channels", "$39 a month, 15 accounts"],
-  ["Free plan or trial", "7-day trial, card required", "Free plan for 3 channels; 14-day trial", "7-day trial; self-host for free", "7-day trial"],
+  ["Starting price", `${PRICE.starter} a month, ${PLANS.starter.accounts} accounts (Pro ${PRICE.pro} for ${PLANS.pro.accounts}, Agency ${PRICE.agency} for ${PLANS.agency.accounts})`, "Free; paid from $5 a month per channel, billed yearly", "$29 a month, 5 channels", "$39 a month, 15 accounts"],
+  ["Free plan or trial", `${TRIAL_DAYS}-day trial, card required`, "Free plan for 3 channels; 14-day trial", "7-day trial; self-host for free", "7-day trial"],
   ["How it charges", "By plan, by account count", "Per channel", "By plan, by channel count", "By plan, by account count"],
   ["Open source", "No", "No", "Yes, AGPL-3.0", "No"],
   ["MCP server", "Yes", "Yes", "Yes", "Yes"],
