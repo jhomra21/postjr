@@ -133,7 +133,7 @@ const homePlaybooks = () => `
 export const homePage = (): Page => ({
   path: "/",
   title: "PostJr: Social Media Scheduler for You and Your AI Agent",
-  description: `Schedule posts to ${liveNetworkNames()} from one calendar, by hand or through your AI agent. ${TRIAL_DAYS} days free, from ${PRICE.starter} a month.`,
+  description: `Schedule posts to ${liveNetworkNames()}, by hand or through your AI agent. ${TRIAL_DAYS} days free, from ${PRICE.starter} a month.`,
   body: homeBody(),
   main: "",
   crumbs: [],

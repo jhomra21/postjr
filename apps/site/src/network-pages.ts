@@ -191,12 +191,10 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   youtube: {
-    title: "Schedule YouTube Shorts (Coming Soon) | PostJr",
-    description: "PostJr's YouTube Shorts support is built and waiting on Google's verification. Here is what it will check: one video of up to 3 minutes, visibility, made for kids.",
+    title: "Schedule YouTube Shorts | PostJr",
+    description: "Schedule YouTube Shorts with PostJr: one vertical or square video of up to 3 minutes, with its visibility and made-for-kids choice, sent at the time you pick.",
     headline: "Schedule YouTube Shorts",
-    lede: "YouTube Shorts support is built and waits for Google's app verification. Once it opens, you upload a vertical or square video, choose who can see it and pick a time, and PostJr sends it to your channel at that time.",
-    soon: "YouTube Shorts is coming soon. PostJr cannot connect to YouTube until Google verifies the app, and Google has not yet. Until then you can write and check posts against these limits, but not send them.",
-    waitingOn: "Google",
+    lede: "Upload a vertical or square video, choose who can see it and pick a time. PostJr sends it to your channel at that time.",
     counted: "The title is yours to edit, up to 100 characters (the first line until you change it); the whole text is the description, up to 5,000 bytes.",
     does: [
       "Asks for the choices YouTube requires on every upload: who can see it, and whether it is made for kids.",
@@ -207,13 +205,13 @@ const COPY: Record<Id, Copy> = {
     know: [
       "A post is one video and nothing else. YouTube has no Shorts API, so PostJr uploads a normal video and YouTube treats a vertical or square one of up to 3 minutes as a Short. PostJr does not add #Shorts.",
       "YouTube gives each app a daily upload allowance. When it is used up, PostJr keeps the post and sends it after the allowance resets at midnight Pacific time.",
-      "Google can limit the visibility of videos uploaded by an app it has not audited, and gives each app a small daily upload allowance until it has. PostJr's YouTube app is waiting for Google's verification and audit.",
+      "Google can limit the visibility of videos uploaded by an app it has not audited, and gives each app a small daily upload allowance until it has. Google has verified PostJr's YouTube app; its audit is still pending.",
       "PostJr asks for YouTube's full account permission, because Google lets only that permission delete a video.",
     ],
     faq: [
       ["How long can a YouTube Short be?", "Up to 3 minutes, in a vertical or square video."],
       ["Can I schedule a long video or a playlist?", "No. PostJr sends Shorts only."],
-      ["Will PostJr publish when my computer is off?", "Yes, once it opens. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+      ["Will PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
   discord: {

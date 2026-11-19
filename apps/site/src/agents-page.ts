@@ -62,7 +62,7 @@ export const agentsPage = (): Page => {
   return {
     path: "/agents",
     title: "Social Media MCP Server for Claude, ChatGPT and Codex | PostJr",
-    description: `Let Claude, ChatGPT or Codex schedule posts to ${liveNetworkNames()}. Add app.postjr.com/mcp, sign in once, and ask.`,
+    description: `Let Claude, ChatGPT or Codex schedule posts to ${liveNetworkNames()}. Add app.postjr.com/mcp and ask.`,
     main: "doc",
     crumbs: [],
     card: ["Social media MCP server", "Claude, ChatGPT and Codex. One address."],
