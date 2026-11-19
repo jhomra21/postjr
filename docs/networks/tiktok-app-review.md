@@ -63,7 +63,7 @@ TikTok cannot rename an organization ("You cannot change the organization name a
 7. In the TikTok card: show the creator's nickname, open **Who can see this**, show the choices, and pick **Only me** (it starts empty), switch comments on, and open the branded content disclosure and leave it off.
 8. Choose a time a minute or two ahead and click **Schedule**. Show the post in the Agenda as scheduled, then as published.
 9. Open @jhonra121's profile in the TikTok app and show the video, marked private (Direct Post, video.publish).
-10. Back in PostJr, make a second post and choose **Send to TikTok as a draft**. Publish it, then show TikTok's inbox notification or the draft in the TikTok app (video.upload). Leave the draft unfinished.
+10. Back in PostJr, make a second post and choose **Send to TikTok as a draft**. Publish it, then show TikTok's inbox notification or the draft in the TikTok app (video.upload). Leave the draft unfinished. In the sandbox on 2026-11-19, TikTok answered `SEND_TO_USER_INBOX` for both drafts sent (PostJr shows "Sent as draft"), but no notification appeared in the app's Inbox or System notifications, so the submitted demo (`docs/review/tiktok/demo-postjr-v2.mp4`) ends on the private post instead.
 11. Optional: open Settings and show where the customer manages the plan and deletes the account.
 
 Keep the address bar visible throughout, so the reviewer sees postjr.com and app.postjr.com.
