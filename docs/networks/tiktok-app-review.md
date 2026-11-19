@@ -20,6 +20,8 @@ TikTok cannot rename an organization ("You cannot change the organization name a
 - Production's form cannot be saved without a demo video, so it is filled at submission: **Import > Import from Sandbox** (PostJr review), then the explanation and the video.
 - `.env.prod` carries the sandbox's client key and secret until approval, then production's.
 
+**Submitted 2026-11-19:** imported from the sandbox, explanation pasted (979 characters), `docs/review/tiktok/demo-postjr-v2.mp4` attached, reason "Initial submission: PostJr, a paid social media scheduler for creators and small businesses, posting videos to TikTok." Status: In review.
+
 ## Fixed in the product
 
 - A workspace is named after its person ("Juan's workspace"), and the sidebar shows that name instead of a hard-coded "Personal".
