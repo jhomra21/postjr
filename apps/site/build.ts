@@ -6,7 +6,7 @@
  * Run: bun run --cwd apps/site build
  */
 import { createHash } from "node:crypto"
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { appendFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { render } from "./src/layout.ts"
@@ -48,6 +48,12 @@ for (const file of ["site.css", "site.js", ...TOOL_SCRIPTS.map(([, name]) => `to
 }
 
 const assetVersion = (file: string) => hashes.get(file) ?? ""
+
+// Kept for a year: the hashed files change their URL when they change, and the fonts never change. Each is named by its exact
+// path, because a _headers rule also matches a 404, and a pattern such as /fonts/* would keep a missing file's 404 for a year.
+const lasting = [...hashes.keys(), ...(await readdir(join(dist, "fonts"))).map((font) => `fonts/${font}`)]
+
+await appendFile(join(dist, "_headers"), lasting.map((file) => `/${file}\n  Cache-Control: public, max-age=31536000, immutable\n`).join(""))
 
 /** The day of the last commit that touched the site or the limits it prints; today when git cannot say. */
 const git = Bun.spawnSync(["git", "log", "-1", "--format=%cs", "--", "apps/site", "packages/domain/src/networks.ts"], { cwd: root })

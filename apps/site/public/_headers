@@ -3,15 +3,8 @@
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-/fonts/*
-  Cache-Control: public, max-age=31536000, immutable
-# build.ts puts a hash of each file in its URL (site.css?v=...), so a changed file is fetched again.
-/site.css
-  Cache-Control: public, max-age=31536000, immutable
-/site.js
-  Cache-Control: public, max-age=31536000, immutable
-/tools/*.js
-  Cache-Control: public, max-age=31536000, immutable
+# build.ts adds the year-long rules for the fonts, site.css, site.js and the tool scripts, one per file by its exact path: a
+# rule also matches a 404, and a missing file must not be kept for a year.
 # The server limits lookup asks the server a person types, so it may connect to any https address. This page only; a header named with ! is removed first, and the other rules above stay for every other page.
 /tools/mastodon-server-limits
   ! Content-Security-Policy

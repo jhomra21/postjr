@@ -17,6 +17,7 @@
  * - the header or footer loses its Playbooks link, or the home page's Playbooks block lists other than two playbooks or links to one that does not exist
  * - the extra nav item wraps the header at 390 (Playbooks is hidden on a phone, like Features)
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
+ * - a font, site.css, site.js or a tool script loses its year-long cache, or a missing file under /fonts or /tools answers a 404 a browser keeps for a year
  */
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
@@ -296,6 +297,28 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     await expect(page.locator("main")).toContainText("revokes PostJr's access at Google")
 
     await page.close()
+  } finally {
+    await close(server)
+  }
+})
+
+test("build files are kept for a year, and a missing one is a 404 nobody keeps", async ({ request }) => {
+  const server = await serve()
+  // SAFETY: a server listening on a port reports an AddressInfo, not a pipe path or null.
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  try {
+    for (const path of ["/fonts/fraunces-latin.woff2", "/fonts/work-sans-latin.woff2", "/site.css", "/site.js", "/tools/character-counter.js", "/tools/mastodon-limits.js"]) {
+      const file = await request.get(`${origin}${path}`)
+      expect(file.status(), path).toBe(200)
+      expect(file.headers()["cache-control"], path).toBe("public, max-age=31536000, immutable")
+    }
+
+    for (const path of ["/fonts/not-there.woff2", "/tools/not-there.js"]) {
+      const missing = await request.get(`${origin}${path}`)
+      expect(missing.status(), path).toBe(404)
+      expect(missing.headers()["cache-control"] ?? "", path).not.toContain("immutable")
+    }
   } finally {
     await close(server)
   }
