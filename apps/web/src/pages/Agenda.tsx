@@ -243,7 +243,6 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
             dueAt={p().dueAt}
             inline
             persist
-            menu={hasInlineAction()}
             quiet={props.quiet}
             class="mt-1.5 max-sm:justify-start"
             superseded={props.superseded}

@@ -85,6 +85,7 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
   <!-- 2026-11-14: owner, break-UI audit -->
 - **A row that shows a webhook address shows its first 60 characters and an ellipsis, with the whole address in `title`; the delete dialog names it in full.**
   Why: an address can be 2,048 characters; shown whole it made a column of 35 to 60 lines beside the buttons, and people rarely compare the whole of one.
+  <!-- 2026-11-14: owner, break-UI audit -->
 
 - **The list template leaves 16px between cards; Agenda schedule and attention rows use 8px of vertical padding.**
   Why: rows and cards carried more blank space than their content needed.
@@ -97,7 +98,6 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **Agenda draft words use `t-post` (14/20) and clamp to two lines; they are not set page-only styles on `PostEntry`.**
   Why: most drafts occupied three lines in a narrow rail, leaving the list taller than its content needed.
   <!-- 2026-11-19: owner: "we overdo it and it looks too spacious, too big" -->
-  <!-- 2026-11-14: owner, break-UI audit -->
 
 ## Spacing and layout
 
