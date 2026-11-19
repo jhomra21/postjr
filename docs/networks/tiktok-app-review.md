@@ -49,6 +49,7 @@ TikTok cannot rename an organization ("You cannot change the organization name a
 - Sign up a fresh account at postjr.com with a real name (for example the owner's). Do not reuse the development workspace with its test posts.
 - Add the new workspace's id to `REVIEW_WORKSPACES` in `.env.prod` and deploy, or TikTok shows as "Coming soon" for it. Decide whether the account starts the trial with a card (shows the paid product end to end; cancel afterwards) or is added to `BILLING_EXEMPT_WORKSPACES`.
 - The app has not been approved before, so TikTok requires the sandbox app in the demo (the consent screen reads "PostJr (Sandbox)").
+- The TikTok account for the demo and for testing is **macrosios**, the sandbox's only target user. Its videos stay private: every direct post goes out as **Only me**, and the other post goes to the inbox as a draft that is never finished. (TikTok makes an unaudited app's posts private anyway.)
 - Use a real-looking vertical clip with a normal caption, not a test pattern or "Testing PostJr".
 
 ## Shot list (one take, 2 to 3 minutes, browser at a normal window size)
@@ -56,13 +57,13 @@ TikTok cannot rename an organization ("You cannot change the organization name a
 1. Open `https://postjr.com/`. Scroll the home page briefly, open Pricing to show the plans, and point at the Terms and Privacy links in the footer.
 2. Click the sign-up button; it goes to app.postjr.com. Sign up as a new customer. If the trial step shows, choose a plan and start the trial.
 3. In the app, show the sidebar with the person's workspace name. Open **Accounts**, click **Connect TikTok**.
-4. On TikTok's consent screen, show the app name and the permissions (`user.info.basic`, `video.publish`, `video.upload`), sign in to the sandbox test account and authorize.
+4. On TikTok's consent screen, show the app name and the permissions (`user.info.basic`, `video.publish`, `video.upload`), sign in as macrosios and authorize.
 5. Back in Accounts, show the connected TikTok account with its display name and avatar (user.info.basic).
 6. Click **New post**. Write a normal caption, pick the TikTok account, attach the clip.
-7. In the TikTok card: show the creator's nickname, open **Who can see this** and pick a value (it starts empty), switch comments on, and open the branded content disclosure and leave it off.
+7. In the TikTok card: show the creator's nickname, open **Who can see this**, show the choices, and pick **Only me** (it starts empty), switch comments on, and open the branded content disclosure and leave it off.
 8. Choose a time a minute or two ahead and click **Schedule**. Show the post in the Agenda as scheduled, then as published.
-9. Open the TikTok profile in another tab and show the video (Direct Post, video.publish).
-10. Back in PostJr, make a second post and choose **Send to TikTok as a draft**. Publish it, then show TikTok's inbox notification or draft in the TikTok app (video.upload).
+9. Open macrosios's profile in the TikTok app or another tab and show the video, marked private (Direct Post, video.publish).
+10. Back in PostJr, make a second post and choose **Send to TikTok as a draft**. Publish it, then show TikTok's inbox notification or the draft in the TikTok app (video.upload). Leave the draft unfinished.
 11. Optional: open Settings and show where the customer manages the plan and deletes the account.
 
 Keep the address bar visible throughout, so the reviewer sees postjr.com and app.postjr.com.
