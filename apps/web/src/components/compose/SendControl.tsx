@@ -97,7 +97,7 @@ export const SendControl = (props: {
             when={chosen()}
             fallback={
               <>
-                <div class="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label="Quick times">
+                <div class="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Quick times">
                   {quickTimes()}
                   <PopoverTrigger class={buttonVariants({ variant: "outline", class: "px-2.5!" })} data-testid="time-trigger" aria-label="Pick a time" title="Pick a time">
                     <Icon name="calendar" />
