@@ -164,7 +164,7 @@ test("the web app selects several drafts or publications and acts on them togeth
   await page.goto("/")
   const draftList = page.getByRole("region", { name: "Drafts" })
   const bar = page.getByRole("toolbar", { name: "Selected drafts" })
-  await draftList.getByRole("button", { name: "Select", exact: true }).click()
+  await page.getByRole("button", { name: "Select", exact: true }).click()
 
   for (const n of [1, 2]) await draftList.getByRole("checkbox", { name: `Select draft: Selected draft ${n} ${marker}` }).check()
   await expect(bar).toContainText("2 selected")
@@ -179,7 +179,7 @@ test("the web app selects several drafts or publications and acts on them togeth
   await connectFake(request, target)
   await Promise.all([1, 2].map((n) => createPost(request, `Batch publish ${n} ${marker}`)))
   await page.reload()
-  await draftList.getByRole("button", { name: "Select", exact: true }).click()
+  await page.getByRole("button", { name: "Select", exact: true }).click()
 
   for (const n of [1, 2]) await draftList.getByRole("checkbox", { name: `Select draft: Batch publish ${n} ${marker}` }).check()
   await bar.getByRole("button", { name: "Schedule selected" }).click()

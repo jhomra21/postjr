@@ -109,6 +109,13 @@ export const zoneLabel = (at = new Date()) => {
   return `${timeZone} · UTC${offset < 0 ? "−" : "+"}${twoDigits(Math.floor(Math.abs(offset) / 60))}:${twoDigits(Math.abs(offset) % 60)}`
 }
 
+/** A short header fact for the local zone: "Chicago time", "Buenos Aires time", or "UTC". */
+export const zoneShortLabel = (timeZone: string) => {
+  const city = timeZone.split("/").at(-1)?.replaceAll("_", " ")
+
+  return timeZone === "UTC" || !city ? "UTC" : `${city} time`
+}
+
 /** "UTC", or the offset ("UTC−04:00") where the zone has a long name. */
 export const zoneName = () => zoneLabel().split(" · ").pop()
 

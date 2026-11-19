@@ -121,7 +121,8 @@ test("a Month cell shows the posts that fit, counts the rest, and the count open
   expect(visible).toBeLessThan(total)
   await expect(more).toHaveText(`+${total - visible} more`)
   // Nothing is cut off or scrolls: every post drawn fits its cell.
-  expect(await cell.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+  const height = await cell.evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }))
+  expect(height.scrollHeight, `month cell overflow: ${JSON.stringify(height)}`).toBeLessThanOrEqual(height.clientHeight)
   await page.screenshot({ path: test.info().outputPath("calendar-more.png") })
 
   await more.click()

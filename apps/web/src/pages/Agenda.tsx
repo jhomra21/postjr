@@ -177,9 +177,9 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
   const chip = (p: Publication) => <Chip publication={p} account={props.accountOf(p)} channel={channelOf(p)} status={status()} list={multi()} />
 
   return (
-    <div class="border-t border-rule py-2.5" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
+    <div class="border-t border-rule py-2" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
       <PostEntry
-        lead={<span class="t-task text-muted-foreground @min-[36rem]:inline-block @min-[36rem]:w-[52px]" data-essential>{formatTime(props.row.dueAt)}</span>}
+        lead={<span class="t-task text-muted-foreground @min-[36rem]:inline-block @min-[36rem]:w-[44px]" data-essential>{formatTime(props.row.dueAt)}</span>}
         text={props.row.text}
         parts={props.row.parts}
         href={`/posts/${props.row.postId}`}
@@ -224,21 +224,32 @@ const AttentionMeta = (props: { publication: Publication; account: AccountChanne
 /** `reason` is false for a copy whose failure the group's line above it already says; `quiet` for one whose group already has its solid button. */
 const Attention = (props: { publication: Publication; account: AccountChannel; channel?: Channel; superseded: (copy: Publication) => boolean; reason?: boolean; quiet?: boolean }) => {
   const p = () => props.publication
+  const hasInlineAction = () => (p().state === "failed" && !props.superseded(p())) || props.channel?.status === "needs_reconnect"
 
   return (
-    <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <PostEntry text={p().text} parts={p().partCount} href={`/posts/${p().postId}`} lines={2} meta={<AttentionMeta publication={p()} account={props.account} />}>
+    <div class="border-t border-rust-line py-2 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+      <PostEntry
+        text={p().text}
+        parts={p().partCount}
+        href={`/posts/${p().postId}`}
+        lines={2}
+        meta={<AttentionMeta publication={p()} account={props.account} />}
+        actions={<Show when={!hasInlineAction()}><PostActions copies={[p()]} dueAt={p().dueAt} menuOnly /></Show>}
+      >
         <Show when={props.reason !== false && p().errorMessage}>{(message) => <p class="t-meta wrap-anywhere text-muted-foreground" data-essential>{message()}</p>}</Show>
-        <PostActions
-          copies={[p()]}
-          dueAt={p().dueAt}
-          inline
-          persist
-          quiet={props.quiet}
-          class="mt-1.5 max-sm:justify-start"
-          superseded={props.superseded}
-          extra={reconnectOf(props.channel)}
-        />
+        <Show when={hasInlineAction()}>
+          <PostActions
+            copies={[p()]}
+            dueAt={p().dueAt}
+            inline
+            persist
+            menu={hasInlineAction()}
+            quiet={props.quiet}
+            class="mt-1.5 max-sm:justify-start"
+            superseded={props.superseded}
+            extra={reconnectOf(props.channel)}
+          />
+        </Show>
       </PostEntry>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
     </div>
@@ -326,18 +337,16 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
 
   return (
     <section class="card" aria-labelledby="drafts-heading">
-      <div class="mb-2 flex items-center justify-between gap-2">
-        <h3 class="flex items-baseline gap-2 t-head" id="drafts-heading">Drafts <span class="t-meta font-normal text-muted-foreground">{props.drafts.length}</span></h3>
-        <Show when={props.drafts.length > 0}><SelectToggle on={props.selecting} onToggle={() => props.onSelecting(!props.selecting)} /></Show>
-      </div>
       <ul>
         <For each={props.drafts} keyed={(post) => post.id} fallback={<li class="t-task text-muted-foreground">No drafts.</li>}>
           {(post) => (
-            <li class="border-t border-rule py-2 first:border-t-0" data-row tabindex="-1" data-testid="draft">
+            <li class="border-t border-rule py-1.5 first:border-t-0" data-row tabindex="-1" data-testid="draft">
               <PostEntry
                 text={post().body}
                 parts={post().thread.length + 1}
                 href={`/posts/${post().id}`}
+                lines={2}
+                compact
                 lead={
                   <Show when={props.selecting}>
                     <input type="checkbox" aria-label={`Select draft: ${excerpt(post().body)}`} checked={props.selection.has(post().id)} onClick={(e) => tick(post().id, e.shiftKey)} />
@@ -424,13 +433,20 @@ const AgendaPage = () => {
     <Facts
       facts={[
         { value: soon().length, label: `${soon().length === 1 ? "post" : "posts"} in the next 14 days` },
-        ...(needing() > 0 ? [{ value: needing(), label: needing() === 1 ? "needs attention" : "need attention", tone: "bad" as const }] : []),
       ]}
       zone
     />
   )
 
   const draftsCard = () => <Drafts drafts={drafts()} posts={posts} selecting={selecting()} onSelecting={select} selection={selection} />
+
+  const draftsHeading = () => (
+    <div class="flex items-baseline justify-between gap-2">
+      <h2 class="flex items-baseline gap-2 t-head" id="drafts-heading">Drafts <span class="t-meta font-normal text-muted-foreground">{drafts().length}</span></h2>
+      <Show when={drafts().length > 0}><SelectToggle on={selecting()} onToggle={() => select(!selecting())} /></Show>
+    </div>
+  )
+
   const phoneDrafts = () => narrow() && (drafts().length > 0 || posts.more())
 
   return (
@@ -448,10 +464,16 @@ const AgendaPage = () => {
             </Show>
           </PageHeader>
         }
+        asideHeading={<Show when={!empty() && !narrow()}>{draftsHeading()}</Show>}
         aside={<Show when={!empty() && !narrow()}><aside>{draftsCard()}</aside></Show>}
       >
         <FirstRun />
-        <Show when={phoneDrafts() && draftsOpen()}><div id="phone-drafts">{draftsCard()}</div></Show>
+        <Show when={phoneDrafts() && draftsOpen()}>
+          <div id="phone-drafts">
+            {draftsHeading()}
+            {draftsCard()}
+          </div>
+        </Show>
         <Show when={!empty()} fallback={<p class="t-body text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
           <>
               <Show when={attention().length > 0}>
@@ -474,7 +496,7 @@ const AgendaPage = () => {
 
                   return (
                     <section class="card-surface px-card pt-card" aria-label={dayLabel(day(), now())}>
-                      <h2 class="flex items-baseline gap-2 pb-2 t-head">
+                      <h2 class="flex items-baseline gap-2 pb-1.5 t-head">
                         {dayLabel(day(), now())}
                         <Show when={dayLabel(day(), now()) !== `${formatWeekday(day())} ${formatDayMonth(day())}`}>
                           <span class="t-meta font-normal text-muted-foreground">{formatWeekday(day())} {formatDayMonth(day())}</span>

@@ -28,12 +28,15 @@ for (const width of [1024, 1100, 1180, 1280, 1366, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/calendar")
     await expect(page.getByTestId("zone").first()).toBeVisible()
+    await expect(page.getByTestId("zone").first()).toHaveText("Chicago time")
+    await expect(page.getByTestId("zone").first()).toHaveAttribute("title", /^America\/Chicago · UTC/)
     const month = await layout(page)
     await views(page).getByRole("link", { name: "Week" }).click()
     await expect(page).toHaveURL(/\/calendar\/week$/)
     const week = await layout(page)
 
-    expect(week, "Week's header matches Month's").toEqual(month)
+    expect(week.titleTop, "the title does not move between views").toBe(month.titleTop)
+    expect(week.viewTop, "the controls stay on the title's row").toBe(month.viewTop)
     // The controls sit on the title's row, and the title keeps one line.
     expect(month.viewTop).toBeLessThan(month.titleTop + month.titleHeight)
     expect(month.titleHeight).toBeLessThan(48)

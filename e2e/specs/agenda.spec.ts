@@ -174,7 +174,7 @@ test("the Agenda and the sidebar count the same copies as needing attention, and
   await page.goto("/agenda")
   const card = page.getByRole("region", { name: /Needs attention/ })
   await expect(card.getByRole("heading")).toHaveText(`Needs attention ${total}`)
-  await expect(page.getByText(`${total} need attention`).first()).toBeVisible()
+  await expect(page.getByRole("list", { name: "Facts" })).not.toContainText("need attention")
   const listed = await card.getByTestId("publication").count()
   expect(listed).toBeLessThan(total)
   await expect(card.getByText(`+${total - listed} more in`)).toBeVisible()

@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js"
-import { zoneLabel } from "../format.ts"
+import { zoneLabel, zoneShortLabel } from "../format.ts"
 
 export interface Fact {
   readonly value: string | number
@@ -33,7 +33,7 @@ export const Facts = (props: { readonly facts: ReadonlyArray<Fact>; readonly zon
       }}
     </For>
     <Show when={props.zone}>
-      <li class="whitespace-nowrap text-faint" data-testid="zone">Times in {zoneLabel()}</li>
+      <li class="whitespace-nowrap text-faint" title={zoneLabel()} data-testid="zone">{zoneShortLabel(Intl.DateTimeFormat().resolvedOptions().timeZone)}</li>
     </Show>
   </ul>
 )

@@ -843,7 +843,7 @@ const CalendarPage = () => {
                 {(day) => (
                   <div
                     class={[
-                      "flex min-w-0 flex-col gap-0.5 border-r border-rule p-1.5 pb-1 last:border-r-0",
+                      "flex min-w-0 flex-col gap-0.5 border-r border-rule p-1.5 pb-0.5 last:border-r-0",
                       // The tint stays, lighter: the dashed box shows where, the tint shows which day when the cell is crowded. No scrollbar while dragging, so the box never narrows the cards.
                       { "bg-weekend": isWeekend(day), "bg-primary/[.05]": sameDay(day, now()), "bg-sea-soft/50": over() === isoDay(day), "overflow-y-auto": dragging() === null, "overflow-y-hidden": dragging() !== null },
                     ]}

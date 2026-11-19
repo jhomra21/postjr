@@ -86,6 +86,10 @@ export const PostActions = (props: {
   extra?: ReadonlyArray<MenuAction>
   /** Shows the `quick` actions beside the "…". */
   inline?: boolean
+  /** Omits the menu when the caller places it in the row's actions slot. */
+  menu?: boolean
+  /** Draws only the menu in the row's actions slot. */
+  menuOnly?: boolean
   /** Keeps the actions in view on a hovering pointer too, for a row whose next step is one of them (a failed copy's Retry). */
   persist?: boolean
   /** Draws the primary action as a secondary button: another copy beside it fails the same way and already has the solid one. */
@@ -263,7 +267,7 @@ export const PostActions = (props: {
   return (
     <>
       <div data-slot="row-actions" data-persist={props.persist || undefined} class={["flex flex-wrap items-center gap-1", props.class]}>
-        <Show when={props.inline}>
+        <Show when={props.inline && !props.menuOnly}>
           <For each={actions().filter((a) => a.quick && (!props.primaryOnly || a.primary))} keyed={byLabel}>
             {(a) => {
               const variant = () => (a().primary ? (props.quiet ? "secondary" : "default") : "ghost")
@@ -276,7 +280,9 @@ export const PostActions = (props: {
             }}
           </For>
         </Show>
-        <ActionMenu onOpen={checkInbox} class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
+        <Show when={props.menu !== false}>
+          <ActionMenu onOpen={checkInbox} class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
+        </Show>
       </div>
       <DeletePostDialog postId={first().postId} text={first().text} copies={props.copies} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
       <Show when={scheduled().length > 0}>

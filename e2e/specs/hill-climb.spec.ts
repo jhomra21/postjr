@@ -136,7 +136,13 @@ interface Audit {
   tapTargets: { checked: number; small: number; items: Array<TapItem> } | null
 }
 
-type ScreenResult = Audit & { screen: string; theme: string; width: number; file: string }
+type ScreenResult = Audit & {
+  screen: string
+  theme: string
+  width: number
+  file: string
+  measurements?: Record<string, { y: number; height: number; bottom: number } | null>
+}
 
 /** What a page reads for contrast, overflow and tap targets. Self-contained: it is serialised into the page. */
 const audit = (options: { phone: boolean }): Audit => {
@@ -642,9 +648,35 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       await screen.ready(page)
       await loaded(page)
       await open?.(page)
+
+      let measurements: ScreenResult["measurements"]
+
+      if (name === "agenda" && width === 1440) {
+        measurements = await page.evaluate(() => {
+          const box = (selector: string) => {
+            const element = document.querySelector<HTMLElement>(selector)
+            const rect = element?.getBoundingClientRect()
+
+            return rect ? { y: rect.y, height: rect.height, bottom: rect.bottom } : null
+          }
+
+          return {
+            draftsCard: box("aside [aria-labelledby=drafts-heading]"),
+            firstMainCard: box("#attention") ?? box("main [aria-label^=Today]"),
+            draftRow: box("[data-testid=draft]"),
+            agendaRow: box("[data-testid=agenda-row]"),
+            header: box("header"),
+          }
+        })
+      }
+
       const file = `${name}-${width}.png`
       await shoot(page, file, !phone && !open && screen.fullPage === true)
-      results.push({ screen: name, theme: "light", width, file, ...(await page.evaluate(audit, { phone })) })
+      const result: ScreenResult = { screen: name, theme: "light", width, file, ...(await page.evaluate(audit, { phone })) }
+
+      if (measurements) result.measurements = measurements
+
+      results.push(result)
 
       // A phone shows its first screen and the whole page; an open popover is only meaningful in the first.
       if (phone && !open) await shoot(page, `${name}-${width}-full.png`, true)

@@ -102,7 +102,7 @@ test("X chooses the focused draft only in Select mode, and N still opens Compose
   await expect(list.getByRole("checkbox")).toHaveCount(0)
   await expect(bar).toHaveCount(0)
 
-  await list.getByRole("button", { name: "Select" }).click()
+  await page.getByRole("button", { name: "Select" }).click()
   await draft(1).focus()
   await page.keyboard.press("x")
   await expect(draft(1).getByRole("checkbox")).toBeChecked()

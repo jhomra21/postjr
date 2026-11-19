@@ -67,6 +67,8 @@ export const PostEntry = (props: {
   readonly href: string
   /** Clamp in lines; three unless a caller needs less. */
   readonly lines?: 2 | 3
+  /** Compact list copy (the Agenda's narrow Drafts rail). */
+  readonly compact?: boolean
   /** A record people read back (History) offers "Show full post" when the clamp cuts the words; a queue opens the post instead. */
   readonly expandable?: boolean
   readonly media?: Publication["media"]
@@ -88,7 +90,7 @@ export const PostEntry = (props: {
       <div data-part="lead">{props.lead}</div>
       <div data-part="thumb"><PostThumb media={props.media} /></div>
       {/* The link is inline text in the clamped paragraph; on touch its ::after is the row's tap target (styles.css). */}
-      <div data-part="title"><ExpandableText text={props.text} href={props.href} lines={props.lines ?? 3} expandable={props.expandable} /></div>
+      <div data-part="title"><ExpandableText text={props.text} href={props.href} lines={props.lines ?? 3} expandable={props.expandable} compact={props.compact} /></div>
       <div data-part="foot">
         <div data-part="cluster">
           <div data-part="state">{props.badge}</div>
