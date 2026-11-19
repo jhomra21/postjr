@@ -237,15 +237,27 @@ export const upsertChannel = (o: {
   profile: Profile
   stored: StoredCredentials
   instanceDomain?: string
+  reconnectChannelId?: string
 }) =>
   Effect.gen(function* () {
     const now = Date.now()
     const profile = storable(o.profile)
 
-    const existing = yield* first<{ id: string; status: ChannelState }>(
+    const byExternalId = yield* first<{ id: string; status: ChannelState }>(
       "SELECT id, status FROM channel WHERE workspace_id = ?1 AND network = ?2 AND external_id = ?3",
       o.workspaceId, o.network, o.profile.externalId,
     )
+
+    const existing = byExternalId ?? (o.reconnectChannelId
+      ? yield* first<{ id: string; status: ChannelState }>(
+        "SELECT id, status FROM channel WHERE workspace_id = ?1 AND network = ?2 AND id = ?3",
+        o.workspaceId, o.network, o.reconnectChannelId,
+      )
+      : null)
+
+    if (byExternalId && o.reconnectChannelId && byExternalId.id !== o.reconnectChannelId) {
+      return yield* new ConnectFailed({ message: `${profile.handle} is already connected as a separate ${rulesFor(o.network).label} channel. Remove the duplicate channel first, then reconnect.` })
+    }
 
     // Signing in an account that already counts adds none. A new one, or one coming back from disconnected, needs a plan and a free place.
     const limit = existing && existing.status !== "disconnected" ? Number.MAX_SAFE_INTEGER : yield* accountLimit(o.workspaceId)
@@ -259,7 +271,7 @@ export const upsertChannel = (o: {
       `INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_url, instance_domain,
          credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at, meta_user_id, reads_numbers)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?14, ?11, ?11, ?11, ?13, ?15 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
-       ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
+       ON CONFLICT (id) DO UPDATE SET external_id = ?4, handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
          access_expires_at = ?10, status = ?14, last_error = NULL, purge_after = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
          meta_user_id = coalesce(?13, meta_user_id), reads_numbers = ?15`,
       id, o.workspaceId, o.network, profile.externalId, profile.handle, profile.displayName, profile.avatarUrl,

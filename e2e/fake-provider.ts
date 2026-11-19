@@ -380,6 +380,13 @@ const server = Bun.serve({
 
     if (route === "GET /__tiktok/refresh-token") return Response.json({ refreshToken: tiktok.refreshTokenOf(url.searchParams.get("handle") ?? "") })
 
+    if (route === "POST /__tiktok/open-id") {
+      const { handle, externalId } = Schema.decodeUnknownSync(Schema.Struct({ handle: Schema.String, externalId: Schema.String }))(await req.json())
+      tiktok.setExternalId(handle, externalId)
+
+      return Response.json({ ok: true })
+    }
+
     if (route === "GET /__x/refresh-token") return Response.json({ refreshToken: x.refreshTokenOf(url.searchParams.get("handle") ?? "") })
 
     if (route === "POST /__youtube/revoke") {

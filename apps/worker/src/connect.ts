@@ -96,8 +96,8 @@ export const wrongAccount = (workspaceId: string, channelId: string | null | und
     if (row.external_id === profile.externalId) return null
     const label = rulesFor(network).label
 
-    // Same name, different account id: TikTok, for one, gives each app its own id for an account.
-    if (profile.handle === row.handle) return `${label} answered for ${profile.handle} with a different account id, so this PostJr sees a new account. Nothing changed. Connect it as a new account and disconnect the old channel.`
+    // Some networks issue per-app ids, such as TikTok's open_id after changing developer apps.
+    if (profile.handle === row.handle) return null
     const hint = accountHint(network)
 
     return `You signed in to ${label} as ${profile.handle}, not ${row.handle}. Nothing changed.${hint ? ` ${hint}` : ""}`
@@ -134,7 +134,7 @@ const finishConnect = <R>(o: {
 
     if (wrong) return { error: wrong }
     // The plan may have lapsed, or the last place been taken, while the person was on the network's page.
-    const row = yield* upsertChannel({ workspaceId: o.workspaceId, network: o.network, ...result.success, instanceDomain: o.instanceDomain }).pipe(Effect.result)
+    const row = yield* upsertChannel({ workspaceId: o.workspaceId, network: o.network, ...result.success, instanceDomain: o.instanceDomain, reconnectChannelId: o.saved.channelId ?? undefined }).pipe(Effect.result)
 
     if (Result.isFailure(row)) return { error: row.failure.message }
 

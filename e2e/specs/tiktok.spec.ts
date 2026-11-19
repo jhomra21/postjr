@@ -22,9 +22,13 @@
  * - a 19-digit post id is rounded, or a private post waits for an id it never gets
  * - PostJr claims to delete a TikTok post, deletes its PostJr post while the copy is live, or offers "Delete from TikTok"
  * - posts TikTok refuses (text only, a photo title over 90, a video with a photo, no settings, branded and private, over 2200 characters, under 360 px) are accepted
+ * - reconnecting the same handle with a new per-app open_id refuses or creates a second channel instead of adopting the id in place
+ * - adoption changes the channel id so a scheduled publication loses its channel reference, or leaves the old credentials in use
+ * - an account at the plan limit cannot adopt its new open_id as the existing channel
+ * - reconnecting with a different handle is adopted, or a new id already held by another channel causes a constraint error or merge instead of a clear refusal
  * (photo posts and the inbox are in tiktok-photo-inbox.spec.ts)
  */
-import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile, setTimings } from "../support.ts"
+import { addAccounts, attachReceipts, expect, test, type APIRequestContext, FAKE, receiptsFile, setTimings } from "../support.ts"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -32,7 +36,7 @@ import { Channel, DeleteFromNetworksResult, DeletePostsResult, Health, Media, Po
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { armedAlarm, chooseNetwork, connectFake, createPost, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, SQUARE_JPG, uploadVideo as uploadVideoMedia } from "../fixtures.ts"
-import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
+import { approveAs, connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 
 const MESSAGE = "TikTok doesn't let apps delete posts. Delete it in TikTok, then mark it deleted here."
 
@@ -101,6 +105,57 @@ const untilRetried = async (request: APIRequestContext, id: string) => {
 
 const channelOf = async (request: APIRequestContext, id: string) =>
   (await json(await request.get("/v1/channels"), Schema.Array(Channel))).find((c) => c.id === id)!
+
+const reconnectUrl = async (request: APIRequestContext, channelId: string) => {
+  const start = await request.post(`/v1/channels/${channelId}/reconnect`)
+  expect(start.ok(), await start.text()).toBe(true)
+
+  return new URL((await json(start, Schema.Struct({ url: Schema.String }))).url)
+}
+
+test("TikTok reconnect adopts a new app-scoped id without losing the channel", async ({ request }) => {
+  const handle = unique("tt-reid")
+  const channelId = await connectVia(request, "tiktok", handle)
+  const clip = await uploadVideo(request)
+
+  const draftResponse = await request.post("/v1/posts", {
+    data: { body: `Still scheduled ${handle}`, media: [{ assetId: clip, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok: PRIVATE }] },
+  })
+
+  const draft = await json(draftResponse, Post)
+  const due = Date.now() + 60 * 60_000
+  const publicationId = (await schedule(request, draft.id, [channelId], due)).publications[0]!.id
+
+  await request.post(`${FAKE()}/__tiktok/open-id`, { data: { handle, externalId: `new-${handle}` } })
+  const previousToken = (await json(await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`), Schema.Struct({ refreshToken: Schema.String }))).refreshToken
+  const accepted = await approveAs(request, await reconnectUrl(request, channelId), handle)
+  expect(accepted.get("error")).toBeNull()
+  expect(accepted.get("reconnected")).toBe(channelId)
+  expect(await channelOf(request, channelId)).toMatchObject({ id: channelId, handle: `@${handle}`, status: "active" })
+  expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).filter((c) => c.handle === `@${handle}`)).toHaveLength(1)
+  const newToken = (await json(await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`), Schema.Struct({ refreshToken: Schema.String }))).refreshToken
+  expect(newToken).not.toBe(previousToken)
+  expect((await publication(request, publicationId)).channelId).toBe(channelId)
+
+  await tick(request, due)
+  expect((await untilState(request, publicationId, ["published"], 30_000)).channelId).toBe(channelId)
+  expect((await tiktokPosts(request, handle)).map((post) => post.text)).toContain(`Still scheduled ${handle}`)
+
+  const different = unique("tt-different")
+  const refused = await approveAs(request, await reconnectUrl(request, channelId), different)
+  expect(refused.get("error")).toContain(`You signed in to TikTok as @${different}, not @${handle}. Nothing changed.`)
+  expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).filter((c) => c.handle === `@${handle}`)).toHaveLength(1)
+
+  const duplicateHandle = unique("tt-duplicate")
+  await connectVia(request, "tiktok", duplicateHandle)
+  await request.post(`${FAKE()}/__tiktok/open-id`, { data: { handle, externalId: `open-${duplicateHandle}` } })
+  const duplicate = await approveAs(request, await reconnectUrl(request, channelId), handle)
+  expect(duplicate.get("error")).toContain(`@${handle} is already connected as a separate TikTok channel. Remove the duplicate channel first`)
+  expect(duplicate.get("reconnected")).toBeNull()
+  expect(await channelOf(request, channelId)).toMatchObject({ id: channelId, status: "active" })
+  expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).filter((c) => c.handle === `@${handle}`)).toHaveLength(1)
+  await attachReceipts(handle)
+})
 
 test("a TikTok account connects through its consent page; a denied, replayed or permission-less consent does not", async ({ page, request }) => {
   const consent = await startUrl(request, "tiktok")

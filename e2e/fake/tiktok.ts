@@ -190,6 +190,8 @@ export const tiktokFake = (deps: Deps) => {
   const scopesOf = (handle: string) => deps.behaviorOf(handle).scopes ?? SCOPES
   let posts: Array<TikTokPost> = []
   const tasks = new Map<string, Task>()
+  const externalIds = new Map<string, string>()
+  const externalIdOf = (handle: string) => externalIds.get(handle) ?? `open-${handle}`
 
   const pages = consent({
     label: "TikTok", decide: `http://127.0.0.1:${deps.port}/tiktok/v2/auth/decide`, fragment: "",
@@ -211,7 +213,7 @@ export const tiktokFake = (deps: Deps) => {
     refreshTokens.set(`rft.${handle}.${n}`, { handle, scopes, firstIssuedAt, used: false })
 
     return Response.json({
-      access_token: `act.${handle}.${n}`, expires_in: expiresIn, open_id: `open-${handle}`, refresh_token: `rft.${handle}.${n}`,
+      access_token: `act.${handle}.${n}`, expires_in: expiresIn, open_id: externalIdOf(handle), refresh_token: `rft.${handle}.${n}`,
       refresh_expires_in: Math.max(0, Math.floor((firstIssuedAt + b.refreshTtlS * 1000 - Date.now()) / 1000)), scope: scopes, token_type: "Bearer",
     })
   }
@@ -530,7 +532,7 @@ export const tiktokFake = (deps: Deps) => {
 
     deps.receipt({ method: "GET", path: "/tiktok/user/info", handle: caller.handle, fields, status: refused?.status ?? 200 })
 
-    return refused ?? ok({ user: { open_id: `open-${caller.handle}`, ...(fields.includes("follower_count") && { follower_count: deps.followersOf(caller.handle) }) } })
+    return refused ?? ok({ user: { open_id: externalIdOf(caller.handle), ...(fields.includes("follower_count") && { follower_count: deps.followersOf(caller.handle) }) } })
   }
 
   const handle = async (req: Request, url: URL): Promise<Response> => {
@@ -578,6 +580,14 @@ export const tiktokFake = (deps: Deps) => {
   return {
     handle,
     posts: () => posts,
+    setExternalId: (handle: string, externalId: string) => {
+      externalIds.set(handle, externalId)
+
+      // A developer-app switch invalidates the grant issued by the previous app.
+      for (const [token, saved] of access) {
+        if (saved.handle === handle) access.delete(token)
+      }
+    },
     /** The newest refresh token of a handle, so a test can use it up as a lost answer would. */
     refreshTokenOf: (handle: string) => [...refreshTokens].findLast(([, t]) => t.handle === handle && !t.used)?.[0] ?? null,
     reset: () => {
@@ -586,6 +596,7 @@ export const tiktokFake = (deps: Deps) => {
       pages.clear()
       access.clear()
       refreshTokens.clear()
+      externalIds.clear()
     },
   }
 }
