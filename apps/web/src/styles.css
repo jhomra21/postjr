@@ -99,9 +99,11 @@
 /* Shared emphasis layers for primary buttons: the ring and gradient derive from Ferry's sea token. */
 @utility btn-emphasis {
   --button-emphasis-ring: color-mix(in oklch, var(--color-primary), black 10%);
-  /* Keep white labels above AA on Ferry sea; Kumo's 30%/15% blends lower them below the contrast threshold. */
-  --button-emphasis-bg: color-mix(in oklch, var(--color-primary), white 8%);
-  --button-emphasis-gradient-start: color-mix(in oklch, var(--color-primary), white 4%);
+  /* Kumo's blends: the 30% tint is only the 1px top highlight and the hover's top, the label sits mid-gradient. */
+  --button-emphasis-bg: color-mix(in oklch, var(--color-primary), white 30%);
+  --button-emphasis-gradient-start: color-mix(in oklch, var(--color-primary), white 15%);
+  /* Kumo lightens the hover's top to the 30% tint; 22% keeps the label's middle at AA on Ferry sea. */
+  --button-emphasis-hover: color-mix(in oklch, var(--color-primary), white 22%);
 }
 
 @layer base {

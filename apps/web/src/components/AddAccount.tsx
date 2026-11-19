@@ -95,8 +95,9 @@ const OAuthButton = (props: { network: typeof OAuthNetwork.Type; variant?: Butto
 
   return (
     <span class="inline-grid justify-items-end gap-1">
-      <Button type="button" variant={props.variant} pending={leaving() !== null} onClick={() => start(props.network)}>
-        Connect {networkShortLabel(props.network)}
+      {/* The row already names the network; the accessible name keeps it for a screen reader moving between buttons. */}
+      <Button type="button" variant={props.variant} pending={leaving() !== null} aria-label={`Connect ${networkShortLabel(props.network)}`} onClick={() => start(props.network)}>
+        Connect
       </Button>
       <ActionError error={error()} refused={refused()} />
     </span>
@@ -138,7 +139,7 @@ const ConnectForm = (props: { network: Network; done: () => void }) => (
  * item in the list; Bluesky, Mastodon and the test network ask for a handle or
  * server first, in a Sheet.
  */
-export const AddAccount = (props: { variant?: ButtonVariant; /** Connects this network, and the button names it. */ network?: Network; class?: string }) => (
+export const AddAccount = (props: { variant?: ButtonVariant; /** Connects this network; the button reads "Connect" and its accessible name names the network. */ network?: Network; class?: string }) => (
   <Show when={props.network && oauthNetwork(props.network)} fallback={<AddAccountSheet {...props} />}>
     {(network) => <OAuthButton network={network()} variant={props.variant} />}
   </Show>
@@ -159,8 +160,8 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network; cl
 
   return (
     <Sheet open={open()} onOpenChange={change}>
-      <SheetTrigger class={[buttonVariants({ variant: props.variant }), props.class]}>
-        <Show when={props.network} fallback={<><Icon name="plus" />Add account</>}>{(n) => <>Connect {networkShortLabel(n())}</>}</Show>
+      <SheetTrigger class={[buttonVariants({ variant: props.variant }), props.class]} aria-label={props.network ? `Connect ${networkShortLabel(props.network)}` : undefined}>
+        <Show when={props.network} fallback={<><Icon name="plus" />Add account</>}>Connect</Show>
       </SheetTrigger>
       <SheetContent class="w-[26rem]!">
         <div class="grid gap-4 p-5">

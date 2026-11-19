@@ -159,9 +159,10 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **A side panel with nothing to list is not drawn: "Deliveries by account" is absent until there is a delivery. The command palette says "No matches" only once the search for what is typed has answered, and a URL typed in full finds the posts whose text holds it.**
   Why: a heading over nothing reads as broken; the palette ranked the previous search's posts against the new text and flashed "No matches" before the server answered.
   <!-- 2026-11-14: owner, break-UI audit -->
-- **A Connect button in "Add an account" names its network at every width; on a row too narrow for the name and the button, the button drops under the name (right-aligned) and the name is never cut or broken.**
-  Why: "Blu…", "Lin…" and "M…" at 320px did not say which network a button connected.
+- **A Connect button in "Add an account" reads "Connect"; its row's logo and name say which network, and its accessible name stays "Connect X". On a row too narrow for the name and the button, the button drops under the name (right-aligned) and the name is never cut or broken.**
+  Why: the row already shows the network twice, as its logo and its name; a third time on the button was noise. A label cut to "Blu…" or "Lin…" said nothing either.
   <!-- 2026-11-14: owner, break-UI audit -->
+  <!-- 2026-11-19: owner: "we should just say connect for all of them ... That's already known because the user is on that row" -->
 
 - **Labels say what happens in plain words: "X limit · 150 left", not "Tightest". The app never shows what a post costs PostJr on a network's API; that cost is PostJr's to keep low, not the person's to weigh. An ellipsis marks only a button that opens a step asking for more. A control appears only where it can act: "Shorten links" shows once the text holds a link.**
   Why: shorthand reads as noise to someone who did not build the feature.

@@ -7,10 +7,10 @@ const BASE =
   "group/button relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field border-0 t-control whitespace-nowrap outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 disabled:aria-busy:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
 const VARIANTS = {
-  default: "shadow-xs btn-emphasis relative overflow-hidden bg-(--button-emphasis-bg) text-white ring ring-(--button-emphasis-ring) hover:bg-primary-hover",
-  secondary: "shadow-xs ring ring-control bg-secondary text-secondary-foreground hover:bg-accent",
-  outline: "shadow-xs ring ring-control bg-transparent hover:bg-accent hover:text-accent-foreground hover:ring-primary/25",
-  destructive: "shadow-xs ring ring-control bg-card text-rust-ink hover:bg-rust-bg hover:ring-rust-ink/30",
+  default: "shadow-xs btn-emphasis relative overflow-hidden bg-primary text-white ring ring-(--button-emphasis-ring)",
+  secondary: "shadow-xs ring ring-foreground/10 bg-secondary text-secondary-foreground hover:bg-accent",
+  outline: "shadow-xs ring ring-foreground/10 bg-transparent hover:bg-accent hover:text-accent-foreground hover:ring-primary/25",
+  destructive: "shadow-xs ring ring-foreground/10 bg-card text-rust-ink hover:bg-rust-bg hover:ring-rust-ink/30",
   ghost: "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
   link: "text-primary underline underline-offset-2 hover:text-primary-hover",
 }
@@ -65,7 +65,7 @@ export const Button = (props: ButtonProps) => (
     <Show when={(props.variant ?? "default") === "default"}>
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute inset-0 rounded-[inherit] bg-linear-to-b from-(--button-emphasis-gradient-start) to-primary shadow-[inset_0_1px_0_0_var(--button-emphasis-bg)] group-hover/button:from-(--button-emphasis-bg)"
+        class="pointer-events-none absolute inset-0 rounded-[inherit] bg-linear-to-b from-(--button-emphasis-gradient-start) to-primary shadow-[inset_0_1px_0_0_var(--button-emphasis-bg)] group-hover/button:from-(--button-emphasis-hover)"
       />
     </Show>
     <Show
