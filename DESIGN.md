@@ -65,6 +65,10 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## Color and state
 
+- **Buttons draw their edge as a 1px ring with a soft shadow; the primary button is a sea-blue gradient with a darker ring and a 1px top highlight. Destructive buttons stay quiet (rust text on a card), and their ring turns rust on hover.**
+  Why: the edge and highlight give buttons a clear, tactile boundary without adding layout size, while destructive actions stay distinct from publishing.
+  <!-- 2026-11-19: owner: "take some of their styling for their buttons especially their borders ... keeping what we have but adding on their button styling" -->
+
 - **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a calendar card (week or month) narrower than 170px shows Scheduled and Published as the dot alone, with the word kept for screen readers; the dot's shape is the second signal (Published a 12px check, Scheduled an open ring), so no state rests on color. Calendar cards have no colored left edge in any state. Failed and the review states (Awaiting approval, Changes requested) always keep their word, and no state other than Failed uses rust or a hue near it. A copy removed from its network (or marked deleted) is "Deleted", a neutral muted pill like Cancelled, never "Published"; a post with mixed results says "1 deleted · 1 published". Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
   Why: in round 10, dropping Scheduled's word and making Publishing pale like Scheduled cut the reviewers' state-clarity score from 8.7 to 8.1; a count drawn as a pill reads as a state.
   <!-- 2026-11-12: round 10 and 11 reviews; round 12: owner chose to keep "Failed" on narrow cards; 2026-11-13: owner removed the colored left edge from calendar cards -->

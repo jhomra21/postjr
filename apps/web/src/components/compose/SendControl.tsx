@@ -110,9 +110,9 @@ export const SendControl = (props: {
               </>
             }
           >
-            <div class="ml-auto flex min-w-0 @max-[34rem]:w-full">
+            <div class="ml-auto flex min-w-0 overflow-hidden rounded-field shadow-xs ring-1 ring-primary-hover @max-[34rem]:w-full">
               <Button
-                class="min-w-0 flex-1 rounded-r-none"
+                class="min-w-0 flex-1 rounded-r-none ring-0 shadow-none"
                 type="button"
                 icon={<Icon name={repeating() ? "repeat" : "clock"} />}
                 pending={props.pending}
@@ -125,7 +125,7 @@ export const SendControl = (props: {
                 </span>
               </Button>
               <PopoverTrigger
-                class={buttonVariants({ class: "rounded-l-none border-l-primary-foreground/30 px-2.5" })}
+                class={buttonVariants({ class: "relative rounded-l-none ring-0 shadow-none before:absolute before:inset-y-2 before:left-0 before:w-px before:bg-primary-foreground/30 before:content-[''] px-2.5" })}
                 data-testid="time-trigger"
                 aria-label="Change time"
                 title="Change time"

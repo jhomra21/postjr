@@ -218,7 +218,7 @@ const Decision = (props: {
             <Show when={scope()}>{(names) => <p class="t-meta text-muted-foreground">Applies to {names()}</p>}</Show>
             <div class="flex flex-wrap gap-2">
               <Button id="review-approve" type="button" size="lg" class="h-11 grow md:h-10" pending={decision.busy()} disabled={comment.busy()} onClick={approve}>{approveLabel()}</Button>
-              <Button type="button" size="lg" variant="outline" class="h-11 grow border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}>Request changes</Button>
+              <Button type="button" size="lg" variant="outline" class="h-11 grow md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}>Request changes</Button>
             </div>
           </div>
         }
@@ -227,7 +227,7 @@ const Decision = (props: {
           <p class="t-meta font-medium">{unviewed()} {unviewed() === 1 ? "version has" : "versions have"} not been opened.</p>
           <div class="flex flex-col gap-2 md:flex-row">
             <Button type="button" size="lg" class="h-11 md:h-10" onClick={() => { setConfirming(false); props.onReviewRemaining() }}>Review remaining versions</Button>
-            <Button type="button" size="lg" variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void approveAll()}>Approve all anyway</Button>
+            <Button type="button" size="lg" variant="outline" class="h-11 md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void approveAll()}>Approve all anyway</Button>
           </div>
         </div>
       </Show>
@@ -396,7 +396,7 @@ const Content = (props: { token: string }) => {
             <div class="flex flex-wrap gap-2" role="group" aria-label="Versions">
               <For each={versions()}>
                 {(v, i) => (
-                  <Button type="button" variant="outline" class="h-11 min-w-11 border border-input! aria-pressed:bg-sea-soft aria-pressed:text-primary" aria-pressed={isOpen(i()) && !all() ? "true" : "false"} onClick={() => select(i())}>
+                  <Button type="button" variant="outline" class="h-11 min-w-11 aria-pressed:bg-sea-soft aria-pressed:text-primary" aria-pressed={isOpen(i()) && !all() ? "true" : "false"} onClick={() => select(i())}>
                     {v.map(nameOf).join(" + ")}
                   </Button>
                 )}
@@ -455,7 +455,7 @@ const Content = (props: { token: string }) => {
         {/* The decision is below the post and its thread; each button takes the reviewer there with its own next step focused, and decides nothing itself. */}
         <div class="fixed inset-x-0 bottom-0 z-30 flex h-14 items-center gap-2 border-t border-border bg-card px-4 pb-[env(safe-area-inset-bottom)] box-content" data-testid="review-bar">
           <Button type="button" size="lg" class="h-11 grow" onClick={() => toDecision("approve")}>Approve…</Button>
-          <Button type="button" size="lg" variant="outline" class="h-11 grow border border-input!" onClick={() => toDecision("changes")}>Request changes…</Button>
+          <Button type="button" size="lg" variant="outline" class="h-11 grow" onClick={() => toDecision("changes")}>Request changes…</Button>
         </div>
       </Show>
     </div>

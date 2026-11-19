@@ -1,19 +1,18 @@
-// Button from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/button), ported to Solid 2 with the Ferry sizes: a 34px rounded-field control (44px on a coarse pointer).
+// Button adapted from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/button) and Cloudflare Kumo (MIT, https://github.com/cloudflare/kumo/blob/main/packages/kumo/src/components/button/button.tsx), ported to Solid 2 with Ferry sizes: a 34px rounded-field control (44px on a coarse pointer).
 import type { JSX } from "@solidjs/web"
 import { omit, Show } from "solid-js"
 import { Spinner } from "./spinner.tsx"
 
 const BASE =
-  "relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field border t-control whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 disabled:aria-busy:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+  "group relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field border-0 shadow-xs btn-emphasis t-control whitespace-nowrap outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 disabled:aria-busy:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
 const VARIANTS = {
-  // Each variant sets its own border colour: a transparent default in BASE would compete with `border-control` on equal specificity.
-  default: "border-transparent bg-primary text-primary-foreground hover:bg-primary-hover",
-  secondary: "border-control bg-secondary text-secondary-foreground hover:bg-accent",
-  outline: "border-control bg-transparent hover:bg-accent hover:text-accent-foreground",
-  destructive: "border-rust-ink/45 bg-card text-rust-ink hover:bg-rust-bg",
-  ghost: "border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-  link: "border-transparent text-primary underline underline-offset-2 hover:text-primary-hover",
+  default: "relative overflow-hidden bg-(--button-emphasis-bg) text-white ring ring-(--button-emphasis-ring) hover:bg-primary-hover",
+  secondary: "ring ring-control bg-secondary text-secondary-foreground hover:bg-accent",
+  outline: "ring ring-control bg-transparent hover:bg-accent hover:text-accent-foreground hover:ring-primary/25",
+  destructive: "ring ring-control bg-card text-rust-ink hover:bg-rust-bg hover:ring-rust-ink/30",
+  ghost: "ring-0 shadow-none text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+  link: "ring-0 shadow-none text-primary underline underline-offset-2 hover:text-primary-hover",
 }
 
 const SIZES = {
@@ -27,6 +26,14 @@ const SIZES = {
 export type ButtonVariant = keyof typeof VARIANTS
 
 export type ButtonSize = keyof typeof SIZES
+
+const ICON_LEADING_PADDING: Record<ButtonSize, string> = {
+  default: "pl-2.5",
+  sm: "pl-1.5",
+  lg: "pl-4",
+  icon: "",
+  "icon-sm": "",
+}
 
 export interface ButtonStyle {
   readonly variant?: ButtonVariant
@@ -53,21 +60,27 @@ export const Button = (props: ButtonProps) => (
     {...omit(props, "variant", "size", "class", "pending", "icon", "children", "disabled")}
     disabled={props.disabled || props.pending}
     aria-busy={props.pending ? "true" : undefined}
-    class={buttonVariants(props)}
+    class={[buttonVariants(props), props.icon && props.children ? ICON_LEADING_PADDING[props.size ?? "default"] : ""]}
   >
+    <Show when={(props.variant ?? "default") === "default"}>
+      <span
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 rounded-[inherit] bg-linear-to-b from-(--button-emphasis-gradient-start) to-primary shadow-[inset_0_1px_0_0_var(--button-emphasis-bg)] group-hover:from-(--button-emphasis-bg)"
+      />
+    </Show>
     <Show
       when={props.icon}
       fallback={
         <>
-          <Show when={props.pending}><Spinner class="absolute" /></Show>
-          <span class={props.pending ? "inline-flex items-center gap-1.5 opacity-0" : "contents"}>{props.children}</span>
+          <Show when={props.pending}><Spinner class="absolute z-20" /></Show>
+          <span class={props.pending ? "relative z-10 inline-flex items-center opacity-0" : "relative z-10 inline-flex items-center"}>{props.children}</span>
         </>
       }
     >
-      <span data-slot="button-icon" class="inline-flex size-4 shrink-0 items-center justify-center">
+      <span data-slot="button-icon" class="relative inline-flex size-4 shrink-0 items-center justify-center">
         <Show when={props.pending} fallback={props.icon}><Spinner /></Show>
       </span>
-      {props.children}
+      <span class="relative">{props.children}</span>
     </Show>
   </button>
 )
