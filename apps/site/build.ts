@@ -11,7 +11,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { render } from "./src/layout.ts"
 import { openApi } from "./src/api-pages.ts"
-import { AGENT_CANNOT, NOT_YET } from "./src/facts.ts"
+import { AGENT_CANNOT, NOT_YET, PRODUCT_DESCRIPTION } from "./src/facts.ts"
 import { mcpTools } from "./src/mcp-tools.ts"
 import { liveNetworkNames, soonNetworkNames } from "./src/network-pages.ts"
 import { APP, CHECKED, ORIGIN, url, type Page } from "./src/page.ts"
@@ -106,7 +106,7 @@ await write(
   "llms.txt",
   `# PostJr
 
-> PostJr schedules and publishes your own posts to ${liveNetworkNames()} from one calendar, by hand or through an AI agent. Three plans from ${PRICE.starter} a month (${PLANS.starter.accounts}, ${PLANS.pro.accounts} or ${PLANS.agency.accounts} accounts), ${TRIAL_DAYS} days free, card required.
+> PostJr is ${PRODUCT_DESCRIPTION.toLowerCase()}. It schedules posts to ${liveNetworkNames()} from one calendar, by hand or through an AI agent. Three plans from ${PRICE.starter} a month (${PLANS.starter.accounts}, ${PLANS.pro.accounts} or ${PLANS.agency.accounts} accounts), ${TRIAL_DAYS} days free, card required.
 
 ## Publishes today
 

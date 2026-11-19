@@ -1,6 +1,6 @@
 # YouTube Shorts
 
-YouTube is listed in `NETWORKS_IN_REVIEW` until Google verifies the app (`REVIEW_WORKSPACES` may still connect it).
+Google verified the app on 2026-11-19, and YouTube is no longer in `NETWORKS_IN_REVIEW`.
 
 PostJr uploads one vertical or square video of up to 3 minutes to a connected channel with `videos.insert`. YouTube has no Shorts API: a video is a Short when it is vertical or square and 3 minutes or shorter, and YouTube decides that itself. PostJr does not add `#Shorts`. Long videos, playlists, comments, community posts and analytics are not built.
 
@@ -29,6 +29,7 @@ The adapter is `packages/providers/src/youtube.ts`; the fake network is `e2e/fak
 - [x] YouTube's own icon (unmodified, from youtube.com/yt/brand) is used, and links to the video wherever a published Short is shown.
 - [x] Record the demo video (unlisted, on YouTube; done 2026-11-15: https://youtu.be/9qpyPj4SBSQ): sign in to PostJr; Accounts > Add an account > YouTube Shorts and the Google consent screen with its scope list; compose a Short with a title, "Who can see it" and "Made for kids"; schedule it; show it uploading and the video on the channel; delete it from YouTube through PostJr; Disconnect, then show `https://myaccount.google.com/permissions` without PostJr.
 - [x] Fill in the scope justification below and the audit form; link the policy pages and the demo. OAuth verification and the audit (5,000 `videos.insert` a day, 20,000 units) were both submitted on 2026-11-15.
+- [x] Google verified the app's branding and data access (the `youtube` scope); the Verification Center says so as of 2026-11-19. The YouTube API Services audit (quota) is still pending.
 - [ ] After the first real upload, check the video's visibility in YouTube Studio (see "Visibility and quota").
 
 Scope justification for the form: PostJr uploads the video the person scheduled to their own channel (`videos.insert`), reads their channel's name, handle, picture and subscriber count to show the connected account and its follower history (`channels.list`), looks the channel's uploads playlist up to find a video whose upload answer was lost (`playlistItems.list`), reads statistics for videos PostJr uploaded (`videos.list`), and deletes a video the person asked PostJr to delete (`videos.delete`).

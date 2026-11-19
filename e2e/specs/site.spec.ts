@@ -113,7 +113,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
 
       // Google's brand review reads the page for what the app is for and what a Google sign-in is used for.
       const about = page.locator("main")
-      await expect(about).toContainText("PostJr schedules and publishes your own posts to your social accounts")
+      await expect(about).toContainText("PostJr is a social media scheduler for creators and small businesses")
       await expect(about).toContainText("Your agent uses the same API you do")
       await expect(about).toContainText("Signing in with Google or GitHub is only used to create and sign in to your PostJr account")
       await expect(about).toContainText("no access to your Gmail, Drive or contacts")

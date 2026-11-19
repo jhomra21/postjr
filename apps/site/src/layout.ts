@@ -1,5 +1,6 @@
 import { APP, cardPath, ORIGIN, SUPPORT, url, type Page } from "./page.ts"
 import { NETWORK_PAGES } from "./networks.ts"
+import { PRODUCT_DESCRIPTION } from "./facts.ts"
 import logos from "./logos.json" with { type: "json" }
 
 export const esc = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
@@ -41,7 +42,7 @@ const footer = () => `<footer class="foot">
         ${column("Compare", [["Alternatives", "/alternatives"], ["PostJr vs Buffer", "/vs/buffer"], ["PostJr vs Postiz", "/vs/postiz"], ["PostJr vs Post Bridge", "/vs/post-bridge"], ["Postiz vs Post Bridge", "/compare/postiz-vs-post-bridge"], ["MCP schedulers compared", "/compare/mcp-schedulers"]])}
         ${column("Legal and help", [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"], [SUPPORT, `mailto:${SUPPORT}`]])}
       </div>
-      <p class="foot-line">PostJr schedules and publishes your own posts to your social accounts.</p>
+      <p class="foot-line">PostJr is ${PRODUCT_DESCRIPTION.toLowerCase()}.</p>
     </footer>`
 
 const faqSection = (faq: NonNullable<Page["faq"]>) => `<section class="faq reveal" aria-labelledby="faq-title">

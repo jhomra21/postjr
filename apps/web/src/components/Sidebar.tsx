@@ -70,6 +70,18 @@ const SidebarSkeleton = () => (
   </div>
 )
 
+const WorkspaceName = () => {
+  const me = createMemo(() => getMe())
+
+  return (
+    <Quiet>
+      <Loading fallback={<div class="t-meta mt-0.5 h-[18px]" />}>
+        <div class="t-meta mt-0.5 truncate text-muted-foreground" title={me().workspaceName}>{me().workspaceName}</div>
+      </Loading>
+    </Quiet>
+  )
+}
+
 const AgendaBadge = () => {
   const attention = useAttentionCount()
 
@@ -312,7 +324,7 @@ export const Sidebar = (props: SidebarProps) => {
           <FerryMark />
           <div class={`min-w-0 ${railOnly}`}>
             <div class="font-display t-head">PostJr</div>
-            <div class="t-meta mt-0.5 text-muted-foreground">Personal</div>
+            <WorkspaceName />
           </div>
         </div>
         <RailLink

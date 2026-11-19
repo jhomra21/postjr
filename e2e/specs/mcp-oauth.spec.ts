@@ -143,7 +143,7 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
     const flow = await sdkFlow(baseURL!, name)
     await page.goto(flow.authorize.href)
     await expect(page.getByText(name, { exact: true })).toBeVisible()
-    await expect(page.getByText("Personal", { exact: true })).toBeVisible()
+    await expect(page.getByText("Owner's workspace", { exact: true })).toBeVisible()
     await designShot(page, "mcp-oauth", "consent.png")
     const tokens = await exchange(page, flow)
     expect(tokens.expires_in).toBe(300)
@@ -180,7 +180,7 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
       const key = await json(await page.request.post("/v1/api-keys", { data: { name: "OAuth coexistence" } }), CreatedKey)
       expect((await mcpRequest(anonymous, key.key)).status()).toBe(200)
       expect((await mcpRequest(request)).status()).toBe(401)
-      await test.info().attach("oauth-receipt.json", { body: JSON.stringify({ client: name, workspace: "Personal", accessLifetimeSeconds: tokens.expires_in, tools: true, publishedPost: post.id, refreshRotated: true, revoked: true }), contentType: "application/json" })
+      await test.info().attach("oauth-receipt.json", { body: JSON.stringify({ client: name, workspace: "Owner's workspace", accessLifetimeSeconds: tokens.expires_in, tools: true, publishedPost: post.id, refreshRotated: true, revoked: true }), contentType: "application/json" })
     } finally {
       await client.close()
     }
@@ -505,7 +505,7 @@ test("OAuth signed-out clients resume from the real password sign-in page", asyn
     await page.getByLabel("Password", { exact: true }).fill(OWNER.password)
     await page.getByRole("button", { name: "Sign in", exact: true }).click()
     await expect(page.getByRole("heading", { name: "Connect an agent" })).toBeVisible()
-    await expect(page.getByText("Personal", { exact: true })).toBeVisible()
+    await expect(page.getByText("Owner's workspace", { exact: true })).toBeVisible()
     await page.route(`${callback}**`, (route) => route.fulfill({ body: "Denied" }))
     await page.getByRole("button", { name: "Deny", exact: true }).click()
     await page.waitForURL(`${callback}**`)

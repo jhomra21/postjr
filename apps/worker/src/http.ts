@@ -128,8 +128,9 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
       Effect.gen(function* () {
         const { userId, workspaceId } = yield* CurrentWorkspace
         const user = (yield* first<{ email: string; name: string; emailVerified: number }>('SELECT email, name, "emailVerified" FROM user WHERE id = ?1', userId))!
+        const workspace = (yield* first<{ name: string }>("SELECT name FROM workspace WHERE id = ?1", workspaceId))!
 
-        return { userId, workspaceId, email: user.email, emailVerified: user.emailVerified === 1, name: user.name, inReview: networksInReviewFor(workspaceId) }
+        return { userId, workspaceId, workspaceName: workspace.name, email: user.email, emailVerified: user.emailVerified === 1, name: user.name, inReview: networksInReviewFor(workspaceId) }
       }),
     )
     .handle("listKeys", () =>

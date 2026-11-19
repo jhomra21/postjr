@@ -65,9 +65,10 @@ const publications = db.query<{ n: number }, []>("SELECT count(*) AS n FROM publ
 const images = db.query<{ n: number }, []>("SELECT count(*) AS n FROM media_asset WHERE kind = 'image' AND sha256 = 'abc'").get()
 const channels = db.query<{ networks: string }, []>("SELECT group_concat(network, ',') AS networks FROM (SELECT network FROM channel ORDER BY id)").get()
 const members = db.query<{ n: number }, []>("SELECT count(*) AS n FROM channel_group_member").get()
+const workspaceName = db.query<{ name: string }, []>("SELECT name FROM workspace WHERE id = 'w1'").get()
 
-if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || images?.n !== 1 || members?.n !== 2 || channels?.networks !== "fake,tiktok,linkedin,youtube,pinterest") {
-  console.error("migration check failed", { violations, attempts, publications, images, members, channels })
+if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || images?.n !== 1 || members?.n !== 2 || channels?.networks !== "fake,tiktok,linkedin,youtube,pinterest" || workspaceName?.name !== "Owner's workspace") {
+  console.error("migration check failed", { violations, attempts, publications, images, members, channels, workspaceName })
   process.exit(1)
 }
 

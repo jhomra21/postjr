@@ -1,0 +1,68 @@
+# TikTok app review: Content Posting resubmission
+
+TikTok rejected the PostJr app (ID 7705223525086349320) on 2026-11-18 with: "Applications intended for personal use or internal company use are not eligible for approval." TikTok's App Review Guidelines say "Apps must not be for private or personal use" and "Apps that are still in development or testing will not be approved". [App Review Guidelines](https://developers.tiktok.com/doc/app-review-guidelines)
+
+## What the reviewer saw
+
+- The demo video (`docs/review/tiktok/demo-postjr.mp4`) is a developer testing: the workspace reads "Personal", the accounts are the owner's own, the drafts are test posts ("Post check…", "Test iPhone image"), the upload is a colour-bar test clip captioned "Testing PostJr with TikTok", and failed test posts sit under "Needs attention".
+- The video never shows postjr.com, the website URL on the form, and never shows how a customer signs up. The guidelines ask that the domain in the demo match the website URL.
+- The description and the explanation both said "your own posts" and named no customers, sign-up or plans.
+- The developer organization that owns the app is named "j-post dev".
+- The Terms and Privacy URLs pointed at app.postjr.com, which redirects to postjr.com.
+- The explanation said PostJr never requests `video.upload`. Production now runs with `TIKTOK_INBOX=true`, which requests it and offers "Send to TikTok as a draft", so that sentence is no longer true.
+
+## A new app under the PostJr organization (2026-11-19)
+
+TikTok cannot rename an organization ("You cannot change the organization name after you create it") and cannot move an app from one organization to another (Transfer ownership answers "This app is already owned by an organization"). So PostJr has a new app, **PostJr** (ID 7709908077000050696), in the organization **PostJr** (ID 7709909754159842322). The old app (7705223525086349320, organization "j-post dev") stays until the new one is approved, then is deleted with its organization.
+
+- Sandbox **PostJr review** (ID 7709911239090096134) holds the whole setup: icon `docs/review/tiktok/postjr-icon-1024.png` (the site's ferry mark on sand, with margin), name, category Social Networking, the description below, Terms and Privacy on postjr.com, Web with `https://postjr.com/`, Login Kit with the redirect `https://app.postjr.com/v1/channels/oauth/tiktok/callback`, Content Posting API with Direct Post on, and the scopes `user.info.basic`, `video.publish`, `video.upload`.
+- `postjr.com` is verified for the app and for the sandbox by DNS TXT records (`tiktok-developers-site-verification=…`); a domain property covers app.postjr.com, where photo links point.
+- Production's form cannot be saved without a demo video, so it is filled at submission: **Import > Import from Sandbox** (PostJr review), then the explanation and the video.
+- `.env.prod` carries the sandbox's client key and secret until approval, then production's.
+
+## Fixed in the product
+
+- A workspace is named after its person ("Juan's workspace"), and the sidebar shows that name instead of a hard-coded "Personal".
+- postjr.com describes PostJr as a social media scheduler for creators and small businesses, from one constant in `apps/site/src/facts.ts`.
+
+## Form changes (owner, in the portal)
+
+1. **Organization:** the new app is in "PostJr" (above).
+2. **Description** (114 of 120 characters):
+
+   > A social media scheduler for creators and small businesses: plan posts once, publish to TikTok and other networks.
+
+3. **Terms of Service URL:** `https://postjr.com/terms`. **Privacy Policy URL:** `https://postjr.com/privacy`. Website URL stays `https://postjr.com/`.
+4. **Scopes:** keep `user.info.basic`, `video.publish` and `video.upload`; all three are used in production.
+5. **Explanation** (replace the old text):
+
+   > PostJr (postjr.com) is a paid social media scheduler for creators and small businesses. Anyone can sign up at postjr.com, start the 7-day trial and pick a plan; each customer connects their own accounts and schedules posts from one calendar.
+   > Login Kit, user.info.basic: in Accounts the customer clicks Connect TikTok and authorizes. We read open_id, display name and avatar to show which account is connected and to refuse a reconnect to a different account.
+   > Content Posting API, video.publish (Direct Post): the customer writes a caption, adds a video, and in the TikTok card sees their nickname from creator_info, picks who can see it (no default), turns comments, duet and stitch on (off by default, disabled when the creator forbids them) and discloses branded content. At the chosen time we post with those choices and show the status.
+   > video.upload: the customer can choose Send to TikTok as a draft instead; the video goes to their TikTok inbox to finish in the TikTok app.
+
+6. **Demo video:** replace `demo-postjr.mp4` with the new recording below. Remove the old one.
+
+## Before recording
+
+- Deploy the product fixes above, so the sidebar shows the person's workspace name.
+- Sign up a fresh account at postjr.com with a real name (for example the owner's). Do not reuse the development workspace with its test posts.
+- Add the new workspace's id to `REVIEW_WORKSPACES` in `.env.prod` and deploy, or TikTok shows as "Coming soon" for it. Decide whether the account starts the trial with a card (shows the paid product end to end; cancel afterwards) or is added to `BILLING_EXEMPT_WORKSPACES`.
+- The app has not been approved before, so TikTok requires the sandbox app in the demo (the consent screen reads "PostJr (Sandbox)").
+- Use a real-looking vertical clip with a normal caption, not a test pattern or "Testing PostJr".
+
+## Shot list (one take, 2 to 3 minutes, browser at a normal window size)
+
+1. Open `https://postjr.com/`. Scroll the home page briefly, open Pricing to show the plans, and point at the Terms and Privacy links in the footer.
+2. Click the sign-up button; it goes to app.postjr.com. Sign up as a new customer. If the trial step shows, choose a plan and start the trial.
+3. In the app, show the sidebar with the person's workspace name. Open **Accounts**, click **Connect TikTok**.
+4. On TikTok's consent screen, show the app name and the permissions (`user.info.basic`, `video.publish`, `video.upload`), sign in to the sandbox test account and authorize.
+5. Back in Accounts, show the connected TikTok account with its display name and avatar (user.info.basic).
+6. Click **New post**. Write a normal caption, pick the TikTok account, attach the clip.
+7. In the TikTok card: show the creator's nickname, open **Who can see this** and pick a value (it starts empty), switch comments on, and open the branded content disclosure and leave it off.
+8. Choose a time a minute or two ahead and click **Schedule**. Show the post in the Agenda as scheduled, then as published.
+9. Open the TikTok profile in another tab and show the video (Direct Post, video.publish).
+10. Back in PostJr, make a second post and choose **Send to TikTok as a draft**. Publish it, then show TikTok's inbox notification or draft in the TikTok app (video.upload).
+11. Optional: open Settings and show where the customer manages the plan and deletes the account.
+
+Keep the address bar visible throughout, so the reviewer sees postjr.com and app.postjr.com.

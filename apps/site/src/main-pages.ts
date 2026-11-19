@@ -1,5 +1,5 @@
 import { PLANS, TRIAL_DAYS, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
-import { NOT_YET } from "./facts.ts"
+import { NOT_YET, PRODUCT_DESCRIPTION } from "./facts.ts"
 import { logo } from "./layout.ts"
 import { isComingSoon, liveNetworkCount, liveNetworkNames, NO_FACEBOOK, soonNetworkNames } from "./network-pages.ts"
 import { NETWORK_PAGES } from "./networks.ts"
@@ -20,14 +20,14 @@ const SOFTWARE = {
   url: `${ORIGIN}/`,
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
-  description: `Schedules and publishes your own posts to ${liveNetworkNames()} from one calendar, by hand or through an AI agent.`,
+  description: `${PRODUCT_DESCRIPTION}. Schedule posts to ${liveNetworkNames()} from one calendar, by hand or through an AI agent.`,
   offers,
 }
 
 const networkChips = () => `<ul class="chips">${NETWORK_PAGES.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("")}</ul>`
 
 const HOME_FAQ: Faq = [
-  ["What is PostJr?", "PostJr schedules and publishes your own posts to your social accounts. You write once, pick the accounts, choose a time, and it publishes at that time."],
+  ["What is PostJr?", `PostJr is ${PRODUCT_DESCRIPTION.toLowerCase()}. You write once, pick the accounts, choose a time, and it publishes at that time.`],
   ["How much does PostJr cost?", `${PLANS_SENTENCE} You start with ${TRIAL_DAYS} days free on any plan. A card is required, and it is charged on day ${TRIAL_DAYS}.`],
   ["Which networks does PostJr publish to?", `${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr. ${NO_FACEBOOK}`],
   ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude, Claude Code, Codex or ChatGPT, sign in once, and ask. The agent can check a post against each network's limits, schedule it, wait for it to publish and delete it from the network. The same API is open to scripts through API keys."],
@@ -204,7 +204,7 @@ export const featuresPage = (): Page => ({
   imageAlt: "PostJr features",
   body: `<h1>What PostJr does</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">PostJr schedules and publishes your own posts to your social accounts. These are the parts of it, and the parts it does not have.</p>
+      <p class="lede">PostJr is ${PRODUCT_DESCRIPTION.toLowerCase()}. These are the parts it has, and the parts it does not have.</p>
       ${networkChips()}
       <p>${soonNetworkNames()} are coming soon, once each network approves PostJr. ${NO_FACEBOOK} Each network above has a page with its exact limits.</p>
 

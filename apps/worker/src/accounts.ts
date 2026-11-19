@@ -89,6 +89,13 @@ export const deleteAccount = (userId: string) =>
     )
   })
 
+/** The owner's first name (or email local part when the name is blank), cut to 100 characters, plus "'s workspace". Migration 0060 repeats it. */
+const WORKSPACE_NAME_SQL = `substr(
+  CASE WHEN trim(u.name) = '' THEN substr(u.email, 1, instr(u.email, '@') - 1) ELSE trim(u.name) END,
+  1,
+  MIN(100, instr((CASE WHEN trim(u.name) = '' THEN substr(u.email, 1, instr(u.email, '@') - 1) ELSE trim(u.name) END) || ' ', ' ') - 1)
+) || char(39) || 's workspace'`
+
 /**
  * Gives a user the private workspace every account has, unless they have one. Sign-up runs it right after Better Auth
  * writes the user, and a session without a membership runs it again, so a failed first attempt never leaves a signed-in
@@ -98,7 +105,10 @@ export const ensureWorkspace = (userId: string) => {
   const workspaceId = ulid()
 
   return batch([
-    stmt("INSERT INTO workspace (id, name, created_at) SELECT ?1, 'Personal', ?3 WHERE NOT EXISTS (SELECT 1 FROM workspace_member WHERE user_id = ?2)", workspaceId, userId, Date.now()),
+    stmt(`INSERT INTO workspace (id, name, created_at)
+      SELECT ?1, ${WORKSPACE_NAME_SQL}, ?3
+      FROM "user" u WHERE u.id = ?2
+      AND NOT EXISTS (SELECT 1 FROM workspace_member WHERE user_id = ?2)`, workspaceId, userId, Date.now()),
     stmt("INSERT INTO workspace_member (workspace_id, user_id, role) SELECT ?1, ?2, 'owner' WHERE EXISTS (SELECT 1 FROM workspace WHERE id = ?1)", workspaceId, userId),
   ])
 }

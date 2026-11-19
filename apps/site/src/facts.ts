@@ -1,5 +1,7 @@
 /** Facts the features page, the agents page and llms.txt all state, kept once so the three cannot disagree. */
 
+export const PRODUCT_DESCRIPTION = "A social media scheduler for creators and small businesses"
+
 /** What PostJr does not do. The features page lists them; llms.txt says "not yet" with the same lines. */
 export const NOT_YET: ReadonlyArray<string> = [
   "No post numbers from LinkedIn yet.",

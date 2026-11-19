@@ -67,6 +67,7 @@ export const Me = Schema.Struct({
   emailVerified: Schema.Boolean,
   name: Schema.String,
   workspaceId: Schema.String,
+  workspaceName: Schema.String,
   /** Networks this workspace cannot connect yet because the network has not approved PostJr's app (NETWORKS_IN_REVIEW); shown as "Coming soon". Empty for a review workspace. */
   inReview: Schema.Array(Schema.String),
 })
