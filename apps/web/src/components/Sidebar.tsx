@@ -258,9 +258,9 @@ const User = (props: { side: "right" | "top"; onNavigate?: () => void }) => {
         </span>
         <Icon name="chevron" class={`text-muted-foreground ${railOnly}`} />
       </PopoverTrigger>
-      {/* A raised menu, not a card: the border and the larger shadow keep it apart from the departure card it can sit over on a phone. */}
+      {/* A raised menu, not a card: its border and shadcn's dropdown shadow keep it apart from the departure card it can sit over on a phone. */}
       {/* In the phone's sheet the menu takes the row's width, so it never runs past the sheet's edge onto the page. */}
-      <PopoverContent side={props.side} fitAnchor={props.side === "top"} data-motion="card" class={[props.side === "top" ? "" : "w-max min-w-56 max-w-72", "shadow-[0_12px_36px_rgba(31,42,55,.28)]"]} aria-label="Account">
+      <PopoverContent side={props.side} fitAnchor={props.side === "top"} data-motion="card" class={[props.side === "top" ? "" : "w-max min-w-56 max-w-72", "shadow-md"]} aria-label="Account">
         <div class="flex items-center gap-2.5 px-2.5 py-2">
           <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent t-body font-semibold">{initial()}</span>
           <span class="min-w-0 flex-1">
