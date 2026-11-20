@@ -148,6 +148,7 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
   <!-- 2026-11-12: rounds 8 to 11 -->
 - **A failed copy with a later, non-cancelled copy for the same post and account is history, not attention: it offers no Retry and does not count in Needs attention.**
   Why: a retry creates a new copy; once it exists, the earlier failure is no longer an action for the owner.
+  <!-- 2026-11-20: owner: "we can't remove these failed posts, delete does nothing" (a retried TikTok failure stayed, and Delete marked the retry that worked) -->
 - **A client's review decision is one form: name, a comment (required for Request changes, optional for Approve), then the two buttons. The comment thread sits above it.**
   Why: a decision form and a separate comment box left reviewers unsure whether "Request changes" sent their comment.
   <!-- 2026-11-12: owner decision after round 12 reviews (Opus run 2) -->
