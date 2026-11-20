@@ -2,6 +2,7 @@
 // anchored to its trigger with CSS anchor positioning, measured by hand where the browser lacks it. Hover and keyboard focus show the same text.
 import type { JSX } from "@solidjs/web"
 import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, useContext } from "solid-js"
+import { buttonVariants } from "./button.tsx"
 import { exitPresence } from "./presence.ts"
 
 interface TooltipState {
@@ -75,7 +76,7 @@ const triggerHandlers = (tip: TooltipState) => ({
 export const TooltipTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => {
   const tip = useContext(TooltipContext)
 
-  return <button data-slot="tooltip-trigger" aria-describedby={tip.open() ? tip.id : undefined} {...triggerHandlers(tip)} {...props} />
+  return <button data-slot="tooltip-trigger" aria-describedby={tip.open() ? tip.id : undefined} {...triggerHandlers(tip)} {...omit(props, "class")} class={buttonVariants({ variant: "ghost", class: props.class })} />
 }
 
 /** The link the tip describes: a navigation item in the icon rail. */

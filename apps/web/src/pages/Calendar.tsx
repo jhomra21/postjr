@@ -23,7 +23,7 @@ import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
 import { useMinute } from "../clock.ts"
-import { Button } from "../ui/button.tsx"
+import { Button, buttonVariants } from "../ui/button.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { toast } from "../ui/toast.tsx"
@@ -472,7 +472,7 @@ const CalendarPage = () => {
           <a
             data-slot="row-actions"
             data-testid="calendar-add"
-            class="inline-flex size-[22px] items-center justify-center rounded-field text-muted-foreground hover:bg-accent hover:text-foreground"
+            class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "size-[22px] text-muted-foreground hover:bg-accent hover:text-foreground [@media(pointer:coarse)]:size-11" })}
             href={`/compose?at=${encodeURIComponent(time().toISOString())}`}
             aria-label={`New post on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
           >
@@ -1143,7 +1143,7 @@ const CalendarPage = () => {
                   <div class="flex min-h-8 min-w-0 items-center justify-end border-l border-rule px-2 py-0.5">
                     <Show when={count() > 0}>
                       <button
-                        class="t-meta inline-flex min-h-6 items-center rounded-field px-1 font-medium whitespace-nowrap text-primary-hover hover:underline [@media(pointer:coarse)]:min-h-11"
+                        class={buttonVariants({ variant: "link", size: "sm", class: "min-h-6 px-1 font-medium whitespace-nowrap text-primary-hover [@media(pointer:coarse)]:min-h-11" })}
                         type="button"
                         aria-label={`${count()} earlier ${count() === 1 ? "post" : "posts"} on ${formatWeekday(d)} ${formatDayMonth(d)}`}
                         onClick={() => scrollToY(Math.max(0, hidden()[0]!.top - scale().row / 2), true)}
@@ -1264,7 +1264,7 @@ const CalendarPage = () => {
 
                 return (
                   <button
-                    class="t-meta relative flex min-h-11 flex-col items-center justify-center rounded-field text-muted-foreground hover:bg-accent/60 aria-pressed:bg-accent"
+                    class={buttonVariants({ variant: "ghost", size: "default", class: "relative min-h-11 flex-col text-muted-foreground hover:bg-accent/60 aria-pressed:bg-accent t-meta" })}
                     type="button"
                     aria-label={`${formatWeekday(d)} ${formatDayMonth(d)}, ${posts().length} ${posts().length === 1 ? "post" : "posts"}`}
                     aria-pressed={isoDay(d) === picked() ? "true" : "false"}
@@ -1282,7 +1282,7 @@ const CalendarPage = () => {
           </nav>
         </Show>
         <Show when={past().length > 0}>
-          <button class="t-meta flex min-h-11 w-full items-center justify-between rounded-card border border-border px-card font-medium text-muted-foreground" type="button" onClick={() => setShowPast(true)}>
+          <button class={buttonVariants({ variant: "outline", class: "min-h-11 w-full justify-between rounded-card border-border px-card font-medium text-muted-foreground t-meta" })} type="button" onClick={() => setShowPast(true)}>
             <span>
               Earlier this week · {past().length} {past().length === 1 ? "day" : "days"} · {pastPosts()} {pastPosts() === 1 ? "post" : "posts"}
               <Show when={pastFailed() > 0}>{" "}· <span class="text-rust-ink">{pastFailed()} failed</span></Show>

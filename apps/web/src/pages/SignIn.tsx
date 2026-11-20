@@ -202,7 +202,7 @@ export const SignIn = () => {
           {SUBMITS[mode()]}
         </Button>
         <Show when={mode() === "sign-in" && health().mail}>
-          <button class="t-meta text-muted-foreground underline" type="button" disabled={busy() || leaving() !== null} onClick={() => switchTo("forgot")}>Forgot your password?</button>
+          <Button variant="link" size="inline" class="t-meta text-muted-foreground" type="button" disabled={busy() || leaving() !== null} onClick={() => switchTo("forgot")}>Forgot your password?</Button>
         </Show>
         <Show when={mode() === "sign-in" && PASSKEYS}>
           <Button variant="secondary" class="w-full" type="button" icon={<Icon name="key" />} pending={busy() && via() === "passkey"} disabled={busy() || leaving() !== null} onClick={signInPasskey}>Sign in with a passkey</Button>
@@ -218,9 +218,9 @@ export const SignIn = () => {
           </div>
         </Show>
       </form>
-      <button class="mt-4 t-meta text-muted-foreground underline" type="button" disabled={busy() || leaving() !== null} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
+      <Button variant="link" size="inline" class="mt-4 t-meta text-muted-foreground" type="button" disabled={busy() || leaving() !== null} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
         {SWITCH_LABELS[mode()]}
-      </button>
+      </Button>
       <p class="mt-8 t-meta text-muted-foreground">
         <a class="underline" href={`${health().siteUrl}/privacy`}>Privacy</a> · <a class="underline" href={`${health().siteUrl}/terms`}>Terms</a> · <a class="underline" href={`${health().siteUrl}/data-deletion`}>Deleting your data</a>
       </p>

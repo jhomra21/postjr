@@ -99,9 +99,17 @@ test("a new post and an edit share one composer under a page heading", async ({ 
 
   const to = page.getByTestId("to-row")
   await addAccounts(page, handle, other)
-  await expect(to.getByRole("button", { name: `Remove ${other}` })).toBeVisible()
-  await to.getByRole("button", { name: `Remove ${other}` }).click()
-  await expect(to.getByRole("button", { name: `Remove ${other}` })).toHaveCount(0)
+
+  if (!(await to.getByRole("button", { name: `Remove ${other}` }).isVisible())) {
+    await to.getByRole("button", { name: /^\d+ more accounts$/ }).click()
+    const picker = page.getByRole("dialog", { name: "Accounts and groups" })
+    await picker.getByRole("checkbox", { name: new RegExp(other) }).uncheck()
+    await page.keyboard.press("Escape")
+  } else {
+    await to.getByRole("button", { name: `Remove ${other}` }).click()
+  }
+
+  await expect(to.locator("[data-recipient-chip]").getByText(other, { exact: true })).toHaveCount(0)
   // One account with nothing of its own: one text, and no tabs.
   await expect(page.getByRole("tab")).toHaveCount(0)
 
@@ -227,7 +235,7 @@ test("a window opens on the canvas with the title over it, the editor under the 
 })
 
 for (const width of [360, 390]) {
-  test(`at ${width} px a long handle and five accounts stay on screen: the accounts are wrapping chips, the tabs scroll in one row, the picker rows wrap`, async ({ browser, baseURL, request }) => {
+  test(`at ${width} px a long handle and five accounts stay on screen: chips fold behind one count, the tabs scroll in one row, the picker rows wrap`, async ({ browser, baseURL, request }) => {
     const long = unique("bartholomew.fitzgerald@very.long.instance.social")
     const handles = [long, unique("short-a"), unique("short-b"), unique("short-c"), unique("short-d")]
     await Promise.all(handles.map((handle) => connectFake(request, handle)))
@@ -236,10 +244,14 @@ for (const width of [360, 390]) {
     await page.goto("/compose")
     await addAccounts(page, ...handles)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-    // The accounts are the window's wrapping chips, each with its whole handle; there is no "N accounts" summary.
+    // The To row keeps its fixed controls and folds chips that do not fit behind one count; handles remain whole in the picker.
     const chips = page.getByTestId("to-row")
 
-    for (const handle of handles) await expect(chips.getByText(handle, { exact: true }).first()).toBeVisible()
+    const add = chips.getByRole("button", { name: "Add recipient" })
+    await expect(add).toBeVisible()
+    const overflow = chips.getByRole("button", { name: /\d+ more accounts/ })
+    await expect(overflow).toBeVisible()
+    expect(await chips.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     await expect(chips.getByRole("button", { name: /^Accounts: / })).toHaveCount(0)
     const picker = chips.getByRole("button", { name: /Choose accounts|Add recipient/ })
 
@@ -255,7 +267,8 @@ for (const width of [360, 390]) {
     await picker.click()
     const menu = page.getByRole("dialog", { name: "Accounts and groups" })
     await settled(menu)
-    expect(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    const menuWidth = await menu.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, children: [...el.querySelectorAll("label")].map((child) => ({ scroll: child.scrollWidth, client: child.clientWidth, text: child.textContent })) }))
+    expect(menuWidth.scroll <= menuWidth.client, JSON.stringify(menuWidth)).toBe(true)
     const menuBox = (await menu.boundingBox())!
     const network = (await menu.locator("label").filter({ hasText: long }).getByText("Test network").boundingBox())!
     expect(network.x + network.width).toBeLessThanOrEqual(menuBox.x + menuBox.width)

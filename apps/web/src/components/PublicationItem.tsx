@@ -111,7 +111,7 @@ export const PostEntry = (props: {
 /** The post's accounts (`AccountSet`) and a chevron as one button: opens each account's state. It is the row's only account set, so the row names its recipients once; `failed` copies are said on the button, since a failure may sit behind it. */
 export const AccountsToggle = (props: { readonly open: boolean; readonly accounts: ReadonlyArray<AccountChannel>; readonly failed?: number; readonly onToggle: () => void }) => (
   <button
-    class="t-meta inline-grid min-h-7 max-w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-field px-2 py-0.5 text-left text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:min-h-11"
+    class={buttonVariants({ variant: "ghost", size: "sm", class: "inline-grid! min-h-7 min-w-0 max-w-full shrink whitespace-normal! grid-cols-[minmax(0,1fr)_auto] gap-x-1.5 px-2 py-0.5 text-left t-meta text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:min-h-11" })}
     type="button"
     aria-expanded={props.open ? "true" : "false"}
     aria-label={`${props.accounts.length} accounts, ${props.open ? "hide" : "show"} each account's state${props.failed ? `, ${props.failed} failed` : ""}`}
@@ -133,7 +133,7 @@ export const MarkDeleted = (props: { publication: Publication }) => {
   return (
     <div class="t-meta mt-2 flex flex-wrap items-center gap-3">
       <span class="text-muted-foreground">{channelName(props.publication)}: {cannotDeleteMessage(props.publication.network)}</span>
-      <button class="text-rust-ink underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
+      <Button variant="link" size="inline" class="text-rust-ink" type="button" disabled={busy()} onClick={mark}>Mark as deleted</Button>
       <Show when={error()}>{(message) => <span class="text-rust-ink" role="alert">{message()}</span>}</Show>
     </div>
   )
@@ -442,7 +442,7 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
             <For each={copies().filter((c) => !grouped().has(c.id) && !quietIds().has(c.id)).toSorted((a, b) => Number(b.state === "failed") - Number(a.state === "failed"))} keyed={byId}>{item}</For>
             <Show when={quiet().length > 0}>
               <li class="px-1.5">
-                <button type="button" class="link t-control flex min-h-8 items-center gap-1 [@media(pointer:coarse)]:min-h-11" aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>
+                <button type="button" class={buttonVariants({ variant: "link", size: "sm", class: "min-h-8 gap-1 t-control" })} aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>
                   {quiet().length} published copies
                   <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
                 </button>

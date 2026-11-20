@@ -181,6 +181,7 @@ test("Ctrl+wheel zooms around the pointer, dragging the background pans, a doubl
 })
 
 test("moving or removing one of two copies of the same asset acts on the copy touched", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const media = await upload(request)
 
   const created = await request.post("/v1/posts", {

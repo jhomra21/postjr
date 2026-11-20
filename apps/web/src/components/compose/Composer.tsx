@@ -16,6 +16,7 @@ import { AccountSettings, hasSettings } from "./AccountSettings.tsx"
 import { SendControl } from "./SendControl.tsx"
 import { Thread } from "./Thread.tsx"
 import { Versions } from "./Versions.tsx"
+import { Button, buttonVariants } from "../../ui/button.tsx"
 
 const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
 const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
@@ -106,23 +107,26 @@ export const Composer = (props: { composer: ComposerSession }) => {
             {(group) => (
               <p class="t-meta mt-1.5 flex flex-wrap items-center gap-x-3 text-muted-foreground" data-testid="group-starting-offer">
                 <span class="wrap-anywhere">{group().name} has starting text.</span>
-                <button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => useStarting(group())}>Use group's starting text</button>
-                <button class="underline [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => setOffered(null)}>Dismiss</button>
+                <Button variant="link" size="inline" type="button" onClick={() => useStarting(group())}>Use group's starting text</Button>
+                <Button variant="link" size="inline" type="button" onClick={() => setOffered(null)}>Dismiss</Button>
               </p>
             )}
           </Show>
         </div>
-        <Show when={tabbed()}>
-          <Versions
-            channels={selectedChannels()}
-            copyId={copyId}
-            onTab={editVersion}
-            draft={draft}
-            onOverride={setOverride}
-            onOwnMedia={useOwnMedia}
-            onShareMedia={shareOwnMedia}
-          />
-        </Show>
+        {/* The version row's height, held before a second account brings it (its tabs are 44px on touch), so the editor never moves. */}
+        <div class="min-h-12 [@media(hover:none)]:min-h-13">
+          <Show when={tabbed()}>
+            <Versions
+              channels={selectedChannels()}
+              copyId={copyId}
+              onTab={editVersion}
+              draft={draft}
+              onOverride={setOverride}
+              onOwnMedia={useOwnMedia}
+              onShareMedia={shareOwnMedia}
+            />
+          </Show>
+        </div>
         <input
           ref={setFileInput}
           class="hidden"
@@ -159,9 +163,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
                     <For each={channels.filter((c) => needsMedia(c, draft) && issues().findIndex((x) => x.channels.includes(c)) === i())}>
                       {(channel) => (
                         <>
-                          {" "}<button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => addMediaFor(channel.id)}>
+                          {" "}<Button variant="link" size="inline" type="button" onClick={() => addMediaFor(channel.id)}>
                             Add image or video{channels.length > 1 ? ` for ${channel.handle}` : ""}
-                          </button>
+                          </Button>
                         </>
                       )}
                     </For>
@@ -218,7 +222,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         <Show when={narrow() && selectedChannels().length > 0}>
           <div>
             <button
-              class={`t-meta flex h-11 w-full items-center justify-between gap-2 rounded-field border bg-card px-3 font-medium ${failing() > 0 ? "border-rust-line text-rust-ink" : "border-control"}`}
+              class={buttonVariants({ variant: "outline", class: `h-11 w-full justify-between gap-2 bg-card px-3 font-medium t-meta ${failing() > 0 ? "border-rust-line text-rust-ink" : "border-control"}` })}
               type="button"
               aria-expanded={previewsOpen() ? "true" : "false"}
               aria-controls="phone-previews"

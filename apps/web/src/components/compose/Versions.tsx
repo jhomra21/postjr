@@ -9,6 +9,7 @@ import { pinterestIssues } from "../PinterestSettings.tsx"
 import { redditIssues } from "../RedditSettings.tsx"
 import { youtubeChoicesMissing } from "../YouTubeSettings.tsx"
 import { DraftMark } from "./DraftMark.tsx"
+import { Button } from "../../ui/button.tsx"
 
 const tabClass = (on: boolean) =>
   `t-meta relative inline-flex h-8 [@media(hover:none)]:h-11 max-w-[280px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-field px-2.5 font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
@@ -25,7 +26,7 @@ const TAB_KEYS = new Map<string, (at: number, count: number) => number>([
 ])
 
 /** The link-styled switches of the line under the tabs. */
-const action = "link [@media(pointer:coarse)]:min-h-11"
+const action = "t-meta"
 
 /**
  * One tab per version: "Shared", then each chosen account. A dot and a word mark an account with text or media of
@@ -112,12 +113,12 @@ const VersionTabs = (props: {
           onScroll={measure}
           onKeyDown={onKeyDown}
         >
-          <button class={tabClass(props.copyId() === undefined)} type="button" role="tab" tabindex={current() === "all" ? 0 : -1} aria-selected={props.copyId() === undefined ? "true" : "false"} onClick={() => props.onTab("all")}>
+          <Button variant="ghost" size="sm" class={tabClass(props.copyId() === undefined)} type="button" role="tab" tabindex={current() === "all" ? 0 : -1} aria-selected={props.copyId() === undefined ? "true" : "false"} onClick={() => props.onTab("all")}>
             Shared
-          </button>
+          </Button>
           <For each={props.channels}>
             {(c) => (
-              <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" title={c.handle} tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
+              <Button variant="ghost" size="sm" class={tabClass(props.copyId() === c.id)} type="button" role="tab" title={c.handle} tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
                 <Avatar channel={c} size="sm" decorative />
                 <span class="shrink-0">{NETWORK_LABELS[c.network]}</span>
                 <span class={shared().has(c.network) ? "min-w-0 truncate font-normal opacity-80" : "sr-only"}>{c.handle}</span>
@@ -142,7 +143,7 @@ const VersionTabs = (props: {
                   <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
                   <span class="font-normal text-rust-ink">needs choices</span>
                 </Show>
-              </button>
+              </Button>
             )}
           </For>
         </div>
@@ -151,14 +152,15 @@ const VersionTabs = (props: {
         </Show>
       </div>
       <Show when={hidden() > 0}>
-        <button
-          class="t-meta mt-1 hidden h-11 min-w-11 shrink-0 items-center justify-center rounded-field border border-control bg-card px-2 font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
+        <Button
+          variant="outline"
+          class="mt-1 hidden h-11 min-h-11 min-w-11 shrink-0 items-center justify-center px-2 font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
           type="button"
           aria-label={`${hidden()} more ${hidden() === 1 ? "version" : "versions"}`}
           onClick={() => row?.scrollBy({ left: row.clientWidth * 0.75, behavior: "smooth" })}
         >
           +{hidden()}
-        </button>
+        </Button>
       </Show>
     </div>
   )
@@ -183,15 +185,15 @@ const VersionLine = (props: {
   return (
     <p class="t-meta flex flex-wrap items-center gap-x-3 px-4 pt-1.5 text-muted-foreground" data-testid={`variant-${id()}`}>
       <span>{bothShared() ? "Posts the shared text and media." : `Posts ${text() === undefined ? "the shared text" : "its own text"} and ${mediaPhrase()}.`}</span>
-      <Show when={text() !== undefined} fallback={<button class={action} type="button" onClick={() => props.onOverride(props.draft.body)}>Customize text</button>}>
-        <button class={action} type="button" onClick={() => props.onOverride(null)}>Use shared text</button>
+      <Show when={text() !== undefined} fallback={<Button variant="link" size="inline" class={action} type="button" onClick={() => props.onOverride(props.draft.body)}>Customize text</Button>}>
+        <Button variant="link" size="inline" class={action} type="button" onClick={() => props.onOverride(null)}>Use shared text</Button>
       </Show>
       <span class="contents" data-testid={`variant-media-${id()}`}>
-        <Show when={media()} fallback={<button class={action} type="button" onClick={() => props.onOwnMedia(true)}>Use different media</button>}>
+        <Show when={media()} fallback={<Button variant="link" size="inline" class={action} type="button" onClick={() => props.onOwnMedia(true)}>Use different media</Button>}>
           {(own) => (
             <>
-              <button class={action} type="button" onClick={() => props.onOwnMedia(false)}>Use shared media</button>
-              <Show when={own().length > 0}><button class={action} type="button" onClick={props.onShareMedia}>Use for all accounts</button></Show>
+              <Button variant="link" size="inline" class={action} type="button" onClick={() => props.onOwnMedia(false)}>Use shared media</Button>
+              <Show when={own().length > 0}><Button variant="link" size="inline" class={action} type="button" onClick={props.onShareMedia}>Use for all accounts</Button></Show>
             </>
           )}
         </Show>

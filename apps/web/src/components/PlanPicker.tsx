@@ -3,14 +3,14 @@ import { type Interval, isUpgrade, type PlanChoice, type PlanId, PLANS, priceCen
 import { createSignal, For, Show } from "solid-js"
 import { api } from "../api.ts"
 import { useAction } from "../form.ts"
-import { Button } from "../ui/button.tsx"
+import { Button, buttonVariants } from "../ui/button.tsx"
 import { ActionError } from "./Billing.tsx"
 
 const dollars = (cents: number) => `$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`
 
 export const priceLine = (plan: PlanId, interval: Interval) => `${dollars(priceCentsOf(plan, interval))} per ${interval}`
 
-const chip = "inline-flex h-7 items-center justify-center rounded-field border border-control bg-card px-2.5 t-meta font-medium hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:px-3"
+const chip = buttonVariants({ variant: "outline", size: "sm", class: "h-7 border-control bg-card t-meta font-medium aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:px-3" })
 
 /** What a change of plan does, in plain words, before the person confirms it. */
 const consequence = (b: BillingStatus, to: PlanChoice) => {

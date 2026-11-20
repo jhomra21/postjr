@@ -8,6 +8,7 @@ import { Input, inputClass } from "../../ui/input.tsx"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../ui/dialog.tsx"
 import { Textarea } from "../../ui/textarea.tsx"
 import { Icon } from "../Icons.tsx"
+import { Button, buttonVariants } from "../../ui/button.tsx"
 
 const insertionIndex = (row: HTMLUListElement, x: number, y: number) => {
   const bounds = row.getBoundingClientRect()
@@ -22,12 +23,14 @@ const insertionIndex = (row: HTMLUListElement, x: number, y: number) => {
 
 const tile = "group relative size-24"
 
-const tool = "t-meta rounded-field px-2.5 py-1 font-medium text-primary hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+const tool = buttonVariants({ variant: "ghost", size: "sm", class: "t-meta px-2.5 font-medium text-primary hover:bg-accent/60" })
 
 /** Always visible in the tile's top right corner: a 24px disc inside a 32px hit area (44px on touch). It sits above the work overlay so a file still uploading can be removed. */
 const RemoveButton = (props: { label: string; onRemove: () => void }) => (
-  <button
-    class="group/remove absolute top-0 right-0 z-10 flex size-8 items-start justify-end p-1 outline-none [@media(pointer:coarse)]:size-11"
+  <Button
+    variant="ghost"
+    size="icon-sm"
+    class="group/remove absolute top-0 right-0 z-10 size-8 items-start justify-end p-1 [@media(pointer:coarse)]:size-11"
     type="button"
     data-corner
     aria-label={props.label}
@@ -36,10 +39,10 @@ const RemoveButton = (props: { label: string; onRemove: () => void }) => (
       props.onRemove()
     }}
   >
-    <span class="flex size-6 items-center justify-center rounded-full border border-border bg-card text-foreground group-hover/remove:bg-accent group-focus-visible/remove:ring-2 group-focus-visible/remove:ring-ring" aria-hidden="true">
+    <span class="flex size-6 items-center justify-center rounded-full border border-border bg-card text-foreground group-hover/remove:bg-accent" aria-hidden="true">
       <Icon name="close" class="size-3!" />
     </span>
-  </button>
+  </Button>
 )
 
 const RING = 2 * Math.PI * 11
@@ -57,7 +60,7 @@ const WorkOverlay = (props: { work: MediaWork; kind: string; index: number; onRe
       when={props.work.state !== "failed"}
       fallback={<>
         <span class="t-meta flex items-center gap-1 font-medium text-rust-ink"><i class="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />Failed</span>
-        <button class="t-meta rounded-field bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`Retry ${props.kind} ${props.index + 1}`} onClick={(event) => { event.stopPropagation(); props.onRetry() }}>Retry</button>
+        <Button variant="destructive" size="sm" class="bg-rust-bg px-2 font-medium hover:bg-rust-bg/70" type="button" aria-label={`Retry ${props.kind} ${props.index + 1}`} onClick={(event) => { event.stopPropagation(); props.onRetry() }}>Retry</Button>
       </>}
     >
       <svg class={`size-7 -rotate-90 ${props.work.state === "uploading" ? "motion-safe:animate-spin" : ""}`} viewBox="0 0 28 28" aria-hidden="true">
@@ -222,7 +225,7 @@ const EditTools = (props: { item: DraftMedia; index: number; onEdit: (edits: Edi
         <label class="t-meta flex flex-col gap-0.5" for={`trim-end-${id()}`}>Trim end (seconds)
           <Input id={`trim-end-${id()}`} class="w-28" type="number" min="0" max={seconds()} step="0.1" value={end()} onInput={(e) => setEnd(e.currentTarget.valueAsNumber)} />
         </label>
-        <button class={`${tool} bg-accent/60`} type="button" disabled={trimError() !== null || sameEdits(edits(), done())} onClick={() => props.onEdit(edits())}>Apply edits</button>
+        <button class={[tool, "bg-accent/60"]} type="button" disabled={trimError() !== null || sameEdits(edits(), done())} onClick={() => props.onEdit(edits())}>Apply edits</button>
       </Show>
     </div>
     <Show when={trimError()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
@@ -325,14 +328,14 @@ export const MediaRow = (props: {
         <p class="t-meta mt-1.5 flex items-center gap-2 text-rust-ink" role="status">
           The description could not be written.
           <Show when={item().kind === "image"}>
-            <button class="rounded-field bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70" type="button" onClick={() => props.onRetryDescribe(item().assetId)}>Retry</button>
+            <Button variant="destructive" size="sm" class="bg-rust-bg px-2 font-medium hover:bg-rust-bg/70" type="button" onClick={() => props.onRetryDescribe(item().assetId)}>Retry</Button>
           </Show>
         </p>
       </Show>
       <Show when={item().work?.state === "failed"}>
         <p class="t-meta flex flex-wrap items-center gap-2 text-rust-ink" role="status">
           {item().work?.error}
-          <button class="rounded-field bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70 [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => props.onRetry(item().assetId)}>Retry</button>
+          <Button variant="destructive" size="sm" class="bg-rust-bg px-2 font-medium hover:bg-rust-bg/70 [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => props.onRetry(item().assetId)}>Retry</Button>
         </p>
       </Show>
       <Show when={item().work?.note}>{(note) => <p class="t-meta text-muted-foreground" role="status">{note()}</p>}</Show>

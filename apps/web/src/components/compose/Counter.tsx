@@ -3,6 +3,7 @@ import type { Network } from "@postjr/domain/networks"
 import { For, Show } from "solid-js"
 import { type Draft, roomOf, rulesOf } from "../../compose/draft.ts"
 import { NETWORK_LABELS } from "../../format.ts"
+import { buttonVariants } from "../../ui/button.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover.tsx"
 import { AccountMark } from "../Marks.tsx"
 
@@ -75,7 +76,7 @@ export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; read
     <Popover>
       <PopoverTrigger
         hover
-        class="t-meta flex min-h-8 min-w-0 flex-wrap items-center justify-end gap-x-3.5 rounded-field px-1 hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+        class={buttonVariants({ variant: "ghost", class: "min-h-8 min-w-0 flex-wrap justify-end gap-x-3.5 px-1 t-meta hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11" })}
         data-testid="limits-trigger"
       >
         <Show when={near().length > 0} fallback={<Show when={nearest()}>{(count) => item(count, true)}</Show>}>

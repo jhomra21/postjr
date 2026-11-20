@@ -14,6 +14,7 @@ import { Facts } from "../components/Facts.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { SelectToggle } from "../components/SelectToggle.tsx"
 import { Input, inputClass } from "../ui/input.tsx"
+import { buttonVariants } from "../ui/button.tsx"
 import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
 
 const TABS = [
@@ -112,7 +113,7 @@ const HistoryPage = () => {
             {/* The select hides the failure count inside its options; a failure is the one count worth a standing control. */}
             <Show when={count("failed") > 0}>
               <button
-                class={["t-control inline-flex min-h-11 shrink-0 items-center px-1 whitespace-nowrap text-rust-ink underline-offset-2", tab() === "failed" ? "underline decoration-2" : "hover:underline"]}
+                class={buttonVariants({ variant: "link", class: ["t-control min-h-11 shrink-0 px-1 whitespace-nowrap text-rust-ink underline-offset-2", tab() === "failed" ? "underline decoration-2" : "hover:underline"] })}
                 type="button"
                 aria-pressed={tab() === "failed" ? "true" : "false"}
                 data-testid="failed-chip"
@@ -162,7 +163,7 @@ const HistoryPage = () => {
               return (
                 <li class={["flex flex-wrap items-center rounded-field hover:bg-accent/60", { "bg-accent font-medium": picked() }]}>
                   <button
-                    class="t-meta flex min-h-9 max-w-full min-w-0 flex-[1_0_auto] items-center gap-2 rounded-field px-2 py-1 text-left"
+                    class={buttonVariants({ variant: "ghost", size: "sm", class: "min-h-9 max-w-full min-w-0 flex-[1_0_auto] justify-start gap-2 px-2 py-1 text-left t-meta" })}
                     type="button"
                     aria-pressed={picked() ? "true" : "false"}
                     title={`Search ${a().channel.handle}`}
@@ -176,7 +177,7 @@ const HistoryPage = () => {
                   <Show when={a().failed > 0}>
                     {/* Under the handle: 8px padding + 24px mark + 10px gap. */}
                     <button
-                      class="t-meta mb-1 flex min-h-7 w-full items-center rounded-field pr-2 pl-[2.625rem] text-left font-medium whitespace-nowrap text-rust-ink underline underline-offset-2"
+                      class={buttonVariants({ variant: "link", size: "sm", class: "mb-1 min-h-7 w-full justify-start pr-2 pl-[2.625rem] text-left font-medium whitespace-nowrap text-rust-ink underline-offset-2" })}
                       type="button"
                       title={`Show ${a().channel.handle}'s failed deliveries`}
                       onClick={() => (setSearch(a().channel.handle), setTab("failed"))}

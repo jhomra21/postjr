@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { Predicate } from "effect"
 import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, onCleanup, useContext } from "solid-js"
 import { visibleArea } from "../viewport.ts"
+import { type ButtonSize, type ButtonVariant, buttonVariants } from "./button.tsx"
 import { exitPresence } from "./presence.ts"
 
 export const closeMenu = (element: HTMLElement) => element.closest("[data-slot=popover-content]")?.dispatchEvent(new Event("popover-dismiss"))
@@ -135,24 +136,26 @@ export const Popover = (props: {
 }
 
 /** `hover` also opens the panel under a mouse pointer; a touch or pen tap only opens it by the click. */
-export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { readonly hover?: boolean }) => {
+export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { readonly hover?: boolean; readonly anchorElement?: () => HTMLElement | undefined; readonly variant?: ButtonVariant; readonly size?: ButtonSize }) => {
   const popover = useContext(PopoverContext)
 
   return (
     <button
       data-slot="popover-trigger"
       type="button"
-      ref={(el) => popover.setAnchor(el)}
+      // The first trigger is the anchor; a second one mounting later (a "+N") must not move an open panel. A click still anchors to the trigger pressed.
+      ref={(el) => !popover.anchor()?.isConnected && popover.setAnchor(el)}
       aria-haspopup="dialog"
       aria-expanded={popover.open() ? "true" : "false"}
       aria-controls={popover.id}
-      {...omit(props, "onClick", "hover")}
+      {...omit(props, "onClick", "hover", "class", "anchorElement", "variant", "size")}
+      class={buttonVariants({ variant: props.variant ?? "ghost", size: props.size, class: props.class })}
       onPointerEnter={(event) => props.hover && event.pointerType === "mouse" && popover.hover.enter(event.currentTarget)}
       onPointerLeave={(event) => props.hover && event.pointerType === "mouse" && popover.hover.leave()}
       onClick={(event) => {
         // The click that follows a hover keeps the panel the hover opened, now pinned; a later click closes it.
         const keep = popover.hover.pin()
-        popover.setAnchor(event.currentTarget)
+        popover.setAnchor(props.anchorElement?.() ?? event.currentTarget)
 
         if (!keep) popover.setOpen(!popover.open())
 

@@ -27,7 +27,7 @@ import { Textarea } from "../ui/textarea.tsx"
 import { toast } from "../ui/toast.tsx"
 import { useNarrow } from "../viewport.ts"
 
-const menuItem = "t-body flex h-8 w-full items-center rounded-lg px-2.5 hover:bg-accent disabled:opacity-50"
+const menuItem = buttonVariants({ variant: "ghost", size: "sm", class: "h-8 w-full justify-start rounded-lg px-2.5 t-body hover:bg-accent disabled:opacity-50" })
 
 const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
 
@@ -216,7 +216,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number; foll
               </button>
             </Show>
             <Dialog>
-              <DialogTrigger class={`${menuItem} text-rust-ink`} disabled={busy()}>Disconnect</DialogTrigger>
+              <DialogTrigger class={[menuItem, "text-rust-ink"]} disabled={busy()}>Disconnect</DialogTrigger>
               <DialogContent role="alertdialog" class="overflow-x-hidden">
                 <DialogHeader>
                   <DialogTitle class="wrap-anywhere">Disconnect {channelName(c())}?</DialogTitle>
@@ -394,7 +394,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
               <legend class="label">Members</legend>
               <For each={props.channels}>
                 {(c) => (
-                  <label class="t-meta flex h-[30px] items-center gap-2 rounded-lg px-2 hover:bg-accent [@media(pointer:coarse)]:h-11">
+                  <label class={buttonVariants({ variant: "ghost", size: "sm", class: "h-[30px] gap-2 rounded-lg px-2 t-meta hover:bg-accent [@media(pointer:coarse)]:h-11" })}>
                     <input type="checkbox" checked={g().channelIds.includes(c.id)} disabled={busy()} aria-label={`${g().name}: ${channelName(c)}`} onChange={() => void toggle(c.id)} />
                     <Avatar channel={c} size="sm" decorative />
                     <span class="truncate">{c.handle}</span>

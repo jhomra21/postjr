@@ -10,6 +10,7 @@ import type { PinterestDraft } from "../PinterestSettings.tsx"
 import type { RedditDraft } from "../RedditSettings.tsx"
 import type { YouTubeDraft } from "../YouTubeSettings.tsx"
 import { Icon } from "../Icons.tsx"
+import { buttonVariants } from "../../ui/button.tsx"
 import { Preview } from "./Preview.tsx"
 
 /** The choice is a layout preference only: no tokens or text are stored. */
@@ -114,7 +115,7 @@ export const PreviewColumn = (props: {
 
     return (
       <button
-        class="t-meta flex min-h-9 w-full items-center gap-2 rounded-field border border-border bg-card px-3 py-1 text-left hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+        class={buttonVariants({ variant: "outline", size: "sm", class: "min-h-9 w-full justify-start gap-2 border-border bg-card px-3 py-1 text-left t-meta hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11" })}
         type="button"
         aria-expanded={entry().mode === "open" ? "true" : "false"}
         onClick={() => toggleRow(entry().channel.id)}
@@ -136,7 +137,7 @@ export const PreviewColumn = (props: {
         <h3 class={phone() ? "sr-only" : "t-head"}>Previews</h3>
         <Show when={props.channels.length > 1}>
           <button
-            class="t-meta inline-flex h-7 items-center rounded-field border border-control bg-card px-2.5 font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"
+            class={buttonVariants({ variant: "outline", size: "sm", class: "h-7 border-control bg-card px-2.5 font-medium t-meta hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11" })}
             type="button"
             aria-pressed={compare() ? "true" : "false"}
             onClick={toggleCompare}

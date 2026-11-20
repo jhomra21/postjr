@@ -50,7 +50,7 @@ const RailLink = (props: JSX.AnchorHTMLAttributes<HTMLAnchorElement> & { tip: JS
 
   return (
     <Tooltip>
-      <TooltipLink {...omit(props, "tip")} />
+      <TooltipLink {...omit(props, "tip", "class")} class={buttonVariants({ variant: "ghost", size: "sm", class: props.class })} />
       <Show when={collapsed()}>
         <TooltipContent side="right">{props.tip}</TooltipContent>
       </Show>
@@ -142,7 +142,7 @@ const Accounts = () => {
       {/* Invisible in the rail, not removed, so the rows under it keep their place. */}
       <Show when={folded()} fallback={<div class={`truncate px-2 pb-1.5 t-meta text-muted-foreground group-data-[state=collapsed]/sidebar:invisible ${fade}`}>Connected accounts</div>}>
         <button
-          class={`${row} w-full text-left text-muted-foreground`}
+          class={buttonVariants({ variant: "ghost", size: "sm", class: [`${row} w-full justify-start px-2! text-left text-muted-foreground`] })}
           title={collapsed() ? `Accounts · ${channels().length}` : undefined}
           type="button"
           aria-expanded={open() ? "true" : "false"}
@@ -171,7 +171,7 @@ const Accounts = () => {
       </div>
       {/* Networks with no account are not accounts: one row stands for all of them, and Accounts lists which. */}
       <Show when={missing().length > 0}>
-        <RailLink class={`${row} text-muted-foreground`} href="/accounts" tip="Connect an account" data-testid="sidebar-connect">
+        <RailLink class={`${row} px-2! text-muted-foreground`} href="/accounts" tip="Connect an account" data-testid="sidebar-connect">
           <Icon name="plus" class="size-4 shrink-0" />
           <span class={text}>Connect an account</span>
         </RailLink>
@@ -237,7 +237,7 @@ const Departures = () => {
   )
 }
 
-const menuItem = "flex h-9 w-full items-center gap-2 rounded-field px-2.5 t-body hover:bg-accent focus-visible:bg-accent"
+const menuItem = buttonVariants({ variant: "ghost", size: "sm", class: "h-9 w-full justify-start gap-2 px-2.5 t-body hover:bg-accent focus-visible:bg-accent" })
 
 /** `side`: beside the sidebar on desktop; above the trigger in the phone's Sheet, which has no room beside it. */
 const User = (props: { side: "right" | "top"; onNavigate?: () => void }) => {
@@ -247,7 +247,7 @@ const User = (props: { side: "right" | "top"; onNavigate?: () => void }) => {
   return (
     <Popover>
       <PopoverTrigger
-        class={`mt-3 flex min-h-10 w-full items-center gap-2.5 rounded-field px-1 py-1 text-left t-meta hover:bg-accent/60 ${rail}`}
+        class={buttonVariants({ variant: "ghost", class: `mt-3 min-h-10 w-full justify-start gap-2.5 px-1! py-1 text-left t-meta hover:bg-accent/60 ${rail}` })}
         aria-label="Account menu"
       >
         <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-meta font-semibold text-foreground">{initial()}</span>
@@ -339,7 +339,7 @@ export const Sidebar = (props: SidebarProps) => {
           {(search) => (
             <Tooltip>
               <TooltipTrigger
-                class={`${row} mb-1.5 w-full text-left text-muted-foreground`}
+                class={buttonVariants({ variant: "ghost", size: "sm", class: `${row} mb-1.5 w-full justify-start px-[9px]! text-left text-muted-foreground` })}
                 type="button"
                 aria-label="Search"
                 aria-keyshortcuts={`${MOD === "⌘" ? "Meta" : "Control"}+K`}
@@ -364,7 +364,7 @@ export const Sidebar = (props: SidebarProps) => {
           <For each={NAV}>
             {([href, label, icon]) => (
               <RailLink
-                class={`relative flex h-[34px] items-center gap-2.5 rounded-field px-2 t-body text-foreground hover:bg-accent/60 ${rail}`}
+                class={`relative flex h-[34px] items-center gap-2.5 rounded-field px-2! t-body text-foreground hover:bg-accent/60 ${rail}`}
                 href={href}
                 tip={
                   href === "/agenda" || href === "/accounts" ? (
@@ -419,7 +419,7 @@ export const SidebarToggle = (props: { collapsed: boolean; onToggle: () => void 
           // `fixed!`: the button base is `relative`; fixed keeps it out of the column's clipping while it travels.
           "fixed! top-[26px] left-0 z-30 size-6! transition-[translate,background-color,color] duration-250 ease-(--ease-drawer) motion-reduce:transition-none",
           // Open: the column's right end, level with the mark. Rail: centred on 24px, under the mark (which ends at 51px), above New post (87px).
-          props.collapsed ? "translate-x-[12px] translate-y-[30px]" : "translate-x-[186px] translate-y-0",
+          props.collapsed ? "translate-x-[10px] translate-y-[30px]" : "translate-x-[186px] translate-y-0",
         ],
       })}
       type="button"

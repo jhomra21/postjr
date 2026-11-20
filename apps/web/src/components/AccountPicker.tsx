@@ -1,15 +1,13 @@
 import type { Channel, Group } from "@postjr/domain/api"
-import { createEffect, createSignal, For, Show } from "solid-js"
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
+import { Button, buttonVariants } from "../ui/button.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Avatar } from "./Account.tsx"
 import { DraftMark } from "./compose/DraftMark.tsx"
 import { Icon } from "./Icons.tsx"
 
-/** Chips a window's "To" row shows before the rest fold into one "+N"; the chips wrap to further lines until then. */
-const CHIPS_SHOWN = 6
-
-const option = "t-body flex min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2.5 py-1.5 hover:bg-accent/60 min-h-[52px]"
+const option = buttonVariants({ variant: "ghost", class: "t-body w-full! max-w-full! min-w-0 shrink! whitespace-normal! overflow-x-hidden cursor-pointer justify-start gap-2.5 px-2.5 py-1.5 hover:bg-accent/60 min-h-[52px]" })
 
 const none = () => (
   <div class="flex min-h-8 items-center [@media(pointer:coarse)]:min-h-11">
@@ -50,7 +48,7 @@ export const AccountPicker = (props: {
 
             return (
               <li>
-                <label class={`${option} items-start`}>
+                <label class={[option, "items-start"]}>
                   <input
                     class="mt-1 accent-primary [@media(pointer:coarse)]:mt-2.5"
                     type="checkbox"
@@ -93,20 +91,18 @@ export const AccountPicker = (props: {
   </>
 
   /** The words of the control that opens the menu: it chooses from connected accounts, it does not connect one. */
-  const triggerWord = () => (props.selected.length === 0 ? "Choose accounts" : "Add recipient")
-
   const menu = () => (
     <Show
       when={coarse()}
-      fallback={<PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">{choices()}</PopoverContent>}
+      fallback={<PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] w-80 max-w-[calc(100vw-2rem)] min-w-0" aria-label="Accounts and groups">{choices()}</PopoverContent>}
     >
       {/* A touch screen's menu has no visible way back to the writing but a tap outside: the foot stays outside the scrolling list. */}
-      <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64 overflow-hidden! [&:popover-open]:flex [&:popover-open]:flex-col" aria-label="Accounts and groups">
+      <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] w-80 max-w-[calc(100vw-2rem)] min-w-0 overflow-hidden! [&:popover-open]:flex [&:popover-open]:flex-col" aria-label="Accounts and groups">
         <div class="min-h-0 flex-1 overflow-y-auto">{choices()}</div>
         <div class="mt-1.5 border-t border-rule pt-1.5">
-          <button class="t-control h-11 w-full rounded-field bg-primary font-medium text-primary-foreground" type="button" onClick={(e) => closeMenu(e.currentTarget)}>
+          <Button class="h-11 w-full" type="button" onClick={(e) => closeMenu(e.currentTarget)}>
             Done · {props.selected.length} selected
-          </button>
+          </Button>
         </div>
       </PopoverContent>
     </Show>
@@ -116,59 +112,95 @@ export const AccountPicker = (props: {
   const [frozen, setFrozen] = createSignal<ReadonlyArray<Channel> | null>(null)
   const shown = () => frozen() ?? props.selected
   const track = (open: boolean) => void (coarse() && setFrozen(open ? props.selected : null))
+  let row: HTMLDivElement | undefined
+  // Every chip until the row is measured: the row clips, so drawing too many first moves nothing.
+  const [visible, setVisible] = createSignal(Number.POSITIVE_INFINITY)
+  const observer = new ResizeObserver(() => measure())
+  onCleanup(() => observer.disconnect())
+
+  const measure = () => {
+    const addControl = row?.querySelector<HTMLElement>("[data-to-add]")
+
+    if (!row || !addControl) return
+
+    const available = row.getBoundingClientRect().right - addControl.getBoundingClientRect().right - 8
+    const allChips = [...row.querySelectorAll<HTMLElement>("[data-recipient-chip]")]
+    const totalWidth = allChips.reduce((width, chip) => width + chip.getBoundingClientRect().width, 0) + Math.max(0, allChips.length - 1) * 8
+    const room = totalWidth <= available ? available : available - 48
+    let used = 0
+    let count = 0
+
+    for (const chip of allChips) {
+      const width = chip.getBoundingClientRect().width
+
+      if (used + width > room + 0.5) break
+
+      used += width + 8
+      count++
+    }
+
+    const next = Math.min(shown().length, count)
+    setVisible((current) => current === next ? current : next)
+  }
+
+  // What is drawn, not what is chosen: a phone holds the chips still while its menu is open and redraws them on close.
+  createEffect(() => shown().map((channel) => channel.id).join(), () => measure())
+
+  const watch = (el: HTMLDivElement) => {
+    row = el
+    observer.observe(el)
+  }
 
   const windowRow = () => (
     <>
-      <For each={shown().slice(0, CHIPS_SHOWN)}>
-        {(channel) => (
-          <span class="t-meta inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card pr-1 pl-1 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pr-0">
+      <For each={shown()}>
+        {(channel, index) => (
+          <span data-recipient-chip class={["t-meta inline-flex min-h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-field border border-control bg-card pr-1 pl-1 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pr-0", index() >= visible() ? "invisible absolute" : ""]}>
             <Avatar channel={channel} size="xs" decorative />
             <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
             <Show when={props.asDraft(channel)}><DraftMark /></Show>
-            <button
-              class="inline-flex size-6 shrink-0 items-center justify-center rounded-field text-muted-foreground [@media(pointer:coarse)]:-my-px [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class="size-6 shrink-0 text-muted-foreground [@media(pointer:coarse)]:-my-px [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
               type="button"
               aria-label={`Remove ${channel.handle}`}
               onClick={() => props.onToggle(channel.id)}
             >
               <Icon name="close" class="size-3" />
-            </button>
+            </Button>
           </span>
         )}
       </For>
-      {/* Past six chips the rest are one "+N" that opens the menu, where each can be unchecked. */}
-      <Show when={shown().length > CHIPS_SHOWN}>
-        <Popover onOpenChange={track}>
-          <PopoverTrigger class="t-meta inline-flex h-8 shrink-0 items-center gap-1.5 rounded-field border border-control bg-card px-2.5 font-medium tabular-nums [@media(pointer:coarse)]:h-11" aria-label={`${shown().length - CHIPS_SHOWN} more accounts`}>
-            +{shown().length - CHIPS_SHOWN}
-          </PopoverTrigger>
-          {menu()}
-        </Popover>
-      </Show>
-      <Show when={props.active.length > 0} fallback={none()}>
-        <Popover onOpenChange={track}>
-          {/* The chips wrap, so the button always has room for its words. */}
-          <PopoverTrigger
-            class="t-meta inline-flex h-8 shrink-0 items-center gap-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 justify-center rounded-field border border-dashed border-input px-3 whitespace-nowrap text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-            title="Choose accounts or groups"
-          >
-            <Icon name="plus" class="size-3" />
-            {triggerWord()}
-          </PopoverTrigger>
-          {menu()}
-        </Popover>
+        <Show when={shown().length > visible()}>
+        <PopoverTrigger variant="outline" size="sm" anchorElement={() => row?.querySelector<HTMLElement>("[data-to-add]") ?? undefined} class="h-8 tabular-nums [@media(pointer:coarse)]:h-11" aria-label={`${shown().length - visible()} more accounts`}>
+          +{shown().length - visible()}
+        </PopoverTrigger>
       </Show>
     </>
   )
 
   return (
-    <div data-testid="to-row">
-      {/* One group at every width: "To" in its own column, the chips wrapping beside it, the add control after the last chip. A wrapped line starts under the first chip. */}
-      <div class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2">
-        <span class="t-meta inline-flex h-8 items-center text-muted-foreground [@media(pointer:coarse)]:h-11">To</span>
-        <div class="flex min-w-0 flex-wrap items-center gap-2">{windowRow()}</div>
+    <Popover onOpenChange={track}>
+      <div data-testid="to-row" ref={watch} class="flex h-11 min-w-0 items-center gap-2 overflow-hidden">
+        {/* The add control follows the label and never changes position as recipients change. */}
+        <span class="t-meta inline-flex h-8 shrink-0 items-center text-muted-foreground [@media(pointer:coarse)]:h-11">To</span>
+        <Show when={props.active.length > 0} fallback={none()}>
+          {/* The one dashed control: it adds to the set rather than acting. On a phone it is its plus alone, so a chip fits beside it. */}
+          <PopoverTrigger
+            data-to-add
+            class="h-8 gap-1 border! border-dashed border-input px-3 text-muted-foreground hover:bg-accent/60 hover:text-foreground max-md:px-0 [@media(pointer:coarse)]:h-11"
+            aria-label="Add recipient"
+            title="Choose accounts or groups"
+          >
+            <Icon name="plus" class="size-3" />
+            <span class="max-md:hidden">Add recipient</span>
+          </PopoverTrigger>
+          <div class="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">{windowRow()}</div>
+        </Show>
       </div>
-    </div>
+      {menu()}
+    </Popover>
   )
 }
 

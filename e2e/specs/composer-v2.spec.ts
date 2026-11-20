@@ -13,6 +13,7 @@
  * Screenshots (every width, empty and filled) go to e2e/results/composer-v2/ for a person to open.
  */
 import { mkdirSync } from "node:fs"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Locator, Page } from "@playwright/test"
 import { Schema } from "effect"
@@ -22,8 +23,11 @@ import { connectVia } from "../oauth.ts"
 import { addAccounts, connectFake, expect, fakePosts, json, workspaceState, postNowButton, test, unique } from "../support.ts"
 
 const RESULTS = new URL("../results/composer-v2/", import.meta.url)
+const RECIPIENT_SHOTS = fileURLToPath(new URL("../../docs/design/hill-climb/one-button/", import.meta.url))
 
 mkdirSync(fileURLToPath(RESULTS), { recursive: true })
+
+mkdirSync(RECIPIENT_SHOTS, { recursive: true })
 
 const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(name, RESULTS)) })
 
@@ -142,6 +146,85 @@ for (const { width, height } of WIDTHS) {
     }
 
     await shot(page, `${width}-filled.png`)
+    await context.close()
+  })
+}
+
+for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`recipient edits hold their place at ${width}px`, async ({ browser, baseURL, request }) => {
+    const handles = Array.from({ length: 6 }, (_, i) => unique(`still-${i}`))
+
+    for (const handle of handles) await connectFake(request, handle)
+
+    const context = await browser.newContext({ baseURL, storageState: workspaceState(), viewport: { width, height }, hasTouch: width < 768, isMobile: width < 768 })
+    const page = await context.newPage()
+    await page.addInitScript(() => localStorage.setItem("j-post.drafts-rail", "0"))
+    await page.goto("/compose")
+    await expect(page.getByLabel("Text", { exact: true })).toBeVisible()
+
+    const add = page.getByRole("button", { name: "Add recipient", exact: true })
+    await add.click()
+    const picker = page.getByRole("dialog", { name: "Accounts and groups" })
+    await expect(picker).toBeVisible()
+    const editor = page.getByLabel("Text", { exact: true })
+    // The panel scales in from its trigger: measure once that has finished, and after each change once anything it started has.
+    const settled = () => picker.evaluate((el) => Promise.all(el.ownerDocument.getAnimations().map((a) => a.finished)))
+    await settled()
+
+    const boxes = async () => ({
+      editor: await editor.boundingBox(),
+      picker: await picker.boundingBox(),
+      add: await add.boundingBox(),
+    })
+
+    let initial = await boxes()
+
+    const assertStill = async () => {
+      await settled()
+      const current = await boxes()
+
+      for (const key of ["editor", "picker", "add"] as const) {
+        for (const edge of ["x", "y", "width", "height"] as const) {
+          expect(Math.abs(current[key]![edge] - initial[key]![edge]), `${key}.${edge} moved at ${width}px`).toBeLessThanOrEqual(0.5)
+        }
+      }
+    }
+
+    const checkbox = (index: number) => picker.getByRole("checkbox", { name: new RegExp(handles[index]!) })
+    await checkbox(0).check()
+    await assertStill()
+
+    for (let i = 1; i < 4; i++) {
+      await checkbox(i).check()
+      await assertStill()
+    }
+
+    for (let i = 0; i < 4; i++) {
+      await checkbox(i).uncheck()
+      await assertStill()
+    }
+
+    await checkbox(0).check()
+    await assertStill()
+
+    await page.keyboard.press("Escape")
+    await expect(picker).toBeHidden()
+    await page.getByTestId("to-row").screenshot({ path: join(RECIPIENT_SHOTS, `to-${width}-1.png`) })
+
+    await add.click()
+    // The screenshot above may have scrolled the page: measure this second edit from where it opened.
+    await settled()
+    initial = await boxes()
+
+    for (let i = 1; i < 6; i++) await checkbox(i).check()
+
+    await assertStill()
+
+    if (width < 768) await picker.getByRole("button", { name: /^Done/ }).click()
+
+    else await page.keyboard.press("Escape")
+    await expect(picker).toBeHidden()
+    await page.getByTestId("to-row").screenshot({ path: join(RECIPIENT_SHOTS, `to-${width}-6.png`) })
     await context.close()
   })
 }

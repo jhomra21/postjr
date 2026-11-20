@@ -86,7 +86,7 @@ test("groups are made on the Accounts page, and a group is one choice in the com
   await page.screenshot({ path: test.info().outputPath("accounts-groups.png"), fullPage: true })
 
   await page.goto("/compose")
-  await page.getByRole("button", { name: "Choose accounts" }).click()
+  await page.getByRole("button", { name: "Add recipient" }).click()
   const choice = page.getByRole("checkbox", { name: `Group: ${name}` })
   await choice.check()
 

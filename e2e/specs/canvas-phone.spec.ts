@@ -121,7 +121,7 @@ test("on a phone one preview is whole and the others are rows; a row opens to ed
   await expect(page.getByTestId("previews").getByText(/\d+ left/)).toHaveCount(0)
 
   // Open: the same copy binding as the desktop previews.
-  await row.tap()
+  await row.click()
   const text = card(second.id).getByLabel(`Text for ${b} on Test network`)
   await expect(text).toHaveValue("Shared on the phone")
   await expect(text).toHaveAttribute("readonly", "")

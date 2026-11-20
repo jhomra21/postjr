@@ -49,7 +49,7 @@ phoneTest("ticking accounts in the phone menu does not move the card behind it",
   await expect(row).toBeVisible()
   const top = async () => (await row.boundingBox())!.y
   const start = await top()
-  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  await page.getByRole("button", { name: "Add recipient" }).tap()
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
   await expect(menu).toBeVisible()
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
@@ -67,27 +67,46 @@ phoneTest("ticking accounts in the phone menu does not move the card behind it",
   await menu.getByRole("button", { name: /^Done/ }).tap()
   await expect(menu).toBeHidden()
 
-  for (const handle of handles) await expect(row.locator("span.border-control").getByText(handle, { exact: true })).toBeVisible()
+  for (const handle of handles) await expect(row.locator("[data-recipient-chip]").getByText(handle, { exact: true })).toHaveCount(1)
+  const visibleChips = row.locator("[data-recipient-chip]:visible")
+  const visibleCount = await visibleChips.count()
+  expect(visibleCount).toBeGreaterThan(0)
+  const overflowCount = handles.length - visibleCount
+  const overflow = row.getByRole("button", { name: /^\d+ more accounts$/ })
+
+  if (overflowCount > 0) {
+    await expect(overflow).toBeVisible()
+    expect(Number((await overflow.getAttribute("aria-label"))!.match(/^\d+/)![0])).toBe(overflowCount)
+  } else {
+    await expect(overflow).toHaveCount(0)
+  }
+
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
   await shot(page, "3-closed")
 
-  // "To", the chips and the add control are one group: the label sits against the first chip, and the add control follows the last chip or starts a line under the first.
+  // The label, add control and overflow summary stay in the same single-height row; non-fitting chips remain selectable in the same picker.
   const to = (await row.getByText("To", { exact: true }).boundingBox())!
-  const chips = row.locator("span.border-control")
-  const first = (await chips.first().boundingBox())!
-  const last = (await chips.last().boundingBox())!
   const add = (await row.getByRole("button", { name: /Add recipient/ }).boundingBox())!
-  expect(first.x - (to.x + to.width), "the label sits against the first chip").toBeLessThanOrEqual(12)
+  const more = overflowCount > 0 ? (await overflow.boundingBox())! : undefined
+  expect(to.y).toBe(add.y)
 
-  if (add.y > last.y + 1) expect(Math.abs(add.x - first.x), "a wrapped add control starts under the first chip").toBeLessThanOrEqual(1)
-  else expect(add.x - (last.x + last.width), "the add control follows the last chip").toBeLessThanOrEqual(12)
+  if (more) expect(add.y).toBe(more.y)
+
+  expect(add.x).toBeGreaterThan(to.x + to.width)
+
+  if (more) expect(more.x + more.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+
+  for (const chip of await visibleChips.all()) {
+    const box = (await chip.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  }
 })
 
 phoneTest("with one account the To row is the label, the chip and the add control, on at most two touch-sized lines", async ({ phone: page, request }) => {
   const handle = unique("one")
   await connectFake(request, handle)
   await page.goto("/compose")
-  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  await page.getByRole("button", { name: "Add recipient" }).tap()
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
   await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
   await menu.getByRole("button", { name: /^Done/ }).tap()
@@ -102,7 +121,7 @@ phoneTest("an untouched draft lists no requirement problems, and a real problem 
 
   for (const handle of handles) await connectFake(request, handle)
   await page.goto("/compose")
-  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  await page.getByRole("button", { name: "Add recipient" }).tap()
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
 
   for (const handle of handles) await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
@@ -145,7 +164,7 @@ phoneTest("Pick a time opens from its own button, above the send bar, without sc
   for (const handle of handles) await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill(Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n"))
-  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  await page.getByRole("button", { name: "Add recipient" }).tap()
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
 
   for (const handle of handles) await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
@@ -194,7 +213,7 @@ phoneTest("Pick a time opens from its own button, above the send bar, without sc
 phoneTest("a popover closes through a closing state, then leaves nothing clickable", async ({ phone: page, request }) => {
   await connectFake(request, unique("exit"))
   await page.goto("/compose")
-  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  await page.getByRole("button", { name: "Add recipient" }).tap()
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
   await expect(menu).toHaveAttribute("data-state", "open")
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
@@ -234,7 +253,7 @@ phoneTest("a popover closes through a closing state, then leaves nothing clickab
 
   // Reduced motion keeps the fade and drops the movement.
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  await page.getByRole("button", { name: "Add recipient" }).tap()
   await expect(menu).toHaveAttribute("data-state", "open")
   await menu.evaluate((el) => {
     new MutationObserver(() => {
@@ -270,10 +289,12 @@ const overlapping = (boxes: ReadonlyArray<{ x: number; y: number; width: number;
 
 const checkCrowd = async (page: Page, handles: ReadonlyArray<string>) => {
   const row = page.getByTestId("to-row")
-  const chips = row.locator("span.border-control")
-  await expect(chips).toHaveCount(6)
+  const chips = row.locator("[data-recipient-chip]")
+  await expect(chips).toHaveCount(8)
+  const visibleChips = row.locator("[data-recipient-chip]:visible")
+  const visibleCount = await visibleChips.count()
 
-  const chipBoxes = await chips.evaluateAll((els) => els.map((el) => {
+  const chipBoxes = await visibleChips.evaluateAll((els) => els.map((el) => {
     const box = el.getBoundingClientRect()
     const inner = [...el.children].map((child) => child.getBoundingClientRect())
 
@@ -283,11 +304,11 @@ const checkCrowd = async (page: Page, handles: ReadonlyArray<string>) => {
   expect(chipBoxes.map((c) => c.held), "each chip holds its logo, handle and remove button").toEqual(chipBoxes.map(() => true))
   expect(overlapping(chipBoxes.map((c) => c.box)), "chips do not overlap").toBe(false)
   expect(Math.max(...chipBoxes.map((c) => c.box.x + c.box.width)), "chips stay on screen").toBeLessThanOrEqual(page.viewportSize()!.width)
-  const [first, last] = [chipBoxes[0]!.box, chipBoxes.at(-1)!.box]
-  await expect(row.getByRole("button", { name: "2 more accounts" })).toBeVisible()
-  const add = (await row.getByRole("button", { name: /Add recipient/ }).boundingBox())!
 
-  if (add.y > last.y + last.height) expect(Math.abs(add.x - first.x), "a wrapped add control starts under the first chip").toBeLessThanOrEqual(1)
+  if (visibleCount < handles.length) await expect(row.getByRole("button", { name: `${handles.length - visibleCount} more accounts` })).toBeVisible()
+  else await expect(row.getByRole("button", { name: /^\d+ more accounts$/ })).toHaveCount(0)
+
+  for (const { box } of chipBoxes) expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 
   const issues = page.getByTestId("issues").locator("li")
   await expect(issues).toHaveCount(2)

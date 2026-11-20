@@ -2,6 +2,7 @@ import { MAX_REPEAT_COUNT, WEEKDAYS } from "@postjr/domain/recurrence"
 import { For, Show } from "solid-js"
 import { type RepeatDraft, withFrequency } from "../compose/repeat.ts"
 import { Input } from "../ui/input.tsx"
+import { buttonVariants } from "../ui/button.tsx"
 
 const PRESETS = [
   ["none", "Never"],
@@ -19,7 +20,7 @@ const ENDS = [
 const DAY_NAMES = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" } as const
 const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const satisfies ReadonlyArray<(typeof WEEKDAYS)[number]>
 
-const chip = "inline-flex h-7 items-center justify-center rounded-field border border-control bg-card px-2.5 t-meta font-medium hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground [@media(hover:none)]:h-10 [@media(hover:none)]:px-3"
+const chip = buttonVariants({ variant: "outline", size: "sm", class: "h-7 border-control bg-card t-meta font-medium aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:px-3" })
 
 /** The Repeat part of the schedule popover: a preset, its details, when it stops, and the rule in words. */
 export const RepeatControl = (props: {
@@ -57,7 +58,7 @@ export const RepeatControl = (props: {
         <div class="flex flex-wrap gap-1" role="group" aria-label="Repeat on">
           <For each={WEEK}>
             {(day) => (
-              <button class={`${chip} w-8 px-0 [@media(hover:none)]:w-10`} type="button" aria-pressed={props.draft.weekdays.includes(day) ? "true" : "false"} aria-label={DAY_NAMES[day]} data-day={day} onClick={() => toggleDay(day)}>
+              <button class={[chip, "w-8 px-0 [@media(pointer:coarse)]:w-11"]} type="button" aria-pressed={props.draft.weekdays.includes(day) ? "true" : "false"} aria-label={DAY_NAMES[day]} data-day={day} onClick={() => toggleDay(day)}>
                 {DAY_NAMES[day].slice(0, 1)}
               </button>
             )}

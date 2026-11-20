@@ -1,8 +1,9 @@
 import type { CanvasMediaItem } from "@postjr/domain/api"
 import { createEffect, onCleanup, Show } from "solid-js"
 import { arrowStep, attachItemDrag } from "../../canvas/gestures.ts"
+import { buttonVariants } from "../../ui/button.tsx"
 
-const cornerButton = "touch-target absolute top-1.5 inline-flex h-6 items-center justify-center rounded-full bg-card/90 text-foreground opacity-0 shadow-sm group-hover:opacity-100 focus-visible:opacity-100 hover:bg-card"
+const cornerButton = buttonVariants({ variant: "secondary", size: "icon-sm", class: "touch-target absolute top-1.5 rounded-full bg-card/90 text-foreground opacity-0 shadow-sm group-hover:opacity-100 focus-visible:opacity-100 hover:bg-card" })
 
 /**
  * One piece of media on the stage, at its saved world position. Dragging
@@ -84,14 +85,14 @@ export const CanvasMedia = (props: {
       <Show
         when={props.inPost}
         fallback={
-          <button class={`${cornerButton} left-1.5 px-2 t-meta font-medium`} type="button" aria-label={`Add ${props.file.kind} ${props.index + 1} to the post`} onClick={() => props.onAdd()}>
+          <button class={[cornerButton, "left-1.5 px-2 t-meta font-medium"]} type="button" aria-label={`Add ${props.file.kind} ${props.index + 1} to the post`} onClick={() => props.onAdd()}>
             Add to post
           </button>
         }
       >
         <span class="absolute top-1.5 left-1.5 inline-flex size-5 items-center justify-center rounded-full bg-moss t-micro font-semibold text-white" title="In the post" aria-hidden="true">✓</span>
       </Show>
-      <button class={`${cornerButton} right-1.5 w-6 t-meta`} type="button" aria-label={`Remove ${props.file.kind} ${props.index + 1} from the canvas`} onClick={() => props.onRemove()}>
+      <button class={[cornerButton, "right-1.5 w-6 t-meta"]} type="button" aria-label={`Remove ${props.file.kind} ${props.index + 1} from the canvas`} onClick={() => props.onRemove()}>
         ×
       </button>
     </div>

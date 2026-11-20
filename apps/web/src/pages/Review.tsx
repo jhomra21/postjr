@@ -9,7 +9,7 @@ import { noRepeat } from "../compose/repeat.ts"
 import { formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, REVIEW_BADGES, REVIEW_LABELS, zoneName } from "../format.ts"
 import { friendlyError, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
-import { Button } from "../ui/button.tsx"
+import { Button, buttonVariants } from "../ui/button.tsx"
 import { inputClass, Input } from "../ui/input.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { readStored, writeStored } from "../storage.ts"
@@ -402,7 +402,7 @@ const Content = (props: { token: string }) => {
                 )}
               </For>
             </div>
-            <button class="link t-meta inline-flex min-h-11 items-center" type="button" aria-pressed={all() ? "true" : "false"} onClick={toggleAll}>{all() ? "Show one at a time" : "Show all versions"}</button>
+            <Button variant="link" size="inline" class="t-meta" type="button" aria-pressed={all() ? "true" : "false"} onClick={toggleAll}>{all() ? "Show one at a time" : "Show all versions"}</Button>
           </div>
         </Show>
         {/* One column per version up to three, so no card is wider than the others; a lone version stays a readable width. */}
@@ -423,7 +423,7 @@ const Content = (props: { token: string }) => {
                           {(t) => (
                             <button
                               type="button"
-                              class="t-control inline-flex h-9 items-center justify-center gap-1.5 px-3 hover:bg-accent aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-[inset_0_-2px_0_var(--color-primary)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+                              class={buttonVariants({ variant: "ghost", class: "h-9 gap-1.5 px-3 t-control hover:bg-accent aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-[inset_0_-2px_0_var(--color-primary)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11" })}
                               aria-pressed={t === at() ? "true" : "false"}
                               onClick={() => { setPicked(v.indexOf(t)); select(i()) }}
                             >

@@ -4,7 +4,7 @@ import { omit, Show } from "solid-js"
 import { Spinner } from "./spinner.tsx"
 
 const BASE =
-  "relative inline-flex shrink-0 [@media(pointer:coarse)]:min-w-11 items-center justify-center gap-1.5 rounded-field border-0 t-control whitespace-nowrap outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 disabled:aria-busy:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+  "relative inline-flex shrink-0 cursor-pointer [@media(pointer:coarse)]:min-w-11 items-center justify-center gap-1.5 rounded-field border-0 t-control whitespace-nowrap outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 disabled:aria-busy:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
 const VARIANTS = {
   // Kumo's shine on the element itself, so links and triggers drawn with `buttonVariants` get it too: a top-lit gradient, a 1px highlight under the top edge, and a darker ring.
@@ -23,6 +23,8 @@ const SIZES = {
   lg: "h-10 px-5 [@media(pointer:coarse)]:h-11",
   icon: "size-[34px] [@media(pointer:coarse)]:size-11",
   "icon-sm": "size-7 [@media(pointer:coarse)]:size-11",
+  // A link inside a sentence: no box of its own, the touch target grows to 44px.
+  inline: "h-auto p-0 align-baseline [@media(pointer:coarse)]:min-h-11",
 }
 
 export type ButtonVariant = keyof typeof VARIANTS
@@ -35,6 +37,7 @@ const ICON_LEADING_PADDING: Record<ButtonSize, string> = {
   lg: "pl-4",
   icon: "",
   "icon-sm": "",
+  inline: "",
 }
 
 export interface ButtonStyle {

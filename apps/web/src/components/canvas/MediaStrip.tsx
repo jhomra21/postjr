@@ -1,7 +1,7 @@
 import { isCanvasMedia, type CanvasItem } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
 import type { Note } from "@postjr/domain/api"
-import { Button } from "../../ui/button.tsx"
+import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Icon } from "../Icons.tsx"
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,text/plain,text/markdown,.txt,.md"
@@ -71,7 +71,7 @@ export const MediaStrip = (props: {
                   <span class="pointer-events-none absolute top-1.5 left-1.5 inline-flex size-5 items-center justify-center rounded-full bg-moss t-micro font-semibold text-white" title="In the post" aria-hidden="true">✓</span>
                 </Show>
                 <button
-                  class="absolute top-0.5 right-0.5 inline-flex size-8 [@media(hover:none)]:top-0 [@media(hover:none)]:right-0 [@media(hover:none)]:size-11 items-center justify-center rounded-full t-meta text-white [text-shadow:0_0_3px_rgba(0,0,0,.7)]"
+                  class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "absolute top-0.5 right-0.5 size-8 rounded-full bg-black/55 text-white [text-shadow:0_0_3px_rgba(0,0,0,.7)] hover:bg-black/65 [@media(hover:none)]:top-0 [@media(hover:none)]:right-0 [@media(hover:none)]:size-11" })}
                   type="button"
                   aria-label={`Remove ${noun().toLowerCase()} ${position() + 1} from the canvas`}
                   onClick={() => props.onRemove(index)}
@@ -91,7 +91,7 @@ export const MediaStrip = (props: {
                 <span aria-hidden="true">▤</span><span class="max-w-full truncate t-meta">{note()?.name}</span>
               </button>
               <Show when={props.attachedNotes?.includes(item.noteId)}><span class="absolute left-1 top-1 rounded-full bg-moss px-1 t-meta text-white">✓</span></Show>
-              <button class="absolute right-0 top-0 size-7 [@media(hover:none)]:size-11" type="button" aria-label={`Remove note ${index + 1} from canvas`} onClick={() => props.onRemove(index)}>×</button>
+              <button class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "absolute right-0 top-0 size-7 rounded-full bg-card/90 [@media(hover:none)]:size-11" })} type="button" aria-label={`Remove note ${index + 1} from canvas`} onClick={() => props.onRemove(index)}>×</button>
             </li>
           }}
         </For>

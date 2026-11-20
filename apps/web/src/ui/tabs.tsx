@@ -2,6 +2,7 @@
 // renders the panel. Only the selected tab is in the Tab order; Left and Right move the selection, Home and End jump to the ends.
 import type { JSX } from "@solidjs/web"
 import { omit } from "solid-js"
+import { buttonVariants } from "./button.tsx"
 
 /** Where each key moves the selection from the tab at `at`: End wraps to the last tab through `at()`. */
 const TAB_STEPS = new Map<string, (at: number) => number>([["ArrowRight", (at) => at + 1], ["ArrowLeft", (at) => at - 1], ["Home", () => 0], ["End", () => -1]])
@@ -31,7 +32,8 @@ export const TabsTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> &
     tabindex={props.selected ? 0 : -1}
     {...omit(props, "class", "selected")}
     class={[
-      "relative inline-flex h-10 shrink-0 items-center gap-1.5 px-3 t-control after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full [@media(pointer:coarse)]:h-11",
+      buttonVariants({ variant: "ghost", size: "default" }),
+      "relative h-10 after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full [@media(pointer:coarse)]:h-11",
       props.selected ? "text-foreground after:bg-primary" : "text-muted-foreground hover:text-foreground",
       props.class,
     ]}

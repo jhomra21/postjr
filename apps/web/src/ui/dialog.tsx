@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web"
 import { Predicate } from "effect"
 import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, Show, useContext } from "solid-js"
 import { Icon } from "../components/Icons.tsx"
-import { Button, type ButtonProps } from "./button.tsx"
+import { Button, buttonVariants, type ButtonProps } from "./button.tsx"
 import { createPresence } from "./presence.ts"
 
 interface DialogState {
@@ -74,7 +74,8 @@ export const DialogTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>
       type="button"
       aria-haspopup="dialog"
       aria-expanded={dialog.open() ? "true" : "false"}
-      {...omit(props, "onClick")}
+      {...omit(props, "onClick", "class")}
+      class={buttonVariants({ variant: "ghost", class: props.class })}
       onClick={(e) => {
         dialog.setOpen(true)
 

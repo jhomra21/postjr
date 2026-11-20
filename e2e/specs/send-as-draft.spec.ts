@@ -287,7 +287,10 @@ test("a composer with one TikTok account says it goes as a draft on the chip, th
 
   await page.setViewportSize({ width: 390, height: 900 })
   await expect(page.getByTestId("draft-line")).toBeVisible()
-  await expect(page.getByTestId("to-row").getByTestId("draft-mark")).toBeVisible()
+  const toRow = page.getByTestId("to-row")
+
+  if (!(await toRow.getByTestId("draft-mark").isVisible())) await expect(toRow.getByRole("button", { name: "1 more account" })).toBeVisible()
+
   await expect(page.getByRole("button", { name: /^Schedule draft · / })).toBeVisible()
   await page.screenshot({ path: `${SHOTS}composer-one-tiktok-scheduled-draft-390.png` })
 

@@ -28,7 +28,7 @@ export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => 
       fallback={
         <nav class="seg" aria-label="View">
           <For each={links()}>
-            {([view, href, key]) => <a class="seg-item" href={href} aria-keyshortcuts={key} title={`${LABELS[view]} (${key})`}>{LABELS[view]}</a>}
+            {([view, href, key]) => <a class={buttonVariants({ variant: "ghost", class: "seg-item" })} href={href} aria-keyshortcuts={key} title={`${LABELS[view]} (${key})`}>{LABELS[view]}</a>}
           </For>
         </nav>
       }
@@ -40,11 +40,11 @@ export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => 
         </PopoverTrigger>
         <PopoverContent align="end" class="w-40" aria-label="View">
           <For each={links()}>
-            {([view, href]) => <a class={item} href={href} aria-current={view === props.current ? "page" : undefined} onClick={(e) => closeMenu(e.currentTarget)}>{LABELS[view]}</a>}
+            {([view, href]) => <a class={buttonVariants({ variant: "ghost", class: item })} href={href} aria-current={view === props.current ? "page" : undefined} onClick={(e) => closeMenu(e.currentTarget)}>{LABELS[view]}</a>}
           </For>
           <Show when={props.onToday}>
             {(today) => (
-              <button class={[item, "mt-1 border-t border-rule"]} type="button" onClick={(e) => (closeMenu(e.currentTarget), today()())}>Today</button>
+              <button class={buttonVariants({ variant: "ghost", class: [item, "mt-1 border-t border-rule"] })} type="button" onClick={(e) => (closeMenu(e.currentTarget), today()())}>Today</button>
             )}
           </Show>
         </PopoverContent>

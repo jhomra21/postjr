@@ -294,7 +294,7 @@ type SectionId = (typeof SECTIONS)[number][0]
 const sectionHref = (id: string) => (id === "account" ? "/settings" : `/settings?section=${id}`)
 
 /** A tab in a row from md; a rail item from lg, where the current section is the tinted one. */
-const tab = "t-meta relative inline-flex h-11 shrink-0 items-center px-3 whitespace-nowrap text-muted-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:after:bg-primary md:h-10 lg:rounded-field lg:after:hidden lg:aria-[current=page]:bg-accent"
+const tab = buttonVariants({ variant: "ghost", class: "relative h-11 shrink-0 px-3 whitespace-nowrap t-meta text-muted-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full hover:bg-transparent hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:after:bg-primary md:h-10 lg:rounded-field lg:after:hidden lg:aria-[current=page]:bg-accent" })
 
 export const Settings = () => {
   const me = createMemo(() => getMe())

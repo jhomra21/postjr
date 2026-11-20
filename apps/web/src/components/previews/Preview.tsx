@@ -14,7 +14,7 @@ import { pinterestProblems, redditProblems, redditSubredditOf, tiktokProblems, y
 import { pinterestDraft, PinterestBoardsInline, type PinterestDraft } from "../PinterestSettings.tsx"
 import { redditDraft, RedditFlairInline, RedditMarksInline, type RedditDraft, RedditSubredditInline } from "../RedditSettings.tsx"
 import { youtubeDraft, YouTubeKidsInline, YouTubePrivacyInline, YouTubeTitleInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
-import { Button } from "../../ui/button.tsx"
+import { Button, buttonVariants } from "../../ui/button.tsx"
 
 /**
  * One account's post the way its network shows it (`NetworkMock`; the test
@@ -190,7 +190,7 @@ export const Preview = (props: {
             </Show>
           }
         >
-          <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left [@media(pointer:coarse)]:min-h-11" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={props.onToggle}>
+          <button class={buttonVariants({ variant: "ghost", class: "min-w-0 flex-1 justify-start gap-2.5 text-left" })} type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={props.onToggle}>
             {identity}
             <Icon name="chevron" class={open() ? "rotate-180" : ""} />
           </button>
@@ -269,7 +269,7 @@ export const Preview = (props: {
               Title
               <YouTubeTitleInline draft={youtubeSettingsOf()} suggestion={youtubeTitle(shown())} invalid={youtubeTitleInvalid()} onChange={(patch) => props.onYouTube?.(patch)} />
               <Show when={youtubeSettingsOf().title !== null}>
-                <button class="rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => props.onYouTube?.({ title: null })}>
+                <button class={buttonVariants({ variant: "ghost", size: "sm", class: "px-1.5 font-medium text-foreground hover:bg-accent" })} type="button" onClick={() => props.onYouTube?.({ title: null })}>
                   Use first line
                 </button>
               </Show>
@@ -295,16 +295,16 @@ export const Preview = (props: {
             <RedditMarksInline draft={props.draft.reddit[props.channel.id] ?? redditDraft()} onChange={(patch) => props.onReddit?.(patch)} />
           </Show>
           <Show when={props.onEdit}>
-            <button class="ml-auto rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>
+            <button class={buttonVariants({ variant: "ghost", size: "sm", class: "ml-auto px-1.5 font-medium text-foreground hover:bg-accent" })} type="button" onClick={props.onEdit}>
               Edit this version
             </button>
             <Show when={sharable()}>
-              <button class="rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onShareMedia}>
+              <button class={buttonVariants({ variant: "ghost", size: "sm", class: "px-1.5 font-medium text-foreground hover:bg-accent" })} type="button" onClick={props.onShareMedia}>
                 Use for all accounts
               </button>
             </Show>
             <Show when={edited()}>
-              <button class="rounded-field bg-ochre-soft px-2 py-0.5 font-medium text-ochre-ink hover:bg-ochre/20 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
+              <button class={buttonVariants({ variant: "secondary", size: "sm", class: "bg-ochre-soft px-2 font-medium text-ochre-ink hover:bg-ochre/20" })} type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
                 Reset to shared
               </button>
             </Show>

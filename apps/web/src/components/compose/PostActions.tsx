@@ -19,11 +19,11 @@ export const SaveState = (props: { composer: Composer }) => {
           <span class={["failed", "stuck", "conflict"].includes(session.state()) ? "text-rust-ink" : undefined} data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
           <Show when={session.state() === "stuck"}>
             {" · "}
-            <button type="button" class="link pointer-events-auto" onClick={session.retry}>Try again</button>
+            <Button variant="link" size="inline" type="button" class="pointer-events-auto" onClick={session.retry}>Try again</Button>
           </Show>
           <Show when={session.state() === "conflict"}>
             {" · "}
-            <button type="button" class="link pointer-events-auto" onClick={() => location.reload()}>Reload latest</button>
+            <Button variant="link" size="inline" type="button" class="pointer-events-auto" onClick={() => location.reload()}>Reload latest</Button>
           </Show>
         </>
       </Show>

@@ -164,7 +164,7 @@ export const SendControl = (props: {
             />
             <div class="mt-1 flex items-center justify-between gap-2 border-t border-rule px-1 pt-1.5">
               <button
-                class="t-meta rounded-field px-2.5 py-1 font-medium text-primary hover:bg-accent/60 disabled:opacity-50 [@media(pointer:coarse)]:min-h-11"
+                class={buttonVariants({ variant: "ghost", size: "sm", class: "t-meta px-2.5 font-medium text-primary hover:bg-accent/60 disabled:opacity-50" })}
                 type="button"
                 disabled={props.disabled}
                 onClick={(e) => {
@@ -175,7 +175,7 @@ export const SendControl = (props: {
                 {props.asDraft ? "Send draft now instead" : "Post now instead"}
               </button>
               <button
-                class="t-meta rounded-field px-2.5 py-1 font-medium text-muted-foreground hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+                class={buttonVariants({ variant: "ghost", size: "sm", class: "t-meta px-2.5 font-medium text-muted-foreground hover:bg-accent/60" })}
                 type="button"
                 onClick={(e) => {
                   closeMenu(e.currentTarget)

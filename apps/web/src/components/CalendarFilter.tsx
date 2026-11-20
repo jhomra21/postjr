@@ -96,7 +96,7 @@ const toggled = <T,>(set: ReadonlySet<T>, ...values: ReadonlyArray<T>) => {
 /** Groups listed before "Show all", so Accounts and State are not pushed below a screen of groups. */
 const GROUPS_SHOWN = 4
 
-const option = "t-meta flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 hover:bg-accent/60"
+const option = buttonVariants({ variant: "ghost", class: "t-meta w-full min-w-0 shrink whitespace-normal cursor-pointer justify-start gap-2 px-2.5 py-1.5 hover:bg-accent/60" })
 const heading = "t-meta px-2.5 pt-1 pb-0.5 font-medium text-muted-foreground"
 
 /** The calendar's Filter button and the popover under it: groups and accounts to include, and the states of their copies. */
@@ -134,7 +134,7 @@ export const CalendarFilterMenu = (props: {
               )}
             </For>
             <Show when={groups().length > GROUPS_SHOWN}>
-              <button class="t-meta h-8 w-full rounded-lg px-2.5 text-left text-primary hover:bg-accent/60" type="button" onClick={() => setEveryGroup((all) => !all)}>
+              <button class={buttonVariants({ variant: "ghost", size: "sm", class: "h-8 w-full justify-start rounded-lg px-2.5 text-left t-meta text-primary hover:bg-accent/60" })} type="button" onClick={() => setEveryGroup((all) => !all)}>
                 {everyGroup() ? "Show fewer groups" : `Show all ${groups().length} groups`}
               </button>
             </Show>
@@ -163,7 +163,7 @@ export const CalendarFilterMenu = (props: {
           </For>
         </div>
         <Show when={filterCount(props.value) > 0}>
-          <button class="t-meta mt-1.5 flex h-8 w-full items-center rounded-lg border-t border-rule px-2.5 text-primary hover:bg-accent/60" type="button" onClick={() => props.onChange(NO_FILTER)}>Clear filter</button>
+          <button class={buttonVariants({ variant: "ghost", size: "sm", class: "mt-1.5 h-8 w-full justify-start rounded-lg border-t border-rule px-2.5 text-primary hover:bg-accent/60" })} type="button" onClick={() => props.onChange(NO_FILTER)}>Clear filter</button>
         </Show>
       </PopoverContent>
     </Popover>

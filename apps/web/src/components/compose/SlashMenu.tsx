@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For } from "solid-js"
 import { caretLine } from "../../compose/caret.ts"
 import { visibleArea } from "../../viewport.ts"
+import { buttonVariants } from "../../ui/button.tsx"
 import { type AccountChannel, Avatar } from "../Account.tsx"
 
 export interface SlashOption {
@@ -80,12 +81,12 @@ export const SlashMenu = (props: {
       {options().length === 0 ? <div id="slash-option-0" role="option" aria-selected="false" class="t-meta px-2.5 py-1.5 text-muted-foreground">No matches</div> : null}
       <For each={options()}>{(option, index) => (
         <div id={`slash-option-${index()}`} role="option" aria-selected={option.selected ? "true" : "false"} aria-disabled={option.disabled ? "true" : undefined}
-          class={`t-body flex min-w-0 items-center gap-2.5 rounded-field px-2.5 py-1.5 ${props.active === index() ? "bg-accent" : ""} ${option.disabled ? "opacity-50" : "cursor-pointer hover:bg-accent/60"}`}
+          class={buttonVariants({ variant: "ghost", class: [`t-body w-full! max-w-full! min-w-0 shrink! whitespace-normal! overflow-hidden justify-start gap-2.5 px-2.5 py-1.5 ${props.active === index() ? "bg-accent" : ""} ${option.disabled ? "opacity-50" : "cursor-pointer hover:bg-accent/60"}`] })}
           onMouseEnter={() => props.onHover(index())} onMouseDown={(event) => event.preventDefault()} onClick={() => props.onChoose(index())}>
           {option.channel ? <Avatar channel={option.channel} size="sm" decorative /> : null}
           {props.multi ? <span aria-hidden="true">{option.selected ? "✓" : " "}</span> : null}
           <span class="min-w-0 truncate font-medium">{option.label}</span>
-          {option.detail ? <span class="t-meta ml-auto shrink-0 text-muted-foreground">{option.detail}</span> : null}
+          {option.detail ? <span class="t-meta ml-auto min-w-0 text-right wrap-anywhere text-muted-foreground">{option.detail}</span> : null}
         </div>
       )}</For>
     </div>

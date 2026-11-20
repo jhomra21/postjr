@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web"
 import { createSignal, For, Show } from "solid-js"
 import type { DraftMedia } from "../../compose/draft.ts"
+import { buttonVariants } from "../../ui/button.tsx"
 import { useNarrow } from "../../viewport.ts"
 
 const PlayGlyph = () => (
@@ -56,7 +57,7 @@ const VideoTile = (props: { readonly media: DraftMedia; readonly mode: "tap" | "
       <Show when={loop() || !started()}>
         <button
           type="button"
-          class="absolute inset-0 flex items-center justify-center text-white"
+          class={buttonVariants({ variant: "ghost", class: "absolute inset-0 bg-transparent text-white hover:bg-transparent" })}
           aria-label={playing() ? "Pause video" : "Play video"}
           onClick={toggle}
         >

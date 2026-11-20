@@ -295,7 +295,7 @@ const AttentionGroup = (props: {
         {(p) => <Attention publication={p()} account={props.accountOf(p())} channel={props.channels.get(p().channelId)} superseded={props.superseded} reason={props.items.length === 1} quiet={props.quiet.has(p().id)} />}
       </For>
       <Show when={props.narrow && props.items.length > 1}>
-        <button type="button" class="link t-control flex min-h-11 w-full items-center border-t border-rust-line text-left" aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>
+        <button type="button" class={buttonVariants({ variant: "link", class: "t-control min-h-11 w-full justify-start border-t border-rust-line text-left" })} aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>
           {open() ? "Show fewer" : `${hidden()} more failed ${hidden() === 1 ? "post" : "posts"}`}
         </button>
       </Show>

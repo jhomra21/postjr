@@ -178,9 +178,11 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network; cl
                     <For each={offeredNetworks(health(), me())}>
                       {(n) => (
                         <li>
-                          <button
+                          <Button
+                            variant="outline"
+                            size="lg"
                             type="button"
-                            class="flex h-12 w-full items-center gap-2.5 rounded-field border border-control bg-card px-3 t-meta font-medium hover:bg-accent disabled:opacity-60"
+                            class="h-12 w-full justify-start gap-2.5 px-3 t-meta font-medium disabled:opacity-60"
                             disabled={oauth.leaving() !== null}
                             aria-busy={oauth.leaving() === n ? "true" : undefined}
                             onClick={() => {
@@ -193,7 +195,7 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network; cl
                             <span aria-hidden="true"><AccountMark network={n} size={24} /></span>
                             {NETWORK_LABELS[n]}
                             <Show when={oauth.leaving() === n}><Spinner class="ml-auto" /></Show>
-                          </button>
+                          </Button>
                         </li>
                       )}
                     </For>

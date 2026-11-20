@@ -46,8 +46,10 @@ test("slash commands search and add accounts, then keep command text out of the 
   await designShot(page, "slash", "ticked-rows.png")
   await page.keyboard.press("Shift+ArrowDown")
   await page.keyboard.press("Enter")
-  await expect(page.getByTestId("to-row").getByText(handle).first()).toBeVisible()
-  await expect(page.getByTestId("to-row").getByText(`${handle}-second`).first()).toBeVisible()
+  const to = page.getByTestId("to-row")
+  await expect(to.locator("[data-recipient-chip]").getByText(handle, { exact: true })).toHaveCount(1)
+  await expect(to.locator("[data-recipient-chip]").getByText(`${handle}-second`, { exact: true })).toHaveCount(1)
+  await expect(to.getByRole("button", { name: /^\d+ more accounts$/ })).toBeVisible()
   await expect(text).toHaveValue("Keep this ")
   await page.getByRole("button", { name: "Save draft" }).click()
   await expect(page.getByText("Draft saved")).toBeVisible()
@@ -69,7 +71,8 @@ test("on a phone a long handle is cut short and its detail keeps its place", asy
   const row = menu.getByRole("option").filter({ hasText: long })
   await expect(row).toHaveCount(1)
   await settled(menu)
-  expect(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const menuWidth = await menu.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, children: [...el.querySelectorAll("[role=option]")].map((child) => ({ scroll: child.scrollWidth, client: child.clientWidth, text: child.textContent, rect: child.getBoundingClientRect().toJSON(), style: getComputedStyle(child).cssText })) }))
+  expect(menuWidth.scroll <= menuWidth.client, JSON.stringify(menuWidth)).toBe(true)
 
   const edges = await row.evaluate((el) => {
     const [label, detail] = [...el.querySelectorAll(":scope > span")].slice(-2).map((span) => span.getBoundingClientRect())
@@ -245,5 +248,5 @@ test("slash activates only at whitespace, Escape preserves text, and command mod
   await text.fill(`/group ${groupName}`)
   await page.keyboard.press("Enter")
   // The row shows a chip for each of up to six accounts; the group's member is the third.
-  await expect(page.getByTestId("to-row").getByRole("button", { name: `Remove ${groupMember.handle}` })).toBeVisible()
+  await expect(page.getByTestId("to-row").locator("[data-recipient-chip]").getByText(groupMember.handle, { exact: true })).toHaveCount(1)
 })

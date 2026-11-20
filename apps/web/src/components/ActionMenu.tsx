@@ -59,7 +59,7 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
           action().href ? (
             <a
               role="menuitem"
-              class={[item, action().separated && rule]}
+              class={[buttonVariants({ variant: "ghost", size: "sm", class: item }), action().separated && rule]}
               href={action().href}
               target={action().external ? "_blank" : undefined}
               rel={action().external ? "noreferrer" : undefined}
@@ -72,7 +72,7 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
             <button
               role="menuitem"
               type="button"
-              class={[item, "disabled:opacity-60", { "text-rust-ink": action().destructive, "h-auto! flex-col items-start justify-center py-1": action().hint !== undefined }, action().separated && rule]}
+              class={[buttonVariants({ variant: "ghost", size: "sm", class: item }), "disabled:opacity-60", { "text-rust-ink": action().destructive, "h-auto! flex-col items-start justify-center py-1": action().hint !== undefined }, action().separated && rule]}
               disabled={action().disabled || action().pending}
               title={action().hint}
               aria-busy={action().pending ? "true" : undefined}
