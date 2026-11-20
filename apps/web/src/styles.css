@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
 /* Fraunces and Work Sans (SIL Open Font License), latin subsets from Google Fonts, served from /public so the app needs no network for type. */
 @font-face {
   font-family: "Fraunces";

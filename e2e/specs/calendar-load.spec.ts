@@ -82,7 +82,7 @@ test("Month: the frame is drawn before the posts arrive, with cell skeletons, th
   await page.goto("/calendar")
   const month = page.getByTestId("calendar-month")
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(new Date()))
-  await expect(month.getByText("Mon", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("calendar-weekday-header").getByText("Mon", { exact: true })).toBeVisible()
   await expect(month.getByTestId("calendar-day").first()).toBeVisible()
   await expect(month.getByTestId("calendar-skeleton").first()).toBeVisible()
   await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0)

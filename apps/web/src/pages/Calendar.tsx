@@ -250,16 +250,24 @@ const DRAG_TYPE = "application/x-postjr-block"
  */
 const byKey = (b: Block) => b.key
 
+/** The last resolved range, kept only in memory and scoped to its workspace's stable channel ids. */
+let lastCalendarRead: { readonly channelIds: string; readonly publications: ReadonlyArray<Publication> } | undefined
+
 /**
  * The answer of an async read as a plain signal: undefined until it arrives, then the last answer while a later read (the next month) is in
  * flight. An effect waits for its data without suspending, so the grid draws from the address alone and only the posts wait.
  */
-const useSettled = <T,>(read: () => T) => {
+const useSettled = <T,>(read: () => T, initial?: Awaited<T>) => {
   const [value, setValue] = createSignal<Awaited<T>>()
+
+  if (initial !== undefined) setValue(() => initial)
+
   // The read runs in a memo, which starts it once per change of its inputs. Called with an argument-free arrow: a memo passes its last value, which would make a second cache key.
   const answered = createMemo(read)
   createEffect(answered, (answer) => {
-    // SAFETY: the effect runs only once `read` has settled, so `answer` is the awaited value; the typings keep the promise type.
+    if (answer === undefined) return
+
+    // SAFETY: `undefined` is the pending state; a defined answer is settled, and the typings keep the promise type.
     setValue(() => answer as Awaited<T>)
   })
 
@@ -324,12 +332,26 @@ const CalendarPage = () => {
   const cells = createMemo(() => calendarCells(view(), anchor()))
   const from = () => cells()[0]!.getTime()
   const to = () => addDays(cells().at(-1)!, 1).getTime()
-  const publications = useSettled(() => getPublicationsBetween(from(), to()))
+  const publications = useSettled(() => getPublicationsBetween(from(), to()), lastCalendarRead?.publications)
   const channels = useSettled(() => getChannels())
   const accountOf = useAccountOf()
   const groups = useSettled(() => getGroups())
-  // Posts are drawn once both reads are in; until then the grid shows skeletons in its cells.
-  const ready = () => publications() !== undefined && channels() !== undefined
+  // Reuse the last range while the next one loads, but only after the account list confirms it belongs to this workspace.
+  const channelIds = () => channels()?.map((channel) => channel.id).toSorted().join(",")
+
+  const ready = () => {
+    const ids = channelIds()
+    const previous = lastCalendarRead
+
+    return ids !== undefined && publications() !== undefined && (previous === undefined || previous.publications !== publications() || previous.channelIds === ids)
+  }
+
+  createEffect(
+    () => ({ ids: channelIds(), current: publications() }),
+    ({ ids, current }) => {
+      if (ready() && ids !== undefined && current !== undefined) lastCalendarRead = { channelIds: ids, publications: current }
+    },
+  )
   const [chosen, setChosen] = createSignal(loadFilter())
   const filter = createMemo(() => withinAccounts(chosen(), channels() ?? []))
 
@@ -452,12 +474,21 @@ const CalendarPage = () => {
   })
 
   const navigate = useNavigate()
+
+  const changeView = (href: string) => {
+    const swap = () => navigate(href)
+
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !document.startViewTransition) return swap()
+
+    document.startViewTransition(swap)
+  }
+
   usePageKeys({
     ArrowLeft: () => step(-1),
     ArrowRight: () => step(1),
     t: today,
-    m: () => navigate(`/calendar${at()}`),
-    w: () => navigate(`/calendar/week${at()}`),
+    m: () => changeView(`/calendar${at()}`),
+    w: () => changeView(`/calendar/week${at()}`),
     a: () => navigate("/agenda"),
     n: () => navigate("/compose"),
   })
@@ -828,17 +859,32 @@ const CalendarPage = () => {
     </div>
   )
 
+  const weekTransitionStart = () => isoDay(calendarCells("week", anchor())[0]!)
+
+  const transitionDay = (day: Date) => {
+    const offset = Math.round((Date.parse(isoDay(day)) - Date.parse(weekTransitionStart())) / 86_400_000)
+
+    return offset >= 0 && offset < 7
+  }
+
+  const weekdayLabels = Array.from({ length: 7 }, (_, i) => formatWeekday(addDays(new Date(2024, 0, 1), i)))
+
+  const WeekdayHeader = () => (
+    <div class={["grid", WEEK_TRACKS, "border-b border-border"]} aria-label="Days of the week" data-testid="calendar-weekday-header" style={{ "view-transition-name": "calendar-weekday-header" }}>
+      <span aria-hidden="true" />
+      <For each={weekdayLabels}>{(label) => <div class="t-meta px-2.5 py-1.5 font-medium text-muted-foreground">{label}</div>}</For>
+    </div>
+  )
+
   const MonthGrid = () => (
-    <div class="grid min-h-0 flex-1 grid-rows-[auto_1fr] overflow-hidden card-surface" data-testid="calendar-month">
-      <div class="grid grid-cols-7 border-b border-border">
-        <For each={cells().slice(0, 7)}>{(d) => <div class="t-meta px-2.5 py-1.5 font-medium text-muted-foreground">{formatWeekday(d)}</div>}</For>
-      </div>
+    <div class="grid min-h-0 flex-1 overflow-hidden" data-testid="calendar-month">
       {/* Equal rows whatever each day holds, so a refetch never moves the other weeks; a day with more posts than fit links to its week.
           Rows never shrink below one post (MONTH_CELL_CHROME + MONTH_EVENT); a short window scrolls the grid instead of hiding every post behind "+N more". */}
       <div class="grid min-h-0 overflow-y-auto" style={{ "grid-auto-rows": `minmax(${MONTH_CELL_CHROME + MONTH_EVENT}px, 1fr)` }} ref={observeRows}>
         <For each={Array.from({ length: cells().length / 7 }, (_, w) => cells().slice(w * 7, w * 7 + 7))}>
           {(week) => (
-            <div class="grid min-h-0 grid-cols-7 border-b border-rule last:border-b-0">
+            <div class={["grid min-h-0", WEEK_TRACKS, "border-b border-rule last:border-b-0"]}>
+              <div aria-hidden="true" />
               <For each={week}>
                 {(day) => (
                   <div
@@ -851,6 +897,7 @@ const CalendarPage = () => {
                     data-today={sameDay(day, now()) ? "" : undefined}
                     data-testid="calendar-day"
                     data-date={isoDay(day)}
+                    style={transitionDay(day) ? { "view-transition-name": `calendar-date-${isoDay(day)}` } : undefined}
                     onDragEnter={enter}
                     onDragLeave={(e) => leave(e, day)}
                     onDragOver={(e) => {
@@ -1108,21 +1155,14 @@ const CalendarPage = () => {
     }
 
     return (
-      <div class="flex flex-1 flex-col overflow-hidden card-surface" data-testid="calendar-week">
-        {/* Same tracks and the same scrollbar gutter as the body below, so each header sits over its column. */}
+      <div class="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="calendar-week">
         <div class={["grid overflow-y-hidden border-b border-border", WEEK_TRACKS, GUTTER]}>
-          {/* The gutter is 56px: a long zone shows its offset ("UTC−06:00"), the full name in the title. */}
           <span class="t-micro flex items-end justify-end px-1 pb-2 text-right text-faint" title={zoneLabel()} data-testid="zone"><span>Times in {zoneName()?.slice(0, 3)}<wbr />{zoneName()?.slice(3)}</span></span>
           <For each={cells()}>
             {(d) => (
               <div class="flex min-w-0 items-start gap-1 border-l border-rule px-2 pt-2.5 pb-2 whitespace-nowrap" data-row data-testid="calendar-week-day">
                 <div class="flex min-w-0 flex-col">
-                  <span class="flex items-center gap-2">
-                    <span class="t-meta text-muted-foreground">{formatWeekday(d)}</span>
-                    {/* Every date has today's box, so the numbers share one line and only today is filled. */}
-                    <span class={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1 font-display t-head ${sameDay(d, now()) ? "bg-primary text-primary-foreground" : ""}`}>{d.getDate()}</span>
-                  </span>
-                  {/* Always drawn, so every header is as tall as the busiest one; a day without posts holds the line empty. */}
+                  <span class={`inline-flex h-7 min-w-7 items-center justify-center self-start rounded-full px-1 font-display t-head ${sameDay(d, now()) ? "bg-primary text-primary-foreground" : ""}`}>{d.getDate()}</span>
                   <span class={["t-meta text-muted-foreground", on(d).length === 0 && "invisible"]}>{on(d).length || 0} {on(d).length === 1 ? "post" : "posts"}</span>
                 </div>
                 <span class="ml-auto flex items-center"><AddOnDay day={d} /></span>
@@ -1174,6 +1214,7 @@ const CalendarPage = () => {
                   data-today={sameDay(day, now()) ? "" : undefined}
                   data-testid="calendar-column"
                   data-date={isoDay(day)}
+                  style={{ "view-transition-name": `calendar-date-${isoDay(day)}` }}
                   onDragEnter={enter}
                   onDragLeave={(e) => leave(e, day)}
                   onDragOver={(e) => accept(e, day, timeAt(day, e.clientY - e.currentTarget.getBoundingClientRect().top))}
@@ -1327,12 +1368,15 @@ const CalendarPage = () => {
         </Show>
         <CalendarFilterMenu channels={channels() ?? []} groups={groups() ?? []} value={filter()} onChange={setFilter} />
         {/* Last, as on the Agenda: the view switch keeps the same place at the header's right edge in every view. */}
-        <ViewSwitch current={view()} at={at()} onToday={narrow() ? today : undefined} />
+        <ViewSwitch current={view()} at={at()} onToday={narrow() ? today : undefined} onChange={changeView} />
       </PageHeader>
       <PageBody template="workspace">
-        <Show when={narrow()} fallback={<Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>}>
-          <DayList />
-        </Show>
+        <div class="card-surface flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="calendar-frame">
+          <Show when={!narrow()}><WeekdayHeader /></Show>
+          <Show when={narrow()} fallback={<Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>}>
+            <DayList />
+          </Show>
+        </div>
       </PageBody>
       {/* The trash exists only while a post is dragged on a desktop; it is always drawn so it can slide in and out, and hidden (not tabbable, not a drop target) otherwise. */}
       <Show when={!narrow()}>

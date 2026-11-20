@@ -92,6 +92,8 @@ const HistoryPage = () => {
     return results.flatMap((r) => (r.status === "skipped" ? [r.message ?? "Skipped."] : []))
   }
 
+  const hasAside = () => perAccount().length > 0
+
   return (
     <>
       {/* The tabs and the account rail count deliveries (one post to one account), so the header says what they are made of. */}
@@ -100,9 +102,9 @@ const HistoryPage = () => {
       <PageBody
         template="list"
         lead={
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class={["flex flex-wrap items-center justify-between gap-3", hasAside() && "lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-6"]}>
           {/* A phone lists every state in one select, so no tab is cut off. A failure count rides in its option, so there is one control and no second shortcut. */}
-          <div class="flex items-center gap-2 max-md:order-2 max-md:w-full md:hidden">
+          <div class="flex items-center gap-2 max-md:order-2 max-md:w-full md:hidden lg:col-start-1">
             <label class="relative min-w-0 flex-1">
               <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 t-field text-muted-foreground" aria-hidden="true">Status:</span>
               <select class={[inputClass, "h-11 appearance-none pr-9 pl-[4.5rem] t-field!", { "border-rust-ink/45 font-medium text-rust-ink": tab() === "failed" }]} aria-label="Status" value={tab()} onChange={(e) => setTab(TABS.find(([id]) => id === e.currentTarget.value)?.[0] ?? "all")}>
@@ -123,19 +125,24 @@ const HistoryPage = () => {
               </button>
             </Show>
           </div>
-          <TabsList aria-label="State, counted in deliveries" class="max-w-full max-md:hidden">
-            <For each={TABS}>
-              {([id, label]) => (
-                <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>
-                  {label}
-                  <span class={["tabular-nums", id === "failed" && count(id) > 0 ? "text-rust-ink" : "text-muted-foreground"]} data-testid={`count-${id}`} title={`${count(id)} ${count(id) === 1 ? "delivery" : "deliveries"}`}>{count(id)}</span>
-                </TabsTrigger>
-              )}
-            </For>
-          </TabsList>
-          <div class="flex items-center gap-2 max-md:order-1 max-md:w-full">
+          <div class={["flex min-w-0 items-center justify-between gap-3 max-md:hidden", hasAside() && "lg:col-start-1 lg:row-start-1"]}>
+            <TabsList aria-label="State, counted in deliveries" class="max-w-full">
+              <For each={TABS}>
+                {([id, label]) => (
+                  <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>
+                    {label}
+                    <span class={["tabular-nums", id === "failed" && count(id) > 0 ? "text-rust-ink" : "text-muted-foreground"]} data-testid={`count-${id}`} title={`${count(id)} ${count(id) === 1 ? "delivery" : "deliveries"}`}>{count(id)}</span>
+                  </TabsTrigger>
+                )}
+              </For>
+            </TabsList>
+            <Show when={hasAside() && items().some(isLive)}>
+              <span class="hidden lg:block"><SelectToggle on={selecting()} onToggle={() => select(!selecting())} /></span>
+            </Show>
+          </div>
+          <div class={["flex items-center gap-2 max-md:order-1 max-md:w-full", hasAside() && "lg:col-start-2 lg:row-span-2 lg:row-start-1"]}>
             <Input
-              class="max-w-64 min-w-56 max-md:max-w-none max-md:min-w-0"
+              class={["max-w-64 min-w-56 max-md:max-w-none max-md:min-w-0", hasAside() && "lg:w-full lg:max-w-none lg:min-w-0"]}
               type="search"
               data-search
               aria-label="Search history"
@@ -146,7 +153,7 @@ const HistoryPage = () => {
               onInput={(e) => setSearch(e.currentTarget.value)}
             />
             <Show when={items().some(isLive)}>
-              <SelectToggle on={selecting()} onToggle={() => select(!selecting())} />
+              <span class={hasAside() ? "lg:hidden" : ""}><SelectToggle on={selecting()} onToggle={() => select(!selecting())} /></span>
             </Show>
           </div>
         </div>

@@ -47,7 +47,16 @@ test("tabs count what they list, the search narrows the counts by text and accou
   const [a, b, marker] = [unique("hist-a"), unique("hist-b"), unique("hist")]
   await history(request, a, b, marker)
 
+  await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto("/history")
+  const searchBox = search(page)
+  const aside = page.getByTestId("history-accounts")
+  await expect(aside).toBeVisible()
+  const [searchBounds, asideBounds] = await Promise.all([searchBox.boundingBox(), aside.boundingBox()])
+  expect(searchBounds).not.toBeNull()
+  expect(asideBounds).not.toBeNull()
+  expect(Math.abs(searchBounds!.x - asideBounds!.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(searchBounds!.x + searchBounds!.width - (asideBounds!.x + asideBounds!.width))).toBeLessThanOrEqual(1)
   await search(page).fill(marker)
   await expect(rows(page)).toHaveCount(3)
   expect(await counts(page)).toEqual(["3", "1", "1", "1"])

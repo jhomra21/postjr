@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js"
+import { useNavigate } from "@solidjs/router"
 import { useNarrow } from "../viewport.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
@@ -14,8 +15,21 @@ const item = "flex h-11 w-full items-center rounded-lg px-2.5 text-left t-body h
  * button that opens them as a menu so the page title keeps its row. `at` is the
  * calendar day carried over between them; `onToday` adds a Today entry. The Agenda is its own page in the sidebar, not a view.
  */
-export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => void }) => {
+export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => void; onChange?: (href: string) => void }) => {
   const narrow = useNarrow()
+  const navigate = useNavigate()
+
+  const changeView = (event: MouseEvent, href: string) => {
+    event.preventDefault()
+
+    if (props.onChange) return props.onChange(href)
+
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
+
+    if (reduced || !document.startViewTransition) return navigate(href)
+
+    document.startViewTransition(() => navigate(href))
+  }
 
   const links = (): ReadonlyArray<readonly [View, string, string]> => [
     ["month", `/calendar${props.at ?? ""}`, "M"],
@@ -26,9 +40,26 @@ export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => 
     <Show
       when={narrow()}
       fallback={
-        <nav class="seg" aria-label="View">
+        <nav class="relative isolate inline-flex h-[34px] items-stretch gap-0 overflow-hidden rounded-field bg-muted p-0.5" aria-label="View" data-testid="calendar-view-switch">
+          <span
+            class="pointer-events-none absolute inset-y-0.5 left-0.5 z-0 w-[calc(50%-2px)] rounded-lg bg-card ring-1 ring-foreground/10 shadow-[0_1px_2px_rgba(31,42,55,.2)] transition-transform duration-200 ease-out motion-reduce:transition-none"
+            style={{ transform: props.current === "week" ? "translateX(100%)" : "translateX(0)" }}
+            data-testid="calendar-view-indicator"
+            aria-hidden="true"
+          />
           <For each={links()}>
-            {([view, href, key]) => <a class={buttonVariants({ variant: "ghost", class: "seg-item" })} href={href} aria-keyshortcuts={key} title={`${LABELS[view]} (${key})`}>{LABELS[view]}</a>}
+            {([view, href, key]) => (
+              <a
+                class={buttonVariants({ variant: "ghost", class: `relative z-10 h-full min-w-16 flex-1 rounded-lg px-3 t-meta font-medium ${props.current === view ? "font-semibold text-foreground" : ""}` })}
+                href={href}
+                aria-current={props.current === view ? "page" : undefined}
+                aria-keyshortcuts={key}
+                title={`${LABELS[view]} (${key})`}
+                onClick={(event) => changeView(event, href)}
+              >
+                {LABELS[view]}
+              </a>
+            )}
           </For>
         </nav>
       }
@@ -40,7 +71,7 @@ export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => 
         </PopoverTrigger>
         <PopoverContent align="end" class="w-40" aria-label="View">
           <For each={links()}>
-            {([view, href]) => <a class={buttonVariants({ variant: "ghost", class: item })} href={href} aria-current={view === props.current ? "page" : undefined} onClick={(e) => closeMenu(e.currentTarget)}>{LABELS[view]}</a>}
+            {([view, href]) => <a class={buttonVariants({ variant: "ghost", class: item })} href={href} aria-current={view === props.current ? "page" : undefined} onClick={(e) => (closeMenu(e.currentTarget), changeView(e, href))}>{LABELS[view]}</a>}
           </For>
           <Show when={props.onToday}>
             {(today) => (
