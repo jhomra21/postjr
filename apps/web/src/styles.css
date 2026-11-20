@@ -750,18 +750,32 @@ nav:not([data-own-current]) a[data-active] svg {
     --ox: left;
     --oy: bottom;
   }
+  /* A menu that is a card of its own (the account menu) is larger, so it moves farther and a little longer to read as arriving and leaving. */
+  [data-slot="popover-content"][data-motion="card"] {
+    --in-scale: 0.92;
+    transition-duration: 200ms;
+  }
+  [data-slot="popover-content"][data-motion="card"][data-side="top"] {
+    --out: 0 10px;
+  }
+  [data-slot="popover-content"][data-motion="card"][data-side="right"] {
+    --out: -10px 0;
+  }
   :is([data-slot="popover-content"], [data-slot="slash-menu"])[data-state="closed"] {
     opacity: 0;
-    scale: 0.96;
+    scale: var(--in-scale, 0.96);
     translate: var(--out);
     transition-duration: 120ms;
     /* What is under a leaving menu takes the next click or drop. */
     pointer-events: none;
   }
+  [data-slot="popover-content"][data-motion="card"][data-state="closed"] {
+    transition-duration: 160ms;
+  }
   @starting-style {
     :is([data-slot="popover-content"], [data-slot="slash-menu"])[data-state="open"] {
       opacity: 0;
-      scale: 0.96;
+      scale: var(--in-scale, 0.96);
       translate: var(--out);
     }
   }

@@ -23,7 +23,7 @@ mkdirSync(dir, { recursive: true })
 
 type Measure = "menu" | "column" | "sheet" | "rail"
 
-type Frame = Record<"t" | "left" | "right" | "bottom" | "width" | "trigger" | "triggerLeft" | "column" | "linkMax" | "overflow", number>
+type Frame = Record<"t" | "left" | "right" | "bottom" | "width" | "opacity" | "trigger" | "triggerLeft" | "column" | "linkMax" | "overflow", number>
 
 const STEPS = 20
 
@@ -40,10 +40,13 @@ const sample = (page: Page, target: string, measure: Measure): Promise<Frame[]> 
 
         const read = (): Partial<Frame> => {
           if (kind === "menu") {
-            const m = rect("[data-slot=popover-content][aria-label=Account]")
-            const s = rect('[aria-label="Account menu"]')
+            const panel = document.querySelector("[data-slot=popover-content][aria-label=Account]")
+            const m = panel?.getBoundingClientRect()
+            // The phone's sheet holds its own copy of the row; the docked sidebar's is hidden behind it.
+            const s = rect('[data-slot=sheet-content] [aria-label="Account menu"]') ?? rect('[aria-label="Account menu"]')
+            const opacity = panel?.matches(":popover-open") ? Number(getComputedStyle(panel).opacity) : 0
 
-            return { left: m?.left ?? 0, right: m?.right ?? 0, bottom: m?.bottom ?? 0, width: m?.width ?? 0, trigger: s?.width ?? 0, triggerLeft: s?.left ?? 0 }
+            return { left: m?.left ?? 0, right: m?.right ?? 0, bottom: m?.bottom ?? 0, width: m?.width ?? 0, opacity, trigger: s?.width ?? 0, triggerLeft: s?.left ?? 0 }
           }
 
           if (kind === "column") {
@@ -61,7 +64,7 @@ const sample = (page: Page, target: string, measure: Measure): Promise<Frame[]> 
           return { width: document.querySelector("[data-testid=drafts-rail]")?.parentElement?.getBoundingClientRect().width ?? 0 }
         }
 
-        const blank = { left: 0, right: 0, bottom: 0, width: 0, trigger: 0, triggerLeft: 0, column: 0, linkMax: 0, overflow: 0 }
+        const blank = { left: 0, right: 0, bottom: 0, width: 0, opacity: 0, trigger: 0, triggerLeft: 0, column: 0, linkMax: 0, overflow: 0 }
 
         const measure = async () => {
           const frames: Frame[] = []
@@ -140,10 +143,13 @@ test("the account menu opens in its final place, beside its trigger, with only a
     expect(last.left).toBeGreaterThanOrEqual(last.triggerLeft + last.trigger)
 
     for (const f of frames) {
-      expect(Math.abs(f.left - last.left), `left at ${f.t}`).toBeLessThan(5)
+      // The menu is a card of its own: it travels 10px toward the trigger and grows from 92%, nothing more.
+      expect(Math.abs(f.left - last.left), `left at ${f.t}`).toBeLessThanOrEqual(11)
       expect(Math.abs(f.bottom - last.bottom), `bottom at ${f.t}`).toBeLessThanOrEqual(5)
-      expect(f.width / last.width).toBeGreaterThan(0.95)
+      expect(f.width / last.width).toBeGreaterThan(0.9)
     }
+
+    expect(frames.filter((f) => f.opacity > 0.05 && f.opacity < 0.95).length, "frames mid-fade").toBeGreaterThanOrEqual(3)
 
     await page.screenshot({ path: `${dir}/account-menu-1440.png` })
   })
@@ -185,6 +191,31 @@ test("the phone's menu sheet slides in from the left edge and out again", async 
     await page.screenshot({ path: `${dir}/sheet-390-open.png` })
     await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog", { name: "Menu" })).toBeHidden()
+  })
+})
+
+test("in the phone's sheet the account menu fits the sheet, as wide as its row, and fades in and out", async ({ browser, baseURL, request }) => {
+  await connectFake(request, unique("motion"))
+  await scenario(browser, baseURL, { width: 390, height: 800 }, "account-menu-390", async (page) => {
+    await page.goto("/calendar")
+    await page.getByRole("button", { name: "Menu", exact: true }).click()
+    const sheet = page.getByRole("dialog", { name: "Menu" })
+    await expect(sheet.getByRole("button", { name: "Account menu" })).toContainText("@")
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map((a) => a.finished)))
+    const edge = (await page.locator("[data-slot=sheet-content]").boundingBox())!
+    const row = '[data-slot=sheet-content] [aria-label="Account menu"]'
+    const opening = (await sample(page, row, "menu")).filter((f) => f.width > 0)
+    save("account-menu-390-open", opening)
+    const open = opening.at(-1)!
+    expect(open.right, "the menu's right edge inside the sheet").toBeLessThanOrEqual(edge.x + edge.width)
+    expect(Math.abs(open.width - open.trigger), "the menu as wide as its row").toBeLessThanOrEqual(1)
+    expect(Math.abs(open.left - open.triggerLeft)).toBeLessThanOrEqual(1)
+    expect(opening.filter((f) => f.opacity > 0.05 && f.opacity < 0.95).length, "frames mid-fade in").toBeGreaterThanOrEqual(3)
+    await page.screenshot({ path: `${dir}/account-menu-390.png` })
+    const closing = await sample(page, row, "menu")
+    save("account-menu-390-close", closing)
+    expect(closing.filter((f) => f.opacity > 0.05 && f.opacity < 0.95).length, "frames mid-fade out").toBeGreaterThanOrEqual(3)
+    await expect(page.locator("[data-slot=popover-content][aria-label=Account]")).toBeHidden()
   })
 })
 

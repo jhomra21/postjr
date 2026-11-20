@@ -165,7 +165,8 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
   )
 }
 
-export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { readonly align?: Align; readonly side?: Side }) => {
+/** `fitAnchor`: the panel takes its trigger's width, for a trigger that spans a narrow column (the phone sheet's account row). */
+export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { readonly align?: Align; readonly side?: Side; readonly fitAnchor?: boolean }) => {
   const popover = useContext(PopoverContext)
   const align = () => props.align ?? "start"
   const side = () => props.side ?? "bottom"
@@ -204,6 +205,10 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
     const reposition = () => {
       const manual = !ANCHORED || clipped()
       panel.style.cssText = manual ? "" : anchoredStyle()
+      // The layout width: the trigger may be mid-press, and a measured rect would be its scaled size.
+      const anchorWidth = props.fitAnchor ? popover.anchor()?.offsetWidth : undefined
+
+      if (anchorWidth) panel.style.width = `${anchorWidth}px`
       fit(popover.anchor(), panel, side())
 
       if (manual) place(popover.anchor(), panel, align(), side())
@@ -281,7 +286,7 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
         panel = node
         node.style.cssText = anchoredStyle()
       }}
-      {...omit(props, "class", "align", "side")}
+      {...omit(props, "class", "align", "side", "fitAnchor")}
       onPointerEnter={(event) => event.pointerType === "mouse" && popover.hover.stay()}
       onPointerLeave={(event) => event.pointerType === "mouse" && popover.hover.leave()}
       class={["fixed m-0 w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-card border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_8px_28px_rgba(31,42,55,.16)]", props.class]}
