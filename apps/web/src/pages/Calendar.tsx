@@ -1364,12 +1364,18 @@ const CalendarPage = () => {
         <ViewSwitch current={view()} at={at()} onToday={narrow() ? today : undefined} />
       </PageHeader>
       <PageBody template="workspace">
-        <div class="card-surface flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="calendar-frame">
-          <Show when={!narrow()}><WeekdayHeader /></Show>
-          <Show when={narrow()} fallback={<Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>}>
-            <DayList />
-          </Show>
-        </div>
+        {/* The shared frame is the grids' alone: a phone's day list draws its own day cards, and a second edge around them clipped and crowded them. */}
+        <Show
+          when={narrow()}
+          fallback={
+            <div class="card-surface flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="calendar-frame">
+              <WeekdayHeader />
+              <Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>
+            </div>
+          }
+        >
+          <DayList />
+        </Show>
       </PageBody>
       {/* The trash exists only while a post is dragged on a desktop; it is always drawn so it can slide in and out, and hidden (not tabbable, not a drop target) otherwise. */}
       <Show when={!narrow()}>
