@@ -129,6 +129,8 @@
   --radius-field: 10px;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* --ease-out played backwards (each point mirrored through the centre): a close that is its open run in reverse. */
+  --ease-out-reverse: cubic-bezier(0.68, 0, 0.77, 0);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -660,7 +662,7 @@ nav:not([data-own-current]) a[data-active] svg {
  * it is. It enters from @starting-style and leaves when the component marks it
  * closed, then waits for the transition (src/ui/presence.ts) because Safari and
  * Firefox lack the CSS `overlay` property that would keep it in the top layer.
- * Dialog 180/140 ms, sheet 250/200, popover and menu 150/120, tooltip 120/100;
+ * Dialog 180/140 ms, sheet 250/200, popover and menu 150 both ways (its open run backwards), tooltip 120/100;
  * the command palette has no data-slot here and never animates. A toast rises
  * from the bottom edge and leaves the same way (300 ms in, 200 ms out). On
  * publish the departure toast's ferry sails 14 px once and the account marks
@@ -765,14 +767,10 @@ nav:not([data-own-current]) a[data-active] svg {
     opacity: 0;
     scale: var(--in-scale, 0.96);
     translate: var(--out);
-    transition-duration: 120ms;
-    /* The fade out eases in: with the entrance's ease-out it was gone in a quarter of the exit and the menu read as vanishing (most visibly on iOS). */
-    transition-timing-function: ease-in, var(--ease-out), var(--ease-out);
+    /* The open run backwards: same duration, origin and distance, the curve mirrored, so a menu leaves the way it came. */
+    transition-timing-function: var(--ease-out-reverse);
     /* What is under a leaving menu takes the next click or drop. */
     pointer-events: none;
-  }
-  [data-slot="popover-content"][data-motion="card"][data-state="closed"] {
-    transition-duration: 160ms;
   }
   @starting-style {
     :is([data-slot="popover-content"], [data-slot="slash-menu"])[data-state="open"] {

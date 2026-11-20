@@ -198,6 +198,9 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
 
     if (entering) {
       panel.dataset.state = "closed"
+      // @starting-style is read as the panel is shown, before it is measured: without a side yet, a first open would grow from the default
+      // side's origin and offset while the close shrinks toward the landed one. The requested side stands in until the measure below.
+      panel.dataset.side ||= side()
       panel.showPopover()
     }
 
@@ -223,7 +226,9 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
     // The side it really landed on, which differs from the requested one when it flipped; the open transition grows from there.
     const anchorBox = popover.anchor()?.getBoundingClientRect()
     const landed = panel.getBoundingClientRect()
-    panel.dataset.side = !anchorBox ? "bottom" : landed.left >= anchorBox.right ? "right" : landed.bottom <= anchorBox.top ? "top" : "bottom"
+    // By its centre: on an entrance the panel still wears the closed offset and scale, which push its edges past the anchor's.
+    const [centreX, centreY] = [landed.left + landed.width / 2, landed.top + landed.height / 2]
+    panel.dataset.side = !anchorBox ? "bottom" : centreX >= anchorBox.right ? "right" : centreY <= anchorBox.top ? "top" : "bottom"
 
     // Flush the closed style with its side, then open: the transition runs from the trigger's edge, nothing else moves.
     if (entering) void getComputedStyle(panel).opacity

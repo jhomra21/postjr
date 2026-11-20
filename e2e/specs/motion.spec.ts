@@ -204,7 +204,8 @@ test("in the phone's sheet the account menu fits the sheet, as wide as its row, 
     await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map((a) => a.finished)))
     const edge = (await page.locator("[data-slot=sheet-content]").boundingBox())!
     const row = '[data-slot=sheet-content] [aria-label="Account menu"]'
-    const opening = (await sample(page, row, "menu")).filter((f) => f.width > 0)
+    const raw = await sample(page, row, "menu")
+    const opening = raw.filter((f) => f.width > 0)
     save("account-menu-390-open", opening)
     const open = opening.at(-1)!
     expect(open.right, "the menu's right edge inside the sheet").toBeLessThanOrEqual(edge.x + edge.width)
@@ -214,6 +215,17 @@ test("in the phone's sheet the account menu fits the sheet, as wide as its row, 
     await page.screenshot({ path: `${dir}/account-menu-390.png` })
     const closing = await sample(page, row, "menu")
     save("account-menu-390-close", closing)
+    // One animation run both ways: each moment of the close matches the open's mirror moment in place, size and fade. The two runs start a
+    // frame or so apart from their samples, worth about 1px of the 10px travel; two different animations differ by several.
+    expect(raw.length, "open and close sampled at the same moments").toBe(closing.length)
+
+    for (const [i, out] of closing.entries()) {
+      const into = raw[closing.length - 1 - i]!
+      expect(Math.abs(out.opacity - into.opacity), `opacity at close step ${i}`).toBeLessThan(0.06)
+      expect(Math.abs(out.bottom - into.bottom), `bottom at close step ${i}`).toBeLessThan(2.5)
+      expect(Math.abs(out.width - into.width), `width at close step ${i}`).toBeLessThan(2.5)
+    }
+
     expect(closing.filter((f) => f.opacity > 0.05 && f.opacity < 0.95).length, "frames mid-fade out").toBeGreaterThanOrEqual(3)
     // Still mostly there halfway through its exit, so the leaving is seen and not a blink.
     expect(closing[Math.floor(closing.length / 2)]!.opacity, "opacity halfway out").toBeGreaterThan(0.5)

@@ -250,7 +250,7 @@ test("under reduced motion a sheet and a menu still fade out, without the slide 
   await pauseOnClose(menu)
   await page.keyboard.press("Escape")
   await expect(menu).toHaveAttribute("data-state", "closed")
-  expect(await menu.evaluate((el) => ({ duration: getComputedStyle(el).transitionDuration, scale: getComputedStyle(el).scale }))).toEqual({ duration: "0.12s", scale: "none" })
+  expect(await menu.evaluate((el) => ({ duration: getComputedStyle(el).transitionDuration, scale: getComputedStyle(el).scale }))).toEqual({ duration: "0.15s, 0.15s, 0.15s", scale: "none" })
   await playOn(menu)
   await expect(menu).toBeHidden()
   await expect(more).toBeFocused()
