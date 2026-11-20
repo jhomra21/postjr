@@ -70,7 +70,7 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **Buttons draw their edge as a 1px ring with a soft shadow; the primary button is a sea-blue gradient with a darker ring and a 1px top highlight. Destructive buttons stay quiet (rust text on a card), and their ring turns rust on hover.**
   Why: the edge and highlight give buttons a clear, tactile boundary without adding layout size, while destructive actions stay distinct from publishing.
   <!-- 2026-11-19: owner: "take some of their styling for their buttons especially their borders ... keeping what we have but adding on their button styling" -->
-- **Every button-shaped control is the one `Button` (ui/button.tsx) or takes its classes from `buttonVariants`; a different look is a variant or size there (`inline` for a link inside a sentence), never a page's own button classes. An enabled button shows the hand cursor, as Kumo's do; a disabled one keeps the arrow.**
+- **Every button-shaped control is the one `Button` (ui/button.tsx) or takes its classes from `buttonVariants`; a different look is a variant or size there (`inline` for a link inside a sentence), never a page's own button classes. An enabled button shows the hand cursor, as Kumo's do; a disabled one keeps the arrow. A press dips a compact button to 97%; a full-width row (`w-full`) keeps its size, since 3% of a row is a visible jump.**
   Why: copies of the base drifted in focus ring, edge, size and press behaviour from screen to screen.
   <!-- 2026-11-20: owner: "only have one core button that we reuse across the code base ... if something needs a different style then it can be a variant" / cursor: "Pointer, like Kumo" -->
 

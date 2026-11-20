@@ -21,6 +21,15 @@
   from { opacity: 0; transform: translateY(4px); }
 }
 
+/*
+ * Button's press dip (active:scale-[.97]) is for compact buttons. A full-width row scaled by 3% pulls its edges in by several pixels (6 on the
+ * sidebar's account row) and the menu it opens is placed against the shrunk box, so the row and its menu jump. Unlayered, so it beats the utility.
+ */
+.w-full:active,
+[class~="w-full!"]:active {
+  scale: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(*),
   ::view-transition-new(*) {

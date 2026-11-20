@@ -10,6 +10,7 @@
  * - the phone sheet appears in place instead of sliding from the left edge
  * - the drafts rail snaps open or closed, or stays in the page after closing
  * - with prefers-reduced-motion the column still moves frame by frame
+ * - a full-width row (the account menu's trigger) shrinks under the press dip meant for compact buttons, so it and its menu jump
  */
 import { mkdirSync, writeFileSync } from "node:fs"
 import type { Browser, Page } from "@playwright/test"
@@ -100,6 +101,31 @@ const scenario = async (browser: Browser, baseURL: string | undefined, viewport:
 }
 
 const TOGGLE = '[aria-label="Toggle sidebar"]'
+
+test("pressing the account row keeps its size, while a compact button still dips", async ({ page, request }) => {
+  await connectFake(request, unique("motion"))
+  await page.goto("/calendar")
+  const row = page.getByRole("button", { name: "Account menu" })
+  await expect(row).toContainText("@")
+
+  // A touch holds :active for the whole press, but a mouse press on a menu trigger loses it as the menu opens, so the state is forced.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("DOM.enable")
+  await cdp.send("CSS.enable")
+  const { root } = await cdp.send("DOM.getDocument")
+
+  const pressed = async (selector: string) => {
+    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector })
+    await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["active"] })
+    const scale = await page.locator(selector).evaluate((el) => getComputedStyle(el).scale)
+    await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] })
+
+    return scale
+  }
+
+  expect(await pressed('[aria-label="Account menu"]'), "the account row under a press").toMatch(/^(none|1)$/)
+  expect(await pressed(TOGGLE), "a compact button under a press").toBe("0.97")
+})
 
 test("the account menu opens in its final place, beside its trigger, with only a short fade and scale", async ({ browser, baseURL, request }) => {
   await connectFake(request, unique("motion"))
