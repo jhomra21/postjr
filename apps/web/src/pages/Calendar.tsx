@@ -1334,7 +1334,7 @@ const CalendarPage = () => {
                 <Show when={failedOn(day) > 0}><span class="t-meta font-normal text-rust-ink"> · {failedOn(day)} failed</span></Show>
               </h2>
               <Show when={on(day).length === 0}><p class="t-body text-muted-foreground">Nothing scheduled.</p></Show>
-              <div class="divide-y divide-rule">
+              <div class="grid gap-2">
                 <For each={on(day)} keyed={byKey}>{(b) => <Event block={b()} />}</For>
               </div>
             </section>
