@@ -481,7 +481,7 @@ const AgendaPage = () => {
         <Show when={!empty()} fallback={<p class="t-body text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
           <>
               <Show when={attention().length > 0}>
-                <section id="attention" class="card-surface border-l-[3px] border-l-rust-ink px-card pt-2.5 pb-1 max-md:pb-0" aria-labelledby="attention-heading">
+                <section id="attention" class="card-surface px-card pt-2.5 pb-1 max-md:pb-0" aria-labelledby="attention-heading">
                   <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
                   <div id="attention-list">
                     <For each={attentionGroups()} keyed={(g) => g.key}>

@@ -151,7 +151,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number; foll
   )
 
   return (
-    <li class={[ROW, "relative flex flex-wrap", broken() && "border-l-4 border-l-ochre bg-notice"]} data-testid="channel" data-status={c().status} title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
+    <li class={[ROW, "relative flex flex-wrap", broken() && "bg-notice"]} data-testid="channel" data-status={c().status} title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
       {/* Line 1 is the handle, which wraps only as a whole. A window's line 2 is "Network · name · health"; a phone keeps that to "Network · name" and gives line 3 to "health · what is scheduled". */}
       <Account channel={c()} size="md" class="flex-[1_1_12rem]">
         <p class={["t-task whitespace-normal break-words", narrow() && "mr-11"]} title={c().handle}>{c().handle}</p>
