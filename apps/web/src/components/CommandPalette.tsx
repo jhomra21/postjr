@@ -124,7 +124,8 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
   const channels = createMemo(() => getChannels())
   const attention = useAttentionCount()
   const id = createUniqueId()
-  const [active, setActive] = createSignal(0)
+  // The highlight follows a command, not a position: posts found after it is set must not move it onto another command.
+  const [active, setActive] = createSignal<string | null>(null)
   let input!: HTMLInputElement
   let list!: HTMLDivElement
 
@@ -203,7 +204,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
   })
 
   const flat = createMemo(() => groups().flatMap((g) => g.items))
-  const current = () => Math.min(active(), Math.max(0, flat().length - 1))
+  const current = () => Math.max(0, flat().findIndex((item) => item.command.id === active()))
   const optionId = (index: number) => `${id}-option-${index}`
 
   createEffect(current, (index) => {
@@ -240,7 +241,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
 
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && count > 0) {
       event.preventDefault()
-      setActive((current() + (event.key === "ArrowDown" ? 1 : -1) + count) % count)
+      setActive(flat()[(current() + (event.key === "ArrowDown" ? 1 : -1) + count) % count]!.command.id)
     } else if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault()
 
@@ -281,7 +282,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
           value={query()}
           onInput={(e) => {
             setQuery(e.currentTarget.value)
-            setActive(0)
+            setActive(null)
             setEnterWaiting(false)
           }}
           onKeyDown={onKeyDown}
@@ -299,7 +300,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
                     role="option"
                     aria-selected={current() === index ? "true" : "false"}
                     class="flex h-8 cursor-default items-center gap-2.5 rounded-lg px-2.5 t-meta aria-selected:bg-accent"
-                    onPointerMove={() => setActive(index)}
+                    onPointerMove={() => setActive(command.id)}
                     onClick={() => run(command)}
                   >
                     {command.network ? <AccountMark network={command.network} size={18} /> : command.icon && <Icon name={command.icon} class="text-muted-foreground" />}
