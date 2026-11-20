@@ -9,7 +9,7 @@ import { Icon } from "../components/Icons.tsx"
 import { AccountSet, Avatar } from "../components/Account.tsx"
 import { type Fact, Facts } from "../components/Facts.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
-import { ViewSwitch } from "../components/ViewSwitch.tsx"
+import { ViewSwitch, withViewTransition } from "../components/ViewSwitch.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { PostAgain } from "../components/PostAgain.tsx"
 import { PostThumb } from "../components/PostThumb.tsx"
@@ -18,7 +18,7 @@ import { PartCount } from "../components/PartCount.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, calendarAnchor, calendarCells, calendarView, dayLabel, formatDayHeading, isInFlight, isoDay, isScheduled, formatDayMonth, formatDayRange, formatDayRangeShort, formatMonth, formatMonthShort, formatTime, formatWeekday, isWeekend, sameDay, startOfDay, type ShownState, worstState, zoneLabel, zoneName } from "../format.ts"
+import { addDays, calendarAnchor, calendarCells, calendarView, dayLabel, formatDayHeading, isInFlight, isoDay, isScheduled, formatDayMonth, formatDayRange, formatDayRangeShort, formatMonth, formatMonthShort, formatTime, formatWeekday, isoWeek, isWeekend, sameDay, startOfDay, type ShownState, worstState, zoneLabel, zoneName } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -475,20 +475,12 @@ const CalendarPage = () => {
 
   const navigate = useNavigate()
 
-  const changeView = (href: string) => {
-    const swap = () => navigate(href)
-
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !document.startViewTransition) return swap()
-
-    document.startViewTransition(swap)
-  }
-
   usePageKeys({
     ArrowLeft: () => step(-1),
     ArrowRight: () => step(1),
     t: today,
-    m: () => changeView(`/calendar${at()}`),
-    w: () => changeView(`/calendar/week${at()}`),
+    m: () => withViewTransition(() => navigate(`/calendar${at()}`)),
+    w: () => withViewTransition(() => navigate(`/calendar/week${at()}`)),
     a: () => navigate("/agenda"),
     n: () => navigate("/compose"),
   })
@@ -870,7 +862,7 @@ const CalendarPage = () => {
   const weekdayLabels = Array.from({ length: 7 }, (_, i) => formatWeekday(addDays(new Date(2024, 0, 1), i)))
 
   const WeekdayHeader = () => (
-    <div class={["grid", WEEK_TRACKS, "border-b border-border"]} aria-label="Days of the week" data-testid="calendar-weekday-header" style={{ "view-transition-name": "calendar-weekday-header" }}>
+    <div class={["grid overflow-y-hidden border-b border-border", WEEK_TRACKS, GUTTER]} aria-label="Days of the week" data-testid="calendar-weekday-header" style={{ "view-transition-name": "calendar-weekday-header" }}>
       <span aria-hidden="true" />
       <For each={weekdayLabels}>{(label) => <div class="t-meta px-2.5 py-1.5 font-medium text-muted-foreground">{label}</div>}</For>
     </div>
@@ -880,11 +872,12 @@ const CalendarPage = () => {
     <div class="grid min-h-0 flex-1 overflow-hidden" data-testid="calendar-month">
       {/* Equal rows whatever each day holds, so a refetch never moves the other weeks; a day with more posts than fit links to its week.
           Rows never shrink below one post (MONTH_CELL_CHROME + MONTH_EVENT); a short window scrolls the grid instead of hiding every post behind "+N more". */}
-      <div class="grid min-h-0 overflow-y-auto" style={{ "grid-auto-rows": `minmax(${MONTH_CELL_CHROME + MONTH_EVENT}px, 1fr)` }} ref={observeRows}>
+      <div class={["grid min-h-0 overflow-y-auto", GUTTER]} style={{ "grid-auto-rows": `minmax(${MONTH_CELL_CHROME + MONTH_EVENT}px, 1fr)` }} ref={observeRows}>
         <For each={Array.from({ length: cells().length / 7 }, (_, w) => cells().slice(w * 7, w * 7 + 7))}>
           {(week) => (
             <div class={["grid min-h-0", WEEK_TRACKS, "border-b border-rule last:border-b-0"]}>
-              <div aria-hidden="true" />
+              {/* The gutter Week keeps for its hours holds the week's number here, so both views share their seven columns. */}
+              <div class="t-micro border-r border-rule px-1 pt-2 text-right text-faint" title={`Week ${isoWeek(week[0]!)}`}>W{isoWeek(week[0]!)}</div>
               <For each={week}>
                 {(day) => (
                   <div
@@ -1368,7 +1361,7 @@ const CalendarPage = () => {
         </Show>
         <CalendarFilterMenu channels={channels() ?? []} groups={groups() ?? []} value={filter()} onChange={setFilter} />
         {/* Last, as on the Agenda: the view switch keeps the same place at the header's right edge in every view. */}
-        <ViewSwitch current={view()} at={at()} onToday={narrow() ? today : undefined} onChange={changeView} />
+        <ViewSwitch current={view()} at={at()} onToday={narrow() ? today : undefined} />
       </PageHeader>
       <PageBody template="workspace">
         <div class="card-surface flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="calendar-frame">

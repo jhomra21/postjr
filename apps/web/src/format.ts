@@ -139,6 +139,14 @@ export const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear()
 export const startOfWeek = (date: Date) => addDays(date, -((date.getDay() + 6) % 7))
 export const isWeekend = (date: Date) => date.getDay() === 0 || date.getDay() === 6
 
+/** The ISO 8601 week number: weeks start Monday, and week 1 holds the year's first Thursday. */
+export const isoWeek = (date: Date) => {
+  // In UTC, so a clock change between January and the date cannot shorten a day and drop the count by one.
+  const thursday = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate() + 3 - ((date.getDay() + 6) % 7)))
+
+  return 1 + Math.floor((thursday.getTime() - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / 86_400_000 / 7)
+}
+
 /** The days of a Monday-first grid covering the month, in whole weeks. */
 export const monthCells = (month: Date) => {
   const first = new Date(month.getFullYear(), month.getMonth(), 1)

@@ -15,20 +15,20 @@ const item = "flex h-11 w-full items-center rounded-lg px-2.5 text-left t-body h
  * button that opens them as a menu so the page title keeps its row. `at` is the
  * calendar day carried over between them; `onToday` adds a Today entry. The Agenda is its own page in the sidebar, not a view.
  */
-export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => void; onChange?: (href: string) => void }) => {
+/** Runs a view change as a view transition, so the grid morphs instead of swapping; instantly where motion is reduced or unsupported. */
+export const withViewTransition = (swap: () => void) => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !document.startViewTransition) return swap()
+
+  document.startViewTransition(swap)
+}
+
+export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => void }) => {
   const narrow = useNarrow()
   const navigate = useNavigate()
 
   const changeView = (event: MouseEvent, href: string) => {
     event.preventDefault()
-
-    if (props.onChange) return props.onChange(href)
-
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
-
-    if (reduced || !document.startViewTransition) return navigate(href)
-
-    document.startViewTransition(() => navigate(href))
+    withViewTransition(() => navigate(href))
   }
 
   const links = (): ReadonlyArray<readonly [View, string, string]> => [
