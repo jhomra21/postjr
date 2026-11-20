@@ -766,6 +766,8 @@ nav:not([data-own-current]) a[data-active] svg {
     scale: var(--in-scale, 0.96);
     translate: var(--out);
     transition-duration: 120ms;
+    /* The fade out eases in: with the entrance's ease-out it was gone in a quarter of the exit and the menu read as vanishing (most visibly on iOS). */
+    transition-timing-function: ease-in, var(--ease-out), var(--ease-out);
     /* What is under a leaving menu takes the next click or drop. */
     pointer-events: none;
   }

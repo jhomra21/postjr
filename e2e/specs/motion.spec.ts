@@ -215,6 +215,8 @@ test("in the phone's sheet the account menu fits the sheet, as wide as its row, 
     const closing = await sample(page, row, "menu")
     save("account-menu-390-close", closing)
     expect(closing.filter((f) => f.opacity > 0.05 && f.opacity < 0.95).length, "frames mid-fade out").toBeGreaterThanOrEqual(3)
+    // Still mostly there halfway through its exit, so the leaving is seen and not a blink.
+    expect(closing[Math.floor(closing.length / 2)]!.opacity, "opacity halfway out").toBeGreaterThan(0.5)
     await expect(page.locator("[data-slot=popover-content][aria-label=Account]")).toBeHidden()
   })
 })
