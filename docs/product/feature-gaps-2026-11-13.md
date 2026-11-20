@@ -33,7 +33,7 @@ Source numbers are in the key below the table. Sources for PostJr are file or sp
 | Instagram | Built against fake network (feed, carousel, Reels). Coming soon until Meta approves the app (launch decision, 2026-11-13) | Yes. Personal profiles limited | Yes | [1] [11] |
 | X | Live at launch (2026-11-13). Live-verified in production on 2026-11-12 | Yes, free and premium profiles | Yes | [1] [11] |
 | TikTok | Live at launch (2026-11-13). Video only, private until TikTok audits the app | Yes | Yes | [1] [11] |
-| Facebook, LinkedIn, YouTube, Pinterest, Reddit, others | No (`networks.ts` lists 7 entries, one is test-only) | Yes (about 12 brands, 17 profile types) | Yes (32 to 34 platforms, count differs by page) | [1] [13] [14] |
+| Facebook, LinkedIn, YouTube, Pinterest and others | No (`networks.ts` lists 7 entries, one is test-only) | Yes (about 12 brands, 17 profile types) | Yes (32 to 34 platforms, count differs by page) | [1] [13] [14] |
 | Images | Yes. Up to 4 on Bluesky, Mastodon and X. Browser crop and compress | Yes | Yes | [2] [12] |
 | Mixed image and video in one post | Unconfirmed | Yes (changelog) | Unconfirmed | [2] |
 | Video | Yes. Browser trim and crop (Mediabunny). 80 MB verified on iPhone Safari (`docs/handoff.md`) | Yes | Yes (video clipping, AI video) | [2] [11] |

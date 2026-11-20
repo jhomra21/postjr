@@ -29,7 +29,7 @@ One page per query. "New" means the page does not exist. Why-winnable is based o
 | 7 | Telegram channel MCP server; post to Telegram channel from Claude | new /mcp/telegram | Thin results: one vendor page, Glama tool listings, scrapers. |
 | 8 | Bluesky thread scheduler; schedule Bluesky thread | /schedule-bluesky-posts | The plain head term is not winnable. The thread variant returns Fedica and small single-purpose tools. |
 | 9 | Postiz alternative | /vs/postiz (retitled) | Every result is a small vendor (socialclaw, upload-post, postfast, blotato, eden). |
-| 10 | Post Bridge alternative | /vs/post-bridge (retitled) | AlternativeTo first, a Reddit thread, then small vendors. |
+| 10 | Post Bridge alternative | /vs/post-bridge (retitled) | AlternativeTo first, a forum thread, then small vendors. |
 | 11 | Postiz vs Post Bridge | new /compare/postiz-vs-post-bridge | Both vendors' own pages and a few thin blogs. PostJr already holds sourced facts for both and is a neutral third party here. |
 | 12 | Buffer alternative with API; Buffer alternative for developers | /vs/buffer (retitled) | Plain "Buffer alternative" is out of reach. The developer variant returns zernio, postfast, social-api.ai, Ayrshare. |
 | 13 | social media scheduler CLI; schedule posts from the command line | new /cli | posteverywhere, postctl.sh, socialclaw. Small sites. Needs the CLI to be installable by the public (unverified). |
@@ -97,8 +97,7 @@ The limits tables are the best content on the site: exact, sourced from the prod
 - /schedule-mastodon-posts. Title rewrite: **"Mastodon Post Scheduler for Any Server, With Threads | PostJr"**. The H1 stays. Add to the first paragraph: **"It works with any Mastodon server, and with servers that raise the 500-character limit."** Whether it works with Mastodon-compatible software (Pleroma, Akkoma, GoToSocial) is unverified; say so on the page either way, because that searcher asks it.
 - /schedule-bluesky-posts. Title rewrite: **"Bluesky Post and Thread Scheduler | PostJr"**. Add a question to the FAQ: "Does PostJr work with a custom domain handle or my own PDS?" (answer from the product; unverified).
 - "Publishes on time" appears on most pages with no number. Either state what the product does ("usually within a minute of the time you chose", if a receipt shows it) or drop "on time" and keep "publishes it at that time".
-- The six coming-soon pages (TikTok, Threads, Instagram, YouTube Shorts, Pinterest, Reddit):
-  - The TikTok, YouTube, Pinterest and Reddit descriptions are in the present tense: "Schedule Reddit posts with PostJr: pick the subreddit and flair ... it posts as you at the time you choose." A search snippet or an AI answer built from that says PostJr posts to Reddit. Use the wording the Threads and Instagram pages already use. Example: **"PostJr's Reddit support is built and waiting on Reddit's approval. Here is what it will check: the subreddit and flair, a 300-character title, text or one image."**
+- The five coming-soon pages (TikTok, Threads, Instagram, YouTube Shorts, Pinterest):
   - The Threads lede says "PostJr publishes to Threads at that time" before the notice. Rewrite: **"Threads support is built and waits for Meta's app review. Once it opens, you write once, choose a time, and PostJr publishes to Threads at that time."**
   - These pages keep the "Start for $0" button directly under a notice that the network does not work. Replace it on these six with an email field ("Tell me when Threads opens"). Without that, the pages cannot produce a signup that stays.
   - Remove FAQPage JSON-LD from these six until the network is live.
@@ -126,8 +125,8 @@ Honest, dated and sourced. That is their strength and it should stay. Two proble
 
 | Where | Claim | Problem |
 |---|---|---|
-| Home, /features, comparison pages vs /pricing, /features | "Facebook ... coming soon" and also "It does not publish to Facebook" / "No Facebook" | Two statements about one network. If the Facebook connection is not built, take it out of the coming-soon lists. The same check applies to Reddit: the site calls it built and waiting. |
-| TikTok, YouTube, Pinterest, Reddit descriptions | Present-tense "Schedule ... with PostJr" | Reads as live. See 3.4. |
+| Home, /features, comparison pages vs /pricing, /features | "Facebook ... coming soon" and also "It does not publish to Facebook" / "No Facebook" | Two statements about one network. If the Facebook connection is not built, take it out of the coming-soon lists. |
+| TikTok, YouTube, Pinterest descriptions | Present-tense "Schedule ... with PostJr" | Reads as live. See 3.4. |
 | /pricing plan cards | "Every network" | Includes networks that are not live. |
 | /features | "No AI writing or image tools" and "writes alt text you can edit" | The MCP tool `describe_media` is "Suggest alt text for an image". If a model writes the alt text, say "suggests alt text with AI, which you can edit", and make the "no AI" line "No AI post writing or image generation". |
 | /tools/character-counter | "every network PostJr supports" | The list holds six networks that are not live (the roast flagged this as fluff; it is the same error as the rows above). Rewrite: "on 13 networks". |
@@ -181,7 +180,7 @@ Assistants answer "which scheduler can my agent use" from three kinds of source:
 
 1. **Get into the lists** (5.2, 5.3). This matters more than anything on the site.
 2. **Put the quotable facts on /agents** (3.2): the tool table, the networks, what it cannot do, the price ("in every plan, from $29 a month"), the sign-in method. Write each as a full sentence with "PostJr" as the subject so it survives being quoted alone.
-3. **Remove what would be quoted wrongly:** the present-tense coming-soon descriptions, "every network", and the Facebook contradiction (3.6). `llms.txt` repeats those descriptions today, so an assistant reading it learns that PostJr schedules Reddit posts.
+3. **Remove what would be quoted wrongly:** the present-tense coming-soon descriptions, "every network", and the Facebook contradiction (3.6). `llms.txt` repeats those descriptions today.
 4. **Extend `llms.txt`** with three short blocks after the summary: "Publishes today" (the seven networks), "Not yet" (the coming-soon list and what is missing: inbox, team seats, LinkedIn Company Pages), and "What an agent can do" (the tool groups). Keep the page list.
 5. **Make the API readable.** Serve the OpenAPI file and a reference under postjr.com (4.9). The app subdomain blocks crawlers, which is right for the app and wrong for the docs.
 6. **Add FAQPage to /agents and a first-sentence verdict to each /vs page.** Retrieval favors the opening lines and question-shaped headings.
@@ -199,7 +198,7 @@ Assistants answer "which scheduler can my agent use" from three kinds of source:
 | agent | Home H1, lede and description (3.1). "From your agent" section on the seven live network pages. `llms.txt` blocks. `sameAs`. |
 | owner | Claim Glama; submit to the other MCP directories; AlternativeTo and SaaSHub; README and topics on the plugin repo. |
 | owner | Write to the smartpoststudio author; comment on the r/mcp thread. |
-| owner | Open public PostJr accounts and post from them weekly. Decide the Facebook and Reddit wording. Decide on the trial (section 8). |
+| owner | Open public PostJr accounts and post from them weekly. Decide the Facebook wording. Decide on the trial (section 8). |
 | owner | Search Console: URL Inspection on /, /agents, /pricing, /vs/postiz, /schedule-mastodon-posts. |
 
 **Days 31 to 60: build the pages that can rank.**
@@ -225,7 +224,7 @@ Assistants answer "which scheduler can my agent use" from three kinds of source:
 1. **Its verdict is about hygiene; the limit is positioning and authority.** Rows 1 to 4 were correct and worth shipping. None changes whether PostJr is found. The roadmap does not mention that /agents is titled for existing users, has no FAQ schema and two body links, or that the comparison titles target queries nobody types.
 2. **Row 6 (Ahrefs gap against buffer.com).** Not worth paying for. A new domain's referring-domain count is known, and the gap to Buffer is not actionable. Spend the time on section 5.
 3. **Row 8 says the playbooks are "the only content that can earn links".** I think the opposite. They are about Justin Welsh, Lenny Rachitsky, a TikTok video and Buffer's data. They chase creator head terms held by large sites, they attract people who need Instagram and TikTok, which PostJr cannot serve, and two of the five are built on a competitor's research. Keep them, link them as the roadmap says, and write no more. The linkable content is the Mastodon limits tool, the MCP comparison and the build post.
-4. **"What passed: programmatic."** The six coming-soon pages are a fifth of the site and cannot convert as built. Four of them describe the feature in the present tense in the text that search and AI answers quote. That is the same class of error as row 1 and should be in the revenue tier.
+4. **"What passed: programmatic."** The five coming-soon pages are a fifth of the site and cannot convert as built. Four of them describe the feature in the present tense in the text that search and AI answers quote. That is the same class of error as row 1 and should be in the revenue tier.
 5. **Row 9 (an AI-visibility tool).** A monthly manual check of 20 questions is enough until there is something to measure.
 6. **The character-counter wording is filed under fluff.** It belongs with the other "supports" errors in 3.6.
 7. **Row 7 (review-link credit) is rated right but ranked too low.** It is the only loop that grows with use, alongside the Mastodon app credit in 5.10. Do it in the first 60 days.

@@ -19,12 +19,10 @@ Scopes PostJr requests today:
 | YouTube | `https://www.googleapis.com/auth/youtube`; not the read-only Analytics scope. |
 | TikTok | `user.info.basic,video.publish`; not `video.list` or `user.info.stats`. |
 | Pinterest | `boards:read boards:write pins:read pins:write user_accounts:read`; no `pins:read` analytics-specific approval is documented here, but confirm product access and analytics permission. |
-| Reddit | `identity submit read edit flair mysubreddits history`; `read` supports ordinary Reddit API reads, not a separate analytics product. |
 | Discord | `bot identify`; no analytics permission. |
 | Slack | `chat:write chat:write.public files:write channels:read groups:read channels:history groups:history`; history is requested but not a reporting API. |
 | Telegram | Bot token, not user OAuth scopes. |
 
-Scope source: adapter declarations in [`bluesky.ts`](../../packages/providers/src/bluesky.ts), [`mastodon.ts`](../../packages/providers/src/mastodon.ts), [`x.ts`](../../packages/providers/src/x.ts), [`threads.ts`](../../packages/providers/src/threads.ts), [`instagram.ts`](../../packages/providers/src/instagram.ts), [`linkedin.ts`](../../packages/providers/src/linkedin.ts), [`youtube.ts`](../../packages/providers/src/youtube.ts), [`tiktok.ts`](../../packages/providers/src/tiktok.ts), [`pinterest.ts`](../../packages/providers/src/pinterest.ts), [`reddit.ts`](../../packages/providers/src/reddit.ts), [`discord.ts`](../../packages/providers/src/discord.ts), [`slack.ts`](../../packages/providers/src/slack.ts), and [`telegram.ts`](../../packages/providers/src/telegram.ts).
 
 ## Network findings
 
@@ -98,13 +96,7 @@ Scope source: adapter declarations in [`bluesky.ts`](../../packages/providers/sr
 - **Cost/limits/freshness:** No per-call fee is published. Pinterest applies app-tier rate limits; exact limits are returned/documented per endpoint and can change. **Unverified:** fixed rate numbers and a uniform metrics retention/freshness SLA. [Rate limits](https://developers.pinterest.com/docs/getting-started/rate-limits/).
 - **Recommendation:** One per-Pin request, read only a recent window, and run account history as one date-range request per account.
 
-### Reddit
 
-- **Post metrics:** `GET /api/info?id=t3_...` accepts up to 100 fullname IDs. Listing/post objects provide `score`, `num_comments`, and `upvote_ratio`; score is net voting, not a like count. Reddit does not provide post views/impressions, saves, clicks, or watch time in the standard API. [API info endpoint](https://www.reddit.com/dev/api/#GET_api_info), [link submission object](https://www.reddit.com/dev/api/#fullnames).
-- **Account metrics:** `/api/v1/me` gives current karma and account totals; there is no standard daily account analytics history endpoint. [Reddit API](https://www.reddit.com/dev/api/).
-- **Auth/cost/limits:** PostJr requests `read` and `identity`, enough for authenticated read-only data. Reddit's documented free OAuth limit is **100 queries per minute per OAuth client ID**, averaged over a ten-minute window. No per-call price. [Rate limits](https://support.reddithelp.com/hc/en-us/articles/16160319875092-Rate-Limits), [API terms](https://redditinc.com/policies/data-api-terms).
-- **Freshness:** Score and comment count are mutable current values; the API publishes no refresh SLA or analytics history. [API info](https://www.reddit.com/dev/api/#GET_api_info).
-- **Recommendation:** Batch 100 fullname IDs per request; do not call score “likes.” Poll only recent submissions.
 
 ### Discord
 
@@ -142,7 +134,6 @@ The “100 post read cost” is the direct API charge for fetching 100 posts onc
 | YouTube | Views/likes/comments; Analytics adds shares/watch time/daily reports | 50 | Extra `yt-analytics.readonly` for Analytics reports | 2 quota units / 100 IDs | Batch daily or weekly; 1 unit per request |
 | TikTok | Views/likes/comments/shares; current profile stats | 20 | Add `video.list`, `user.info.stats`; app approval | No published per-call fee | Weekly after approval; batches of 20 |
 | Pinterest | Impressions, saves, Pin/outbound clicks, eligible video stats | 1 | Eligible business account/API access tier | No published per-call fee | Weekly per Pin; one account history call/date range |
-| Reddit | Score (net votes), comments, upvote ratio | 100 | Existing `read` scope | No published per-call fee | Daily for recent posts; 100 per request |
 | Discord | Per-message emoji reaction counts only | 1 | Ensure channel read/history permission | No published per-call fee | Skip unless reactions are a feature |
 | Slack | Per-message emoji reaction counts only | 1 | Add `reactions:read` | No published per-call fee | Skip unless reactions are a feature |
 | Telegram | Optional channel post views; current chat member count | 1 update; no historical fetch | Bot token only | No published per-call fee | Capture webhook updates; do not poll history |
@@ -150,10 +141,7 @@ The “100 post read cost” is the direct API charge for fetching 100 posts onc
 ### Cheapest defensible polling strategy
 
 1. Do not fetch analytics for every post forever. Store a last-read time and stop reads at a defined horizon. A seven-day horizon aligns with PostJr's existing engagement-gate life; Instagram explicitly retains insights longer, but that is a product choice rather than a reason to pay/read forever.
-2. Batch by API and account: X 100, Bluesky 25, YouTube 50, TikTok 20, Reddit 100. Do not assume Meta, Mastodon, LinkedIn, Pinterest, Discord, or Slack have bulk post-insight reads.
-3. Poll at most once shortly after metrics are likely to settle, then taper. For Instagram, wait at least 48 hours for delayed calculations. For Threads, use one call per post, so avoid rapid repeated polling. For Bluesky and Reddit, combine multiple workspace posts by account before sending the batch.
 4. Read account-level history once per account and date range, not once per post. Prefer the platform's daily report endpoint where it exists.
-5. Skip calls where the API does not expose useful analytics: Discord and Slack unless reaction counts are a requested feature; Telegram except for opportunistic channel-view capture. Do not poll Reddit for “likes,” since its score is net votes.
 6. For X, calculate the actual cost from fetched resource count, not request count: a single call containing 100 IDs still costs $0.50 at the rate read on 2026-11-15. For YouTube, count calls/quota units instead: two 50-ID requests cost two units.
 
 ## Verification gaps

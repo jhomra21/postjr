@@ -44,7 +44,7 @@ The server does not advertise Client ID Metadata Documents, so Claude registers 
 - Per-customer URLs: no. One URL for everyone.
 
 ### 2. Tools
-Synced from the server. Expect 49 tools, none flagged for a missing title or annotation. Full list with hints: [tools.md](tools.md).
+Synced from the server. Expect 48 tools, none flagged for a missing title or annotation. Full list with hints: [tools.md](tools.md).
 
 ### 3. Listing
 - Server name (max 100): `PostJr`

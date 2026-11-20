@@ -10,7 +10,7 @@ import { Channel, DiscordChoices, PendingChoice } from "../packages/domain/src/a
 import { ConsentUrl, expect, json, type APIRequestContext } from "./support.ts"
 import { MAINTENANCE_CRON } from "../packages/domain/src/publication.ts"
 
-type Network = "x" | "tiktok" | "instagram" | "threads" | "linkedin" | "youtube" | "discord" | "pinterest" | "slack" | "reddit"
+type Network = "x" | "tiktok" | "instagram" | "threads" | "linkedin" | "youtube" | "discord" | "pinterest" | "slack"
 
 /** Starts the connect flow and answers the consent page's URL. */
 export const startUrl = async (request: APIRequestContext, network: Network) => {

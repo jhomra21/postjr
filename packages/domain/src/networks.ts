@@ -1,6 +1,6 @@
 import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, linkedinLength, linksIn, mastodonLength, utf8Bytes, xLength } from "./text.ts"
 
-export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram", "pinterest", "slack", "reddit"] as const
+export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram", "pinterest", "slack"] as const
 
 export type Network = (typeof Networks)[number]
 
@@ -9,7 +9,7 @@ export type Network = (typeof Networks)[number]
  * the networks it shares; the test network's is for local runs. YouTube's is PostJr's own: every upload spends one of the
  * project's 100 a day (docs/networks/youtube.md).
  */
-export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6, discord: 100, telegram: 100, pinterest: 25, slack: 50, reddit: 10 }
+export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6, discord: 100, telegram: 100, pinterest: 25, slack: 50 }
 
 /**
  * Networks whose APIs cannot delete a post. The owner deletes such a copy in
@@ -36,10 +36,10 @@ export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon"
 
 /**
  * Networks whose later parts are comments on the published post, in order. Instagram needs instagram_manage_comments
- * (comment-moderation, 2026-11). Reddit has no thread chain: later parts are comments on the post (POST /api/comment).
+ * (comment-moderation, 2026-11).
  * LinkedIn is out for the same reason as above; TikTok has no comment API.
  */
-export const COMMENTS: ReadonlySet<Network> = new Set(["instagram", "reddit"])
+export const COMMENTS: ReadonlySet<Network> = new Set(["instagram"])
 
 /** Does this network send later parts, as replies or as comments? */
 export const sendsParts = (network: Network) => THREADS.has(network) || COMMENTS.has(network)
@@ -74,7 +74,7 @@ const DAY = 24 * HOUR_MS
  * repeat interval follows those steps. A network that is not listed is never read (Discord, Slack and Telegram
  * report no counts a later read can use; LinkedIn and Pinterest need permissions PostJr does not hold yet). TikTok is listed
  * but read only where the owner set TIKTOK_READS, and only for channels that granted video.list and user.info.stats.
- * A metric a network does not list is absent for its posts, not 0. Reddit's `likes` is the post's score, its net votes.
+ * A metric a network does not list is absent for its posts, not 0.
  * X bills each post a read returns, so it is read three times; Instagram's insights can lag 48 hours.
  */
 export const ANALYTICS: Partial<Record<Network, { readonly metrics: ReadonlyArray<Metric>; readonly reads: ReadonlyArray<number>; readonly repeatMs?: number }>> = {
@@ -82,7 +82,6 @@ export const ANALYTICS: Partial<Record<Network, { readonly metrics: ReadonlyArra
   mastodon: { metrics: ["likes", "replies", "reposts"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
   threads: { metrics: ["views", "likes", "replies", "reposts", "quotes"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
   youtube: { metrics: ["views", "likes", "replies"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY], repeatMs: 30 * DAY },
-  reddit: { metrics: ["likes", "replies"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
   x: { metrics: ["views", "likes", "replies", "reposts", "quotes", "saves"], reads: [DAY, 7 * DAY, 30 * DAY] },
   instagram: { metrics: ["likes", "replies"], reads: [2 * DAY, 7 * DAY, 30 * DAY] },
   tiktok: { metrics: ["views", "likes", "replies", "reposts"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
@@ -166,7 +165,6 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   telegram: "Telegram connects one channel or group at a time. PostJr shows a code: add PostJr's bot as an admin who can post, then send /connect and the code there.",
   pinterest: "Pinterest connects the account signed in on pinterest.com in this browser. For another account, sign out there first. You choose the board for each Pin when you write it.",
   slack: "Slack connects one workspace and asks which channels to post in; each channel is one account. PostJr posts as the PostJr app. For a private channel, invite the app first: /invite @PostJr.",
-  reddit: "Reddit connects the account signed in on reddit.com in this browser. For another account, log out of Reddit first. Each post goes to one subreddit you choose in its preview.",
 }
 
 export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
@@ -382,70 +380,11 @@ export const pinterestPin = (text: string) => {
 export const pinterestProblems = (settings: PinterestSettings | undefined): ReadonlyArray<string> =>
   settings?.boardId ? [] : ["Choose a board for this Pin."]
 
-/**
- * Where a Reddit post goes and how it is marked. The subreddit has no default (the account is the person, the
- * destination is chosen per post), and the flair is required when the subreddit's rules say so. NSFW and spoiler are off unless set.
- */
-export interface RedditSettings {
-  /** The subreddit's name without "r/". */
-  readonly subreddit?: string | undefined
-  readonly flairId?: string | undefined
-  /** The flair's text, kept to show what was chosen; the id is what Reddit takes. */
-  readonly flairText?: string | undefined
-  readonly nsfw?: boolean | undefined
-  readonly spoiler?: boolean | undefined
-}
-
-/** Reddit's title limit (the `title` parameter of POST /api/submit) and a text post's body limit. */
-export const REDDIT_TITLE_MAX = 300
-export const REDDIT_BODY_MAX = 40_000
-
-/** A Reddit post's title: the first line of its text. */
-export const redditTitle = (text: string): string => text.trim().split(/\r?\n/, 1)[0]!.trim()
-
-/** A Reddit text post's body: what follows the title line. */
-export const redditBody = (text: string): string => text.trim().split(/\r?\n/).slice(1).join("\n").trim()
-
-const SUBREDDIT_URL = /^(?:https?:\/\/(?:www\.|old\.|new\.)?reddit\.com)?\/?r\/([A-Za-z0-9_]{2,21})\/?(?:[?#].*)?$/i
-
-/** A subreddit's name from "r/name", "/r/name", its link or the bare name; null when it is none of them. */
-export const redditSubredditOf = (input: string): string | null => {
-  const text = input.trim()
-
-  return /^[A-Za-z0-9_]{2,21}$/.test(text) ? text : (SUBREDDIT_URL.exec(text)?.[1] ?? null)
-}
-
-export const REDDIT_SUBREDDIT_PROBLEM = "Choose a subreddit for this Reddit post (a name such as r/webdev or its link)."
-
-/** What the API refuses in a post's Reddit choices. `flairRequired` is what the chosen subreddit says (post_requirements), when it is known. */
-export const redditProblems = (settings: RedditSettings | undefined, flairRequired = false): ReadonlyArray<string> => [
-  ...(settings?.subreddit === undefined ? [REDDIT_SUBREDDIT_PROBLEM] : redditSubredditOf(settings.subreddit) === null ? [REDDIT_SUBREDDIT_PROBLEM] : []),
-  ...(flairRequired && !settings?.flairId ? [`r/${settings?.subreddit ?? ""} needs a flair on every post. Choose one.`] : []),
-]
-
-/** A Reddit image post holds a title and the image; the lines after the title would be dropped, so they are refused. */
-export const redditMediaProblems = (text: string, hasImage: boolean): ReadonlyArray<string> =>
-  hasImage && redditBody(text) !== "" ? ["A Reddit image post takes a title only. Keep one line of text, or remove the image."] : []
-
-/** One subreddit's posting rules as the composer shows them. */
-export interface RedditSubreddit {
-  readonly name: string
-  readonly flairRequired: boolean
-  readonly flairs: ReadonlyArray<{ readonly id: string; readonly text: string }>
-}
-
-/** What a Reddit account offers the composer: the subreddits it follows and, when one was asked for, that subreddit's flair rules. */
-export interface RedditOptions {
-  readonly subscribed: ReadonlyArray<string>
-  readonly subreddit?: RedditSubreddit | undefined
-}
-
-/** Per-network settings of one post: TikTok's, YouTube's, Pinterest's and Reddit's required choices, and the X Community an X post goes to. */
+/** Per-network settings of one post: TikTok's, YouTube's, Pinterest's required choices, and the X Community an X post goes to. */
 export interface PostSettings {
   readonly tiktok?: TikTokSettings | undefined
   readonly youtube?: YouTubeSettings | undefined
   readonly pinterest?: PinterestSettings | undefined
-  readonly reddit?: RedditSettings | undefined
   /** An X Community's id (the digits); see `xCommunityIdOf`. */
   readonly xCommunityId?: string | undefined
   /** When this account's later parts go: replaces the timing of each part, so one network can differ from the rest. */
@@ -796,26 +735,6 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         maxChars: 3000,
         length: (text) => text.length,
         maxImages: 10,
-        requiresMedia: false,
-        imageMimes: new Set(["image/jpeg", "image/png", "image/gif"]),
-        imageBytes: 20 * 1024 * 1024,
-        imagePixels: null,
-        gifPixels: null,
-        video: null,
-      }
-    case "reddit":
-      // Reddit Data API: POST /api/submit and the post requirements (reddit.com/dev/api, 2026-11). Reddit documents no image size cap; 20 MB is PostJr's own.
-      return {
-        label: "Reddit",
-        // A text post's body takes 40,000 characters; the title (the first line) takes 300.
-        maxChars: REDDIT_BODY_MAX,
-        length: (text) => text.length,
-        extra: (text) =>
-          redditTitle(text) === "" ? "A Reddit post needs a title: start the text with it."
-          : redditTitle(text).length > REDDIT_TITLE_MAX ? `A Reddit title allows ${REDDIT_TITLE_MAX} characters; the first line has ${redditTitle(text).length}. Keep it short and put the rest on the next line.`
-          : undefined,
-        // One image, posted as an image post. A gallery needs a different endpoint; video needs a poster image PostJr does not make.
-        maxImages: 1,
         requiresMedia: false,
         imageMimes: new Set(["image/jpeg", "image/png", "image/gif"]),
         imageBytes: 20 * 1024 * 1024,

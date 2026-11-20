@@ -26,7 +26,7 @@ Each playbook:
 These come from reading `apps/site/src/main-pages.ts`, `compare-pages.ts` and `worker/src/mcp.ts`. They change what a playbook may say about PostJr.
 
 1. **Analytics.** The brief lists analytics as a feature, and DESIGN.md describes an Analytics page in the app. But the public site says "No analytics" in the pricing page, the features page and every comparison page (`main-pages.ts`, `compare-pages.ts`). A playbook that says PostJr measures results would contradict the site. I have not used analytics as a PostJr feature below. Decide which is true and fix one side.
-2. **Networks.** The site lists only X, Bluesky, Mastodon, LinkedIn and TikTok as live. Threads, Instagram, YouTube Shorts, Discord, Telegram, Pinterest and Reddit are "coming soon" on the home page, though the worker code already handles them. Playbooks about Instagram should say "coming soon" for PostJr, or wait.
+2. **Networks.** The site lists only X, Bluesky, Mastodon, LinkedIn and TikTok as live. Threads, Instagram, YouTube Shorts, Discord, Telegram and Pinterest are "coming soon" on the home page, though the worker code already handles them. Playbooks about Instagram should say "coming soon" for PostJr, or wait.
 
 Feature wording I did confirm on the site: schedule with a calendar, per-network previews and character counting, threads sent right away, after a wait, or once the first post gets the likes or comments you choose, recurring posts (daily, weekly, monthly), RSS or Atom items turned into drafts (never published on their own), review links for clients, webhooks, REST API, CLI and MCP server for Claude, Codex and ChatGPT. LinkedIn takes images, not PDF documents (`worker/src/mcp.ts`), so a "LinkedIn carousel" in PostJr is a multi-image post, not a PDF. I did not find the canvas on the public site; it is in DESIGN.md as an app feature.
 
@@ -240,7 +240,6 @@ Sources: https://spymetrics.beehiiv.com/p/ship-fast (secondary; links Marc's own
 - Make a product for the people already watching.
 - Take part on Product Hunt in the weeks before launch, then announce on your own account.
 - Reply to every launch comment.
-- Post a demo video on Reddit and Hacker News where it is allowed.
 
 **PostJr automation.** Schedule the daily updates, the launch-day thread and the "48 hours later" results post. A thread can send the numbers reply an hour later. Review links let a co-founder approve the launch copy.
 
@@ -289,15 +288,13 @@ Source: https://buffer.com/resources/data-best-content-format-social-media/
 | 9 | X, Product Hunt | build in public, launch | small to medium |
 | 10 | all | cross-posting by format | none |
 
-Small business or solo creator without an audience: 3, 5, 6, 7, 8, 10. Not covered, because I found no source I could verify: Bluesky or Mastodon growth, YouTube Shorts, a Reddit-driven launch.
+Small business or solo creator without an audience: 3, 5, 6, 7, 8, 10. Not covered, because I found no source I could verify: Bluesky or Mastodon growth, YouTube Shorts.
 
 ## Dropped, and why
 
 - Pieter Levels (600K followers, Photo AI $132K MRR): only secondary SEO blogs in search results, none read, no first-hand page fetched.
 - Duolingo "4.7M followers, 37% jump in downloads": from a third-party blog. Zaria Parvez's own figures are used instead.
 - Lenny Rachitsky "1M+ subscribers": from search snippets and a podcast listing, not read.
-- Bluesky growth guides (several vendors) and YouTube Shorts "30 in 30 days" posts: vendor blogs, anonymous Medium and Reddit posts, no checkable account.
-- Reddit r/smallbusiness TikTok test: the page returned 403, so I read nothing.
 - Product Hunt launch of CoderNotes (2020) and the Indie Hackers ShipFast case study: pages not found when fetched.
 - "Reply guy" growth guides on X (several vendors): no verifiable case, so candidate 8 rests on X's own code.
 - Buffer's "carousels drive 109% more engagement per person reached than reels": stated in a summary but not shown in the part I read, so not used.

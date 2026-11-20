@@ -8,7 +8,6 @@ import { linkedinAdapter } from "./linkedin.ts"
 import { mastodonAdapter, useFakeMastodon } from "./mastodon.ts"
 import { pinterestAdapter } from "./pinterest.ts"
 import { slackAdapter } from "./slack.ts"
-import { redditAdapter } from "./reddit.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
 import { type TelegramConfig, telegramAdapter } from "./telegram.ts"
@@ -45,8 +44,6 @@ export interface AdapterConfig {
   readonly pinterest?: (AppCredentials & { readonly sandbox: boolean }) | undefined
   /** The Slack app's client id and client secret. */
   readonly slack?: AppCredentials | undefined
-  /** The Reddit Data API "web app" (reddit.com/prefs/apps), and the Reddit username that User-Agent names as its owner. */
-  readonly reddit?: (AppCredentials & { readonly username: string }) | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -158,17 +155,6 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       clientSecret: config.slack.secret,
       apiHost: fake ? `${fake}/slack/api` : "https://slack.com/api",
       authHost: fake ? `${fake}/slack` : "https://slack.com",
-      ...quick,
-    }))
-  }
-
-  if (config.reddit) {
-    all.push(redditAdapter({
-      clientId: config.reddit.id,
-      clientSecret: config.reddit.secret,
-      apiHost: fake ? `${fake}/reddit` : "https://oauth.reddit.com",
-      authHost: fake ? `${fake}/reddit` : "https://www.reddit.com",
-      userAgent: `web:com.postjr.app:v1.0 (by /u/${config.reddit.username})`,
       ...quick,
     }))
   }

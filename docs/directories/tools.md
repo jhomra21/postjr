@@ -1,6 +1,6 @@
 # PostJr MCP tools and their hints
 
-The 49 tools of `https://app.postjr.com/mcp`, as `tools/list` returns them. Both directories read these hints. The agents e2e spec (`e2e/specs/agents.spec.ts`) fails if a tool lacks a title or any hint, checks that reads are not destructive, and checks that publish, delete and webhook tools say what they reach.
+The 48 tools of `https://app.postjr.com/mcp`, as `tools/list` returns them. Both directories read these hints. The agents e2e spec (`e2e/specs/agents.spec.ts`) fails if a tool lacks a title or any hint, checks that reads are not destructive, and checks that publish, delete and webhook tools say what they reach.
 
 - **Read-only**: changes nothing in PostJr or on a network.
 - **Destructive**: deletes, cancels or overwrites, or sends something that cannot be taken back. Scheduling or publishing a post is marked destructive because a published post cannot always be recalled. ChatGPT's guidelines say that undo-ability does not justify `false`.
@@ -15,7 +15,6 @@ The 49 tools of `https://app.postjr.com/mcp`, as `tools/list` returns them. Both
 | `list_channels` | List connected accounts | yes | no | yes | no |
 | `disconnect_channel` | Disconnect an account | no | yes | yes | no |
 | `check_channel` | Check an account's connection | yes | no | yes | yes |
-| `get_reddit_options` | Get Reddit subreddits and flairs | yes | no | yes | yes |
 | `get_tiktok_options` | Get TikTok posting options | yes | no | yes | yes |
 | `list_pinterest_boards` | List Pinterest boards | yes | no | yes | yes |
 | `list_groups` | List account groups | yes | no | yes | no |

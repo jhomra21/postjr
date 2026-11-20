@@ -7,7 +7,6 @@
  * Failure modes guarded against:
  * - a number the network does not report (views on Bluesky, saves on Bluesky) or has not read yet is drawn as "0", or a row of a
  *   copy that was never read (or of a network PostJr does not read) draws an empty numbers line
- * - a number has no word beside it, or Reddit-style "score" is called "likes"
  * - the numbers sit on the state's line on a phone, or under the time instead of after it on a wide row
  * - the totals disagree with GET /v1/analytics, sum an account's numbers twice, or count a number as 0 when no account reports it
  * - the period control changes the numbers but not the address, or the address alone (a reload or a pasted link) does not set the period
@@ -209,7 +208,7 @@ test("the Analytics page's totals match GET /v1/analytics, and the period is in 
   await expect(note).toContainText("No numbers yet for")
 
   for (const name of ["LinkedIn", "TikTok", "Pinterest", "Discord", "Slack", "Telegram"]) await expect(note).toContainText(name)
-  await expect(note).not.toContainText(/Bluesky|Mastodon|Threads|YouTube|Reddit|Instagram|\bX\b/)
+  await expect(note).not.toContainText(/Bluesky|Mastodon|Threads|YouTube|Instagram|\bX\b/)
 
   // Top posts: Most liked leads with the 50-like post; Most viewed lists the one X post with views.
   const top = page.getByTestId("top-post")

@@ -310,32 +310,6 @@ const COPY: Record<Id, Copy> = {
       ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
-  reddit: {
-    title: "Schedule Reddit Posts (Coming Soon) | PostJr",
-    description: "PostJr's Reddit support is built and waiting on Reddit's approval. Here is what it will check: the subreddit and flair, a 300-character title, text or one image.",
-    headline: "Schedule Reddit posts",
-    lede: "Reddit support is built and waits for Reddit's approval of the app. Once it opens, you write a title and text, choose the subreddit and its flair and pick a time, and PostJr posts it as you at that time.",
-    soon: "Reddit is coming soon. PostJr cannot connect to Reddit until Reddit approves the app for Data API access, and it has not yet. Until then you can write and check posts against these limits, but not send them.",
-    waitingOn: "Reddit",
-    counted: "The first line is the title, up to 300 characters; the lines after it are the body of the post.",
-    does: [
-      "Asks for the subreddit on every post and has no default. You search the ones you follow or type any other.",
-      "Asks for a flair when the subreddit requires one, and shows its flairs to choose from.",
-      "Shows a Reddit post preview with the title, the subreddit and your username.",
-      "Sends a thread as comments under the post, and deletes a published post from Reddit, from the calendar or through the API.",
-    ],
-    know: [
-      "A post is a text post, or one image with a title and nothing else. PostJr does not send video, galleries or link posts yet.",
-      "PostJr posts as your own account, to one subreddit per post. It does not post the same text to many subreddits at once, which Reddit treats as spam.",
-      "Reddit limits how often an account can post, and a subreddit's rules or your karma may refuse a post. PostJr shows Reddit's reason, and waits and retries when Reddit asks it to slow down.",
-      "Reddit allows its Data API to commercial apps only with its written approval, and PostJr's request is pending.",
-    ],
-    faq: [
-      ["How long can a Reddit title be?", "Up to 300 characters, on the first line of the post. PostJr does not cut it: it tells you when it is too long."],
-      ["Can I post to several subreddits at once?", "No. A post will go to one subreddit. For another, make another post and change what it says; Reddit treats the same text across subreddits as spam."],
-      ["Will PostJr publish when my computer is off?", "Yes, once it opens. Publishing runs on Cloudflare, so nothing has to be open on your side."],
-    ],
-  },
   threads: {
     title: "Schedule Threads Posts (Coming Soon) | PostJr",
     description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",

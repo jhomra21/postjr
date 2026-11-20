@@ -1,6 +1,6 @@
 # Analytics: design
 
-Status: approved by the owner on 2026-11-15. Built: the wider counts, the schedule table, storage (migration 0055), the hourly sweep, reply-trigger reads that store numbers, followers from the health check (X, Bluesky, Mastodon, Instagram, YouTube), the REST API, MCP tools and CLI commands. The web UI (section 7) is built too (`f36b5d3`) and went live on 2026-11-16. Not built: Threads and Reddit followers (Threads needs a separate insights call; Reddit's profile call has none), and Instagram views and saves (a separate insights call). The owner's decisions are under "Decisions" at the end. Sources: [analytics-networks.md](research/analytics-networks.md) (what each network's API gives and costs) and [analytics-postiz.md](research/analytics-postiz.md) (how Postiz does it).
+Status: approved by the owner on 2026-11-15. Built: the wider counts, the schedule table, storage (migration 0055), the hourly sweep, reply-trigger reads that store numbers, followers from the health check (X, Bluesky, Mastodon, Instagram, YouTube), the REST API, MCP tools and CLI commands. The web UI (section 7) is built too (`f36b5d3`) and went live on 2026-11-16. Not built: Threads followers (Threads needs a separate insights call), and Instagram views and saves (a separate insights call). The owner's decisions are under "Decisions" at the end. Sources: [analytics-networks.md](research/analytics-networks.md) (what each network's API gives and costs) and [analytics-postiz.md](research/analytics-postiz.md) (how Postiz does it).
 
 ## What Postiz does, and what goes wrong
 
@@ -29,7 +29,6 @@ Numbers are data we keep, not a page that calls the network. A background job re
 | Threads | `/{id}/insights` (used), adding metrics to the same call | 1 | views, likes, replies, reposts, quotes |
 | Instagram | media fields (used), plus `/insights` if the grant has it | 1 | likes, replies; views, saves with insights |
 | YouTube | `videos.list?part=statistics` (new, 1 quota unit per 50 videos) | 50 | views, likes, replies |
-| Reddit | `/api/info?id=` (new) | 100 | score, replies |
 
 The engagement trigger for replies (`minLikes`, `minReplies`) already makes these reads. Whenever it reads a post, it stores what it read as that post's latest numbers too, so no network is ever asked twice for the same thing.
 
@@ -37,7 +36,7 @@ The engagement trigger for replies (`minLikes`, `minReplies`) already makes thes
 
 Each published copy gets `metrics_due_at`. After each read it moves to the next step. After the last step it becomes null, except for YouTube:
 
-- Free networks (Bluesky, Mastodon, Threads, Reddit): 1 hour, 6 hours, 1 day, 3 days, 7 days, 30 days. That's 6 reads per post, ever.
+- Free networks (Bluesky, Mastodon, Threads): 1 hour, 6 hours, 1 day, 3 days, 7 days, 30 days. That's 6 reads per post, ever.
 - YouTube: 1 hour, 6 hours, 1 day, 3 days, 7 days, 30 days, then every 30 days while the channel is connected. The later reads confirm the video still exists; if YouTube no longer returns it, PostJr erases its stored numbers and stops reading it.
 - X: 1 day, 7 days, 30 days. X charges $0.005 for each post a read returns, and a second read of the same post on the same UTC day is free. So 3 reads cost about $0.015 per post, and 30 posts a month cost about $0.45 per X account.
 - Instagram: 2 days, 7 days, 30 days, because its insights can lag 48 hours.
@@ -79,16 +78,18 @@ At 100 posts a day, that's about 600 row writes a day, far inside D1's free limi
 
 ## Networks
 
+Reddit is not supported: Reddit closed public Data API access to new apps on 2026-10-31, refused PostJr's request on 2026-11-20, and Devvit forbids automated posting.
+
 | Phase | Networks | Why |
 | --- | --- | --- |
-| 1 | Bluesky, Mastodon, X, Threads, YouTube, Reddit, Instagram (likes and comments) | Today's permissions are enough. No app review. |
+| 1 | Bluesky, Mastodon, X, Threads, YouTube, Instagram (likes and comments) | Today's permissions are enough. No app review. |
 | 2 | Instagram insights (views, saves), TikTok (built behind `TIKTOK_READS`, waiting for the scopes), Pinterest | Each needs an extra permission and the network's review. |
 | Waiting | LinkedIn personal | Needs a partner-only analytics permission. |
 | Skip | Discord, Slack, Telegram | Only emoji reactions, or no way to read views later. |
 
 ## Decisions (owner, 2026-11-15)
 
-- Build for the networks whose numbers PostJr can already read: Bluesky, Mastodon, X, Threads, YouTube, Reddit, and Instagram likes and comments.
+- Build for the networks whose numbers PostJr can already read: Bluesky, Mastodon, X, Threads, YouTube, and Instagram likes and comments.
 - Prepare the permission requests for Instagram insights (views, saves), TikTok and Pinterest for the owner to submit.
 - X: 3 reads per post (days 1, 7 and 30).
 - People and agents can refresh a post's numbers at most once an hour on today's plan. Higher plans may allow more.

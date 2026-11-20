@@ -5,7 +5,7 @@
  */
 import { mkdirSync } from "node:fs"
 import { Schema } from "effect"
-import { Channel, Post } from "../../packages/domain/src/api.ts"
+import { Channel } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4 as CLIP, fixture, LANDSCAPE_PNG, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
 import { connectTelegram } from "../telegram.ts"
@@ -17,51 +17,6 @@ const shotsIn = (network: string) => {
 
   return (name: string) => decodeURIComponent(new URL(name, folder).pathname.replace(/^\//, ""))
 }
-
-test.describe("reddit", () => {
-  const shot = shotsIn("reddit")
-
-  test("screenshots: Add an account, the composer's Reddit tab and the Reddit preview, at 1440 and 390", async ({ browser, baseURL }) => {
-    for (const [label, size] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
-      const { context, request, page } = await freshUser(browser, baseURL!, size)
-      const handle = unique("rd-shot")
-      const channelId = await connectVia(request, "reddit", handle)
-      // A second account, so the composer shows its version tabs beside the Reddit one.
-      const other = unique("x-shot")
-      await connectVia(request, "x", other)
-      const draft = await json(await request.post("/v1/posts", { data: { body: "How we cut our build from ten minutes to one\nThe write-up, with the three changes that mattered most, is at https://example.com/build #buildinpublic" } }), Post)
-
-      await page.goto("/accounts")
-      await page.getByRole("button", { name: "Add account" }).first().click()
-      await expect(page.getByRole("button", { name: "Reddit", exact: true })).toBeVisible()
-      // The sheet slides in; a fixed wait lets it settle before the picture.
-      await pause(500)
-      await page.screenshot({ path: shot(`accounts-add-${label}.png`) })
-      await page.keyboard.press("Escape")
-
-      await page.goto(`/posts/${draft.id}`)
-      await addAccounts(page, handle, other)
-      // On a phone the previews sit behind a disclosure, which starts open.
-      const card = page.getByTestId(`preview-${channelId}`).first()
-      await expect(card).toBeVisible()
-      await expect(card.getByTestId("reddit-handle")).toContainText(handle)
-      await expect(card.getByTestId("reddit-title")).toHaveText("How we cut our build from ten minutes to one")
-      await expect(card.getByRole("combobox", { name: "Subreddit for this Reddit post" })).toBeVisible()
-      await page.getByRole("tab", { name: new RegExp(handle) }).click()
-      await page.screenshot({ path: shot(`composer-reddit-tab-${label}.png`), fullPage: true })
-
-      const subreddit = card.getByRole("combobox", { name: "Subreddit for this Reddit post" })
-      await subreddit.fill("r/flair_needed")
-      await subreddit.press("Tab")
-      await card.getByRole("combobox", { name: "Flair for this Reddit post" }).selectOption({ label: "Ask" })
-      await card.scrollIntoViewIfNeeded()
-      await card.screenshot({ path: shot(`reddit-preview-${label}.png`) })
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `page scrolls sideways at ${label}`).toBe(true)
-
-      await context.close()
-    }
-  })
-})
 
 test.describe("discord", () => {
   const shot = shotsIn("discord")

@@ -232,8 +232,6 @@ export const getPinterestBoards = query(
 )
 
 
-/** A Reddit channel's subreddits, and the flair rules of `subreddit` when one is chosen. */
-export const getRedditOptions = query((channelId: string, subreddit: string) => run((c) => c.channels.reddit({ params: { id: channelId }, query: subreddit === "" ? {} : { subreddit } })), "reddit-options")
 export const getApiKeys = kept((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
 export const getConnectedAgents = kept((): Promise<ReadonlyArray<ConnectedAgent>> => run((c) => c.account.listConnectedAgents()), "connected-agents")
 export const getWebhooks = kept((): Promise<ReadonlyArray<WebhookEndpoint>> => run((c) => c.webhooks.list()), "webhooks")

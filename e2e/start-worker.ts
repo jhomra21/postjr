@@ -35,7 +35,7 @@ const OUT_OF_REACH = 1_000_000
 const unreachableLimits = {
   ...Object.fromEntries(
     ["requestsPerMinute", "writesPerMinute", "postsPerDay", "postsPerDayNoPlan", "postsWaiting", "uploadsPerDay", "apiKeys", "signUpsPerHour", "mailsPerHour", "xPerDay", "xPerDayTrial", "youtubePerDay", "youtubePerDayTrial", "pinterestPerDay", "pinterestPerDayTrial",
-      "fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram", "pinterest", "slack", "reddit"].map((name) => [name, OUT_OF_REACH]),
+      "fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x", "linkedin", "youtube", "discord", "telegram", "pinterest", "slack"].map((name) => [name, OUT_OF_REACH]),
   ),
   uploadBytesPerDay: 1e13,
   uploadBytesPerDayNoPlan: 1e13,
@@ -125,9 +125,6 @@ const child = spawn("bun", [
     PINTEREST_CLIENT_SECRET: "fake-pinterest-secret",
     SLACK_CLIENT_ID: "fake-slack-client",
     SLACK_CLIENT_SECRET: "fake-slack-secret",
-    REDDIT_CLIENT_ID: "fake-reddit-client",
-    REDDIT_CLIENT_SECRET: "fake-reddit-secret",
-    REDDIT_USERNAME: "postjr-e2e",
     // Mail goes to the fake network's SMTP server beside its HTTP port.
     MAIL_FROM: "PostJr <auth@postjr.test>",
     SMTP_HOST: "127.0.0.1",

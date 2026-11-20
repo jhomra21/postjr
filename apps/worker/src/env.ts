@@ -91,15 +91,6 @@ export interface Env {
   /** The Slack app's Client ID and Client Secret (api.slack.com/apps > Basic Information). Slack is offered only when both are set. See docs/networks/slack.md. */
   readonly SLACK_CLIENT_ID?: string
   readonly SLACK_CLIENT_SECRET?: string
-  /**
-  /**
-   * The client id and secret of the Reddit Data API "web app" made at https://www.reddit.com/prefs/apps (not a Devvit app).
-   * Reddit is offered only when both are set. REDDIT_USERNAME is the Reddit account that owns the app, named in the User-Agent
-   * Reddit requires ("by /u/<username>"). See docs/networks/reddit.md.
-   */
-  readonly REDDIT_CLIENT_ID?: string
-  readonly REDDIT_CLIENT_SECRET?: string
-  readonly REDDIT_USERNAME?: string
   /** Sender of password reset and verification mail, ASCII only, e.g. "PostJr <auth@postjr.com>". Gmail keeps it only when it is a verified send-as alias of SMTP_USER. Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Where "Help and feedback" requests are emailed; support@postjr.com when empty. Needs mail (above); without it requests are only stored. */

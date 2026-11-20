@@ -15,8 +15,7 @@ const WORDS: Record<Metric, readonly [one: string, many: string]> = {
 /** Numbers by metric; a number the network does not report is null. */
 export type Counts = { readonly [M in Metric]: number | null }
 
-/** The word beside a number. Reddit's likes are the post's score. */
-export const metricWord = (metric: Metric, n: number, network?: Network) => (network === "reddit" && metric === "likes" ? "score" : WORDS[metric][n === 1 ? 0 : 1])
+export const metricWord = (metric: Metric, n: number) => WORDS[metric][n === 1 ? 0 : 1]
 
 /** What numbers say, in the order of `Metrics`: only those the network reports and the read found. A null is not a 0, so it is left out. */
 export const numbersOf = (network: Network, counts: Counts | null) =>
@@ -25,7 +24,7 @@ export const numbersOf = (network: Network, counts: Counts | null) =>
     : Metrics.flatMap((metric) => {
         const n = counts[metric]
 
-        return n !== null && ANALYTICS[network]?.metrics.includes(metric) ? [`${formatCount(n)} ${metricWord(metric, n, network)}`] : []
+        return n !== null && ANALYTICS[network]?.metrics.includes(metric) ? [`${formatCount(n)} ${metricWord(metric, n)}`] : []
       })
 
 /** Numbers as one line of parts joined by "·", which never wraps a separator to a line's end. */
