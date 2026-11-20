@@ -40,7 +40,7 @@ const phoneTest = test.extend<{ phone: Page }>({
   },
 })
 
-phoneTest("ticking accounts in the phone menu does not move the card behind it", async ({ phone: page, request }) => {
+phoneTest("ticking accounts in the phone menu updates the To row at once and does not move the card behind it", async ({ phone: page, request }) => {
   const handles = [unique("pick"), unique("pick"), unique("pick")]
 
   for (const handle of handles) await connectFake(request, handle)
@@ -62,6 +62,13 @@ phoneTest("ticking accounts in the phone menu does not move the card behind it",
     await shot(page, `2-ticked-${i + 1}`)
     expect(await top(), `the To card after ${i + 1} accounts`).toBe(start)
     expect((await menu.boundingBox())!.y, `the menu after ${i + 1} accounts`).toBe(menuTop)
+    // The row behind the menu follows each tick: a chip or the "+N" count says how many are chosen before Done.
+    await expect(row.locator("[data-recipient-chip]")).toHaveCount(i + 1)
+    const drawn = await row.locator("[data-recipient-chip]:visible").count()
+    const more = row.getByRole("button", { name: /^\d+ more accounts?$/ })
+
+    if (drawn < i + 1) await expect(more).toHaveAttribute("aria-label", `${i + 1 - drawn} more ${i + 1 - drawn === 1 ? "account" : "accounts"}`)
+    else await expect(more).toHaveCount(0)
   }
 
   await menu.getByRole("button", { name: /^Done/ }).tap()
@@ -72,7 +79,7 @@ phoneTest("ticking accounts in the phone menu does not move the card behind it",
   const visibleCount = await visibleChips.count()
   expect(visibleCount).toBeGreaterThan(0)
   const overflowCount = handles.length - visibleCount
-  const overflow = row.getByRole("button", { name: /^\d+ more accounts$/ })
+  const overflow = row.getByRole("button", { name: /^\d+ more accounts?$/ })
 
   if (overflowCount > 0) {
     await expect(overflow).toBeVisible()
@@ -305,8 +312,8 @@ const checkCrowd = async (page: Page, handles: ReadonlyArray<string>) => {
   expect(overlapping(chipBoxes.map((c) => c.box)), "chips do not overlap").toBe(false)
   expect(Math.max(...chipBoxes.map((c) => c.box.x + c.box.width)), "chips stay on screen").toBeLessThanOrEqual(page.viewportSize()!.width)
 
-  if (visibleCount < handles.length) await expect(row.getByRole("button", { name: `${handles.length - visibleCount} more accounts` })).toBeVisible()
-  else await expect(row.getByRole("button", { name: /^\d+ more accounts$/ })).toHaveCount(0)
+  if (visibleCount < handles.length) await expect(row.getByRole("button", { name: `${handles.length - visibleCount} more ${handles.length - visibleCount === 1 ? "account" : "accounts"}` })).toBeVisible()
+  else await expect(row.getByRole("button", { name: /^\d+ more accounts?$/ })).toHaveCount(0)
 
   for (const { box } of chipBoxes) expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 

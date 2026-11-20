@@ -101,7 +101,7 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   await addAccounts(page, handle, other)
 
   if (!(await to.getByRole("button", { name: `Remove ${other}` }).isVisible())) {
-    await to.getByRole("button", { name: /^\d+ more accounts$/ }).click()
+    await to.getByRole("button", { name: /^\d+ more accounts?$/ }).click()
     const picker = page.getByRole("dialog", { name: "Accounts and groups" })
     await picker.getByRole("checkbox", { name: new RegExp(other) }).uncheck()
     await page.keyboard.press("Escape")
@@ -249,7 +249,7 @@ for (const width of [360, 390]) {
 
     const add = chips.getByRole("button", { name: "Add recipient" })
     await expect(add).toBeVisible()
-    const overflow = chips.getByRole("button", { name: /\d+ more accounts/ })
+    const overflow = chips.getByRole("button", { name: /\d+ more accounts?/ })
     await expect(overflow).toBeVisible()
     expect(await chips.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     await expect(chips.getByRole("button", { name: /^Accounts: / })).toHaveCount(0)

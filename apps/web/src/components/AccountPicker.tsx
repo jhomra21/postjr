@@ -108,10 +108,8 @@ export const AccountPicker = (props: {
     </Show>
   )
 
-  /** What a touch screen's row shows while its menu is open: the choice as it stood on opening, so ticking accounts moves nothing behind the menu. The row catches up when the menu closes. */
-  const [frozen, setFrozen] = createSignal<ReadonlyArray<Channel> | null>(null)
-  const shown = () => frozen() ?? props.selected
-  const track = (open: boolean) => void (coarse() && setFrozen(open ? props.selected : null))
+  // The row is one line of fixed height, so it follows each tick live, even behind an open menu: nothing moves when it changes.
+  const shown = () => props.selected
   let row: HTMLDivElement | undefined
   // Every chip until the row is measured: the row clips, so drawing too many first moves nothing.
   const [visible, setVisible] = createSignal(Number.POSITIVE_INFINITY)
@@ -143,7 +141,6 @@ export const AccountPicker = (props: {
     setVisible((current) => current === next ? current : next)
   }
 
-  // What is drawn, not what is chosen: a phone holds the chips still while its menu is open and redraws them on close.
   createEffect(() => shown().map((channel) => channel.id).join(), () => measure())
 
   const watch = (el: HTMLDivElement) => {
@@ -173,7 +170,7 @@ export const AccountPicker = (props: {
         )}
       </For>
         <Show when={shown().length > visible()}>
-        <PopoverTrigger variant="outline" size="sm" anchorElement={() => row?.querySelector<HTMLElement>("[data-to-add]") ?? undefined} class="h-8 tabular-nums [@media(pointer:coarse)]:h-11" aria-label={`${shown().length - visible()} more accounts`}>
+        <PopoverTrigger variant="outline" size="sm" anchorElement={() => row?.querySelector<HTMLElement>("[data-to-add]") ?? undefined} class="h-8 tabular-nums [@media(pointer:coarse)]:h-11" aria-label={`${shown().length - visible()} more ${shown().length - visible() === 1 ? "account" : "accounts"}`}>
           +{shown().length - visible()}
         </PopoverTrigger>
       </Show>
@@ -181,7 +178,7 @@ export const AccountPicker = (props: {
   )
 
   return (
-    <Popover onOpenChange={track}>
+    <Popover>
       <div data-testid="to-row" ref={watch} class="flex h-11 min-w-0 items-center gap-2 overflow-hidden">
         {/* The add control follows the label and never changes position as recipients change. */}
         <span class="t-meta inline-flex h-8 shrink-0 items-center text-muted-foreground [@media(pointer:coarse)]:h-11">To</span>

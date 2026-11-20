@@ -49,7 +49,7 @@ test("slash commands search and add accounts, then keep command text out of the 
   const to = page.getByTestId("to-row")
   await expect(to.locator("[data-recipient-chip]").getByText(handle, { exact: true })).toHaveCount(1)
   await expect(to.locator("[data-recipient-chip]").getByText(`${handle}-second`, { exact: true })).toHaveCount(1)
-  await expect(to.getByRole("button", { name: /^\d+ more accounts$/ })).toBeVisible()
+  await expect(to.getByRole("button", { name: /^\d+ more accounts?$/ })).toBeVisible()
   await expect(text).toHaveValue("Keep this ")
   await page.getByRole("button", { name: "Save draft" }).click()
   await expect(page.getByText("Draft saved")).toBeVisible()
