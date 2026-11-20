@@ -32,7 +32,14 @@ const refreshFailed = (cause: unknown) =>
 /** Whether a copy's numbers can be read from its network now. */
 const readable = (c: Publication, health: Parameters<typeof readsNumbers>[1]) => c.state === "published" && c.deletion !== "deleted" && readsNumbers(c.network, health)
 
-/** Waits for the active list to apply the mutation's live refetch, without timing guesses or polling. */
+/** Longest a retry waits for its row to change before the swap is drawn anyway; the browser abandons a view transition's update after about 4s. */
+const RETRY_SWAP_MS = 3000
+
+/**
+ * Waits until the failed copy's row has left or changed state, which the list's refetch (started by the mutation, not awaitable) brings.
+ * Timer justified: if that refetch fails or the row is in no list being refetched, the Retry button must not stay pending forever; the
+ * timer and the observer are both cleared whichever ends the wait.
+ */
 const waitForCopyRefresh = (id: string) =>
   new Promise<void>((resolve) => {
     const selector = `[data-retry-copy="${id}"]`
@@ -45,12 +52,14 @@ const waitForCopyRefresh = (id: string) =>
 
     if (updated()) return resolve()
 
-    const observer = new MutationObserver(() => {
-      if (!updated()) return
+    const done = () => {
       observer.disconnect()
+      clearTimeout(timer)
       resolve()
-    })
+    }
 
+    const observer = new MutationObserver(() => updated() && done())
+    const timer = setTimeout(done, RETRY_SWAP_MS)
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] })
   })
 

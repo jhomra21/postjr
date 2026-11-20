@@ -16,8 +16,6 @@ const item = "flex h-11 w-full items-center rounded-lg px-2.5 text-left t-body h
  * button that opens them as a menu so the page title keeps its row. `at` is the
  * calendar day carried over between them; `onToday` adds a Today entry. The Agenda is its own page in the sidebar, not a view.
  */
-export { withViewTransition } from "../motion.ts"
-
 export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => void }) => {
   const narrow = useNarrow()
   const navigate = useNavigate()
