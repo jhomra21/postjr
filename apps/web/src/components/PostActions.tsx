@@ -109,10 +109,20 @@ export const PostActions = (props: {
   const health = createMemo(() => getHealth())
   const [duplicating, setDuplicating] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
+  const [deleteCopies, setDeleteCopies] = createSignal<ReadonlyArray<Publication>>(props.copies)
   const navigate = useNavigate()
   const first = () => props.copies[0]!
   const scheduled = () => props.copies.filter((c) => c.state === "scheduled")
   const failed = () => props.copies.filter((c) => c.state === "failed" && !props.superseded?.(c))
+
+  const openDelete = async () => {
+    try {
+      setDeleteCopies((await api.post(first().postId)).publications)
+      setDeleting(true)
+    } catch (cause) {
+      failedToast("Could not load the post")(cause)
+    }
+  }
 
   // The group's own due time, not props.dueAt: a block mid-drag shows the time it was dropped on.
   // Whether cancelling leaves the post nothing sent, scheduled or repeating: it then returns to Drafts with its text and media. Said by the server, which sees the post's other copies; a thread between parts has sent some of itself.
@@ -258,7 +268,7 @@ export const PostActions = (props: {
         : []),
       ...(props.extra ?? []),
       // Deletes the whole post, so a single copy's line inside a multi-copy post (only="copy") leaves it to the post's own row.
-      ...(props.only === "copy" ? [] : [deleteAction(props.copies, () => setDeleting(true))]),
+      ...(props.only === "copy" ? [] : [deleteAction(props.copies, () => void openDelete())]),
     ]
   }
 
@@ -280,7 +290,7 @@ export const PostActions = (props: {
         </Show>
         <ActionMenu onOpen={checkInbox} class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
       </div>
-      <DeletePostDialog postId={first().postId} text={first().text} copies={props.copies} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
+      <DeletePostDialog postId={first().postId} text={first().text} copies={deleteCopies()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
       <Show when={scheduled().length > 0}>
         <Dialog open={moving()} onOpenChange={setMoving}>
           <DialogContent class="w-[min(380px,calc(100vw-2rem))]">

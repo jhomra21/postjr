@@ -19,7 +19,7 @@ import { Schema } from "effect"
 import { Group, Post, Publication } from "../../packages/domain/src/api.ts"
 import { LANDSCAPE_PNG, uploadImage } from "../fixtures.ts"
 import { expect, workspaceState, test } from "../support.ts"
-import { connectFake, createPost, fake, fakeFor, json, later, schedule, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fake, fakeFor, json, later, publication, schedule, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
@@ -58,6 +58,54 @@ test("a failed copy needs attention, and an account that needs reconnecting gets
   await expect(page.locator(`[data-testid=sidebar-account]`).filter({ hasText: handle })).toHaveAttribute("data-status", "needs_reconnect")
   await expect(page.locator(`[data-testid=agenda-row][data-post="${upcoming.id}"]`)).toContainText("needs reconnect")
   await page.screenshot({ path: test.info().outputPath("agenda-reconnect.png"), fullPage: true })
+})
+
+test("a successful retry leaves attention, stays in History, and whole-post Delete cancels failures", async ({ page, request }) => {
+  // Failure modes guarded against:
+  // - a failed copy remains in Needs attention or the sidebar count after a later retry publishes
+  // - the failed copy disappears from History along with the attention entry
+  // - Retry remains available for a superseded failure
+  // - the single-copy menu describes deletion of that copy only, or fails to cancel it when deleting the whole post
+  const handle = unique("retry-delete")
+  const body = `Retry then delete ${handle}`
+  const channel = await connectFake(request, handle)
+  await fakeFor(request, handle, { publish: "reject" })
+  const post = await createPost(request, body)
+  const failed = (await schedule(request, post.id, [channel.id])).publications[0]!
+  await untilState(request, failed.id, ["failed"])
+
+  await page.goto("/history")
+  const failedRow = page.locator('[data-testid="publication"][data-state="failed"]').filter({ hasText: body })
+  await expect(failedRow).toBeVisible()
+  await fakeFor(request, handle, { publish: "ok" })
+  await failedRow.getByRole("button", { name: /^Actions for/ }).click()
+  await page.getByRole("menuitem", { name: "Retry", exact: true }).click()
+  await expect.poll(async () => (await json(await request.get(`/v1/publications?state=published&limit=200`), Schema.Array(Publication))).some((copy) => copy.postId === post.id)).toBe(true)
+
+  const attentionCopies = await json(await request.get("/v1/publications?state=failed&limit=200"), Schema.Array(Publication))
+  expect(attentionCopies.some((copy) => copy.postId === post.id)).toBe(false)
+  const historyCopies = await json(await request.get("/v1/publications?state=published,failed,cancelled&limit=200"), Schema.Array(Publication))
+  expect(historyCopies.some((copy) => copy.id === failed.id && copy.state === "failed")).toBe(true)
+
+  await page.goto("/agenda")
+  await expect(page.getByRole("region", { name: /Needs attention/ })).toHaveCount(0)
+  await expect(page.locator('a[href="/agenda"] [aria-label$="needs attention"]')).toHaveCount(0)
+
+  await page.goto("/history")
+  const failedHistory = page.locator('[data-testid="publication"][data-state="failed"]').filter({ hasText: body })
+  await expect(failedHistory).toBeVisible()
+  await failedHistory.getByRole("button", { name: /^Actions for/ }).click()
+  await expect(page.getByRole("menuitem", { name: "Retry", exact: true })).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click()
+  const dialog = page.getByRole("alertdialog", { name: "Delete this post?" })
+  await expect(dialog.getByRole("button", { name: "Delete from social media" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Delete everywhere" })).toBeVisible()
+  await expect(dialog).not.toContainText("It is deleted from PostJr.")
+  await dialog.getByRole("button", { name: "Delete from social media" }).click()
+  await expect.poll(async () => (await publication(request, failed.id)).state).toBe("cancelled")
+  expect((await publication(request, failed.id)).state).toBe("cancelled")
+  await page.goto("/agenda")
+  await expect(page.getByRole("region", { name: /Needs attention/ })).toHaveCount(0)
 })
 
 test("groups are made on the Accounts page, and a group is one choice in the composer", async ({ page, request }) => {

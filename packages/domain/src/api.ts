@@ -1450,7 +1450,7 @@ export class Publications extends HttpApiGroup.make("publications")
       error: BadRequest,
     }).annotateMerge(doc(
       "List publications",
-      `Newest due time first (ties by id), ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`). Set \`view=brief\` to return only ids, states, due times, URLs and errors. ${PAGING} \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,
+      `Newest due time first (ties by id), ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`). Set \`view=brief\` to return only ids, states, due times, URLs and errors. ${PAGING} \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. A failed-only query (\`state=failed\`) is the attention queue and omits a failure when a later, non-cancelled copy exists for the same post and channel; a multi-state query (such as History's \`published,failed,cancelled\`) retains every failure. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,
     )),
   )
   .add(

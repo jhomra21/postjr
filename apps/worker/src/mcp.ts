@@ -310,7 +310,7 @@ const TOOLS: ReadonlyArray<Tool> = [
       view: View,
     }),
     request: (a) => ({ query: { limit: 20, ...a } }),
-    summary: "List publications newest due first (20 by default, max 500). state is comma-separated: scheduled, claimed, publishing, processing, published, failed, unconfirmed, cancelled. Optional channelId, from (inclusive)/to (exclusive, UTC ms), cursor (max 100 chars) or offset. Use view: brief to omit text and account details.",
+    summary: "List publications newest due first (20 by default, max 500). state is comma-separated: scheduled, claimed, publishing, processing, published, failed, unconfirmed, cancelled. state=failed omits failures superseded by a later non-cancelled copy for the same post and channel; a multi-state query retains history. Optional channelId, from (inclusive)/to (exclusive, UTC ms), cursor (max 100 chars) or offset. Use view: brief to omit text and account details.",
   }),
   tool({ name: "get_publication", annotations: reads("Get a publication"), group: "publications", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get publication state, URL and errors. Required: id. Set view: brief to omit attempts and timestamps." }),
   tool({ name: "wait_for_publications", annotations: reads("Wait for publications to finish"), group: "publications", endpoint: "wait", schema: Schema.Struct({ ...WaitForPublicationsInput.fields, view: View }), request: (a) => ({ payload: a }), summary: "Wait for 1–50 publication ids; timeoutMs defaults to 20,000 and maxes at 25,000. Returns states, URLs and errors." }),

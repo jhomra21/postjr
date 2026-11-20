@@ -138,8 +138,8 @@ const everPublished = (postIds: ReadonlyArray<string>) =>
 /**
  * Deletes many posts. A post that was never published goes from PostJr at once
  * (status "removed"). With `fromNetworks`, a post that was published is kept
- * (status "kept"): its scheduled copies are cancelled and its live ones are
- * deleted from the networks, and the copies read "Deleted"; remove it from
+ * (status "kept"): its scheduled and failed copies are cancelled and its live
+ * ones are deleted from the networks, and the copies read "Deleted"; remove it from
  * PostJr afterwards with `deletePost`. Without `fromNetworks`, a post still
  * live somewhere is refused. A copy on a network that cannot delete stays live
  * there: it is marked deleted in PostJr and returned in `manual` with its link,
@@ -204,7 +204,7 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
       const [, cancelled] = yield* Effect.promise(() =>
         env.DB.batch<{ id: string }>([
           stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?2, remove_when_deleted = ?3 WHERE id IN (SELECT value FROM json_each(?1))", keptList, ulid(), thenRemove ? 1 : null),
-          stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id IN (SELECT value FROM json_each(?1)) AND state = 'scheduled' RETURNING id", keptList, now),
+          stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id IN (SELECT value FROM json_each(?1)) AND state IN ('scheduled', 'failed') RETURNING id", keptList, now),
         ]),
       )
 

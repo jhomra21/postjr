@@ -167,7 +167,7 @@ export const toPublication = (r: PublicationRow): Publication => {
   }
 }
 
-/** One page of a workspace's publications, newest due time first. `state` is one state or several separated by commas. */
+/** One page of a workspace's publications, newest due time first. A failed-only query is the attention queue and omits failures superseded by a later, non-cancelled copy on the same post and channel; multi-state queries preserve all history. */
 export const listPublications = (
   workspaceId: string,
   q: { readonly state?: string | undefined; readonly channelId?: string | undefined; readonly from?: number | undefined; readonly to?: number | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined; readonly cursor?: string | undefined },
@@ -177,6 +177,15 @@ export const listPublications = (
     // SQLite reads a negative LIMIT as no limit.
     const limit = Math.max(1, Math.min(q.limit ?? PUBLICATIONS_PAGE.default, PUBLICATIONS_PAGE.max))
 
+    // A failed-only list is the attention queue; multi-state lists (notably History) retain superseded failures.
+    const attentionFilter = q.state === "failed"
+      ? `AND (p.state != 'failed' OR NOT EXISTS (
+           SELECT 1 FROM publication later
+           WHERE later.post_id = p.post_id AND later.channel_id = p.channel_id
+             AND (later.due_at, later.id) > (p.due_at, p.id) AND later.state != 'cancelled'
+         ))`
+      : ""
+
     // One row more than the page shows whether another follows.
     const rows = yield* all<PublicationRow>(
       `${PUBLICATION_SELECT} WHERE p.workspace_id = ?1
@@ -184,6 +193,7 @@ export const listPublications = (
          AND (?3 IS NULL OR p.channel_id = ?3)
          AND (?4 IS NULL OR p.due_at >= ?4)
          AND (?5 IS NULL OR p.due_at < ?5)
+         ${attentionFilter}
          ${after ? "AND (p.due_at, p.id) < (?8, ?9)" : ""}
        ORDER BY p.due_at DESC, p.id DESC LIMIT ?6 OFFSET ?7`,
       workspaceId, q.state ? JSON.stringify(q.state.split(",")) : null, q.channelId ?? null, q.from ?? null, q.to ?? null,
