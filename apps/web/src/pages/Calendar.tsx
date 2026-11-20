@@ -9,7 +9,8 @@ import { Icon } from "../components/Icons.tsx"
 import { AccountSet, Avatar } from "../components/Account.tsx"
 import { type Fact, Facts } from "../components/Facts.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
-import { ViewSwitch, withViewTransition } from "../components/ViewSwitch.tsx"
+import { ViewSwitch } from "../components/ViewSwitch.tsx"
+import { withViewTransition } from "../motion.ts"
 import { PostActions } from "../components/PostActions.tsx"
 import { PostAgain } from "../components/PostAgain.tsx"
 import { PostThumb } from "../components/PostThumb.tsx"
@@ -17,7 +18,7 @@ import { useAccountOf } from "../components/PublicationItem.tsx"
 import { PartCount } from "../components/PartCount.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
-import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
+import { type CopyGroup, groupCopies } from "../copies.ts"
 import { addDays, calendarAnchor, calendarCells, calendarView, dayLabel, formatDayHeading, isInFlight, isoDay, isScheduled, formatDayMonth, formatDayRange, formatDayRangeShort, formatMonth, formatMonthShort, formatTime, formatWeekday, isoWeek, isWeekend, sameDay, startOfDay, type ShownState, worstState, zoneLabel, zoneName } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
@@ -381,7 +382,6 @@ const CalendarPage = () => {
   const now = useMinute()
 
   const all = createMemo(() => (ready() ? toBlocks(publications()!) : []))
-  const superseded = createMemo(() => supersededIn(publications() ?? []))
   // A move is drawn where it was last dropped until no request for it is in flight and the posts read back show it there (or show it gone).
   // Only waiting blocks count: the copy a move cancels stays behind, at the old time, as history.
   const waiting = (id: string) => all().filter((b) => b.drag === "move" && moveKey(b) === id)
@@ -479,8 +479,8 @@ const CalendarPage = () => {
     ArrowLeft: () => step(-1),
     ArrowRight: () => step(1),
     t: today,
-    m: () => withViewTransition(() => navigate(`/calendar${at()}`)),
-    w: () => withViewTransition(() => navigate(`/calendar/week${at()}`)),
+    m: () => void withViewTransition(() => navigate(`/calendar${at()}`)),
+    w: () => void withViewTransition(() => navigate(`/calendar/week${at()}`)),
     a: () => navigate("/agenda"),
     n: () => navigate("/compose"),
   })
@@ -759,6 +759,8 @@ const CalendarPage = () => {
         data-post={props.block.postId}
         data-due={props.block.dueAt}
         data-state={props.block.state}
+        data-retry-copy={props.block.copies.find((copy) => copy.state === "failed")?.id}
+        style={{ "view-transition-name": `retry-calendar-${props.block.postId}`, "view-transition-class": "retry-row" }}
         data-pending={(props.block.drag === "move" && moves().has(moveKey(props.block))) || undefined}
       >
         <Show
@@ -811,7 +813,6 @@ const CalendarPage = () => {
       <PostActions
         copies={props.block.copies}
         dueAt={props.block.dueAt}
-        superseded={superseded()}
         class={narrow() ? "absolute -top-1 right-0 z-10 justify-center" : "absolute right-0.5 bottom-0.5 z-10 rounded-field bg-card shadow-[0_0_0_1px_var(--color-border)]"}
       />
     </div>

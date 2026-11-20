@@ -114,6 +114,8 @@ test("a part that fails after its wait retries itself and the parts after it, ne
   const retriedId = await publishNow(request, post.id, account.channelId)
   // The wait is counted from part 1, so it is over at the end of the first wait, not a second one after the failure.
   expect((await publication(request, retriedId)).dueAt).toBeLessThanOrEqual(waiting.dueAt)
+  expect((await publication(request, id)).state).toBe("cancelled")
+  expect((await publication(request, id)).errorMessage).toBe(failed.errorMessage)
   await fireAlarm(request, waiting.dueAt)
   const retried = await untilState(request, retriedId, ["published", "failed"])
   expect(retried.state, retried.errorMessage ?? "").toBe("published")

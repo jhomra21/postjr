@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
 import { toast } from "../ui/toast.tsx"
+import { withViewTransition } from "../motion.ts"
 import { ActionMenu, byLabel, type MenuAction } from "./ActionMenu.tsx"
 import { deleteAction, DeletePostDialog } from "./DeletePost.tsx"
 
@@ -30,6 +31,28 @@ const refreshFailed = (cause: unknown) =>
 
 /** Whether a copy's numbers can be read from its network now. */
 const readable = (c: Publication, health: Parameters<typeof readsNumbers>[1]) => c.state === "published" && c.deletion !== "deleted" && readsNumbers(c.network, health)
+
+/** Waits for the active list to apply the mutation's live refetch, without timing guesses or polling. */
+const waitForCopyRefresh = (id: string) =>
+  new Promise<void>((resolve) => {
+    const selector = `[data-retry-copy="${id}"]`
+
+    const updated = () => {
+      const row = document.querySelector(selector)
+
+      return !row || row.getAttribute("data-state") !== "failed"
+    }
+
+    if (updated()) return resolve()
+
+    const observer = new MutationObserver(() => {
+      if (!updated()) return
+      observer.disconnect()
+      resolve()
+    })
+
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] })
+  })
 
 const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
   const [at, setAt] = createSignal(toLocalInput(props.dueAt))
@@ -96,8 +119,6 @@ export const PostActions = (props: {
   primaryOnly?: boolean
   /** "post" keeps the entries that concern the whole post (a multi-copy post's own row); "copy" keeps those of one copy and leaves out Delete. Both when omitted. */
   only?: "post" | "copy"
-  /** Whether a later copy already replaced this one; Retry is not offered for it. */
-  superseded?: (copy: Publication) => boolean
   class?: JSX.ClassValue
 }) => {
   const [moving, setMoving] = createSignal(false)
@@ -113,7 +134,7 @@ export const PostActions = (props: {
   const navigate = useNavigate()
   const first = () => props.copies[0]!
   const scheduled = () => props.copies.filter((c) => c.state === "scheduled")
-  const failed = () => props.copies.filter((c) => c.state === "failed" && !props.superseded?.(c))
+  const failed = () => props.copies.filter((c) => c.state === "failed")
 
   const openDelete = async () => {
     try {
@@ -246,7 +267,10 @@ export const PostActions = (props: {
           pending: retrying().has(c.id),
           onSelect: () => {
             markRetrying(c.id, true)
-            void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")).finally(() => markRetrying(c.id, false))
+            void withViewTransition(async () => {
+              await api.schedule(c.postId, [c.channelId])
+              await waitForCopyRefresh(c.id)
+            }).catch(failedToast("Could not retry")).finally(() => markRetrying(c.id, false))
           },
         }
 

@@ -267,7 +267,7 @@ export const usePublicationPages = (states: string) => usePages(() => getPublica
 
 const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {
   const result = await run()
-  // revalidate starts the refetches and returns at once.
+  // Revalidation updates any mounted lists after the mutation succeeds.
   refresh(keys)
 
   return result

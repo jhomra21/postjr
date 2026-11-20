@@ -12,7 +12,7 @@
  * - J and K skip the rows, run off the ends, or fire from the search field; X ticks a row that has no checkbox; Enter opens a row when a button inside it has focus
  * - "/" types a slash into the search, or does nothing from the page
  * - an open menu loses its arrow keys or its focus to the page keys
- * - Retry stays on a failed copy after a newer copy went out for that account, so one more click publishes a third time
+ * - Retry leaves the failed copy active, so it can be retried again
  * - a search that only saw the first page says nothing matches, with no word that more copies are not loaded
  * - a long handle runs past the card on a phone, or leaves the row actions on a line of their own
  */
@@ -204,12 +204,18 @@ test("page keys: / finds the search, J and K move the focus ring, X ticks a row 
   await expect(page).toHaveURL(new RegExp(`/posts/${ids.published}$`))
 })
 
-test("Retry goes once the account has a newer copy, so a second click cannot publish again", async ({ page, request }) => {
-  const [a, b, marker] = [unique("again-a"), unique("again-b"), unique("hist-again")]
-  await history(request, a, b, marker)
+test("Retry cancels its failed copy, so History keeps the reason but offers no second Retry", async ({ page, request }) => {
+  const handle = unique("again")
+  const marker = unique("hist-again")
+  const channel = await connectFake(request, handle)
+  await fakeFor(request, handle, { publish: "reject" })
+  const post = await createPost(request, `Did not go ${marker}`)
+  const [copy] = (await schedule(request, post.id, [channel.id])).publications
+  await untilState(request, copy!.id, ["failed"])
+  await fakeFor(request, handle, { publish: "ok" })
   await page.goto("/history")
   await search(page).fill(marker)
-  await expect(rows(page)).toHaveCount(3)
+  await expect(rows(page)).toHaveCount(1)
   const failed = rows(page).and(page.locator("[data-state=failed]"))
 
   const labels = async () => {
@@ -220,15 +226,16 @@ test("Retry goes once the account has a newer copy, so a second click cannot pub
     return found
   }
 
-  // The fake refuses with a 400, a content refusal: the edit leads and Retry follows it.
   expect(await labels()).toEqual(["Open", "Edit post", "Retry", "Duplicate", "Delete"])
   await failed.getByRole("button", { name: /^Actions for/ }).click()
   await failed.getByRole("menuitem", { name: "Retry" }).click()
-  // The new copy went out: it is a fourth row, and the failed one has nothing left to retry.
-  await expect(rows(page)).toHaveCount(4)
-  await expect(rows(page).and(page.locator("[data-state=published]"))).toHaveCount(2)
-  expect(await labels()).toEqual(["Open", "Duplicate", "Delete"])
-  await expect(failed.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
+  await untilState(request, copy!.id, ["cancelled"])
+
+  const cancelled = rows(page).and(page.locator("[data-state=cancelled]"))
+  await expect(cancelled).toHaveCount(1)
+  await expect(cancelled).toContainText("rejected this post")
+  await cancelled.getByRole("button", { name: /^Actions for/ }).click()
+  await expect(cancelled.getByRole("menuitem")).toHaveText(["Open", "Duplicate", "Delete"])
 })
 
 test("a search that has only the first page to read says so, and offers the rest", async ({ page, request }) => {

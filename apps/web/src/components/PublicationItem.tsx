@@ -193,7 +193,7 @@ interface Selection {
  * the post (the link's ::after covers it); the checkbox and the actions sit above that cover. A published copy shows a small check instead of
  * a badge, since the row's summary already says how many went out.
  */
-const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf: (p: Publication) => AccountChannel; superseded: (copy: Publication) => boolean; quiet: ReadonlySet<string>; selection?: Selection }) => {
+const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf: (p: Publication) => AccountChannel; quiet: ReadonlySet<string>; selection?: Selection }) => {
   const p = () => props.publication
   const action = useAction()
   const { busy, error } = action
@@ -215,7 +215,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
   }
 
   const actions = (class_?: string) => (
-    <PostActions copies={[p()]} dueAt={p().dueAt} inline persist={p().state === "failed"} quiet={props.quiet.has(p().id)} extra={deleteAction()} only={single() ? undefined : "copy"} superseded={props.superseded} class={class_} />
+    <PostActions copies={[p()]} dueAt={p().dueAt} inline persist={p().state === "failed"} quiet={props.quiet.has(p().id)} extra={deleteAction()} only={single() ? undefined : "copy"} class={class_} />
   )
 
   const checkbox = (class_: string) => (
@@ -270,7 +270,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
     <Show
       when={single()}
       fallback={
-        <li class="border-t border-rule px-1.5 py-1.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+        <li class="border-t border-rule px-1.5 py-1.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle} data-retry-copy={p().id} style={{ "view-transition-name": `retry-history-${p().id}` }}>
           <div class="t-task relative -mx-1.5 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center rounded-field px-1.5 hover:bg-accent/50">
             {checkbox("col-start-1 row-start-1 mr-2")}
             <a
@@ -300,7 +300,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
         </li>
       }
     >
-      <div class="rounded-field" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+      <div class="rounded-field" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle} data-retry-copy={p().id}>
         <PostEntry
           text={props.group.text}
           parts={props.group.parts}
@@ -331,11 +331,11 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
 }
 
 /** Copies of one post that failed for the same reason, two or more, keyed by the reason. Any other copy keeps its own line. */
-const sharedFailures = (copies: ReadonlyArray<Publication>, superseded: (copy: Publication) => boolean): ReadonlyArray<ReadonlyArray<Publication>> => {
+const sharedFailures = (copies: ReadonlyArray<Publication>): ReadonlyArray<ReadonlyArray<Publication>> => {
   const byReason = new Map<string, Array<Publication>>()
 
   for (const c of copies) {
-    if (c.state !== "failed" || !c.errorMessage || superseded(c)) continue
+    if (c.state !== "failed" || !c.errorMessage) continue
     byReason.set(c.errorMessage, [...(byReason.get(c.errorMessage) ?? []), c])
   }
 
@@ -382,7 +382,7 @@ const isSettled = (copies: ReadonlyArray<Publication>) => copies.length > 1 && c
  * A post's copies that went out together. One copy is one row. Several are a row for the post (its words and time once, its accounts, what
  * they came to) and a line per account under it, folded away behind a chevron when all of them succeeded.
  */
-export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication) => AccountChannel; superseded: (copy: Publication) => boolean; quiet: ReadonlySet<string>; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => {
+export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication) => AccountChannel; quiet: ReadonlySet<string>; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => {
   const accountOf = props.accountOf
   const [open, setOpen] = createSignal(false)
   const copies = () => props.group.copies
@@ -392,7 +392,7 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
   // The toggle draws the accounts when the lines can fold; otherwise the row's own stack does.
   const folds = () => settled() && props.selection === undefined
 
-  const failureGroups = createMemo(() => sharedFailures(copies(), props.superseded))
+  const failureGroups = createMemo(() => sharedFailures(copies()))
   const grouped = createMemo(() => new Set(failureGroups().flat().map(byId)))
 
   // A mixed result opens on what needs a look; two or more copies that went out cleanly wait behind one control.
@@ -405,7 +405,7 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
   const quietIds = createMemo(() => new Set(quiet().map(byId)))
 
   const item = (p: () => Publication) => (
-    <CopyItem publication={p()} group={props.group} accountOf={accountOf} superseded={props.superseded} quiet={props.quiet} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />
+    <CopyItem publication={p()} group={props.group} accountOf={accountOf} quiet={props.quiet} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />
   )
 
   return (

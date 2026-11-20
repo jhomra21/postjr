@@ -1,8 +1,8 @@
 import type { Publication } from "@postjr/domain/api"
 import { useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { api, getUpcoming, HISTORY_STATES, usePublicationPages } from "../api.ts"
-import { groupCopies, supersededIn } from "../copies.ts"
+import { api, HISTORY_STATES, usePublicationPages } from "../api.ts"
+import { groupCopies } from "../copies.ts"
 import { BatchAction, createSelection, isLive } from "../components/DeletePost.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
@@ -81,9 +81,6 @@ const HistoryPage = () => {
     return [...accounts.values()].toSorted((a, b) => b.n - a.n)
   })
 
-  // Copies still on their way are not in this list, and a retry is one of them until it ends.
-  const upcoming = createMemo(() => getUpcoming())
-  const superseded = createMemo(() => supersededIn([...all(), ...upcoming()]))
   usePageKeys(rowKeys)
 
   const removeSelected = async () => {
@@ -212,7 +209,7 @@ const HistoryPage = () => {
         <Show when={items().length > 0} fallback={<p class="t-body text-muted-foreground">{all().length === 0 ? "Nothing here yet." : partial() ? "No match yet." : "Nothing matches."}</p>}>
           <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class="card-surface px-2.5">
             <ul>
-              <For each={blocks()} keyed={(g) => g.key}>{(group) => <PostBlock group={group()} accountOf={accountOf} superseded={superseded()} quiet={quiet()} selection={selecting() ? selection : undefined} />}</For>
+              <For each={blocks()} keyed={(g) => g.key}>{(group) => <PostBlock group={group()} accountOf={accountOf} quiet={quiet()} selection={selecting() ? selection : undefined} />}</For>
             </ul>
           </div>
         </Show>

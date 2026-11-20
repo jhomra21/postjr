@@ -60,11 +60,10 @@ test("a failed copy needs attention, and an account that needs reconnecting gets
   await page.screenshot({ path: test.info().outputPath("agenda-reconnect.png"), fullPage: true })
 })
 
-test("a successful retry leaves attention, stays in History, and whole-post Delete cancels failures", async ({ page, request }) => {
+test("Retry cancels the replaced failure, removes it from attention, and keeps its reason in History", async ({ page, request }) => {
   // Failure modes guarded against:
-  // - a failed copy remains in Needs attention or the sidebar count after a later retry publishes
-  // - the failed copy disappears from History along with the attention entry
-  // - Retry remains available for a superseded failure
+  // - a failed copy remains in Needs attention or the Calendar after Retry
+  // - the failed copy disappears from History or loses its reason when cancelled
   // - the single-copy menu describes deletion of that copy only, or fails to cancel it when deleting the whole post
   const handle = unique("retry-delete")
   const body = `Retry then delete ${handle}`
@@ -85,16 +84,20 @@ test("a successful retry leaves attention, stays in History, and whole-post Dele
   const attentionCopies = await json(await request.get("/v1/publications?state=failed&limit=200"), Schema.Array(Publication))
   expect(attentionCopies.some((copy) => copy.postId === post.id)).toBe(false)
   const historyCopies = await json(await request.get("/v1/publications?state=published,failed,cancelled&limit=200"), Schema.Array(Publication))
-  expect(historyCopies.some((copy) => copy.id === failed.id && copy.state === "failed")).toBe(true)
+  expect(historyCopies.some((copy) => copy.id === failed.id && copy.state === "cancelled")).toBe(true)
+  expect((await publication(request, failed.id)).errorMessage).toBeTruthy()
 
   await page.goto("/agenda")
   await expect(page.getByRole("region", { name: /Needs attention/ })).toHaveCount(0)
   await expect(page.locator('a[href="/agenda"] [aria-label$="needs attention"]')).toHaveCount(0)
+  await page.goto("/calendar")
+  await expect(page.locator(`[data-testid=calendar-post][data-post="${post.id}"][data-state=failed]`)).toHaveCount(0)
 
   await page.goto("/history")
-  const failedHistory = page.locator('[data-testid="publication"][data-state="failed"]').filter({ hasText: body })
-  await expect(failedHistory).toBeVisible()
-  await failedHistory.getByRole("button", { name: /^Actions for/ }).click()
+  const cancelledHistory = page.locator('[data-testid="publication"][data-state="cancelled"]').filter({ hasText: handle })
+  await expect(cancelledHistory).toBeVisible()
+  await expect(cancelledHistory).toContainText("rejected this post")
+  await cancelledHistory.getByRole("button", { name: /^Actions for/ }).click()
   await expect(page.getByRole("menuitem", { name: "Retry", exact: true })).toHaveCount(0)
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click()
   const dialog = page.getByRole("alertdialog", { name: "Delete this post?" })
@@ -103,7 +106,6 @@ test("a successful retry leaves attention, stays in History, and whole-post Dele
   await expect(dialog).not.toContainText("It is deleted from PostJr.")
   await dialog.getByRole("button", { name: "Delete from social media" }).click()
   await expect.poll(async () => (await publication(request, failed.id)).state).toBe("cancelled")
-  expect((await publication(request, failed.id)).state).toBe("cancelled")
   await page.goto("/agenda")
   await expect(page.getByRole("region", { name: /Needs attention/ })).toHaveCount(0)
 })

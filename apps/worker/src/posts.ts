@@ -444,7 +444,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
     const plan = content.schedule
       ? yield* planPublications({ workspaceId, postId: id, revision: 1, content, media,
           targets: yield* loadTargets(workspaceId, [...new Set(content.schedule.channelIds)]), dueAt, token })
-      : { ids: [], statements: [] }
+      : { ids: [], statements: [], replacedFailures: [] }
 
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
@@ -458,6 +458,8 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
     const saved = yield* first<PostRow>("SELECT * FROM post WHERE id = ?1", id)
 
     if (saved?.workspace_id !== workspaceId || saved.mutation_key !== key) return yield* conflict()
+
+    yield* announce(plan.replacedFailures)
 
     if (content.schedule) yield* emitScheduled(workspaceId, id, plan.ids, token)
 
@@ -754,15 +756,24 @@ const planPublications = (o: {
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
     const now = Date.now()
     const ids: Array<string> = []
+    const replacedFailures: Array<string> = []
     const statements: Array<D1PreparedStatement> = []
 
     for (const target of o.targets) {
       const snapshot = snapshotOf(target)
       const resume = yield* sentBefore(o.postId, target.id, snapshot)
+
+      const failures = yield* all<{ id: string }>(
+        "SELECT id FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state = 'failed'",
+        o.postId, target.id,
+      )
+
+      replacedFailures.push(...failures.map((failure) => failure.id))
+
       const id = ulid()
       ids.push(id)
       statements.push(
-        stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?3 WHERE post_id = ?1 AND channel_id = ?2 AND state = 'scheduled'
+        stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?3 WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('scheduled', 'failed')
               AND (?4 IS NULL OR EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?4))`,
           o.postId, target.id, now, o.token ?? null),
         stmt(
@@ -788,7 +799,7 @@ const planPublications = (o: {
       }
     }
 
-    return { ids, statements }
+    return { ids, statements, replacedFailures }
   })
 
 const busy = (pubs: ReadonlyArray<Publication>, channelIds?: ReadonlySet<string>) =>
@@ -813,7 +824,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     // Validation took time: a save, schedule or cancel may have committed since the read. The copies are
     // planned for the post as read, so they must be no-ops unless this batch's update still wins its token.
     const token = ulid()
-    const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due, token })
+    const { ids, statements, replacedFailures } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due, token })
     yield* armBefore(workspaceId, due)
 
     const [won] = yield* batch([
@@ -828,6 +839,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     ])
 
     if (won === 0) return yield* conflict()
+    yield* announce(replacedFailures)
     yield* emitScheduled(workspaceId, postId, ids, token)
 
     if (due <= now) yield* claim(now, ids)
@@ -910,6 +922,8 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const saved = yield* postRow(workspaceId, postId)
 
     if (saved.mutation_key !== key) return yield* conflict()
+
+    yield* announce(plans.flatMap((plan) => plan.replacedFailures))
 
     if (content.schedule) yield* emitScheduled(workspaceId, postId, plans.flatMap((p) => p.ids), token)
 

@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js"
 import { useNavigate } from "@solidjs/router"
 import { useNarrow } from "../viewport.ts"
+import { withViewTransition } from "../motion.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
@@ -15,12 +16,7 @@ const item = "flex h-11 w-full items-center rounded-lg px-2.5 text-left t-body h
  * button that opens them as a menu so the page title keeps its row. `at` is the
  * calendar day carried over between them; `onToday` adds a Today entry. The Agenda is its own page in the sidebar, not a view.
  */
-/** Runs a view change as a view transition, so the grid morphs instead of swapping; instantly where motion is reduced or unsupported. */
-export const withViewTransition = (swap: () => void) => {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !document.startViewTransition) return swap()
-
-  document.startViewTransition(swap)
-}
+export { withViewTransition } from "../motion.ts"
 
 export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => void }) => {
   const narrow = useNarrow()
@@ -28,7 +24,7 @@ export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => 
 
   const changeView = (event: MouseEvent, href: string) => {
     event.preventDefault()
-    withViewTransition(() => navigate(href))
+    void withViewTransition(() => navigate(href))
   }
 
   const links = (): ReadonlyArray<readonly [View, string, string]> => [

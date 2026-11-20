@@ -146,9 +146,9 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **When a network refuses the content, the fix leads ("Fix image", "Fix video", "Edit post") and Retry comes second or goes in the menu. The reason is shown in full. Identical failures do not each get a solid primary button.**
   Why: sending the same image again fails the same way; several solid buttons leave the eye nowhere to land.
   <!-- 2026-11-12: rounds 8 to 11 -->
-- **A failed copy with a later, non-cancelled copy for the same post and account is history, not attention: it offers no Retry and does not count in Needs attention.**
+- **Retry cancels the failed copy it replaces, keeps its reason, and shows it as Cancelled in History. When the failed row leaves Needs attention or the Calendar, it leaves with a short fade, never a snap.**
   Why: a retry creates a new copy; once it exists, the earlier failure is no longer an action for the owner.
-  <!-- 2026-11-20: owner: "we can't remove these failed posts, delete does nothing" (a retried TikTok failure stayed, and Delete marked the retry that worked) -->
+  <!-- 2026-11-20: owner: "When we retry a failed post ... remove on retry, but keep the flow visually smooth. Not a snap or flash." -->
 - **A client's review decision is one form: name, a comment (required for Request changes, optional for Approve), then the two buttons. The comment thread sits above it.**
   Why: a decision form and a separate comment box left reviewers unsure whether "Request changes" sent their comment.
   <!-- 2026-11-12: owner decision after round 12 reviews (Opus run 2) -->

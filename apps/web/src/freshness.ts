@@ -77,5 +77,5 @@ export const refresh = (keys?: ReadonlyArray<string>) => {
 
   for (const key of entries.keys()) if (!dropped || dropped.some((prefix) => key.startsWith(prefix))) entries.delete(key)
 
-  revalidate(keys && [...keys])
+  return revalidate(keys && [...keys])
 }

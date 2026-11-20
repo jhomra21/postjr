@@ -16,9 +16,18 @@
  * - a page key fires while a field, dialog, menu or the command palette has the keyboard, or with Ctrl/Cmd/Alt held
  */
 import { Post } from "../../packages/domain/src/api.ts"
+import { mkdirSync } from "node:fs"
 import { connectFake, createPost, designShot, expect, fake, fakeFor, fakePosts, json, keysFree, later, workspaceState, publication, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Locator, Page } from "../support.ts"
 import { HOUR, dateKey, dayStart, local } from "../dates.ts"
+
+declare global {
+  interface Window {
+    __retryTransitionCalls?: number
+    __retryProbe?: { emptyFrames: number }
+    __retryObserver?: MutationObserver
+  }
+}
 
 const block = (page: Page, postId: string) => page.locator(`[data-testid=calendar-post][data-post="${postId}"]`)
 const day = (page: Page, ms: number) => page.locator(`[data-testid=calendar-day][data-date="${dateKey(ms)}"]`)
@@ -32,7 +41,17 @@ const scheduleRequest = (page: Page, postId: string) => page.waitForRequest((r) 
 const onlyAccounts = async (page: Page, ...handles: Array<string>) => {
   await page.getByRole("button", { name: /^Filter/ }).click()
 
-  for (const handle of handles) await page.getByRole("checkbox", { name: handle }).check()
+  const checkboxes = page.getByRole("checkbox")
+
+  for (let index = 0; index < await checkboxes.count(); index++) {
+    const checkbox = checkboxes.nth(index)
+    const label = await checkbox.locator("xpath=..").innerText()
+    const selected = handles.some((handle) => label.includes(handle))
+
+    if (selected) await checkbox.check()
+    else await checkbox.uncheck()
+  }
+
   await page.keyboard.press("Escape")
 }
 
@@ -58,7 +77,18 @@ const expectRetry = (body: { channelIds: Array<string>; dueAt?: number | null; a
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
-test("Retry plans a new copy now for that account only and keeps the failed one, from the Agenda and from a Calendar block", async ({ page, request }) => {
+test("Retry plans a new copy now, cancels the replaced failure, and transitions smoothly from the Agenda and Calendar", async ({ page, request }) => {
+  await page.addInitScript(() => {
+    const original = document.startViewTransition?.bind(document)
+
+    if (original) {
+      document.startViewTransition = (callback) => {
+        window.__retryTransitionCalls = (window.__retryTransitionCalls ?? 0) + 1
+
+        return original(callback)
+      }
+    }
+  })
   const [a, b] = [unique("retry-a"), unique("retry-b")]
   const [chA, chB] = await Promise.all([connectFake(request, a), connectFake(request, b)])
   await fakeFor(request, a, { publish: "reject" })
@@ -66,10 +96,12 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   const { publications } = await schedule(request, post.id, [chA.id, chB.id])
   const failedId = publications.find((p) => p.channelId === chA.id)!.id
   await untilState(request, failedId, ["failed"])
+  const failureReason = (await publication(request, failedId)).errorMessage
   await untilState(request, publications.find((p) => p.channelId === chB.id)!.id, ["published"])
   await fakeFor(request, a, { publish: "ok" })
 
   await page.goto("/agenda")
+  await page.setViewportSize({ width: 1440, height: 1000 })
   const row = page.getByRole("region", { name: /Needs attention/ }).locator(`[data-testid=publication][data-handle="${a}"]`)
   await expect(row).toHaveAttribute("data-state", "failed")
   // A failure's fix is always shown, not held back until hover; the keyboard reaches the same button. A refused post's Retry waits in the row's menu.
@@ -81,14 +113,49 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   await row.getByRole("link", { name: /^Fix |^Edit post/ }).focus()
   await expect(actions).toHaveCSS("opacity", "1")
   await designShot(page, "phase-5", "agenda-row-actions.png")
+  const retryDir = `${process.env.TEMP ?? "C:\\Temp"}\\retry-flow`
+  mkdirSync(retryDir, { recursive: true })
+  await page.screenshot({ path: `${retryDir}\\agenda-before.png`, fullPage: true })
+  await page.evaluate((postId) => {
+    window.__retryProbe = { emptyFrames: 0 }
+    window.__retryObserver = new MutationObserver(() => {
+      const oldRow = document.querySelector(`[data-testid=publication][data-state=failed][data-retry-post="${postId}"]`)
+      const newRow = document.querySelector(`[data-testid=agenda-row][data-retry-post="${postId}"]`)
+
+      if (!oldRow && !newRow && window.__retryProbe) window.__retryProbe.emptyFrames += 1
+    })
+
+    window.__retryObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] })
+  }, post.id)
 
   const sent = scheduleRequest(page, post.id)
   await row.getByRole("button", { name: /^Actions for/ }).click()
   await page.getByRole("menuitem", { name: "Retry" }).click()
   // Only the failed account, and no time: the API plans the new copy for now.
   expectRetry((await sent).postDataJSON(), [chA.id])
-  await expect.poll(async () => (await copiesOf(request, post.id)).map((c) => `${c.channelId === chA.id ? "a" : "b"}:${c.state}`).sort(), { timeout: 20_000 }).toEqual(["a:failed", "a:published", "b:published"])
-  expect((await publication(request, failedId)).state).toBe("failed")
+  await expect.poll(async () => (await copiesOf(request, post.id)).map((c) => `${c.channelId === chA.id ? "a" : "b"}:${c.state}`).sort(), { timeout: 20_000 }).toEqual(["a:cancelled", "a:published", "b:published"])
+  expect((await publication(request, failedId)).state).toBe("cancelled")
+  expect((await publication(request, failedId)).errorMessage).toBe(failureReason)
+  const reducedMotion = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)
+
+  if (!reducedMotion) {
+    expect(await page.evaluate(() => window.__retryTransitionCalls ?? 0)).toBeGreaterThan(0)
+  }
+
+  await expect.poll(() => page.evaluate(() => window.__retryProbe?.emptyFrames ?? 0)).toBe(0)
+  await page.evaluate(() => window.__retryObserver?.disconnect())
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await page.evaluate(async () => {
+    await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined)))
+  })
+  await page.screenshot({ path: `${retryDir}\\agenda-after.png`, fullPage: true })
+  await expect(page.getByRole("region", { name: /Needs attention/ }).locator(`[data-testid=publication][data-handle="${a}"]`)).toHaveCount(0)
+  await page.goto("/calendar")
+  await onlyAccounts(page, a, b)
+  await expect(page.locator(`[data-testid=calendar-post][data-post="${post.id}"][data-state=failed]`)).toHaveCount(0)
+  await page.goto("/history")
+  await expect(page.locator(`[data-testid=publication][data-state=cancelled][data-handle="${a}"]`)).toBeVisible()
   expect(await fakePosts(request, a)).toHaveLength(1)
   expect(await fakePosts(request, b)).toHaveLength(1)
 
@@ -108,8 +175,11 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   const calendarSent = scheduleRequest(page, second.postId)
   await menu.getByRole("menuitem", { name: "Retry" }).click()
   expectRetry((await calendarSent).postDataJSON(), [chC.id])
-  await expect.poll(async () => (await copiesOf(request, second.postId)).map((c) => c.state).sort(), { timeout: 20_000 }).toEqual(["failed", "published"])
-  expect((await publication(request, second.copyId)).state).toBe("failed")
+  await expect.poll(async () => (await copiesOf(request, second.postId)).map((c) => c.state).sort(), { timeout: 20_000 }).toEqual(["cancelled", "published"])
+  expect((await publication(request, second.copyId)).state).toBe("cancelled")
+  await page.goto("/calendar")
+  await onlyAccounts(page, c)
+  await expect(page.locator(`[data-testid=calendar-post][data-post="${second.postId}"][data-state=failed]`)).toHaveCount(0)
 })
 
 test("a block's menu opens from the keyboard, Move to moves only that block's copies and refuses a past time, Cancel cancels the post", async ({ page, request }) => {

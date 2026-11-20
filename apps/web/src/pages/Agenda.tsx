@@ -14,7 +14,7 @@ import { SelectToggle } from "../components/SelectToggle.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
-import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
+import { type CopyGroup, groupCopies } from "../copies.ts"
 import { addDays, channelName, dayKey, dayLabel, draftLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, isInFlight, NETWORK_LABELS, partsStatus, sentAsDraft, type ShownState, shownState, stageLabel, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
@@ -177,7 +177,15 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
   const chip = (p: Publication) => <Chip publication={p} account={props.accountOf(p)} channel={channelOf(p)} status={status()} list={multi()} />
 
   return (
-    <div class="border-t border-rule py-2" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
+    <div
+      class="border-t border-rule py-2"
+      data-row
+      tabindex="-1"
+      data-testid="agenda-row"
+      data-post={props.row.postId}
+      data-retry-post={props.row.postId}
+      style={copies().length === 1 ? { "view-transition-name": `retry-agenda-${props.row.postId}-${copies()[0]!.channelId}`, "view-transition-class": "retry-row" } : undefined}
+    >
       <PostEntry
         lead={<span class="t-task text-muted-foreground @min-[36rem]:inline-block @min-[36rem]:w-[44px]" data-essential>{formatTime(props.row.dueAt)}</span>}
         text={props.row.text}
@@ -222,12 +230,12 @@ const AttentionMeta = (props: { publication: Publication; account: AccountChanne
 )
 
 /** `reason` is false for a copy whose failure the group's line above it already says; `quiet` for one whose group already has its solid button. */
-const Attention = (props: { publication: Publication; account: AccountChannel; channel?: Channel; superseded: (copy: Publication) => boolean; reason?: boolean; quiet?: boolean }) => {
+const Attention = (props: { publication: Publication; account: AccountChannel; channel?: Channel; reason?: boolean; quiet?: boolean }) => {
   const p = () => props.publication
-  const hasInlineAction = () => (p().state === "failed" && !props.superseded(p())) || props.channel?.status === "needs_reconnect"
+  const hasInlineAction = () => p().state === "failed" || props.channel?.status === "needs_reconnect"
 
   return (
-    <div class="border-t border-rust-line py-2 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+    <div class="border-t border-rust-line py-2 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle} data-retry-post={p().postId} data-retry-copy={p().id} style={{ "view-transition-name": `retry-agenda-${p().postId}-${p().channelId}`, "view-transition-class": "retry-row" }}>
       <PostEntry
         text={p().text}
         parts={p().partCount}
@@ -245,7 +253,6 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
             persist
             quiet={props.quiet}
             class="mt-1.5 max-sm:justify-start"
-            superseded={props.superseded}
             extra={reconnectOf(props.channel)}
           />
         </Show>
@@ -276,7 +283,6 @@ const AttentionGroup = (props: {
   narrow: boolean
   channels: ReadonlyMap<string, Channel>
   accountOf: (p: Publication) => AccountChannel
-  superseded: (copy: Publication) => boolean
   quiet: ReadonlySet<string>
 }) => {
   const [open, setOpen] = createSignal(false)
@@ -292,7 +298,7 @@ const AttentionGroup = (props: {
         </div>
       </Show>
       <For each={shown()} keyed={byId}>
-        {(p) => <Attention publication={p()} account={props.accountOf(p())} channel={props.channels.get(p().channelId)} superseded={props.superseded} reason={props.items.length === 1} quiet={props.quiet.has(p().id)} />}
+        {(p) => <Attention publication={p()} account={props.accountOf(p())} channel={props.channels.get(p().channelId)} reason={props.items.length === 1} quiet={props.quiet.has(p().id)} />}
       </For>
       <Show when={props.narrow && props.items.length > 1}>
         <button type="button" class={buttonVariants({ variant: "link", class: "t-control min-h-11 w-full justify-start border-t border-rust-line text-left" })} aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>
@@ -421,7 +427,6 @@ const AgendaPage = () => {
 
   // The sidebar badge counts the same copies, so the page says the same number and names what it leaves to History.
   const needing = useAttentionCount()
-  const superseded = createMemo(() => supersededIn([...upcoming(), ...recent(), ...failed(), ...review()]))
   const rows = createMemo(() => toRows([...upcoming(), ...justPublished()]))
   const horizon = () => addDays(startOfDay(now().getTime()), 14).getTime()
   const soon = () => rows().filter((r) => r.dueAt < horizon())
@@ -480,7 +485,7 @@ const AgendaPage = () => {
                   <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
                   <div id="attention-list">
                     <For each={attentionGroups()} keyed={(g) => g.key}>
-                      {(group) => <AttentionGroup items={group().items} reason={group().key} narrow={narrow()} channels={channels()} accountOf={accountOf} superseded={superseded()} quiet={quiet()} />}
+                      {(group) => <AttentionGroup items={group().items} reason={group().key} narrow={narrow()} channels={channels()} accountOf={accountOf} quiet={quiet()} />}
                     </For>
                   </div>
                   <Show when={needing() > attention().length}>
