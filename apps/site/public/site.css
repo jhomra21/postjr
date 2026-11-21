@@ -92,25 +92,23 @@ main:not(.doc) > .faq,
   white-space: nowrap;
 }
 /*
- * From a tablet up the home page's opening is centred over the full-width demo, so the headline, networks, start
- * button, view tabs and the coming-soon row share the demo's axis instead of leaving the right side empty.
+ * The home page's opening is centred over the full-width demo at every width, so the headline, networks, start
+ * button, view tabs and the coming-soon row share the demo's axis.
  */
-@media (width >= 48rem) {
-  .hero,
-  .reach {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-  }
-  .hero .network-list,
-  .reach .networks,
-  .reach .network-list {
-    justify-content: center;
-  }
-  .see .tabs {
-    margin-inline: auto;
-  }
+.hero,
+.reach {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.hero .network-list,
+.reach .networks,
+.reach .network-list {
+  justify-content: center;
+}
+.see .tabs {
+  margin-inline: auto;
 }
 /* A phone keeps Pricing beside Sign in at the right. */
 .bar-nav {
@@ -1057,9 +1055,6 @@ h1 {
   .hero .button {
     width: 100%;
     justify-content: center;
-  }
-  .hero > .price {
-    text-align: center;
   }
   .see {
     margin-bottom: 28px;
