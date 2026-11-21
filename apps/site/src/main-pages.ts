@@ -42,7 +42,9 @@ const homeBody = () => {
   return `<section class="hero">
         <h1>Schedule your social posts yourself, or let your AI agent do it</h1>
         <div class="wave" aria-hidden="true"></div>
-        <p class="lede">Put your posts on a calendar and PostJr publishes them on time, everywhere you post. Or just ask your AI agent to handle it.</p>
+        <ul class="network-list hero-networks" aria-label="Publishes to">
+          ${live.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("\n          ")}
+        </ul>
         <div class="actions">
           <a class="button" href="${APP}/">Start for $0</a>
         </div>
@@ -79,9 +81,6 @@ const homeBody = () => {
 
       <section class="reach reveal" aria-label="Networks and agents">
         <div class="networks">
-          <ul class="network-list" aria-label="Publishes to">
-            ${live.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("\n            ")}
-          </ul>
           <ul class="network-list soon" aria-label="Coming soon">
             ${soon.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("\n            ")}
             <li class="soon-tag">Coming soon</li>

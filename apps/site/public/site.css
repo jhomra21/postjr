@@ -264,8 +264,13 @@ h1 {
 .hero > .wave {
   animation-delay: 60ms;
 }
-.hero > .lede {
+.hero > .lede,
+.hero > .hero-networks {
   animation-delay: 110ms;
+}
+.hero-networks {
+  max-width: 40rem;
+  margin-top: 24px;
 }
 .hero > .actions {
   animation-delay: 150ms;
