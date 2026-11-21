@@ -548,7 +548,8 @@ h1 {
 }
 .prompts li {
   padding: 10px 14px;
-  border-left: 3px solid var(--primary);
+  border: 1px solid var(--border);
+  border-radius: 10px;
   background: var(--card);
 }
 
@@ -642,8 +643,11 @@ h1 {
   padding: 0;
   list-style: none;
 }
+/* Every crumb is a 32px row with its text centred, so the links and the current page share a baseline. */
 .doc .crumbs li {
   display: inline-flex;
+  align-items: center;
+  min-height: 32px;
   margin: 0;
   color: var(--muted-foreground);
 }
@@ -656,12 +660,21 @@ h1 {
   align-items: center;
   min-height: 32px;
 }
+/*
+ * A table wider than its column scrolls sideways inside its frame. A shadow at the edge where more of it is hidden
+ * says so: the card-coloured covers scroll with the table and hide each shadow once that edge is reached.
+ */
 .table-wrap {
   margin: 16px 0;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--card);
+  background:
+    linear-gradient(to right, var(--card) 40%, transparent) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--card) 40%, transparent) right / 32px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(31 42 55 / 0.18), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(31 42 55 / 0.18), transparent) right / 12px 100% no-repeat scroll,
+    var(--card);
 }
 .doc table {
   width: 100%;
@@ -692,8 +705,8 @@ h1 {
   max-width: 44rem;
   margin: 24px 0 0;
   padding: 12px 16px;
-  border-left: 3px solid var(--primary);
-  border-radius: 0 8px 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   background: var(--card);
 }
 .chips {
@@ -861,8 +874,8 @@ h1 {
   max-width: 44rem;
   margin: 24px 0;
   padding: 12px 18px;
-  border-left: 3px solid var(--primary);
-  border-radius: 0 8px 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   background: var(--card);
 }
 .pull p {
@@ -952,6 +965,12 @@ h1 {
   color: var(--foreground);
   font: 400 16px/24px var(--sans);
   resize: vertical;
+}
+/* A one-line field (a server address) is a control, not an editor: the button's height. */
+input.count-input {
+  min-height: 48px;
+  padding-block: 11px;
+  resize: none;
 }
 .count-total {
   margin: 8px 0 0;

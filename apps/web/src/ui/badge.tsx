@@ -20,8 +20,8 @@ const VARIANTS = {
   review: { tint: "bg-accent text-accent-foreground ring-1 ring-muted-foreground/40 ring-inset", dot: "bg-transparent ring-[1.5px] ring-muted-foreground ring-inset" },
 }
 
-/** The states that are told by the dot alone inside a card under 170px wide: Scheduled and Published. Every other state keeps its word. */
-const DOT_ONLY: ReadonlyArray<BadgeVariant> = ["sea", "moss"]
+/** The states that are told by their mark alone inside a card under 170px wide: Scheduled, Published and Publishing (a spinner on the one solid pill). Every other state keeps its word. */
+const DOT_ONLY: ReadonlyArray<BadgeVariant> = ["sea", "moss", "default"]
 
 export type BadgeVariant = keyof typeof VARIANTS
 
@@ -55,7 +55,7 @@ const StateDot = (props: { readonly variant: BadgeVariant; readonly small?: bool
   )
 }
 
-/** `small` is the mark for a card too tight for the full pill: the same dot and word, 20px tall. Inside a container under 170px wide Scheduled and Published keep the dot and give up the word (it stays for screen readers); Failed and the review states keep theirs. */
+/** `small` is the mark for a card too tight for the full pill: the same dot and word, 20px tall. Inside a container under 170px wide Scheduled, Published and Publishing keep their mark and give up the word (it stays for screen readers); Failed and the review states keep theirs. */
 export const Badge = (props: JSX.HTMLAttributes<HTMLSpanElement> & { readonly variant?: BadgeVariant; readonly small?: boolean }) => {
   const variant = () => props.variant ?? "default"
 

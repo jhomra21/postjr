@@ -746,7 +746,7 @@ const CalendarPage = () => {
           // The outline marks the card a press would pick up; only where a pointer hovers, and not while a drag is on.
           "outline outline-1 outline-transparent outline-offset-0 transition-[opacity,outline-color] duration-120 ease-(--ease-out) rounded-field",
           { "[@media(hover:hover)]:hover:outline-primary/45": dragging() === null },
-          props.kind === "week" ? "@container flex flex-col gap-0.5 px-1 py-1" : "@container grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 px-1.5 py-1",
+          props.kind === "week" ? "@container flex flex-col gap-0.5 px-1 py-1" : "@container grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 px-1.5 py-[3px]",
           fill(props.block),
           "select-none",
           { "cursor-grab active:cursor-grabbing": props.block.drag !== null, "opacity-60": props.block.drag === "move" && moves().has(moveKey(props.block)), "opacity-40": dragging() === props.block.key },
@@ -775,14 +775,14 @@ const CalendarPage = () => {
               {/* The first row stays one text line tall (-my-0.5 trims the chip). Outside the phone list nothing wraps, since the block height is time-proportional. */}
               <span class={["flex min-w-0 max-w-full items-center", narrow() ? "min-h-9 gap-x-1.5 pr-9" : "-my-0.5 justify-self-end gap-x-1 overflow-hidden"]}>
                 <Show when={props.kind === "month"}>
-                  <span class="flex min-w-0 shrink-[3] items-center overflow-hidden"><AccountSet channels={accounts()} logosOnly /></span>
+                  <span class="flex shrink-0 items-center"><AccountSet channels={accounts()} logosOnly /></span>
                 </Show>
                 <PostChip copies={props.block.visible} truncate={!narrow()} small={!narrow()} />
               </span>
               {/* The title shares its row with the post's picture on a phone's card (48px). */}
               <div class={narrow() ? "col-span-2 flex items-start gap-1.5" : "contents"}>
                 <a
-                  class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 break-words after:absolute after:inset-0" : "t-meta truncate [@media(hover:none)]:pr-12"]}
+                  class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 break-words after:absolute after:inset-0" : "t-post truncate [@media(hover:none)]:pr-12"]}
                   href={`/posts/${props.block.postId}`}
                 >
                   {props.block.text}

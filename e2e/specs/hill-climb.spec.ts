@@ -546,6 +546,8 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
 
   const screens = [
     { name: "calendar-week", path: `/calendar/week?at=${WEEK}`, ready: (page: Page) => expect(page.getByTestId("calendar-post").first()).toBeVisible() },
+    { name: "calendar-month", path: `/calendar?at=${WEEK}`, ready: (page: Page) => expect(page.getByTestId("calendar-post").first()).toBeVisible() },
+    { name: "analytics", path: "/analytics", ready: (page: Page) => expect(page.getByRole("heading", { name: "Analytics", level: 1 })).toBeVisible() },
     { name: "agenda", path: "/agenda", ready: (page: Page) => expect(page.getByTestId("agenda-row").first()).toBeVisible() },
     { name: "composer", path: `/posts/${composerId}`, ready: (page: Page) => expect(page.locator("[data-composer]").getByRole("textbox", { name: "Text", exact: true })).toBeVisible() },
     { name: "history", path: "/history", ready: (page: Page) => expect(page.getByTestId("publication").first()).toBeVisible() },
