@@ -16,7 +16,7 @@
  * - the header's start button wraps off the screen at 390
  * - the header or footer loses its Playbooks link, or the home page's Playbooks block lists other than two playbooks or links to one that does not exist
  * - the extra nav item wraps the header at 390 (Playbooks is hidden on a phone, like Features)
- * - resizing the window changes the header other than by showing or hiding the page links: a part scales or jumps, only some links show (Pricing alone), or parts touch
+ * - resizing the window changes the header other than by showing or hiding parts: a part scales, parts touch, a link leaves out of order, or a link or Sign in is hidden while it would fit
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
  * - a font, site.css, site.js or a tool script loses its year-long cache, or a missing file under /fonts or /tools answers a 404 a browser keeps for a year
  */
@@ -370,30 +370,47 @@ test("the pricing page shows each plan's price and account count and fits a phon
 
 
 
+
 /** The header's visible parts, left to right: the brand, the links that show, Sign in and the start button. */
 type Part = { readonly name: string; readonly x: number; readonly w: number; readonly h: number }
 
-const LINKS = ["Features", "Pricing", "AI agents", "Playbooks"]
+/** The parts that may leave, in the order they come back as the window widens; the gap each one adds beside it. */
+const OPTIONAL = [["Sign in", 16], ["Features", 24], ["Pricing", 24], ["AI agents", 24], ["Playbooks", 24]] as const
+
+/** The header's gap between the left group and Sign in with the start button. */
+const BAR_GAP = 24
 
 /**
  * What is wrong with the header at one width: a part whose size differs from its size at the widest window (sizes are
- * fixed, never scaled), the page links shown only in part, or two parts overlapping.
+ * fixed, never scaled), a part past the header's right edge, two parts closer than 8px, a part shown while one that comes back before it is hidden, or a
+ * hidden part that would fit in the room left.
  */
-const headerFaults = (width: number, parts: ReadonlyArray<Part>, sizes: ReadonlyMap<string, Part>): Array<string> => {
+const headerFaults = (width: number, parts: ReadonlyArray<Part>, sizes: ReadonlyMap<string, Part>, edge: number): Array<string> => {
   const resized = parts.flatMap((p) => {
     const first = sizes.get(p.name)
 
     return first && (Math.abs(p.w - first.w) > 0.5 || Math.abs(p.h - first.h) > 0.5) ? [`${width}px ${p.name} is ${p.w.toFixed(1)}x${p.h.toFixed(1)}, was ${first.w.toFixed(1)}x${first.h.toFixed(1)}`] : []
   })
 
-  const links = parts.filter((p) => LINKS.includes(p.name)).length
-  const partial = links === 0 || links === LINKS.length ? [] : [`${width}px shows ${links} of the ${LINKS.length} page links`]
-  const overlaps = parts.slice(1).flatMap((p, i) => (p.x < parts[i]!.x + parts[i]!.w + 8 ? [`${width}px ${p.name} is within 8px of ${parts[i]!.name}`] : []))
+  const last = parts.at(-1)
+  const overflow = last && last.x + last.w > edge + 0.5 ? [`${width}px ${last.name} ends at ${(last.x + last.w).toFixed(1)}, past the header's edge at ${edge.toFixed(1)}`] : []
+  const touching = parts.slice(1).flatMap((p, i) => (p.x < parts[i]!.x + parts[i]!.w + 8 ? [`${width}px ${p.name} is within 8px of ${parts[i]!.name}`] : []))
 
-  return [...resized, ...partial, ...overlaps]
+  const shown = new Set(parts.map((p) => p.name))
+  const showing = OPTIONAL.map(([name]) => shown.has(name))
+  const outOfOrder = showing.some((on, i) => on && showing.slice(0, i).includes(false)) ? [`${width}px shows ${OPTIONAL.flatMap(([n], i) => (showing[i] ? [n] : [])).join(", ")} out of order`] : []
+
+  const next = OPTIONAL.find(([name]) => !shown.has(name))
+  const left = parts.filter((p) => !["Sign in", "Start for $0"].includes(p.name)).at(-1)
+  const right = parts.find((p) => ["Sign in", "Start for $0"].includes(p.name))
+  const room = left && right ? right.x - (left.x + left.w) - BAR_GAP : 0
+  const need = next ? (sizes.get(next[0])?.w ?? Infinity) + next[1] : Infinity
+  const unused = room >= need + 1 ? [`${width}px hides ${next![0]} with ${room.toFixed(1)}px free, it needs ${need.toFixed(1)}px`] : []
+
+  return [...resized, ...overflow, ...touching, ...outOfOrder, ...unused]
 }
 
-test("resizing the window changes the header only by the links that show", async ({ browser }) => {
+test("resizing the window changes the header only by the parts that show", async ({ browser }) => {
   const server = await serve()
   // SAFETY: a server listening on a port reports an AddressInfo, not a pipe path or null.
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -412,12 +429,13 @@ test("resizing the window changes the header only by the links that show", async
         }),
       )
 
+    const edge = () => page.locator(".bar").evaluate((bar) => bar.getBoundingClientRect().right)
     const sizes = new Map((await measure()).map((p) => [p.name, p]))
     const faults: Array<string> = []
 
-    for (let width = 1498; width >= 360; width -= 2) {
+    for (let width = 1498; width >= 320; width -= 2) {
       await page.setViewportSize({ width, height: 600 })
-      faults.push(...headerFaults(width, await measure(), sizes))
+      faults.push(...headerFaults(width, await measure(), sizes, await edge()))
     }
 
     expect(faults).toEqual([])

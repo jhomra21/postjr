@@ -80,50 +80,91 @@ main:not(.doc) > .faq,
   white-space: nowrap;
 }
 /*
- * The header is the brand at the left and Sign in with the start button at the right, every part one fixed size at
- * every width. The page links sit centred between them from 900px, where all four fit; below that they leave
- * together, so resizing only shows or hides the links. The links are plain text that darkens on hover; the current
- * page keeps an underline.
+ * The header: the brand, then the page links, then Sign in and the start button pinned to the right edge. Every part
+ * has one size at every width and nothing is centred, so resizing the window moves only the right-hand group with the
+ * edge. The links leave one at a time, last first, then Sign in, each at the width where it would no longer fit; the widths
+ * below are the parts' measured sizes added up (e2e/specs/site.spec.ts fails when a link is hidden with room to spare
+ * or shown without it). The links are plain text that darkens on hover; the current page keeps an underline.
  */
 .bar {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  container-type: inline-size;
+  display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 24px;
   padding-block: 20px;
+  white-space: nowrap;
 }
 .bar-nav,
 .bar-auth {
   display: flex;
   align-items: center;
-  white-space: nowrap;
 }
 .bar-nav {
-  gap: 36px;
-}
-.bar-auth {
-  grid-column: 3;
-  justify-self: end;
   gap: 24px;
 }
-@media (width < 56.25rem) {
-  .bar-nav {
-    display: none;
-  }
+.bar-auth {
+  gap: 16px;
+  margin-inline-start: auto;
 }
-.bar .nav-link {
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font: 600 24px/32px var(--display);
+  text-decoration: none;
+}
+.brand svg {
+  width: 32px;
+  height: 32px;
+}
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--muted-foreground);
   text-decoration: none;
   transition: color 150ms var(--ease-out);
 }
-.bar .nav-link:hover,
-.bar .nav-link[aria-current="page"] {
+.nav-link:hover,
+.nav-link[aria-current="page"] {
   color: var(--foreground);
 }
-.bar .nav-link[aria-current="page"] {
+.nav-link[aria-current="page"] {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 8px;
+}
+.button-small {
+  min-height: 44px;
+  padding-inline: 16px;
+}
+/* brand 116.6 + 24 + links + 24 + Sign in 52.5 + 16 + start 135.6; links 67.4, 52.2, 72.5, 78.1 with 24 between. */
+@container (width < 711px) {
+  .bar-nav > :nth-child(4) {
+    display: none;
+  }
+}
+@container (width < 609px) {
+  .bar-nav > :nth-child(3) {
+    display: none;
+  }
+}
+@container (width < 513px) {
+  .bar-nav > :nth-child(2) {
+    display: none;
+  }
+}
+@container (width < 437px) {
+  .bar-nav {
+    display: none;
+  }
+}
+/* Sign in goes last: the start button opens the same page. */
+@container (width < 345px) {
+  .bar-auth > .nav-link {
+    display: none;
+  }
 }
 /*
  * The home page's opening is centred over the full-width demo at every width, so the headline, networks, start
@@ -143,32 +184,6 @@ main:not(.doc) > .faq,
 }
 .see .tabs {
   margin-inline: auto;
-}
-.nav-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  text-underline-offset: 3px;
-}
-.nav-link[aria-current="page"] {
-  text-decoration: underline;
-}
-.button-small {
-  min-height: 44px;
-  padding-inline: 16px;
-}
-.brand {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: 10px;
-  min-height: 44px;
-  font: 600 24px/32px var(--display);
-  text-decoration: none;
-}
-.brand svg {
-  width: 32px;
-  height: 32px;
 }
 
 .hero {
