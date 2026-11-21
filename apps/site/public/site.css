@@ -84,6 +84,30 @@ main:not(.doc) > .faq,
   gap: 4px 20px;
   white-space: nowrap;
 }
+/*
+ * From a laptop up the home page's opening is two columns: the headline, networks and start button at the left, the
+ * demo at the right, so the first screen shows the product instead of a wide empty band.
+ */
+@media (width >= 64rem) {
+  .top {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 56px;
+    width: min(100% - 48px, 1200px);
+    margin: 0 auto 56px;
+    padding-block: 32px;
+  }
+  .top > .hero,
+  .top > .see {
+    width: auto;
+    margin: 0;
+    padding: 0;
+  }
+  .top h1 {
+    font-size: clamp(40px, 3.6vw, 56px);
+  }
+}
 /* A phone keeps Pricing beside Sign in at the right. */
 .bar-nav {
   margin-inline-start: auto;

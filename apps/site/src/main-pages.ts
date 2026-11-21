@@ -39,7 +39,8 @@ const homeBody = () => {
   const live = NETWORK_PAGES.filter((n) => !isComingSoon(n.id))
   const soon = NETWORK_PAGES.filter((n) => isComingSoon(n.id))
 
-  return `<section class="hero">
+  return `<div class="top">
+      <section class="hero">
         <h1>Schedule your social posts yourself, or let your AI agent do it</h1>
         <div class="wave" aria-hidden="true"></div>
         <ul class="network-list hero-networks" aria-label="Publishes to">
@@ -78,6 +79,7 @@ const homeBody = () => {
           </figure>
         </div>
       </section>
+      </div>
 
       <section class="reach reveal" aria-label="Networks and agents">
         <div class="networks">
