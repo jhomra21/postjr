@@ -77,11 +77,57 @@ main:not(.doc) > .faq,
   gap: 8px 16px;
   padding-block: 20px;
 }
-.bar-nav {
+.bar-nav,
+.bar-auth {
   display: flex;
   align-items: center;
   gap: 4px 20px;
   white-space: nowrap;
+}
+/* A phone keeps Pricing beside Sign in at the right. */
+.bar-nav {
+  margin-inline-start: auto;
+}
+/*
+ * From a laptop up the header is three parts: the brand, the pages centred on the page, and Sign in with the start
+ * button at the right. The page links are plain text that darkens on hover; the current page keeps its underline.
+ */
+@media (width >= 64rem) {
+  .bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .bar-nav {
+    margin: 0;
+    gap: 36px;
+  }
+  .bar-auth {
+    justify-self: end;
+    gap: 24px;
+  }
+  .brand {
+    gap: 10px;
+    font-size: 24px;
+    line-height: 32px;
+  }
+  .brand svg {
+    width: 32px;
+    height: 32px;
+  }
+  .bar .nav-link {
+    color: var(--muted-foreground);
+    text-decoration: none;
+    transition: color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .bar .nav-link:hover,
+  .bar .nav-link[aria-current="page"] {
+    color: var(--foreground);
+  }
+  .bar .nav-link[aria-current="page"] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 8px;
+  }
 }
 .nav-link {
   display: inline-flex;
@@ -928,7 +974,8 @@ h1 {
   .foot {
     width: min(100% - 32px, 1200px);
   }
-  .bar-nav {
+  .bar-nav,
+  .bar-auth {
     gap: 4px 12px;
   }
   .nav-wide {

@@ -27,9 +27,11 @@ const header = (page: Page) => `<header class="bar">
       </a>
       <nav class="bar-nav" aria-label="Main">
         ${NAV.map(([label, path, phone]) => `<a class="nav-link${phone ? "" : " nav-wide"}" href="${path}"${page.nav === path ? ' aria-current="page"' : ""}>${label}</a>`).join("\n        ")}
+      </nav>
+      <div class="bar-auth">
         <a class="nav-link" href="${APP}/">Sign in</a>
         <a class="button button-small" href="${APP}/">Start for $0</a>
-      </nav>
+      </div>
     </header>`
 
 const column = (heading: string, links: ReadonlyArray<readonly [string, string]>) =>
