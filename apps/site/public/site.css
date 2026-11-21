@@ -22,6 +22,13 @@
   --primary-hover: #245c85;
   --muted-foreground: #5b5f63;
   --border: #d5c7ad;
+  --muted: #e8dec8;
+  /* The app's Kumo button (apps/web/src/ui/button.tsx, btn-emphasis): a top-lit sea gradient, a darker 1px ring and a 1px highlight. */
+  --button-ring: color-mix(in oklch, var(--primary), black 10%);
+  --button-highlight: color-mix(in oklch, var(--primary), white 30%);
+  --button-top: color-mix(in oklch, var(--primary), white 15%);
+  --button-top-hover: color-mix(in oklch, var(--primary), white 22%);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --display: "Fraunces", Georgia, serif;
   --sans: "Work Sans", system-ui, sans-serif;
 }
@@ -209,15 +216,25 @@ h1 {
   align-items: center;
   min-height: 48px;
   padding-inline: 22px;
+  border: 0;
   border-radius: 10px;
-  background: var(--primary);
+  background: linear-gradient(var(--button-top), var(--primary));
+  box-shadow:
+    0 0 0 1px var(--button-ring),
+    inset 0 1px 0 0 var(--button-highlight),
+    0 1px 2px 0 rgb(0 0 0 / 0.05);
   color: #fff;
+  font: inherit;
   font-weight: 500;
   text-decoration: none;
-  transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  cursor: pointer;
+  transition: scale 100ms ease-out;
 }
 .button:hover {
-  background: var(--primary-hover);
+  background: linear-gradient(var(--button-top-hover), var(--primary));
+}
+.button:active {
+  scale: 0.97;
 }
 .quiet {
   display: inline-flex;
@@ -374,32 +391,54 @@ h1 {
 .js .reveal[data-visible] > :nth-child(n + 4) {
   animation-delay: 150ms;
 }
+/* The app's calendar view switch: a recessed sand track with a cream tile that slides under the chosen tab. */
 .tabs {
+  position: relative;
+  isolation: isolate;
   display: none;
-  gap: 4px;
+  grid-template-columns: 1fr 1fr;
   margin-bottom: 20px;
-  padding: 4px;
+  padding: 3px;
   width: fit-content;
-  border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--card);
+  background: var(--muted);
 }
 .js .tabs {
-  display: flex;
+  display: grid;
+}
+.tabs::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  border-radius: 9px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px rgb(31 42 55 / 0.1),
+    0 1px 2px rgb(31 42 55 / 0.2);
+  transition: translate 200ms var(--ease-out);
+}
+.tabs:has([role="tab"]:last-child[aria-selected="true"])::before {
+  translate: 100%;
 }
 .tabs button {
-  min-height: 44px;
-  padding-inline: 20px;
+  min-height: 40px;
+  padding-inline: 24px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: none;
-  color: var(--foreground);
-  font: 500 16px/24px var(--sans);
+  color: var(--muted-foreground);
+  font: 500 15px/22px var(--sans);
   cursor: pointer;
+  transition: color 150ms ease-out;
+}
+.tabs button:hover,
+.tabs button[aria-selected="true"] {
+  color: var(--foreground);
 }
 .tabs button[aria-selected="true"] {
-  background: var(--primary);
-  color: #fff;
+  font-weight: 600;
 }
 .panel[hidden] {
   display: none;
@@ -1046,9 +1085,14 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .button,
   .door,
+  .tabs::before,
+  .tabs button,
   .faq details::details-content,
   .faq summary::after {
     transition: none;
+  }
+  .button:active {
+    scale: 1;
   }
   /* Fewer and gentler: the parts fade in place, keeping their short delays, and nothing moves. */
   .hero > *,
