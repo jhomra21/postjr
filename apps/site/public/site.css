@@ -92,27 +92,24 @@ main:not(.doc) > .faq,
   white-space: nowrap;
 }
 /*
- * From a laptop up the home page's opening is two columns: the headline, networks and start button at the left, the
- * demo at the right, so the first screen shows the product instead of a wide empty band.
+ * From a tablet up the home page's opening is centred over the full-width demo, so the headline, networks, start
+ * button, view tabs and the coming-soon row share the demo's axis instead of leaving the right side empty.
  */
-@media (width >= 64rem) {
-  .top {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+@media (width >= 48rem) {
+  .hero,
+  .reach {
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 56px;
-    width: min(100% - 48px, 1200px);
-    margin: 0 auto 56px;
-    padding-block: 32px;
+    text-align: center;
   }
-  .top > .hero,
-  .top > .see {
-    width: auto;
-    margin: 0;
-    padding: 0;
+  .hero .network-list,
+  .reach .networks,
+  .reach .network-list {
+    justify-content: center;
   }
-  .top h1 {
-    font-size: clamp(40px, 3.6vw, 56px);
+  .see .tabs {
+    margin-inline: auto;
   }
 }
 /* A phone keeps Pricing beside Sign in at the right. */
