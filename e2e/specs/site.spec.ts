@@ -16,6 +16,7 @@
  * - the header's start button wraps off the screen at 390
  * - the header or footer loses its Playbooks link, or the home page's Playbooks block lists other than two playbooks or links to one that does not exist
  * - the extra nav item wraps the header at 390 (Playbooks is hidden on a phone, like Features)
+ * - resizing the window makes the header snap: a part jumps in size or place at a breakpoint, other than links appearing or disappearing
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
  * - a font, site.css, site.js or a tool script loses its year-long cache, or a missing file under /fonts or /tools answers a 404 a browser keeps for a year
  */
@@ -361,6 +362,65 @@ test("the pricing page shows each plan's price and account count and fits a phon
       await page.screenshot({ path: join(OUT, `pricing-${name}.png`), fullPage: true, animations: "disabled" })
       await page.close()
     }
+  } finally {
+    await close(server)
+  }
+})
+
+
+/** The header's visible parts, left to right: the brand, the links that show, the start button. */
+type Part = { readonly name: string; readonly x: number; readonly w: number; readonly h: number }
+
+/** Every part that stays at every width; the page links are the ones allowed to come and go. */
+const KEPT = new Set(["PostJr", "Sign in", "Start for $0"])
+
+const fmt = (from: number, to: number) => `${from.toFixed(1)}→${to.toFixed(1)}`
+
+/** Between two widths 2px apart, a part may move a few px and resize by about 1px; more is a snap. */
+const snapsBetween = (width: number, before: ReadonlyArray<Part>, after: ReadonlyArray<Part>): Array<string> => {
+  const sameLinks = before.map((p) => p.name).join() === after.map((p) => p.name).join()
+  const pairs = sameLinks ? after.map((p, i) => [before[i], p] as const) : after.flatMap((p) => (KEPT.has(p.name) ? [[before.find((q) => q.name === p.name), p] as const] : []))
+
+  return pairs.flatMap(([q, p]) => {
+    if (q === undefined) return [`${width}px ${p.name} appeared`]
+    const moved = sameLinks && Math.abs(p.x - q.x) > 4
+    const resized = Math.abs(p.w - q.w) > 1.5 || Math.abs(p.h - q.h) > 1.5
+
+    return moved || resized ? [`${width}px ${p.name}: x ${fmt(q.x, p.x)}, w ${fmt(q.w, p.w)}, h ${fmt(q.h, p.h)}`] : []
+  })
+}
+
+test("resizing the window changes the header only by the links that show", async ({ browser }) => {
+  const server = await serve()
+  // SAFETY: a server listening on a port reports an AddressInfo, not a pipe path or null.
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 1500, height: 600 }, reducedMotion: "reduce" })
+    await page.goto(origin)
+    await page.evaluate(() => document.fonts.ready)
+
+    const measure = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".bar .brand, .bar .nav-link, .bar .button")].flatMap((el) => {
+          const r = el.getBoundingClientRect()
+
+          return el.offsetParent === null ? [] : [{ name: el.textContent?.trim() ?? "", x: r.x, w: r.width, h: r.height }]
+        }),
+      )
+
+    const snaps: Array<string> = []
+    let previous = await measure()
+
+    for (let width = 1498; width >= 360; width -= 2) {
+      await page.setViewportSize({ width, height: 600 })
+      const parts = await measure()
+      snaps.push(...snapsBetween(width, previous, parts))
+      previous = parts
+    }
+
+    expect(snaps).toEqual([])
+    await page.close()
   } finally {
     await close(server)
   }

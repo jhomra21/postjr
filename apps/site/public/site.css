@@ -29,6 +29,8 @@
   --button-top: color-mix(in oklch, var(--primary), white 15%);
   --button-top-hover: color-mix(in oklch, var(--primary), white 22%);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* The page's side margin grows with the window, 16px on a phone to 24px from about 720px, so resizing never snaps. */
+  --gutter: clamp(16px, 2.5vw + 6px, 24px);
   --display: "Fraunces", Georgia, serif;
   --sans: "Work Sans", system-ui, sans-serif;
 }
@@ -61,7 +63,7 @@ a {
 .doc,
 main:not(.doc) > .faq,
 .foot {
-  width: min(100% - 48px, 1200px);
+  width: min(100% - 2 * var(--gutter), 1200px);
   margin-inline: auto;
 }
 .sprite {
@@ -77,19 +79,45 @@ main:not(.doc) > .faq,
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/*
+ * The header is three parts at every width: the brand, the page links centred, and Sign in with the start button at
+ * the right. Sizes and gaps scale with the window instead of switching at breakpoints, so resizing changes only which
+ * links show. The links are plain text that darkens on hover; the current page keeps an underline.
+ */
 .bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
+  gap: 12px;
   padding-block: 20px;
 }
 .bar-nav,
 .bar-auth {
   display: flex;
   align-items: center;
-  gap: 4px 20px;
   white-space: nowrap;
+}
+.bar-nav {
+  gap: clamp(12px, 4vw - 8px, 36px);
+}
+.bar-auth {
+  justify-self: end;
+  gap: clamp(12px, 2vw, 24px);
+}
+.bar .nav-link {
+  color: var(--muted-foreground);
+  font-size: clamp(15px, 0.25vw + 14px, 16px);
+  text-decoration: none;
+  transition: color 150ms var(--ease-out);
+}
+.bar .nav-link:hover,
+.bar .nav-link[aria-current="page"] {
+  color: var(--foreground);
+}
+.bar .nav-link[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 8px;
 }
 /*
  * The home page's opening is centred over the full-width demo at every width, so the headline, networks, start
@@ -110,51 +138,6 @@ main:not(.doc) > .faq,
 .see .tabs {
   margin-inline: auto;
 }
-/* A phone keeps Pricing beside Sign in at the right. */
-.bar-nav {
-  margin-inline-start: auto;
-}
-/*
- * From a laptop up the header is three parts: the brand, the pages centred on the page, and Sign in with the start
- * button at the right. The page links are plain text that darkens on hover; the current page keeps its underline.
- */
-@media (width >= 64rem) {
-  .bar {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-  }
-  .bar-nav {
-    margin: 0;
-    gap: 36px;
-  }
-  .bar-auth {
-    justify-self: end;
-    gap: 24px;
-  }
-  .brand {
-    gap: 10px;
-    font-size: 24px;
-    line-height: 32px;
-  }
-  .brand svg {
-    width: 32px;
-    height: 32px;
-  }
-  .bar .nav-link {
-    color: var(--muted-foreground);
-    text-decoration: none;
-    transition: color 150ms cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  .bar .nav-link:hover,
-  .bar .nav-link[aria-current="page"] {
-    color: var(--foreground);
-  }
-  .bar .nav-link[aria-current="page"] {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 8px;
-  }
-}
 .nav-link {
   display: inline-flex;
   align-items: center;
@@ -166,15 +149,20 @@ main:not(.doc) > .faq,
 }
 .button-small {
   min-height: 44px;
-  padding-inline: 16px;
+  padding-inline: clamp(12px, 0.6vw + 10px, 16px);
 }
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-self: start;
+  gap: 0.4em;
   min-height: 44px;
-  font: 600 20px/28px var(--display);
+  font: 600 clamp(20px, 0.6vw + 17.5px, 24px) / 1.33 var(--display);
   text-decoration: none;
+}
+.brand svg {
+  width: 1.34em;
+  height: 1.34em;
 }
 
 .hero {
@@ -535,7 +523,7 @@ h1 {
 }
 
 .about {
-  width: min(100% - 48px, 1200px);
+  width: min(100% - 2 * var(--gutter), 1200px);
   margin: 0 auto 48px;
 }
 .about li a {
@@ -1023,19 +1011,6 @@ h1 {
 }
 
 @media (width < 48rem) {
-  .bar,
-  .hero,
-  .see,
-  .reach,
-  .doc,
-  main:not(.doc) > .faq,
-  .foot {
-    width: min(100% - 32px, 1200px);
-  }
-  .bar-nav,
-  .bar-auth {
-    gap: 4px 12px;
-  }
   .nav-wide {
     display: none;
   }
@@ -1045,12 +1020,6 @@ h1 {
   .plan-amount {
     font-size: 40px;
     line-height: 48px;
-  }
-  .nav-link {
-    font-size: 15px;
-  }
-  .button-small {
-    padding-inline: 12px;
   }
   .hero .button {
     width: 100%;
@@ -1063,7 +1032,6 @@ h1 {
     padding-block: 24px 28px;
   }
   .about {
-    width: min(100% - 32px, 1200px);
     margin-bottom: 32px;
   }
   .about ul {
