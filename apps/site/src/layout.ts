@@ -14,11 +14,11 @@ export const logo = (network: string) => `<svg class="logo" aria-hidden="true"><
 
 const BRAND = `<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><rect x="15" y="6" width="3.2" height="5" rx=".6" fill="#c7482c" /><rect x="7.5" y="10" width="13" height="5" rx="1" fill="#2b6c9c" /><path d="M4 16h20l-2.6 4.5H6.6z" fill="#1f2a37" /><path d="M1.5 24c2.1 0 2.1-2 4.2-2s2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2" fill="none" stroke="#2b6c9c" stroke-width="1.5" stroke-linecap="round" /></svg>`
 
-const NAV: ReadonlyArray<readonly [label: string, path: string, phone: boolean]> = [
-  ["Features", "/features", false],
-  ["Pricing", "/pricing", true],
-  ["AI agents", "/agents", false],
-  ["Playbooks", "/playbooks", false],
+const NAV: ReadonlyArray<readonly [label: string, path: string]> = [
+  ["Features", "/features"],
+  ["Pricing", "/pricing"],
+  ["AI agents", "/agents"],
+  ["Playbooks", "/playbooks"],
 ]
 
 const header = (page: Page) => `<header class="bar">
@@ -26,7 +26,7 @@ const header = (page: Page) => `<header class="bar">
         PostJr
       </a>
       <nav class="bar-nav" aria-label="Main">
-        ${NAV.map(([label, path, phone]) => `<a class="nav-link${phone ? "" : " nav-wide"}" href="${path}"${page.nav === path ? ' aria-current="page"' : ""}>${label}</a>`).join("\n        ")}
+        ${NAV.map(([label, path]) => `<a class="nav-link" href="${path}"${page.nav === path ? ' aria-current="page"' : ""}>${label}</a>`).join("\n        ")}
       </nav>
       <div class="bar-auth">
         <a class="nav-link" href="${APP}/">Sign in</a>

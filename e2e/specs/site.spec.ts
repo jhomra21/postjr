@@ -16,7 +16,7 @@
  * - the header's start button wraps off the screen at 390
  * - the header or footer loses its Playbooks link, or the home page's Playbooks block lists other than two playbooks or links to one that does not exist
  * - the extra nav item wraps the header at 390 (Playbooks is hidden on a phone, like Features)
- * - resizing the window makes the header snap: a part jumps in size or place at a breakpoint, other than links appearing or disappearing
+ * - resizing the window changes the header other than by showing or hiding the page links: a part scales or jumps, only some links show (Pricing alone), or parts touch
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
  * - a font, site.css, site.js or a tool script loses its year-long cache, or a missing file under /fonts or /tools answers a 404 a browser keeps for a year
  */
@@ -95,7 +95,8 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
         expect((await page.request.get(`${origin}${href}`)).status(), href).toBe(200)
       }
 
-      await expect(header.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "/pricing")
+      // The page links leave the header below 900px; a phone reaches Pricing from the footer.
+      await expect((phone ? page.locator("footer") : header).getByRole("link", { name: "Pricing", exact: true })).toHaveAttribute("href", "/pricing")
       await expect(page.getByRole("link", { name: /Using Claude, ChatGPT or Codex/ })).toHaveAttribute("href", "/agents")
       await expect(page.locator("main")).toContainText("$0 today")
       await expect(page.locator("main")).toContainText(`from ${usd(PLANS.starter.monthlyCents)} a month`)
@@ -368,26 +369,28 @@ test("the pricing page shows each plan's price and account count and fits a phon
 })
 
 
-/** The header's visible parts, left to right: the brand, the links that show, the start button. */
+
+/** The header's visible parts, left to right: the brand, the links that show, Sign in and the start button. */
 type Part = { readonly name: string; readonly x: number; readonly w: number; readonly h: number }
 
-/** Every part that stays at every width; the page links are the ones allowed to come and go. */
-const KEPT = new Set(["PostJr", "Sign in", "Start for $0"])
+const LINKS = ["Features", "Pricing", "AI agents", "Playbooks"]
 
-const fmt = (from: number, to: number) => `${from.toFixed(1)}→${to.toFixed(1)}`
+/**
+ * What is wrong with the header at one width: a part whose size differs from its size at the widest window (sizes are
+ * fixed, never scaled), the page links shown only in part, or two parts overlapping.
+ */
+const headerFaults = (width: number, parts: ReadonlyArray<Part>, sizes: ReadonlyMap<string, Part>): Array<string> => {
+  const resized = parts.flatMap((p) => {
+    const first = sizes.get(p.name)
 
-/** Between two widths 2px apart, a part may move a few px and resize by about 1px; more is a snap. */
-const snapsBetween = (width: number, before: ReadonlyArray<Part>, after: ReadonlyArray<Part>): Array<string> => {
-  const sameLinks = before.map((p) => p.name).join() === after.map((p) => p.name).join()
-  const pairs = sameLinks ? after.map((p, i) => [before[i], p] as const) : after.flatMap((p) => (KEPT.has(p.name) ? [[before.find((q) => q.name === p.name), p] as const] : []))
-
-  return pairs.flatMap(([q, p]) => {
-    if (q === undefined) return [`${width}px ${p.name} appeared`]
-    const moved = sameLinks && Math.abs(p.x - q.x) > 4
-    const resized = Math.abs(p.w - q.w) > 1.5 || Math.abs(p.h - q.h) > 1.5
-
-    return moved || resized ? [`${width}px ${p.name}: x ${fmt(q.x, p.x)}, w ${fmt(q.w, p.w)}, h ${fmt(q.h, p.h)}`] : []
+    return first && (Math.abs(p.w - first.w) > 0.5 || Math.abs(p.h - first.h) > 0.5) ? [`${width}px ${p.name} is ${p.w.toFixed(1)}x${p.h.toFixed(1)}, was ${first.w.toFixed(1)}x${first.h.toFixed(1)}`] : []
   })
+
+  const links = parts.filter((p) => LINKS.includes(p.name)).length
+  const partial = links === 0 || links === LINKS.length ? [] : [`${width}px shows ${links} of the ${LINKS.length} page links`]
+  const overlaps = parts.slice(1).flatMap((p, i) => (p.x < parts[i]!.x + parts[i]!.w + 8 ? [`${width}px ${p.name} is within 8px of ${parts[i]!.name}`] : []))
+
+  return [...resized, ...partial, ...overlaps]
 }
 
 test("resizing the window changes the header only by the links that show", async ({ browser }) => {
@@ -400,7 +403,7 @@ test("resizing the window changes the header only by the links that show", async
     await page.goto(origin)
     await page.evaluate(() => document.fonts.ready)
 
-    const measure = () =>
+    const measure = (): Promise<Array<Part>> =>
       page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>(".bar .brand, .bar .nav-link, .bar .button")].flatMap((el) => {
           const r = el.getBoundingClientRect()
@@ -409,17 +412,15 @@ test("resizing the window changes the header only by the links that show", async
         }),
       )
 
-    const snaps: Array<string> = []
-    let previous = await measure()
+    const sizes = new Map((await measure()).map((p) => [p.name, p]))
+    const faults: Array<string> = []
 
     for (let width = 1498; width >= 360; width -= 2) {
       await page.setViewportSize({ width, height: 600 })
-      const parts = await measure()
-      snaps.push(...snapsBetween(width, previous, parts))
-      previous = parts
+      faults.push(...headerFaults(width, await measure(), sizes))
     }
 
-    expect(snaps).toEqual([])
+    expect(faults).toEqual([])
     await page.close()
   } finally {
     await close(server)

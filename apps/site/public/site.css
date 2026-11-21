@@ -29,8 +29,8 @@
   --button-top: color-mix(in oklch, var(--primary), white 15%);
   --button-top-hover: color-mix(in oklch, var(--primary), white 22%);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  /* The page's side margin grows with the window, 16px on a phone to 24px from about 720px, so resizing never snaps. */
-  --gutter: clamp(16px, 2.5vw + 6px, 24px);
+  /* One side margin at every width, so resizing never moves the page's edges. */
+  --gutter: 20px;
   --display: "Fraunces", Georgia, serif;
   --sans: "Work Sans", system-ui, sans-serif;
 }
@@ -80,9 +80,10 @@ main:not(.doc) > .faq,
   white-space: nowrap;
 }
 /*
- * The header is three parts at every width: the brand, the page links centred, and Sign in with the start button at
- * the right. Sizes and gaps scale with the window instead of switching at breakpoints, so resizing changes only which
- * links show. The links are plain text that darkens on hover; the current page keeps an underline.
+ * The header is the brand at the left and Sign in with the start button at the right, every part one fixed size at
+ * every width. The page links sit centred between them from 900px, where all four fit; below that they leave
+ * together, so resizing only shows or hides the links. The links are plain text that darkens on hover; the current
+ * page keeps an underline.
  */
 .bar {
   display: grid;
@@ -98,15 +99,20 @@ main:not(.doc) > .faq,
   white-space: nowrap;
 }
 .bar-nav {
-  gap: clamp(12px, 4vw - 8px, 36px);
+  gap: 36px;
 }
 .bar-auth {
+  grid-column: 3;
   justify-self: end;
-  gap: clamp(12px, 2vw, 24px);
+  gap: 24px;
+}
+@media (width < 56.25rem) {
+  .bar-nav {
+    display: none;
+  }
 }
 .bar .nav-link {
   color: var(--muted-foreground);
-  font-size: clamp(15px, 0.25vw + 14px, 16px);
   text-decoration: none;
   transition: color 150ms var(--ease-out);
 }
@@ -149,20 +155,20 @@ main:not(.doc) > .faq,
 }
 .button-small {
   min-height: 44px;
-  padding-inline: clamp(12px, 0.6vw + 10px, 16px);
+  padding-inline: 16px;
 }
 .brand {
   display: inline-flex;
   align-items: center;
   justify-self: start;
-  gap: 0.4em;
+  gap: 10px;
   min-height: 44px;
-  font: 600 clamp(20px, 0.6vw + 17.5px, 24px) / 1.33 var(--display);
+  font: 600 24px/32px var(--display);
   text-decoration: none;
 }
 .brand svg {
-  width: 1.34em;
-  height: 1.34em;
+  width: 32px;
+  height: 32px;
 }
 
 .hero {
@@ -1017,9 +1023,6 @@ h1 {
 }
 
 @media (width < 48rem) {
-  .nav-wide {
-    display: none;
-  }
   .foot-grid {
     grid-template-columns: repeat(2, 1fr);
   }
