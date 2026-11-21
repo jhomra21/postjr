@@ -80,9 +80,9 @@ main:not(.doc) > .faq,
   white-space: nowrap;
 }
 /*
- * The header: the brand, then the page links, then Sign in and the start button pinned to the right edge. Every part
- * has one size at every width and nothing is centred, so resizing the window moves only the right-hand group with the
- * edge. The links leave one at a time, last first, then Sign in, each at the width where it would no longer fit; the widths
+ * The header: the brand at the left; the page links, Sign in and the start button together at the right edge. Every
+ * part has one size at every width and nothing is centred, so resizing the window moves only the right-hand group with
+ * the edge. The links leave one at a time, last first, then Sign in, each at the width where it would no longer fit; the widths
  * below are the parts' measured sizes added up (e2e/specs/site.spec.ts fails when a link is hidden with room to spare
  * or shown without it). The links are plain text that darkens on hover; the current page keeps an underline.
  */
@@ -101,10 +101,10 @@ main:not(.doc) > .faq,
 }
 .bar-nav {
   gap: 24px;
+  margin-inline-start: auto;
 }
 .bar-auth {
   gap: 16px;
-  margin-inline-start: auto;
 }
 .brand {
   display: inline-flex;
@@ -158,6 +158,9 @@ main:not(.doc) > .faq,
 @container (width < 437px) {
   .bar-nav {
     display: none;
+  }
+  .bar-auth {
+    margin-inline-start: auto;
   }
 }
 /* Sign in goes last: the start button opens the same page. */

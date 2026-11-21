@@ -371,13 +371,13 @@ test("the pricing page shows each plan's price and account count and fits a phon
 
 
 
-/** The header's visible parts, left to right: the brand, the links that show, Sign in and the start button. */
+/** The header's visible parts, left to right: the brand, then at the right the links that show, Sign in and the start button. */
 type Part = { readonly name: string; readonly x: number; readonly w: number; readonly h: number }
 
 /** The parts that may leave, in the order they come back as the window widens; the gap each one adds beside it. */
 const OPTIONAL = [["Sign in", 16], ["Features", 24], ["Pricing", 24], ["AI agents", 24], ["Playbooks", 24]] as const
 
-/** The header's gap between the left group and Sign in with the start button. */
+/** The header's least gap between the brand and the right-hand group. */
 const BAR_GAP = 24
 
 /**
@@ -401,9 +401,9 @@ const headerFaults = (width: number, parts: ReadonlyArray<Part>, sizes: Readonly
   const outOfOrder = showing.some((on, i) => on && showing.slice(0, i).includes(false)) ? [`${width}px shows ${OPTIONAL.flatMap(([n], i) => (showing[i] ? [n] : [])).join(", ")} out of order`] : []
 
   const next = OPTIONAL.find(([name]) => !shown.has(name))
-  const left = parts.filter((p) => !["Sign in", "Start for $0"].includes(p.name)).at(-1)
-  const right = parts.find((p) => ["Sign in", "Start for $0"].includes(p.name))
-  const room = left && right ? right.x - (left.x + left.w) - BAR_GAP : 0
+  // The only free space is between the brand and the part after it.
+  const [brand, after] = parts
+  const room = brand && after ? after.x - (brand.x + brand.w) - BAR_GAP : 0
   const need = next ? (sizes.get(next[0])?.w ?? Infinity) + next[1] : Infinity
   const unused = room >= need + 1 ? [`${width}px hides ${next![0]} with ${room.toFixed(1)}px free, it needs ${need.toFixed(1)}px`] : []
 
