@@ -383,7 +383,7 @@ h1 {
   margin-bottom: 20px;
   padding: 3px;
   width: fit-content;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--muted);
 }
 .js .tabs {
@@ -395,7 +395,7 @@ h1 {
   z-index: -1;
   inset: 3px auto 3px 3px;
   width: calc(50% - 3px);
-  border-radius: 9px;
+  border-radius: 7px;
   background: var(--card);
   box-shadow:
     0 0 0 1px rgb(31 42 55 / 0.1),
@@ -405,14 +405,15 @@ h1 {
 .tabs:has([role="tab"]:last-child[aria-selected="true"])::before {
   translate: 100%;
 }
+/* The app's size: a 34px track with 14px labels; a touch screen keeps a 40px tab. */
 .tabs button {
-  min-height: 40px;
-  padding-inline: 24px;
+  min-height: 28px;
+  padding-inline: 16px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 7px;
   background: none;
   color: var(--muted-foreground);
-  font: 500 15px/22px var(--sans);
+  font: 500 14px/20px var(--sans);
   cursor: pointer;
   transition: color 150ms ease-out;
 }
@@ -422,6 +423,11 @@ h1 {
 }
 .tabs button[aria-selected="true"] {
   font-weight: 600;
+}
+@media (pointer: coarse) {
+  .tabs button {
+    min-height: 40px;
+  }
 }
 .panel[hidden] {
   display: none;
