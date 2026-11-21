@@ -555,6 +555,13 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
     // Full page, on the first section (Account), which a person lands on.
     { name: "settings", path: "/settings", fullPage: true, ready: (page: Page) => expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible() },
     { name: "review", path: reviewUrl, public: true, fullPage: true, ready: (page: Page) => expect(page.getByRole("heading", { name: "Review this post" })).toBeVisible() },
+    // Settings' other sections, each its own page (Billing only where billing is on).
+    ...(["security", "publishing", "billing", "developer"] as const).map((section) => ({
+      name: `settings-${section}`,
+      path: `/settings?section=${section}`,
+      fullPage: true,
+      ready: (page: Page) => expect(page.locator("main")).toBeVisible(),
+    })),
   ]
 
   // Open states: the same page as its base screen, with one popover opened before the shot.
@@ -600,6 +607,36 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
         await expect(page.getByTestId("review-bar")).toHaveCount(0)
       },
     },
+    // Hover: a mouse's states, so desktop only. Each hovers one shared part and holds the pointer there for the shot.
+    ...([
+      ["hover-sidebar", "agenda", (page: Page) => page.getByRole("navigation").getByRole("link", { name: "History" }).first()],
+      ["hover-primary", "agenda", (page: Page) => page.getByRole("link", { name: "New post" }).first()],
+      ["hover-row", "agenda", (page: Page) => page.getByTestId("agenda-row").first()],
+      ["hover-calendar-card", "calendar-week", (page: Page) => page.getByTestId("calendar-post").first()],
+      ["hover-history-row", "history", (page: Page) => page.getByTestId("publication").first()],
+      ["hover-secondary", "accounts", (page: Page) => page.getByRole("button", { name: "New group" }).first()],
+      ["hover-view-tab", "calendar-week", (page: Page) => page.getByTestId("calendar-view-switch").getByRole("link", { name: "Month" })],
+    ] as const).map(([name, base, target]) => ({
+      name,
+      base,
+      desktopOnly: true,
+      open: async (page: Page) => {
+        await target(page).hover()
+        await page.waitForTimeout(250)
+      },
+    })),
+    // Keyboard focus: Tab from the top of the page, so the focus ring of the first controls of each page shows.
+    ...([["focus-agenda", "agenda", 4], ["focus-calendar", "calendar-week", 6], ["focus-composer", "composer", 8], ["focus-accounts", "accounts", 6], ["focus-settings", "settings", 10]] as const).map(([name, base, tabs]) => ({
+      name,
+      base,
+      desktopOnly: true,
+      open: async (page: Page) => {
+        await page.locator("body").click({ position: { x: 1, y: 1 } })
+
+        for (let i = 0; i < tabs; i += 1) await page.keyboard.press("Tab")
+        await expect(page.locator(":focus-visible")).toHaveCount(1)
+      },
+    })),
     {
       name: "agenda-menu-open",
       base: "agenda",
@@ -688,6 +725,29 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
     for (const screen of screens) await visit(screen, screen.name)
 
     for (const { name, base, open } of opens.filter((o) => (phone ? !o.desktopOnly : !o.phoneOnly))) await visit(screens.find((s) => s.name === base)!, name, open)
+
+    // Loading: the app already open on another page, then an in-app move to this one with every API read held, so
+    // what the page draws while its data is on the way (skeletons, placeholders) is shot, as a person sees it.
+    for (const base of ["calendar-week", "agenda", "history", "accounts", "analytics", "settings"]) {
+      const screen = screens.find((s) => s.name === base)!
+      const from = screens.find((s) => s.name === (base === "agenda" ? "history" : "agenda"))!
+      await signedIn.clock.setFixedTime(NOW)
+      const page = await signedIn.newPage()
+      await page.goto(from.path)
+      await from.ready(page)
+      await loaded(page)
+      await page.route("**/v1/**", () => undefined)
+      await page.evaluate((path) => {
+        history.pushState(null, "", path)
+        dispatchEvent(new PopStateEvent("popstate"))
+      }, screen.path)
+      await page.waitForTimeout(600)
+      const file = `loading-${base}-${width}.png`
+      await shoot(page, file, false)
+      results.push({ screen: `loading-${base}`, theme: "light", width, file, ...(await page.evaluate(audit, { phone })) })
+      await page.unrouteAll({ behavior: "ignoreErrors" })
+      await page.close()
+    }
 
     await signedIn.close()
     await guest.close()

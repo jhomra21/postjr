@@ -795,7 +795,8 @@ const CalendarPage = () => {
           }
         >
           {/* A week card: the time and the state on one line, where the post goes on the next, then the title across the full width. A card under 170px wide keeps the state's dot and gives its word to screen readers (Badge `small`), so the accounts are drawn at every width. Only a full card has the room for the handle line. */}
-          <span class="flex min-w-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5">
+          {/* pr-6 keeps the corner where the card's "…" appears, so it never covers the state or the words. */}
+          <span class="flex min-w-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 pr-6">
             <span class={["t-meta inline-flex shrink-0 items-center gap-1", failing() ? "" : "text-muted-foreground"]}>
               {formatTime(props.block.dueAt)}
               <RepeatMark series={props.block.copies[0]?.series} />
@@ -813,7 +814,11 @@ const CalendarPage = () => {
       <PostActions
         copies={props.block.copies}
         dueAt={props.block.dueAt}
-        class={narrow() ? "absolute -top-1 right-0 z-10 justify-center" : "absolute right-0.5 bottom-0.5 z-10 rounded-field bg-card shadow-[0_0_0_1px_var(--color-border)]"}
+        class={[
+          narrow() ? "absolute -top-1 right-0 z-10 justify-center" : "absolute right-0.5 z-10 rounded-field bg-card shadow-[0_0_0_1px_var(--color-border)]",
+          // A week card keeps its top-right corner free for the "…"; a month card is one row, so the "…" sits over its end.
+          !narrow() && (props.kind === "week" ? "top-0.5" : "bottom-0.5"),
+        ]}
       />
     </div>
     )
