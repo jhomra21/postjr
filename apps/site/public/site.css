@@ -339,10 +339,6 @@ h1 {
   margin: 0 0 12px;
   font: 600 24px/30px var(--display);
 }
-.panel-lede {
-  max-width: 36rem;
-  margin: 0 0 20px;
-}
 .demo {
   margin: 0;
 }
@@ -955,10 +951,6 @@ h1 {
   }
   .see {
     margin-bottom: 28px;
-  }
-  /* On a phone the demo follows its one-line summary; the step-by-step it shows is in the video's label. */
-  .panel-detail {
-    display: none;
   }
   .hero {
     padding-block: 24px 28px;
