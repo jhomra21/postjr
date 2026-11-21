@@ -50,6 +50,7 @@ a {
 .bar,
 .hero,
 .see,
+.reach,
 .doc,
 main:not(.doc) > .faq,
 .foot {
@@ -223,7 +224,13 @@ h1 {
 }
 
 .see {
+  margin-bottom: 40px;
+}
+.reach {
   margin-bottom: 56px;
+}
+.reach > .networks {
+  margin-top: 0;
 }
 
 /*
@@ -266,17 +273,9 @@ h1 {
 .hero > .price {
   animation-delay: 180ms;
 }
-.hero > .networks {
-  --rise: 6px;
-  animation-delay: 210ms;
-}
-.hero > .door {
-  --rise: 6px;
-  animation-delay: 250ms;
-}
 .see {
   --rise: 12px;
-  animation-delay: 300ms;
+  animation-delay: 210ms;
 }
 
 /*
@@ -922,6 +921,7 @@ h1 {
   .bar,
   .hero,
   .see,
+  .reach,
   .doc,
   main:not(.doc) > .faq,
   .foot {
@@ -949,6 +949,16 @@ h1 {
   .hero .button {
     width: 100%;
     justify-content: center;
+  }
+  .hero > .price {
+    text-align: center;
+  }
+  .see {
+    margin-bottom: 28px;
+  }
+  /* On a phone the demo follows its one-line summary; the step-by-step it shows is in the video's label. */
+  .panel-detail {
+    display: none;
   }
   .hero {
     padding-block: 24px 28px;

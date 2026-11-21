@@ -42,13 +42,46 @@ const homeBody = () => {
   return `<section class="hero">
         <h1>Schedule your social posts yourself, or let your AI agent do it</h1>
         <div class="wave" aria-hidden="true"></div>
-        <p class="lede">PostJr publishes your posts to ${liveNetworkNames()} at the time you choose. Write them in the calendar, or ask Claude, ChatGPT or Codex to. Every post is checked against each network's limits before it is saved.</p>
+        <p class="lede">Write a post, pick your accounts and a time, and PostJr publishes it then. Or ask Claude, ChatGPT or Codex to. Every post is checked against each network's limits first.</p>
         <div class="actions">
           <a class="button" href="${APP}/">Start for $0</a>
-          <a class="quiet" href="${APP}/">Sign in</a>
         </div>
-        ${PRICE_LINE}
+        <p class="price">${TRIAL_DAYS} days free, then from ${PRICE.starter} a month.</p>
+      </section>
 
+      <section class="see" aria-labelledby="see-title">
+        <h2 id="see-title" class="sr-only">See PostJr at work</h2>
+        <div class="tabs" role="tablist" aria-label="How you use PostJr">
+          <button type="button" role="tab" id="tab-agentic" aria-controls="panel-agentic" aria-selected="true">Agentic</button>
+          <button type="button" role="tab" id="tab-classic" aria-controls="panel-classic" aria-selected="false" tabindex="-1">Classic</button>
+        </div>
+
+        <div id="panel-agentic" role="tabpanel" aria-labelledby="tab-agentic" class="panel" tabindex="0">
+          <h3 class="panel-title">Agentic</h3>
+          <p class="panel-lede">Tell your agent what to post and when. It uses the same calendar.</p>
+          <p class="panel-lede panel-detail">Asked: ChatGPT or Claude Code for four posts. PostJr: puts them on the calendar and checks each network's version. Result: one post is moved to a new time, then publishes at that time.</p>
+          <!-- Rendered by e2e/render-demo-video.ts. site.js plays it without controls while this tab is open (a click pauses it), unless the visitor prefers reduced motion; a phone gets the 1280 file. -->
+          <figure class="demo">
+            <video id="agentic-video" controls muted loop playsinline preload="none" poster="/demos/postjr-agentic-poster.png" width="1920" height="1080" data-small="/demos/postjr-agentic-1280.mp4" aria-label="PostJr with an AI agent: ask ChatGPT or Claude Code for four posts, see them on the calendar, move one, check each network's version, and watch it publish at its time.">
+              <source src="/demos/postjr-agentic.mp4" type="video/mp4" />
+            </video>
+          </figure>
+        </div>
+
+        <div id="panel-classic" role="tabpanel" aria-labelledby="tab-classic" class="panel">
+          <h3 class="panel-title">Classic</h3>
+          <p class="panel-lede">Write a post, pick your accounts, choose a time. It goes out at that time.</p>
+          <p class="panel-lede panel-detail">Done by hand: a new post, accounts chosen, words and a photo added. PostJr: checks each network's version and puts the post on the calendar. Result: a drag moves it, and it publishes at its time.</p>
+          <!-- Rendered by e2e/render-demo-video.ts classic; site.js plays it like the Agentic one. -->
+          <figure class="demo">
+            <video id="classic-video" controls muted loop playsinline preload="none" poster="/demos/postjr-classic-poster.png" width="1920" height="1080" data-small="/demos/postjr-classic-1280.mp4" aria-label="PostJr used by hand: open a new post, choose accounts, type the words, add a photo, check each network's version, pick a time, then see it on the calendar, move it with a drag and watch it publish at its time.">
+              <source src="/demos/postjr-classic.mp4" type="video/mp4" />
+            </video>
+          </figure>
+        </div>
+      </section>
+
+      <section class="reach reveal" aria-label="Networks and agents">
         <div class="networks">
           <ul class="network-list" aria-label="Publishes to">
             ${live.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("\n            ")}
@@ -63,38 +96,6 @@ const homeBody = () => {
           <span class="door-text"><strong>Using Claude, ChatGPT or Codex?</strong> Connect it in a minute.</span>
           <span class="door-go" aria-hidden="true">Set up your agent →</span>
         </a>
-      </section>
-
-      <section class="see" aria-labelledby="see-title">
-        <h2 id="see-title" class="sr-only">See PostJr at work</h2>
-        <div class="tabs" role="tablist" aria-label="How you use PostJr">
-          <button type="button" role="tab" id="tab-agentic" aria-controls="panel-agentic" aria-selected="true">Agentic</button>
-          <button type="button" role="tab" id="tab-classic" aria-controls="panel-classic" aria-selected="false" tabindex="-1">Classic</button>
-        </div>
-
-        <div id="panel-agentic" role="tabpanel" aria-labelledby="tab-agentic" class="panel" tabindex="0">
-          <h3 class="panel-title">Agentic</h3>
-          <p class="panel-lede">Tell your agent what to post and when. It uses the same calendar.</p>
-          <p class="panel-lede">Asked: ChatGPT or Claude Code for four posts. PostJr: puts them on the calendar and checks each network's version. Result: one post is moved to a new time, then publishes at that time.</p>
-          <!-- Rendered by e2e/render-demo-video.ts. site.js plays it without controls while this tab is open (a click pauses it), unless the visitor prefers reduced motion; a phone gets the 1280 file. -->
-          <figure class="demo">
-            <video id="agentic-video" controls muted loop playsinline preload="none" poster="/demos/postjr-agentic-poster.png" width="1920" height="1080" data-small="/demos/postjr-agentic-1280.mp4" aria-label="PostJr with an AI agent: ask ChatGPT or Claude Code for four posts, see them on the calendar, move one, check each network's version, and watch it publish at its time.">
-              <source src="/demos/postjr-agentic.mp4" type="video/mp4" />
-            </video>
-          </figure>
-        </div>
-
-        <div id="panel-classic" role="tabpanel" aria-labelledby="tab-classic" class="panel">
-          <h3 class="panel-title">Classic</h3>
-          <p class="panel-lede">Write a post, pick your accounts, choose a time. It goes out at that time.</p>
-          <p class="panel-lede">Done by hand: a new post, accounts chosen, words and a photo added. PostJr: checks each network's version and puts the post on the calendar. Result: a drag moves it, and it publishes at its time.</p>
-          <!-- Rendered by e2e/render-demo-video.ts classic; site.js plays it like the Agentic one. -->
-          <figure class="demo">
-            <video id="classic-video" controls muted loop playsinline preload="none" poster="/demos/postjr-classic-poster.png" width="1920" height="1080" data-small="/demos/postjr-classic-1280.mp4" aria-label="PostJr used by hand: open a new post, choose accounts, type the words, add a photo, check each network's version, pick a time, then see it on the calendar, move it with a drag and watch it publish at its time.">
-              <source src="/demos/postjr-classic.mp4" type="video/mp4" />
-            </video>
-          </figure>
-        </div>
       </section>
 
       <section class="about reveal" aria-labelledby="about-title">

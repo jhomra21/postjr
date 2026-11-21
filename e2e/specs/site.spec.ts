@@ -60,9 +60,10 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(page.getByRole("link", { name: "PostJr", exact: true })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
 
-      for (const name of ["Start for $0", "Sign in"]) {
+      // The hero has the start button; Sign in is the header's alone.
+      for (const [name, least] of [["Start for $0", 2], ["Sign in", 1]] as const) {
         const links = page.getByRole("link", { name, exact: true })
-        expect(await links.count(), name).toBeGreaterThanOrEqual(2)
+        expect(await links.count(), name).toBeGreaterThanOrEqual(least)
 
         for (const link of await links.all()) {
           await expect(link, name).toHaveAttribute("href", `${APP}/`)
