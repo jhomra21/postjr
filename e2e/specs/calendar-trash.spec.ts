@@ -115,7 +115,11 @@ test("the trash shows only during a drag, says what a drop does, and tints nothi
     }
   }
 
-  await page.mouse.move((await centre(other!)).x, (await centre(other!)).y, { steps: 6 })
+  // A step that enters a cell fires dragenter there but not dragover, and only dragover tints the day; on a long
+  // path every step can land in a new cell, so a last 1px move inside the target delivers its dragover.
+  const landing = await centre(other!)
+  await page.mouse.move(landing.x, landing.y, { steps: 6 })
+  await page.mouse.move(landing.x + 1, landing.y, { steps: 1 })
   await expect(other!).toHaveClass(/bg-sea-soft/)
   const to = await centre(trash(page))
   await page.mouse.move(to.x, to.y, { steps: 8 })
