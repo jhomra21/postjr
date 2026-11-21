@@ -8,13 +8,28 @@ document.addEventListener("DOMContentLoaded", () => {
 })
 
 // A section below the hero rises in the first time it is on screen, and only then: one observer, each section let go once it shows. A page reloaded part way down shows what is in view at once.
+// Sections already on screen when the page opens join the hero's arrival as one sequence: their parts continue after the demo (210ms in site.css) 30ms apart, instead of starting a second stagger of their own.
 function reveal(sections) {
+  let opening = true
+  let delay = document.querySelector(".hero") ? 240 : 0
+
   const seen = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue
+
+      if (opening) {
+        for (const part of entry.target.children) {
+          if (part.classList.contains("sr-only")) continue
+          part.style.animationDelay = `${delay}ms`
+          delay = Math.min(delay + 30, 480)
+        }
+      }
+
       entry.target.dataset.visible = ""
       seen.unobserve(entry.target)
     }
+
+    opening = false
   }, { rootMargin: "0px 0px -10% 0px" })
 
   for (const section of sections) seen.observe(section)
