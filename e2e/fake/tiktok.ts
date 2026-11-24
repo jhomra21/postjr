@@ -68,6 +68,7 @@ export interface TikTokBehavior {
   readonly urlOwnership: "verified" | "unverified"
   /** video/query and user/info answer scope_not_authorized whatever the token was granted. */
   readonly readsRefused: boolean
+  readonly readsHold: string
 }
 
 interface Deps {
@@ -80,6 +81,7 @@ interface Deps {
   readonly followersOf: (handle: string) => number
   /** A video the network no longer returns (POST /__vanish). */
   readonly vanished: (id: string) => boolean
+  readonly holdRead: (id: string) => Promise<void>
 }
 
 const SCOPES = "user.info.basic,video.publish,video.upload"
@@ -509,6 +511,8 @@ export const tiktokFake = (deps: Deps) => {
     const { video_ids: ids } = Schema.decodeUnknownSync(VideoQuery)(await req.json()).filters
     const refused = readRefusal(caller, b, "video.list")
     const receipt = (status: number) => deps.receipt({ method: req.method, path: "/tiktok/video/query", handle, postIds: ids, status })
+
+    await deps.holdRead(b.readsHold)
 
     if (refused) return (receipt(refused.status), refused)
 

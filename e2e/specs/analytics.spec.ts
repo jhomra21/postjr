@@ -265,6 +265,19 @@ test("a failed read leaves the copy as it was and the next sweep reads it again"
   expect(schedules([post.id])[0]).toMatchObject({ metrics_step: 1, metrics_due_at: row!.published_at + 7 * DAY })
 })
 
+test("a failed read older than seven days ends instead of reaching the network again", async ({ request }) => {
+  const account = await connectX(request)
+  const post = await publishNow(request, account, "x", `Give up ${unique("t")}`)
+  const [row] = schedules([post.id])
+  const time = row!.published_at + 9 * DAY
+
+  await fakeFor(request, account.handle, { readback: "down" })
+  const [failed] = await sweep(request, account.handle, "x", time, 1)
+  expect(failed!.status).toBe(503)
+  expect(schedules([post.id])[0]!.metrics_due_at).toBeNull()
+  await sweep(request, account.handle, "x", time + HOUR, 0)
+})
+
 test("a post the network no longer returns ends its reads and stays published", async ({ request }) => {
   const account = await connectX(request)
   const post = await publishNow(request, account, "x", `Gone ${unique("t")}`)
@@ -350,6 +363,24 @@ test("refresh reads a post now once an hour, counts a scheduled read, and leaves
   const [row] = schedules([scheduled.id])
   await sweep(request, account.handle, "bluesky", row!.published_at + HOUR + MINUTE, 1)
   expect((await request.post(`/v1/publications/${scheduled.id}/metrics/refresh`)).status()).toBe(429)
+})
+
+test("a manual refresh deletes stored numbers when the network no longer returns the post", async ({ request }) => {
+  const account = await connectX(request)
+  const post = await publishNow(request, account, "x", `Manual gone ${unique("t")}`)
+  await give(request, post.networkId, { likes: 13 })
+  expect((await request.post(`/v1/publications/${post.id}/metrics/refresh`)).ok()).toBe(true)
+  expect((await publication(request, post.id)).metrics).toMatchObject({ likes: 13 })
+
+  sql(Schema.Unknown, `UPDATE publication_metric SET read_at = read_at - ${HOUR + MINUTE} WHERE publication_id = '${post.id}'`)
+  expect((await request.post(`${FAKE()}/__vanish`, { data: { id: post.networkId } })).ok()).toBe(true)
+  const refused = await request.post(`/v1/publications/${post.id}/metrics/refresh`)
+  expect(refused.status()).toBe(422)
+  expect((await publication(request, post.id)).metrics).toBeNull()
+  expect(stored([post.id])).toEqual([])
+
+  const analytics = await json(await request.get(`/v1/analytics?from=${Date.now() - DAY}&to=${Date.now() + DAY}&channelIds=${account.channelId}`), Analytics)
+  expect(analytics.accounts[0]).toMatchObject({ posts: 1, read: 0, likes: null })
 })
 
 test("refresh of a network PostJr does not read answers a plain 422", async ({ request }) => {

@@ -4,10 +4,10 @@ PostJr's server and web app hold many things that move between states: a publica
 
 | Map | Covers | Fixed in |
 | --- | --- | --- |
-| [publishing.md](publishing.md) | A publication from scheduled to published or failed, thread parts and their gates, attempts, provider waits, reconcile after a lost answer, the scheduler's claim, lease, sweep and alarm, deletion from the network, approval holds, rate-limit waits | Batch B |
-| [accounts-billing.md](accounts-billing.md) | Subscription and entitlement, Stripe events, Checkout, connected accounts and their health, credentials refresh, sign-in and identity, account deletion, API keys, MCP OAuth, abuse limits | Batch A |
-| [background.md](background.md) | Recurring series, feeds, outgoing webhooks, client review links, media assets, short links, the workspace Durable Object's alarm, daily maintenance | Batch C |
-| [frontend.md](frontend.md) | Composer autosave and send, media attachment, freshness and stale tabs, paging, sign-in, pending buttons, calendar drag, command palette, accounts, settings, review, how a publication is shown | Batch D |
+| [publishing.md](publishing.md) | A publication from scheduled to published or failed, thread parts and their gates, attempts, provider waits, reconcile after a lost answer, the scheduler's claim, lease, sweep and alarm, deletion from the network, approval holds, rate-limit waits, metrics on publications | Batch B |
+| [accounts-billing.md](accounts-billing.md) | Subscription, plan price changes and entitlement, Stripe events, Checkout, connected accounts and their health, credentials refresh, sign-in and identity, account deletion, API keys, MCP OAuth, abuse limits including trial AI description quota | Batch A |
+| [background.md](background.md) | Recurring series, feeds, outgoing webhooks, client review links, media assets, short links, analytics reads, follower snapshots, channel purge and read permission, the workspace Durable Object's alarm, daily maintenance | Batch C |
+| [frontend.md](frontend.md) | Composer autosave and send, media attachment, freshness and stale tabs, paging, sign-in, pending buttons, calendar drag, command palette, accounts, settings, review, analytics page and long-lived web state, how a publication is shown | Batch D |
 
 Each map has a "Decisions taken" section that records what was chosen where more than one behaviour was reasonable, and why.
 
@@ -17,6 +17,7 @@ Each map has a "Decisions taken" section that records what was chosen where more
 - Connected account health: `channelStep` in `packages/domain/src/channel.ts`, applied by `applyChannelEvent` in `apps/worker/src/channels.ts`.
 - When something is next due (a publication, a feed, a webhook delivery): `deadlineOf` and `earliest` in `packages/domain/src/deadline.ts`, and the SQL in `publicationDeadlines`, `feedDeadlines` and `webhookDeadlines` (`apps/worker/src/publisher/due.ts`).
 - Subscription status and what it allows: `packages/domain/src/billing.ts`, written only by the Stripe webhook and the daily reconcile (`apps/worker/src/billing-webhook.ts`, `billing-reconcile.ts`).
+- Analytics read schedule: `nextRead` and `ANALYTICS` in `packages/domain/src/networks.ts`; `metrics_due_at` is swept hourly by `sweepMetrics` in `apps/worker/src/metrics.ts`.
 - How the web app shows a publication: `shownState`, `worstState` and `isInFlight` in `apps/web/src/format.ts`.
 
 ## Adding to a machine

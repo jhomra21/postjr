@@ -388,6 +388,8 @@ export interface FakeBehavior {
   readonly refreshTtlS?: number
   readonly urlOwnership?: "verified" | "unverified"
   readonly readsRefused?: boolean
+  /** TikTok: hold video reads under this id until `releaseRead`. */
+  readonly readsHold?: string
   /** X: see e2e/fake/x.ts. */
   readonly lagMs?: number
   readonly backdateMs?: number
@@ -416,6 +418,12 @@ export const describeArrived = (request: APIRequestContext, id: string) =>
 
 export const releaseDescribe = async (request: APIRequestContext, id: string) =>
   expect((await request.post(`${FAKE()}/__describe/release`, { data: { id } })).ok()).toBe(true)
+
+export const readArrived = (request: APIRequestContext, id: string) =>
+  expect.poll(async () => (await json(await request.get(`${FAKE()}/__reads/held?id=${id}`), Schema.Struct({ count: Schema.Finite }))).count).toBeGreaterThanOrEqual(1)
+
+export const releaseRead = async (request: APIRequestContext, id: string) =>
+  expect((await request.post(`${FAKE()}/__reads/release`, { data: { id } })).ok()).toBe(true)
 
 /** One line of the receipts file: a call the fake network took. Each fake adds its own fields; mail and describe calls name no handle. */
 export const Receipt = Schema.Struct({

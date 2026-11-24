@@ -346,7 +346,7 @@ Link: live → revoked (`revoked_at IS NULL` CAS, review.ts:166); live → expir
 - Sweep vs upload dedupe: the sweep's age test uses `created_at` (media-sweep.ts:26), and dedupe never refreshes it (media.ts:113-119). A re-uploaded old unreferenced asset is returned to the client and may be deleted by the same weekly run before the client attaches it (M1).
 - Sweep vs claimed cron run: serialised by the `maintenance_task` CAS (cron.ts:79-83).
 - Two identical uploads at once: both see no row, each puts an R2 object under its own key (`…-${ulid()}`, media.ts:125), then the second `INSERT` hits the unique index (media.ts:131) → 500, and its R2 object is leaked (M3).
-- Describe vs describe: read-then-blind-write (describe.ts:42, 120): two Workers AI calls, last write wins (M5).
+- Describe vs describe: concurrent calls can both spend a Workers AI request, but the write only fills an empty description (describe.ts:42, 120).
 
 **Problems.**
 
@@ -354,7 +354,7 @@ Link: live → revoked (`revoked_at IS NULL` CAS, review.ts:166); live → expir
 - **M2 (medium, suspected). A composer open for more than a week with only unsaved media** has no reference; the sweep deletes it. I did not read the composer's draft persistence (apps/web/src/compose/media-jobs.ts exists); mark for the UI mapping.
 - **M3 (medium, verified). Concurrent identical uploads leak an R2 object and return 500.** media.ts:129-131 (put before insert, plain INSERT). **Fixed: Make background jobs end, bound and fence their writes** (the insert is `ON CONFLICT DO NOTHING`; the loser deletes its own file and answers the winner's row.)
 - **M4 (low, verified). Sweep drops R2 keys on failure.** The row delete `RETURNING r2_key` (media-sweep.ts:32) commits before `MEDIA.delete` (media.ts:185). If R2 fails, the keys are gone from every table; `sweepIfDue` resets only the schedule (cron.ts:86). Documented in the comment at media.ts:176 as an accepted cost, but there is no way to find the leaked files.
-- **M5 (low, verified).** Describe is a read-check-then-blind-write (describe.ts:42, 120).
+- **M5 (low).** Concurrent AI description requests can both spend a Workers AI request. **Not fixed**: the conditional write protects user-entered descriptions, but does not reserve quota or deduplicate concurrent requests.
 - **M6 (low, verified).** The upload quota is checked before the body is read and not enforced at insert (media-upload.ts:86-112): concurrent uploads each see the same totals. **Fixed: Make background jobs end, bound and fence their writes** (the day's file and byte caps are part of the insert, so concurrent uploads cannot each pass a check made before any landed.)
 - **M7 (low, verified).** A public-media link has three failure modes (forged, expired, object gone) that all return one 404 (public-media.ts:47, 57, 63, 88). Debugging a failed TikTok fetch cannot tell them apart.
 
@@ -405,11 +405,11 @@ No proposal needed beyond a retention rule (e.g. delete codes with `clicks = 0` 
 
 **Purpose.** One DO per workspace: fan out events to browser tabs, hold the workspace's alarm (due posts, leases, checks, deletions, webhook retries, feed checks).
 
-**State lives in.** DO alarm (one slot); DO storage key `intents` (list of `{wakeAt, committedBy}`, events.ts:31-34, 148-160); in-memory `#waiters` (events.ts:53); hibernatable sockets with `{openedAt}` attachment (events.ts:67). D1 is the source of truth for every deadline.
+**State lives in.** DO alarm (one slot); DO storage keys `intents` (list of `{wakeAt, committedBy}`), `changedAt` (last announced change) and, for local tests only, `testTimings`; in-memory `#waiters`; hibernatable sockets with an `{openedAt}` attachment. D1 is the source of truth for every deadline.
 
 **Writers of the alarm.** `#wakeBy` (events.ts:163-167: only earlier), `alarm()` (:127-145), `armBefore` (:148-153), `notify(events, wakeAt)` (:80-95).
 
-**States.** unarmed; armed(at); firing; failed-retry (`now + 60 s`, :143). Intents: pending (within 60 s margin) or expired (dropped on read, :159). Socket: open, aged (> 1 h → closed with 4001, :178), closed.
+**States.** unarmed; armed(at); firing; retrying with a wait that doubles from 60 seconds to 15 minutes; gave up after six consecutive failures. A successful run clears the failure count. The hourly analytics cron and the daily maintenance cron both run unscoped catch-up for every workspace. Intents: pending (within the 60-second commit margin) or expired (dropped on read). Socket: open, aged (> 1 h → closed with 4001), closed.
 
 **Transitions.**
 
@@ -417,8 +417,10 @@ No proposal needed beyond a retention rule (e.g. delete codes with `clicks = 0` 
 |---|---|---|---|
 | any | `notify` with an earlier `wakeAt` | armed(earlier) | events.ts:163-167 |
 | armed | alarm fires | firing | runtime |
-| firing | catchUp + feeds ok | armed(min of next, nextFeed, pending intents, floor 1 s) or unarmed if none | events.ts:133-140 |
-| firing | any throw | armed(now + 60 s) | events.ts:141-144 |
+| firing | catchUp + feeds ok | armed(min of next, nextFeed, pending intents, floor 1 s) or unarmed if none | `#run` |
+| firing | failure 1 through 5 | armed(now + doubling wait, capped at 15 min) | `#run` (events.ts:233-239) |
+| firing | sixth consecutive failure | gave up; no retry alarm | `#run` |
+| gave up | a later arm, hourly or daily cron catch-up | armed or work recovered | `#wakeBy`; `catchUp` |
 | unarmed/armed | `armBefore(at)` | armed(max(at, now+60 s)); intent stored | events.ts:148-153 |
 
 **Concurrency.** DO input gates serialise `notify`, `armBefore` and `alarm` around storage. Hidden: the alarm function runs `Effect.runPromise(catchUp(...))` (D1 batch plus queue send) and then `checkDueFeeds` (network fetches, 3 at a time, feed-check.ts:243); other RPCs interleave only at awaits, and each uses `#wakeBy`, which can only move the alarm earlier, so a late arm cannot delay a deadline.
@@ -426,15 +428,16 @@ No proposal needed beyond a retention rule (e.g. delete codes with `clicks = 0` 
 **Problems.**
 
 - **E1 (medium, verified). The "next deadline" rule is written four times and they differ.** `nextDeadlineStatement` (due.ts:157-166, includes webhook deliveries, excludes feeds), `deadlineOf` (due.ts:169-178, publications only), the cron `rearm` SQL (cron.ts:44-60, includes feeds and webhooks), and the feed query inside `checkDueFeeds` (feed-check.ts:245). The comment at due.ts:105 says "change the three together"; there are four and two of them know about feeds. A new deadline kind (a fifth table) is silently unarmed until the daily cron. e2e: add a feed with a short interval, delete its alarm via the test hook, assert the feed is checked before the next cron. **Fixed: Make background jobs end, bound and fence their writes** (one `deadlineOf` / `earliest` in packages/domain/src/deadline.ts for the alarm, and the SQL fragments `publicationDeadlines`, `feedDeadlines`, `webhookDeadlines` shared by `nextDeadlineStatement`, `rearm` and `checkDueFeeds`.)
-- **E2 (medium, verified). The alarm never gives up.** On any error it re-arms 60 s later forever (events.ts:141-144). A poison row (one that makes `catchUp` throw each time) retries every minute and also repeats the sweep side effects (queue sends) each time; there is no counter, backoff or dead state. e2e: make `ClaimStatement` throw once per call and count alarm runs. **Fixed: Make background jobs end, bound and fence their writes** (the alarm retries with a doubling wait (60 s to 15 min) and gives up after 6 failures in a row, logging each; the work waits for the next arm or the cron's catch-up.)
+- **E2 (medium, verified).** A poison row can make the workspace alarm work fail repeatedly. **Fixed: Make background jobs end, bound and fence their writes** (it backs off from 60 seconds, doubles to 15 minutes, and stops retrying after six consecutive failures. A later arm or the daily catch-up can run the work.)
 - **E3 (low, verified).** `notify` swallows every failure (events.ts:199-203) and `announce` as well (:228); tabs go stale until reconnect. The client-side resync is out of this file's scope.
 - **E4 (low, suspected).** No `webSocketError` handler, only `webSocketClose` echoing the close (events.ts:186-188). **Fixed: Drop the Durable Object's close handler.** From compatibility date 2026-04-07 the runtime answers a close frame itself, so the echo threw on a socket that had already closed (2 errors in production, Nov 2026), and with no handler a closing tab no longer wakes the object.
 - **E5 (low, verified).** `intents` is pruned only when read (`#pendingIntents`), i.e. at the next `armBefore` or alarm; a DO that is armed once and never woken keeps one stale list. Bounded and small.
+- **E6 (medium).** One failing statement in the all-workspace `catchUp` batch can fail catch-up for every workspace. No statement is known to fail; each workspace alarm runs the same work scoped. **Not fixed**: the shared batch has no per-workspace isolation.
 
 **Proposal.**
 
 - One `deadlines.ts` exporting a single `DEADLINES` array of `{ table, state, sql, fromRow }`; `nextDeadlineStatement`, `deadlineOf`, `rearm` and the feed minimum are generated from it, and an e2e test inserts a row of each kind and asserts all three views agree.
-- Alarm failure: count consecutive failures in DO storage, back off to 15 min after 5, and write a visible `alarm_failures` row for the operator.
+- Alarm failures are counted in DO storage. After six failures the alarm stops retrying until another arm or the daily catch-up runs.
 
 ---
 
@@ -463,7 +466,103 @@ No proposal needed beyond a retention rule (e.g. delete codes with `clicks = 0` 
 
 ---
 
-## 10. MCP
+## 10. Post analytics reads
+
+**Purpose.** Read post numbers on a schedule without delaying publishing. Networks and their read offsets are defined by `ANALYTICS` and `nextRead` in `packages/domain/src/networks.ts`. A published transition sets `published_at`, `metrics_step=0`, and the first `metrics_due_at` in the same write when that network has a read schedule.
+
+**State lives in.** `publication.published_at`, `metrics_step` and `metrics_due_at`; the read history in `publication_metric`. A null `metrics_due_at` means no read is pending or the schedule ended. `metrics_step` is advanced with a compare-and-set on its prior value.
+
+**States.** Not due; due; read in progress under the channel lease; waiting for a trial or permission; scheduled for another read; ended.
+
+**Transitions.**
+
+| From | Event | To | Guard | Writer / trigger |
+|---|---|---|---|---|
+| published, due | hourly `ANALYTICS_CRON` sweep | one `metrics` queue message per due channel | due time, readable permission, not a trial X read | `sweepMetrics`; `tick` in `publisher/cron.ts` |
+| message queued | read starts | metrics fetched and recorded | channel lease; workspace has active plan; account not awaiting reconnect | `readDueMetrics` |
+| due read succeeds | next scheduled offset | metric row stored; step and deadline advance | step compare-and-set | `readDueMetrics`; `nextRead` |
+| due read returns no post | ended | stored metrics deleted and `metrics_due_at` cleared | successful network response omitted the post | `readDueMetrics` |
+| workspace lapses or channel disconnects | ended | due reads cleared | all due reads for the channel | `readDueMetrics` |
+| trial X or missing read permission | waiting | due time remains; no network request | trial policy or `reads_numbers != 1` | `sweepMetrics`, `readDueMetrics` |
+| network has no numbers adapter | ended | due reads cleared | adapter has no counts method | `readDueMetrics` |
+| read fails | due again | no changes; next hourly sweep retries | channel lease; `readDueMetrics` leaves rows due | `readDueMetrics` |
+| owner asks for a manual refresh | immediate read | one metrics row added; scheduled deadline stays unchanged | channel lease and plan refresh interval | `refreshMetrics` |
+
+**Concurrency.** A channel lease serializes scheduled and manual reads with token refresh and other channel work. Scheduled metric updates compare `metrics_step` so a stale result cannot advance a newer step. `metrics` messages carry the channel and sweep time; when a batch reaches its request cap, it queues another message rather than using a timer.
+
+**Problems.**
+
+- **A1 (medium).** A failing network read used to be retried each hour without a limit. **Fixed: fix(worker): close the state gaps found since the Nov 15 maps** (a read whose due time is more than seven days old ends instead of retrying forever).
+- **A2 (medium).** A stale `read_scope_missing` response could revoke permission after credentials had been reconnected. **Fixed: fix(worker): close the state gaps found since the Nov 15 maps** (`markUnreadable` is fenced on `credential_version`).
+- **A3 (low).** If a provider adapter is missing, leaving the rows due would enqueue the same channel every hour. **Fixed: fix(worker): close the state gaps found since the Nov 15 maps** (unsupported reads are ended).
+- **A4 (low).** A manual refresh that finds no post keeps old metric rows. **Fixed: fix(worker): close the state gaps found since the Nov 15 maps** (see P1.14 in `publishing.md`).
+- **A6 (low).** YouTube repeat reads would stop after a late read when earlier offsets had already passed. **Fixed: fix(worker): close the state gaps found since the Nov 15 maps** (`nextRead` keeps the repeat schedule going).
+- **A6a (low).** YouTube reads do not end while the network continues to return the video. **By design**: YouTube's policy requires stored data to be refreshed or deleted every 30 days.
+- **A7 (low).** A lapse or channel disconnect ends reads, and resubscribing or reconnecting does not re-arm them. **By design**: no new schedule is created for an old published copy.
+- **A8 (low).** Trial X reads are skipped without advancing their due time. **By design**: the next hourly sweep after the trial attempts the still-due reads.
+- **A9 (low).** Copies published before migration 0055 get `published_at` from `updated_at` but no `metrics_due_at`. Analytics counts them in post totals, but has no metrics to show for them and never reads them. **Not fixed**: the migration intentionally did not run a late first read.
+
+## 11. Follower snapshots
+
+**Purpose.** Keep the account's follower count by day for Analytics.
+
+**State lives in.** `channel_daily`, keyed by channel and calendar day, with a follower count.
+
+**States.** No snapshot yet today; today's follower count stored.
+
+**Transitions.**
+
+| From | Event | To | Guard | Writer |
+|---|---|---|---|---|
+| no snapshot today | successful health check includes followers | one row for today | health result still matches the channel's `credential_version` and the channel is not disconnected | `checkChannel` |
+| snapshot today | another successful check today | latest count for today | same health-check guard | upsert in `checkChannel` |
+| any | YouTube account is forgotten on disconnect | snapshots deleted | channel network policy | `disconnectStatements` |
+
+**Concurrency.** The daily primary key keeps one snapshot per channel and day. A health response only writes after its credential-version-guarded channel update succeeds.
+
+**Problems.** No additional problem recorded.
+
+## 12. YouTube reconnect grace and purge
+
+**Purpose.** Erase stored YouTube channel data if Google refuses the grant and the owner does not reconnect within 30 days. Posts stay.
+
+**State lives in.** `channel.status` and `channel.purge_after`. `applyChannelEvent` sets the deadline on the first transition to `needs_reconnect`; later failures keep that same deadline. Reconnect clears it.
+
+**States.** Active; needs reconnect within the grace period; purged and disconnected.
+
+**Transitions.**
+
+| From | Event | To | Guard | Writer / trigger |
+|---|---|---|---|---|
+| YouTube active | authentication refused | needs reconnect with `purge_after = now + RECONNECT_GRACE_MS` | credential version | `applyChannelEvent` |
+| needs reconnect | credentials reconnected | active, deadline cleared | credential version | `upsertChannel` / `saveCredentials` |
+| needs reconnect, deadline passed | daily cleanup | disconnected and profile erased | `purge_after <= now` | `purgeStaleChannels`; `tick` |
+
+**Concurrency.** The cleanup selects stale channel ids, then processes each id in its own `endChannel` batch. A reconnect between selecting and purging can therefore be disconnected by the cleanup.
+
+**Problems.** **Y1 (low).** A YouTube channel reconnected after stale ids are selected but before its purge batch can still be disconnected. **Not fixed**: the gap is one D1 round trip in a once-a-day cleanup.
+
+## 13. Read permission
+
+**Purpose.** Record whether the credentials for a channel permit PostJr to read its numbers.
+
+**State lives in.** `channel.reads_numbers`. `canRead` checks the credentials on each connection or credential refresh; channels without read permission do not have their due numbers read.
+
+**States.** Readable (`1`); unreadable (`0`).
+
+**Transitions.**
+
+| From | Event | To | Guard | Writer |
+|---|---|---|---|---|
+| credential write | connect or credential refresh | permission allowed or denied | credentials being stored | `upsertChannel`, `saveCredentials` |
+| allowed | provider refuses numbers with `read_scope_missing` | unreadable (`0`) | credential version read for the request | `markUnreadable` |
+| unreadable | reconnect or refresh with granted scope | readable (`1`) | fresh credential write | `upsertChannel`, `saveCredentials` |
+
+**Concurrency.** A read failure is fenced on the credential version it used so it cannot mark newly reconnected credentials unreadable.
+
+**Problems.** **Y2 (low).** If stored scopes still claim read permission, the next credential refresh can set `reads_numbers` back to `1` after the provider refused the read. **Not fixed**: this can cause at most one refused read per refresh.
+
+## 14. MCP
 
 **Purpose.** A stateless Streamable HTTP handler: one server per request; each tool calls the same API in process with the caller's bearer token (mcp.ts:13-22, 307-324).
 
@@ -492,7 +591,7 @@ No proposal needed beyond a retention rule (e.g. delete codes with `clicks = 0` 
 | 7 | Medium | Feed | `updateFeed` writes a stale `next_check_at` that overrides the claim or backoff; checks never bump `revision` (F1). | feeds.ts:131-137, feed-check.ts:192-205 |
 | 8 | Medium | Feed | No terminal state: a feed that always fails retries once a day forever (F2); `last_checked_at` is set before the fetch, so a swallowed failure looks like a check (F3). | feed-check.ts:206, 215, 219 |
 | 9 | Medium | Deadlines | The "next deadline" rule exists four times and they differ (E1). | due.ts:105, 157-178, cron.ts:44-60, feed-check.ts:245 |
-| 10 | Medium | DO alarm | The alarm retries forever every 60 s with no counter (E2). | events.ts:141-144 |
+| 10 | Medium | DO alarm | The alarm backs off and gives up after six failures in a row (E2, now settled). | `#run` (events.ts:233-239) |
 | 11 | Medium | Media | A re-uploaded old orphan is returned to the client and can be swept before attach (M1); concurrent identical uploads return 500 and leak an R2 object (M3). | media.ts:113-131, media-sweep.ts:26 |
 | 12 | Medium | Webhook endpoint | Events are dropped without a record while an endpoint is disabled or the plan lapsed (W1); `testWebhook` is a blind write that races the disable (W2). | webhook-events.ts:57-59, webhooks.ts:83-91 |
 | 13 | Medium | Webhook delivery | `failed` means both "gave up" and "cancelled because the endpoint was disabled" (W7). | webhook-delivery.ts:113, 147, 156 |
@@ -521,5 +620,5 @@ No proposal needed beyond a retention rule (e.g. delete codes with `clicks = 0` 
 - The "deadline" rule has one home, packages/domain/src/deadline.ts (the JS side) and the three SQL fragments beside `nextDeadlineStatement` in publisher/due.ts.
 - A held copy (gate on, not approved) is never claimed and has no deadline. It does not stop a series: its next occurrence is made when its time passes.
 - A feed that fails ten checks in a row is paused (`status = 'paused'`, `last_error` kept). Resuming it resets the count.
-- The alarm gives up after six failures in a row. The cron's catch-up runs every minute for all workspaces and is the safety net, so no due publication is lost.
+- The alarm gives up after six failures in a row. The hourly analytics cron and the daily maintenance cron both run catch-up for all workspaces as a safety net.
 - An upload is one insert that carries its caps; its file is written first and removed by whoever loses.

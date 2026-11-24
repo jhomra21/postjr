@@ -44,6 +44,7 @@ State is in D1 `subscription` (`migrations/0027_billing.sql:4-16`, `0041_trial_c
 | `trial_used` | Sticky "this workspace had its trial". |
 | `card_hash`, `trial_refused` | One trial per card (0041). `trial_refused` is meaningful only while `status = 'canceled'` (`billing.ts:68`), and holds the reason: 1 the card already had a trial (`TRIAL_REFUSED.card_reused`). The $1 card check and its value 2 were removed 2026-11-17 (Stripe Managed Payments); migration 0059 reset old rows. |
 | `event_created` | Newest Stripe event time that moved the row. Used as a fence. |
+| `price_id` | The current Stripe Price id, used to derive the plan and interval. `changePlan` writes it after Stripe accepts a plan change; subscription webhooks also write the price id. |
 
 Billing is off when `STRIPE_SECRET_KEY` is unset, and for ids in `BILLING_EXEMPT_WORKSPACES` (`billing.ts:30-35`). Then everything is allowed (`billing.ts:47-48`). So there is a second, env-driven axis: `enforced = on && !exempt`.
 
@@ -88,6 +89,8 @@ Representation gaps, all reachable:
 ### 3. Transitions
 
 Stripe status mapping: `billing-webhook.ts:49-65` (`unpaid` becomes `past_due`; `incomplete_expired` and `paused` become `canceled`; anything unknown becomes `incomplete`). A `customer.subscription.deleted` forces `canceled` (`:123`).
+
+`changePlan` changes the Stripe subscription price, then updates `subscription.price_id`; subscription webhooks also write it. A downgrade changes the account cap immediately, but does not remove connected accounts or cancel existing posts. The lower cap blocks new accounts and posts that exceed it.
 
 | From | Event | To | Guard | Writer | Side effects |
 |---|---|---|---|---|---|
@@ -314,6 +317,8 @@ Blind writes:
 **P-M4-7 (low) Stale fields.** `disconnectStatements` leaves `last_error` and `access_expires_at` (`channels.ts:312`). `reconnectBy` is derived from `access_expires_at` (`:87`) and has meaning only for non-disconnected rows.
 
 **P-M4-8 (low) No D1 invariant links `status = 'disconnected'` to `credentials_ct = x''`**, or `needs_reconnect` after deauthorize to `{}` sealed credentials. Both are enforced only by code order.
+
+**P-M4-9 (low) The channel CHECK still permits Reddit after its adapter was removed.** **Not real**: no Reddit channel exists in production as of 2026-11-24; migration 0049 still allows the value.
 
 ### 6. Proposal
 
@@ -549,12 +554,13 @@ No stored machine. Each limit derives a verdict from rows or counters:
 | per-account and X posts | scheduled publications in the 24 h around the time (`post-limits.ts:62-110`) | `scheduleLimits` | read then write, noted in its comment (`:60`) |
 | waiting posts | `COUNT(*) ... state = 'scheduled'` (`:102`) | same | same |
 | uploads per day | `COUNT/SUM FROM media_asset` (`media-upload.ts:86-112`) | `requireUploadRoom` | read then write |
+| AI descriptions in trial | `COUNT(*) FROM media_asset WHERE described_at` within 24 hours (`describe.ts` `requireDescriptionRoom`) | `describeAsset` | read then write; simultaneous requests can pass together |
 | API keys | in the insert statement (`http.ts:158`) | `createKey` | **CAS** |
 | support requests | in the insert statement (`support.ts:47-52`) | `sendSupportRequest` | **CAS** |
 | accounts per plan | in the insert statement (`channels.ts:198`) | `upsertChannel` | **CAS** |
 | sign-up, mail, delete-user, register | Better Auth `rateLimit` table (`auth.ts:193-203`) | Better Auth | handled by Better Auth |
 
-`trialing` also turns on, in the same read-time way: the distinct-accounts limit (`requireTrialRoom`), 20 copies per UTC day (`scheduleLimits`), no X reads (`sweepMetrics`, `refreshMetrics`, `checkChannel`) and 20 AI descriptions in 24 hours (`requireDescriptionRoom`). All of them read `trialOf`, so one status change moves them together; `docs/billing.md` lists them.
+`trialing` also turns on, in the same read-time way: the distinct-accounts limit (`requireTrialRoom`), 20 copies per UTC day (`scheduleLimits`), no X reads (`sweepMetrics`, `refreshMetrics`, `checkChannel`) and 20 AI descriptions in 24 hours, counted by `media_asset.described_at` (`requireDescriptionRoom`). All of them read `trialOf`, so one status change moves them together; `docs/billing.md` lists them.
 
 Which cap applies flips on entitlement (`post-limits.ts:21`, `media-upload.ts:89`), and the X cap flips on `onTrial` (`post-limits.ts:91`). So billing state changes the abuse limits with no event, only at read time. That is a hidden link: the two machines must change together.
 
@@ -565,6 +571,8 @@ Which cap applies flips on entitlement (`post-limits.ts:21`, `media-upload.ts:89
 **P-M12-3 (low)** Which limit applies depends on `isEntitled`, so a lapsed grace changes caps with no event (hidden link to M1).
 
 **P-M12-4 (low)** `limits.ts:10` reads overrides only when `FAKE_PROVIDER_URL` is set; the guard lives in the deploy stack, not the module (documented in the comment).
+
+**P-M12-5 (low) Trial AI description quota is a check before the model call, not a reservation.** Two simultaneous requests can both pass the count and make a few extra calls. **By design**: the comment in `describe.ts` accepts this small overshoot.
 
 ---
 

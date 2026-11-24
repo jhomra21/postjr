@@ -660,6 +660,21 @@ test("YouTube numbers are reread every 30 days after day 30, and erased when a l
   expect(calls(handle, readPath)).toHaveLength(beforeMissing + 1)
 })
 
+test("a late YouTube read schedules the next 30-day repeat after the current time", async ({ request }) => {
+  const handle = unique("yt-late-metrics")
+  const channelId = await connectVia(request, "youtube", handle)
+  const id = await publishNow(request, channelId, `Late metrics ${handle}`, await vertical(request))
+  await untilState(request, id, ["published"], 60_000)
+  const publishedAt = Number(sql(`SELECT published_at FROM publication WHERE id = '${id}'`)[0]!.published_at)
+
+  const before = calls(handle, "/youtube/v3/videos/list").length
+  await metricsSweep(request, publishedAt + 65 * DAY)
+  await expect.poll(() => calls(handle, "/youtube/v3/videos/list").length, { timeout: 20_000 }).toBe(before + 1)
+
+  const nextAt = publishedAt + 90 * DAY
+  await expect.poll(() => sql(`SELECT metrics_due_at FROM publication WHERE id = '${id}'`)[0]!.metrics_due_at, { timeout: 20_000 }).toBe(nextAt)
+})
+
 test("YouTube's own icon, unrecoloured, marks the account, and a published Short links to its video on YouTube", async ({ page, request }) => {
   const handle = unique("yt-brand")
   const channelId = await connectVia(request, "youtube", handle)

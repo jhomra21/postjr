@@ -10,9 +10,9 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { postNow, addAccounts, expect, test, FAKE } from "../support.ts"
 import { Schema } from "effect"
-import { Post } from "../../packages/domain/src/api.ts"
+import { Media, Post } from "../../packages/domain/src/api.ts"
 import { readImageCaption, hasLocation } from "../../packages/image/src/metadata.ts"
-import { connectFake, CreatedKey, createPost, fakePosts, json, jsonLine, schedule, unique, describeFor } from "../support.ts"
+import { connectFake, CreatedKey, createPost, describeArrived, describeFor, fakePosts, holdDescribe, json, jsonLine, localDb, releaseDescribe, schedule, unique } from "../support.ts"
 import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LOCATION_JPG as JPEG, LOCATION_PNG as WITHOUT_CAPTION, uploadImage, uploadVideo } from "../fixtures.ts"
 
 const CAPTION = "A caption written by the photographer"
@@ -157,6 +157,29 @@ test("typing before the model responds is preserved", async ({ page, request }) 
     await expect(alt).toHaveValue("Words typed by the owner")
   } finally {
     await describeFor(request, { describeDelayMs: 0 })
+  }
+})
+
+test("a concurrent owner description wins over a held model answer", async ({ request }) => {
+  const uploaded = await request.post("/v1/media/from-url", { data: { url: `${FAKE()}/__url/jpeg` } })
+  const media = await json(uploaded, Media)
+  const hold = unique("alt-hold")
+  await holdDescribe(request, hold)
+
+  try {
+    const describing = request.post(`/v1/media/${media.id}/describe`, { data: JPEG, headers: { "content-type": "image/jpeg" } })
+    await describeArrived(request, hold)
+    const updated = await request.post("/v1/media/from-url", { data: { url: `${FAKE()}/__url/jpeg`, alt: "Words from the owner" } })
+    expect(updated.ok(), await updated.text()).toBe(true)
+    await releaseDescribe(request, hold)
+
+    const response = await describing
+    expect(response.ok(), await response.text()).toBe(true)
+    expect(await response.json()).toMatchObject({ alt: "Words from the owner" })
+    expect(localDb().sql<{ description: string }>(`SELECT description FROM media_asset WHERE id = '${media.id}'`)[0]?.description).toBe("Words from the owner")
+  } finally {
+    await releaseDescribe(request, hold)
+    await describeFor(request, { describeHold: "" })
   }
 })
 

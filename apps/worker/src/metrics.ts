@@ -16,6 +16,9 @@ const COLUMNS = ["views", "likes", "replies", "reposts", "quotes", "saves"] as c
 /** Requests one metrics message makes before it queues itself again for what is left: each is a subrequest of the invocation. */
 const MAX_REQUESTS = 20
 
+/** Stop retrying a network read after a week of repeated failures. */
+const READ_GIVE_UP_MS = 7 * 24 * 60 * 60_000
+
 /** One stored read. A number the network did not report is null. */
 export const metricRow = (publicationId: string, readAt: number, counts: Counts) =>
   stmt(
@@ -28,8 +31,16 @@ const endReads = (ids: ReadonlyArray<string>) =>
   run("UPDATE publication SET metrics_due_at = NULL WHERE metrics_due_at IS NOT NULL AND id IN (SELECT value FROM json_each(?1))", JSON.stringify(ids))
 
 /** The network said the account never gave (or took back) the permission to read: it is marked so its reads wait for a reconnect. Any other failure changes nothing. */
-const markUnreadable = (channelId: string, failure: PublishError) =>
-  failure instanceof Rejected && failure.code === "read_scope_missing" ? run("UPDATE channel SET reads_numbers = 0 WHERE id = ?1", channelId) : Effect.void
+const markUnreadable = (channelId: string, credentialVersion: number, failure: PublishError) =>
+  failure instanceof Rejected && failure.code === "read_scope_missing"
+    ? run("UPDATE channel SET reads_numbers = 0 WHERE id = ?1 AND credential_version = ?2", channelId, credentialVersion)
+    : Effect.void
+
+/** A successful request that did not return a post ends its stored history and future reads. */
+const endMissingPost = (id: string) => [
+  stmt("DELETE FROM publication_metric WHERE publication_id = ?1", id),
+  stmt("UPDATE publication SET metrics_due_at = NULL WHERE id = ?1", id),
+]
 
 /**
  * The hourly sweep: one indexed query for the copies whose read is due, and one message per channel. A channel that needs
@@ -55,6 +66,7 @@ interface DueRow {
   readonly external_url: string | null
   readonly published_at: number | null
   readonly metrics_step: number
+  readonly metrics_due_at: number
   readonly deletion: string | null
 }
 
@@ -81,10 +93,8 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
     const countsMany = adapter?.countsMany
     const countsOne = adapter?.counts
 
-    if (!adapter) return
-
-    // An adapter that reads nothing here (TikTok with TIKTOK_READS off) ends the reads instead of leaving them due at every sweep.
-    if (!(countsMany || countsOne)) {
+    // A network without a reader cannot answer later, so end its reads instead of retrying every sweep.
+    if (!adapter || !(countsMany || countsOne)) {
       yield* run("UPDATE publication SET metrics_due_at = NULL WHERE channel_id = ?1 AND metrics_due_at <= ?2", channelId, at)
 
       return
@@ -100,7 +110,7 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
 
     for (let request = 0; request < MAX_REQUESTS; request++) {
       const rows = yield* all<DueRow>(
-        "SELECT id, external_id, external_url, published_at, metrics_step, deletion FROM publication WHERE channel_id = ?1 AND metrics_due_at <= ?2 ORDER BY metrics_due_at LIMIT ?3",
+        "SELECT id, external_id, external_url, published_at, metrics_step, metrics_due_at, deletion FROM publication WHERE channel_id = ?1 AND metrics_due_at <= ?2 ORDER BY metrics_due_at LIMIT ?3",
         channelId, at, perRequest,
       )
 
@@ -119,7 +129,11 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
 
       // The whole request failed: nothing is written, and the next sweep asks again.
       if (answer && Result.isFailure(answer.result)) {
-        yield* markUnreadable(channel.id, answer.result.failure)
+        yield* markUnreadable(channel.id, channel.credential_version, answer.result.failure)
+
+        const expired = rows.filter((row) => row.metrics_due_at <= at - READ_GIVE_UP_MS)
+
+        if (expired.length > 0) yield* endReads(expired.map((row) => row.id))
 
         return
       }
@@ -133,10 +147,7 @@ export const readDueMetrics = (channelId: string, at: number, lease: string) =>
           const counts = found.get(keyOf(r)!)
 
           // The network does not return the post any more (deleted there, or made private): there is nothing to read again.
-          if (!counts) return [
-            stmt("DELETE FROM publication_metric WHERE publication_id = ?1", r.id),
-            stmt("UPDATE publication SET metrics_due_at = NULL WHERE id = ?1", r.id),
-          ]
+          if (!counts) return endMissingPost(r.id)
           const next = nextRead(channel.network, r.published_at ?? at, r.metrics_step + 1, at)
 
           return [
@@ -207,7 +218,7 @@ export const refreshMetrics = (workspaceId: string, publicationId: string) =>
         )
 
         if (Result.isFailure(answer.result)) {
-          yield* markUnreadable(channel.id, answer.result.failure)
+          yield* markUnreadable(channel.id, channel.credential_version, answer.result.failure)
 
           return yield* new BadGateway({ message: `${label} did not give the numbers: ${answer.result.failure.message}` })
         }
@@ -215,7 +226,7 @@ export const refreshMetrics = (workspaceId: string, publicationId: string) =>
         const counts = answer.result.success.get(externalId)
 
         if (!counts) {
-          yield* endReads([publicationId])
+          yield* batch(endMissingPost(publicationId))
 
           return yield* new Invalid({ message: `${label} no longer returns this post, so PostJr stops reading it.` })
         }

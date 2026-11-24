@@ -31,7 +31,7 @@ Totals: 1 high (listed under both P1.1 and P5.1), about 24 medium, 25 low. P2.3 
 
 ### 1.1 Where state lives, who writes it
 
-Table `publication` (`M/0003_async.sql:8-35` rebuilt the table; later columns added by `ALTER`). `state` has a CHECK on the 8 values (`M/0003:16-17`). No other column has a CHECK except `inbox` (`M/0038:3`), `deletion` (`M/0005:4`) and `processing_phase` (`M/0003:28`). Closed set in code: `D/publication.ts:1` (`PublicationStates`), `LiveStates` (`:11`), `InFlightStates` (`:14`). The unique index `publication_live (post_id, channel_id) WHERE state IN (scheduled, claimed, publishing, processing, unconfirmed)` (`M/0003:71-72`) is the only DB-level invariant.
+Table `publication` (`M/0043_publication_machine.sql`) holds the eight-state CHECK, checks for `processing_phase`, `deletion` and `inbox`, plus six cross-column CHECKs for claim tokens, leases, attempts, check deadlines, unconfirmed timestamps and pending deletion timestamps. The `publication_live` unique index also limits live copies by post and channel. Closed set in code: `D/publication.ts` (`PublicationStates`, `LiveStates`, `InFlightStates`).
 
 Every writer of `publication.state`:
 
@@ -50,7 +50,7 @@ Every writer of `publication.state`:
 | `publishing/processing/unconfirmed -> unconfirmed` | `consume.ts:155-159` | CAS on `state = fromState` only |
 | `publishing/unconfirmed -> scheduled` (retry) | `consume.ts:126-130` | CAS on `state = fromState` only |
 | `publishing/unconfirmed -> published or next part` (`landed`) | `consume.ts:216-234` | CAS on `state = from` only |
-| `unconfirmed -> published / scheduled / cancelled` (owner) | `W/http.ts:437-447` | CAS on `state='unconfirmed'` |
+| `unconfirmed -> published / scheduled / cancelled` (owner) | `W/http.ts` `resolve` | CAS through `PublicationEvents`; URL resolution also stamps `published_at` and the first metrics deadline |
 | `scheduled -> cancelled`: replan, edit, cancel, series, disconnect, thread delete | `posts.ts:730`, `854`, `879`; `post-deletion.ts:207`; `series.ts:133`; `series-api.ts:50`; `channels.ts:313`; `publications.ts:331` | CAS on `state='scheduled'` |
 | `processing(media) -> failed` (disconnect) | `channels.ts:316-320` | CAS on `state='processing' AND processing_phase='media'`; no attempt closed, no announce in the statement |
 | insert `scheduled` | `posts.ts:733`, `series.ts:56` | n/a, fenced on `post.mutation_token` / series insert |
@@ -72,7 +72,7 @@ Every writer of `publication.state`:
 | `claimed` | claimed for part 1, or for part N (`landed` writes `claimed` directly, `consume.ts:223`) | `part` |
 | `publishing` | attempt running; or parked-then-resumed (`check`, `consume.ts:489`); `claim_token` is NULL in the second case | none |
 | `processing` | `processing_phase` `media` or `post` | column, nullable in the CHECK |
-| `published` | (a) plain post, (b) thread complete, (c) thread ended early with `parts_note` (`consume.ts:288`), (d) TikTok inbox draft `inbox=1`, (e) owner-resolved by URL with `external_id NULL` (`http.ts:444`), (f) `deletion` pending/failed/deleted | columns |
+| `published` | (a) plain post, (b) thread complete, (c) thread ended early with `parts_note` (`consume.ts:288`), (d) TikTok inbox draft `inbox=1`, (e) owner-resolved by URL with a publication time, (f) `deletion` pending/failed/deleted | columns |
 | `failed` | `content_rejected`, `error_code`: `attempts_exhausted`, `rate_limit_exhausted`, `unauthorized`, `channel_needs_reconnect`, `media_missing`, `channel_disconnected`, `processing_timeout`, provider codes; with or without sent parts | free-text `error_code` |
 | `unconfirmed` | waiting for reconcile; waiting for owner (`error_message` starts "Needs review:", `consume.ts:549`) | message text prefix |
 | `cancelled` | by owner; replaced by a new copy; series ended; channel disconnected; owner cancelled after unconfirmed; thread cancelled before all parts sent (`publications.ts:331`) | only the last has a message |
@@ -88,7 +88,7 @@ Flag combinations the representation allows that are not valid states (none has 
 - `error_code/error_message` set on `published` (used for deletion failures, `consume.ts:603`) and on `scheduled` (retry text).
 - `attempt_count` and `check_count` mean "this part" on threads (reset in `landed`, `consume.ts:217`, `223`) but "this publication" in the webhook dedupe key (`webhook-events.ts:99`, P11.1).
 
-States the UI cannot display. `shownState` (`apps/web/src/format.ts:203`) maps `betweenParts` to "publishing" even when `held` is true or the copy is in retry backoff or a rate-limit wait. `deletion='pending'` is not shown at all: a copy being deleted reads "Published". `claimed`, `publishing` and `processing` collapse to one label (`format.ts:245-247`), which is intended.
+States the UI cannot display. `shownState` maps `betweenParts` to "publishing" even when `held` is true or the copy is in retry backoff or a rate-limit wait. It now returns `deleting` for `deletion='pending'`, `deleted` for completed deletion and `failed` for refused deletion. `claimed`, `publishing` and `processing` collapse to one label, which is intended.
 
 ### 1.3 Transition table
 
@@ -150,12 +150,15 @@ Terminal rows never move again. A retry of `failed` is a new row (`posts.ts:733`
 | P1.4 | Med (latent) | The attempt-ownership test is unsound in principle. Comment says "its change count says whether this message owns the attempt", but the INSERT guard is true after a duplicate delivery too. Only the channel lease and the re-read at `:386` prevent a second attempt. | `consume.ts:394-407` | Lease expiry during a slow first delivery lets a duplicate pass `:386` before the first writes; both publish with different idempotency keys | e2e with lease shortened to under the message time **Fixed: Fence every publication write on its attempt and check the table's shape** |
 | P1.5 | Med | A channel that is disconnected does not touch `unconfirmed` rows, and maintenance only reconciles rows on `active` channels. The row waits for an owner who has no account to look at. | `channels.ts:308-321`; `cron.ts:111-113` | Publish times out, owner disconnects the account, row stays unconfirmed forever and holds the post | e2e: unconfirmed + disconnect, assert a terminal state **Fixed: Wait before looking for a post whose answer was lost, and give unconfirmed copies an exit** |
 | P1.6 | Med | A copy that only timed out between provider success and the D1 write becomes Ambiguous: the 90 s budget cuts the fiber after the provider answered. For LinkedIn and TikTok photos this means owner work for a post that succeeded. | `consume.ts:685-686`, `459`; `D/publication.ts:27-32` | slow token refresh + two 60 s calls | fake with delayed answers |
-| P1.7 | Med | `betweenParts` is `scheduled AND part>0`, so a retry backoff or rate-limit wait of a later part reads as "between parts", and `shownState` shows "publishing" even when `held`. `deletion='pending'` is not shown. | `publications.ts:128`; `web/src/format.ts:203` | Thread part 2 rate-limited for 3 hours reads "2 of 3 parts sent · Part 3 next" with no hint of the limit | UI screenshot |
+| P1.7 | Med | `betweenParts` is `scheduled AND part>0`, so a retry backoff or rate-limit wait of a later part reads as "between parts", and `shownState` shows "publishing" even when `held`. | `publications.ts:128`; `apps/web/src/format.ts` `shownState` | Thread part 2 rate-limited for 3 hours reads "2 of 3 parts sent · Part 3 next" with no hint of the limit | UI screenshot |
 | P1.8 | Med | `give_up_at` is only set when `check_count=0` at park (`consume.ts:175`). Correct today because `publish()` resets `check_count`, but a row with NULL `give_up_at` never gives up (`:487`). Nothing enforces non-NULL while `processing`. | `consume.ts:172-176`, `487` | any future park path that skips the reset polls forever | DB CHECK, or e2e that asserts every `processing` row has all three columns |
 | P1.9 | Low | The sweep statement filters `state IN ('claimed','publishing') AND state = 'claimed'`: a half-edited predicate. | `due.ts:117`, `123` | none; confuses the next reader | |
 | P1.10 | Low | The deadline rule (what time wakes the alarm) is written four times: `nextDeadlineStatement`, `deadlineOf`, `rearm`, and the sweep statements. The comment says "change the three together". `catchUp` also reads `results[5]` by position. | `due.ts:105`, `157-178`, `209`; `cron.ts:41-67` | add a sweep statement and the index shifts | |
 | P1.11 | Low | Disconnect fails `processing(media)` rows without closing the attempt (`finished_at` stays NULL) and without an announce. | `channels.ts:316-320` | attempt row shows as open forever | |
 | P1.12 | Low | `landed` clears `gate_since` only in the delayed branch. An immediate part after a gated one keeps a stale `gate_since`, so on X (`countsMany`) the row is picked as a "watched" post and billed for a read. `gate_likes/replies/look_at` are never reset. | `consume.ts:217-226`, `326-331` | thread: part 2 gated, part 3 immediate with a retry backoff | e2e with X fake counting reads |
+| P1.13 | Med | Resolving an unconfirmed copy with a URL, retry or cancel wrote `state` directly instead of using the transition table. URL resolution also lacked `published_at`, so Analytics missed that copy. | `http.ts` `resolve`; `PublicationEvents`, `move` | Resolve an ambiguous publication as published, then inspect Analytics totals. | **Fixed: fix(worker): close the state gaps found since the Nov 15 maps** |
+| P1.14 | Low | A manual metrics refresh whose network answer no longer includes the post kept its old metrics, while a scheduled read deleted them. | `refreshMetrics`, `readDueMetrics` | Refresh an absent post after an earlier successful read. | **Fixed: fix(worker): close the state gaps found since the Nov 15 maps** |
+| P1.15 | Low | A copy whose metrics read ended because the network no longer returned it loses both its stored metrics and future reads. The network no longer returns the post, for example because it was deleted or made private. | `readDueMetrics`, `refreshMetrics` | The network omits a post from a successful numbers response. | **By design**: keep no numbers for a post that is no longer available, and stop spending reads on it. |
 
 ### 1.6 Proposal
 
@@ -420,7 +423,7 @@ Request vs consumer: CAS on `pending`. Sweep vs slow consumer: the sweep can fai
 |---|---|---|---|
 | P7.1 | Med | Cancel-before-check (P2.3). | `publications.ts:330-334` **Fixed: Leave a thread alone when its network cannot delete** |
 | P7.2 | Med | `error_code/error_message` are shared between the publishing failure and the deletion failure. Requesting a deletion on a `failed` thread copy clears the reason it failed (`publications.ts:337`); `finish(null)` clears it on success (`consume.ts:603`). | |
-| P7.3 | Med | The UI offers delete only for `published` with an `externalId` or `betweenParts` (`DeletePost.tsx:13`) while the server allows `failed` and `cancelled` with sent parts (`publications.ts:296`). A failed thread with live parts cannot be deleted from the UI. `shownState` ignores `deletion='pending'`. | `web/src/components/DeletePost.tsx:13`; `web/src/format.ts:203` |
+| P7.3 | Med | The UI offers delete only for `published` with an `externalId` or `betweenParts` (`DeletePost.tsx` `isLive`) while the server allows `failed` and `cancelled` with sent parts (`publications.ts` `requestDeletions`). A failed thread with live parts cannot be deleted from the UI. | `apps/web/src/components/DeletePost.tsx`; `apps/worker/src/publications.ts` |
 | P7.4 | Low | `deletePosts` writes `deletion='deleted'` for undeletable copies by id with no state guard, before the cancel batch; a claim in between lands on a row already marked deleted. | `post-deletion.ts:191-213` |
 | P7.5 | Low | `remove_when_deleted` is overwritten with NULL by a later `kept` call that has `thenRemove=false` (`?3 = thenRemove ? 1 : null`). | `post-deletion.ts:206` |
 | P7.6 | Low | A post marked `remove_when_deleted` whose last blocker is an in-flight copy that then fails without parts is never removed (no one calls `removeWhenDeleted` on that transition). | `post-deletion.ts:80-84` |
@@ -466,7 +469,7 @@ This is the only machine here with a deliberate CAS design. Gaps:
 | ID | Sev | Problem | Evidence |
 |---|---|---|---|
 | P9.1 | Low | `updatePost` returns success when `saved.mutation_key === key` even if the UPDATE affected 0 rows (same content resubmitted after an in-flight claim). Safe replay, but the caller cannot tell "applied" from "already there". | `posts.ts:862-864` |
-| P9.2 | Low | `cancelPost` replaces the token and cancels only `scheduled` copies, but answers success with the post while a `claimed` copy will still publish. | `posts.ts:873-885` |
+| P9.2 | Med | Move to drafts or cancel answered 200 and the web said "Moved to drafts" when the publisher had already claimed the copy. | `cancelPost`; **Fixed: fix(worker): close the state gaps found since the Nov 15 maps** (returns 409 when the copy is going out and nothing was cancelled). |
 
 ---
 
@@ -564,6 +567,8 @@ E2E for each lives in the existing suite (`e2e/`): the fake network at `P/fake.t
 - **Disconnecting an account (P1.5).** Its unconfirmed copies and parked copies whose post may already be public end as `failed` with `channel_disconnected` and the same "may be live" wording; their open attempts are closed as ambiguous. Parked copies with nothing public yet still fail cleanly. Open tabs and webhooks hear about it.
 - **Retry and deletion (P2.4).** A copy anyone has asked to delete (pending, done or failed part way) is never resumed by a retry. A retry after a part-way deletion starts the thread again from its first part. This can leave a duplicate of parts that were not deleted; the owner asked for them gone, so it was chosen over replying to a deleted post.
 - **Webhook key (P11.1).** `unconfirmed` and `failed` events are keyed by the attempt, not the per-part attempt count.
+- **Owner resolution (P1.13).** Resolving an unconfirmed copy uses the publication event table and its state compare-and-set. Marking it published also stamps the publication time and its first metrics deadline, so Analytics counts the copy; a URL-resolved copy has no external id, so its first scheduled read ends without asking the network.
+- **Cancel racing a claim.** Cancelling an already-cancelled copy remains successful. If the scheduled-state compare-and-set loses to a claim or a later publication state, the API returns 409 rather than telling the owner the post moved back to drafts.
 - **Dropped reconcile messages (P6.1).** An unconfirmed copy has a deadline in the same union as every other deadline (`publicationDeadlines`), so a lost look is sent again by the workspace alarm. The daily cron no longer reconciles.
 - **Dropped:** none. P1.2/P1.4/P3.1 were not reproducible as races on the local queue (its consumer runs one message per channel at a time), so they are guarded by the table's CHECKs and attempt fences rather than by a race test; `e2e/check-migrations.ts` covers the CHECKs.
 

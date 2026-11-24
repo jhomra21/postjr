@@ -95,9 +95,11 @@ export const nextRead = (network: Network, publishedAt: number, step: number, no
 
   if (index !== -1) return { step: index, at: publishedAt + reads[index]! }
 
-  if (!schedule?.repeatMs || reads.length === 0 || step < reads.length) return null
+  if (!schedule?.repeatMs || reads.length === 0) return null
+  const last = publishedAt + reads[reads.length - 1]!
+  const repeat = Math.max(step - reads.length + 1, Math.floor((now - last) / schedule.repeatMs) + 1, 1)
 
-  return { step, at: publishedAt + reads[reads.length - 1]! + (step - reads.length + 1) * schedule.repeatMs }
+  return { step: reads.length + repeat - 1, at: last + repeat * schedule.repeatMs }
 }
 
 /** The networks that report a metric, in words for API and tool descriptions: "X, Threads and YouTube". */

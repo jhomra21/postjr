@@ -28,7 +28,7 @@ export const transition = (event: PublicationEvent) => {
  * What a copy that becomes published also gets, in the same statement: the time it went out (?3) and, on a network PostJr
  * reads, the time of its first read of its numbers (ANALYTICS). A network that is not listed gets no read.
  */
-const PUBLISHED = `published_at = ?3, metrics_step = 0, metrics_due_at = (SELECT CASE network ${Object.entries(ANALYTICS).map(([network, a]) => `WHEN '${network}' THEN ?3 + ${a.reads[0]}`).join(" ")} END FROM channel WHERE id = publication.channel_id)`
+export const PUBLISHED = `published_at = ?3, metrics_step = 0, metrics_due_at = (SELECT CASE network ${Object.entries(ANALYTICS).map(([network, a]) => `WHEN '${network}' THEN ?3 + ${a.reads[0]}`).join(" ")} END FROM channel WHERE id = publication.channel_id)`
 
 /**
  * Moves one publication. `assignments` and `params` are the event's own columns; their placeholders start at ?4, after the

@@ -931,11 +931,23 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 export const cancelPost = (workspaceId: string, postId: string, dueAt?: number) =>
   Effect.gen(function* () {
     yield* postRow(workspaceId, postId)
-    yield* batch([
+
+    const [, cancelled] = yield* batch([
       // A new token makes a save or schedule that read the post before this cancel lose its commit.
       stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?3 WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId, ulid()),
       stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled' AND (?3 IS NULL OR due_at = ?3)", postId, Date.now(), dueAt ?? null),
     ])
+
+    if (cancelled === 0) {
+      const active = yield* first<{ id: string }>(
+        `SELECT id FROM publication WHERE post_id = ?1 AND (?2 IS NULL OR due_at = ?2)
+         AND state IN ('claimed', 'publishing', 'processing', 'unconfirmed', 'published', 'failed') LIMIT 1`,
+        postId, dueAt ?? null,
+      )
+
+      if (active) return yield* new Conflict({ message: "Nothing was left to cancel: it is already being published or has gone out." })
+    }
+
     // Skipping a series' next occurrence leaves it with none scheduled, so the one after it is created now.
     yield* announce((yield* advanceSeries(Date.now(), workspaceId)).map((r) => r.id))
 

@@ -3,7 +3,7 @@ import { TRIAL_DESCRIPTIONS_MESSAGE, TRIAL_DESCRIPTIONS_PER_DAY } from "@postjr/
 import { DESCRIBE_MAX_SIDE } from "@postjr/domain/networks"
 import { Effect, Schema } from "effect"
 import { onTrial } from "./billing.ts"
-import { first, run } from "./db.ts"
+import { first } from "./db.ts"
 import { env } from "./env.ts"
 import { DAY_MS } from "./limits.ts"
 import { type AssetRow, fetchObject, problem, streamOf } from "./media.ts"
@@ -130,7 +130,11 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
     alt = alt.trim().slice(0, 150)
 
     if (!alt) return yield* problem("Invalid", NO_ALT_TEXT)
-    yield* run("UPDATE media_asset SET description = ?1, described_at = ?4 WHERE workspace_id = ?2 AND id = ?3", alt, row.workspace_id, row.id, Date.now())
 
-    return alt
+    const stored = yield* first<{ description: string | null }>(
+      "UPDATE media_asset SET description = coalesce(nullif(description, ''), ?1), described_at = ?4 WHERE workspace_id = ?2 AND id = ?3 RETURNING description",
+      alt, row.workspace_id, row.id, Date.now(),
+    )
+
+    return stored?.description ?? alt
   })

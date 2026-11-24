@@ -33,6 +33,7 @@ import { startTelegramConnect } from "./telegram.ts"
 import { chooseDestinations, connectFailed, finishMastodonConnect, finishOAuthConnect, type Outcome, pendingChoice, startMastodonAt, startOAuthFor, wrongAccount } from "./connect.ts"
 import { randomToken, sha256Hex } from "./crypto.ts"
 import { all, first, run } from "./db.ts"
+import { PUBLISHED, transition } from "./publisher/transitions.ts"
 import { describeAsset, readFrame } from "./describe.ts"
 import { env } from "./env.ts"
 import { announce, announceBilling, armBefore } from "./events.ts"
@@ -497,17 +498,17 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const now = Date.now()
-        const where = "WHERE id = ?1 AND workspace_id = ?2 AND state = 'unconfirmed'"
 
         // Arm first, so a request cut off before its claim still publishes (a minute later).
         if ("retry" in payload) yield* armBefore(workspaceId, now)
 
-        const changed =
-          "url" in payload
-            ? yield* run(`UPDATE publication SET state = 'published', external_url = ?3, error_code = NULL, error_message = NULL, updated_at = ?4 ${where}`, params.id, workspaceId, payload.url, now)
-            : "retry" in payload
-              ? yield* run(`UPDATE publication SET state = 'scheduled', due_at = ?3, error_message = NULL, updated_at = ?3 ${where}`, params.id, workspaceId, now)
-              : yield* run(`UPDATE publication SET state = 'cancelled', updated_at = ?3 ${where}`, params.id, workspaceId, now)
+        // The owner's answer moves the copy through the machine; a copy resolved by URL counts as published from now, like any other.
+        const [event, assignments, ...extra] = "url" in payload
+          ? ["ownerPublish", `external_url = ?4, error_code = NULL, error_message = NULL, ${PUBLISHED}`, payload.url] as const
+          : "retry" in payload ? ["ownerRetry", "due_at = ?3, error_message = NULL"] as const : ["ownerCancel", ""] as const
+
+        const { set, from } = transition(event)
+        const changed = yield* run(`${set}, updated_at = ?3${assignments ? `, ${assignments}` : ""} WHERE id = ?1 AND workspace_id = ?2 AND ${from}`, params.id, workspaceId, now, ...extra)
 
         // A row that exists but is not unconfirmed answers 409; one that does not exist answers 404 through getPublicationDetail.
         if (changed === 0) {

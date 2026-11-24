@@ -345,6 +345,7 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
    By design: the filter is a personal preference read on load; a second tab picks it up on reload.
 6. A move whose copy became claimed mid-drag relies on server rejection -> toast (works, no UI state for it).
    By design: the server refuses and the toast says why.
+7. **low** A second calendar view switch aborts the first and `withViewTransition` awaits a rejected `finished` promise. **Not real**: `ViewTransition.finished` rejects only when the update callback throws. An aborted transition still runs the update callback; `ready` rejects, and the code does not read `ready`.
 
 **Proposal.** One module `publication-view.ts` (see Q) that exports `isScheduled`, `isInFlight`, `isSettled`, `filterGroupOf`, used by all five places. Moves: `Move = Pending(at) | Sending(at) | Failed` in one Map instead of `moves`+`sending`+`target`+`inFlight`.
 
@@ -474,6 +475,41 @@ Popover: `open`, `anchor`, `byHover` (plain var), leave timer 120 ms; `outside`/
 - Swallowed errors: `describe` (C.3), `findPosts` (L.2), `loadMore` (G.1), tail re-read (G.1), details fetch in `AgentConsent` (H.5).
 
 ---
+
+## R. Analytics page (`pages/Analytics.tsx`)
+
+**Purpose.** Show stored publication and follower metrics for the selected accounts and time range.
+
+**State lives in.** `?days=` in the route query, normalized by `readDays` to 7, 30 or 90 (invalid or repeated values use 30). The data comes from `getAnalytics(days())`; the page keeps the Most liked / Most viewed tab in a local signal.
+
+**States.** Period 7, 30 or 90 days; top-post tab Most liked or Most viewed.
+
+**Transitions.**
+
+| From | Event | To | Guard | Writer |
+|---|---|---|---|---|
+| current period | choose 7, 30 or 90 days | new period and analytics query | only `ANALYTICS_PERIODS` links are offered | period link in `AnalyticsPage` |
+| liked / viewed | select top-post tab | other ranking | the selected data exists; fallback chooses available ranking | local `tab` signal |
+
+**Concurrency.** Changing the query changes the analytics cache key and fetch. The displayed range is derived from the route, not persisted separately.
+
+**Problems.** No additional problem recorded.
+
+## S. Long-lived web state inventory
+
+These values outlive a component or route and are not captured by the machines above:
+
+| State | Where it lives | Lifetime and behavior |
+|---|---|---|
+| `j-post.sidebar-collapsed` | localStorage, read and written by `createSidebarState` | Per-browser sidebar preference (`"1"` means collapsed). |
+| `j-post.first-run-dismissed` | localStorage key exported from `storage.ts` | Per-browser dismissal of the Agenda first-run card. |
+| `j-post.drag-hint-seen` | localStorage, used by Calendar | Per-browser record that the calendar drag hint was seen. |
+| `j-post.review-name.<link-prefix>` | localStorage, key built in `pages/Review.tsx` from the first 12 token characters | Remembers the reviewer author name per review link on this browser. |
+| Calendar clock | `useMinute` timer in `clock.ts` | Updates at the next minute boundary while visible; clears while hidden and on cleanup, then reads the clock on return. |
+| Published-toast dedupe | module-level `published` Set in `ui/toast.tsx` | One publication id per copy seen during the session. Never cleared; grows by one id for each newly seen publication, a low-cost session-sized set. |
+| Last calendar read | module-level `lastCalendarRead` in `pages/Calendar.tsx` | Keeps the prior publications in memory while a new range loads, scoped to the sorted channel ids; not persisted. |
+
+**Problems.** No additional problem recorded.
 
 ## Top problems (by severity)
 

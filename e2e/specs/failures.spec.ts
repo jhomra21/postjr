@@ -9,8 +9,8 @@
  */
 import { expect, test } from "../support.ts"
 import { Schema } from "effect"
-import { Channel, Invalid, Media, Post } from "../../packages/domain/src/api.ts"
-import { attachReceipts, connectFake, createPost, fake, fakePosts, json, later, publication, schedule, tick, tickAll, unique, untilState } from "../support.ts"
+import { Analytics, Channel, Invalid, Media, Post } from "../../packages/domain/src/api.ts"
+import { attachReceipts, connectFake, createPost, fake, fakeFor, fakePosts, json, later, publication, schedule, tick, tickAll, unique, untilState } from "../support.ts"
 import { LANDSCAPE_PNG } from "../fixtures.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
@@ -184,6 +184,40 @@ test("an outcome nobody can confirm waits for the owner", async ({ request, page
   const resolved = await untilState(request, publications[0]!.id, ["published"])
   expect(resolved.externalUrl).toBe("https://example.com/p/1")
   expect(await fakePosts(request, handle)).toHaveLength(1)
+  const analytics = await json(await request.get(`/v1/analytics?from=${Date.now() - 60_000}&to=${Date.now() + 60_000}&channelIds=${channel.id}`), Analytics)
+  expect(analytics.accounts[0]).toMatchObject({ posts: 1, read: 0 })
+  expect((await publication(request, publications[0]!.id)).metrics).toBeNull()
+})
+
+test("cancel refuses after the publisher claims the due copy, including in the browser", async ({ request, page }) => {
+  const { channel, post } = await setup(request, "cancel-race")
+  const due = Date.now() + 60_000
+  const { publications } = await schedule(request, post.id, [channel.id], due)
+  await fakeFor(request, channel.handle, { delayMs: 60_000 })
+  await page.goto("/agenda")
+  const row = page.getByTestId("agenda-row").filter({ hasText: post.body })
+  await row.getByRole("button", { name: `Actions for ${post.body.slice(0, 40)}` }).click()
+  let releaseCancel!: () => void
+  let interceptCancel!: () => void
+  const cancelHeld = new Promise<void>((resolve) => { releaseCancel = resolve })
+  const cancelArrived = new Promise<void>((resolve) => { interceptCancel = resolve })
+  await page.route(`**/v1/posts/${post.id}/cancel*`, async (route) => {
+    interceptCancel()
+    await cancelHeld
+    await route.continue()
+  })
+  const cancelResult = page.waitForResponse((response) => response.url().includes(`/v1/posts/${post.id}/cancel`))
+  await page.getByRole("menuitem", { name: "Move to drafts" }).click()
+  await cancelArrived
+  await tick(request, due + 1000)
+  await untilState(request, publications[0]!.id, ["publishing"])
+
+  releaseCancel()
+  const refused = await cancelResult
+  expect(refused.status()).toBe(409)
+  expect((await publication(request, publications[0]!.id)).state).toBe("publishing")
+  await expect(page.getByText("Could not move to drafts")).toBeVisible()
+  await expect(page.getByText("Moved to drafts")).toHaveCount(0)
 })
 
 test("editing a scheduled post replaces every due-time group with the new content", async ({ request }) => {
@@ -235,6 +269,7 @@ test("cancelling before the due time publishes nothing", async ({ request }) => 
   const { handle, channel, post } = await setup(request, "cancel")
   const due = later()
   const { publications } = await schedule(request, post.id, [channel.id], due)
+  expect((await request.post(`/v1/posts/${post.id}/cancel`)).ok()).toBe(true)
   expect((await request.post(`/v1/posts/${post.id}/cancel`)).ok()).toBe(true)
   await tick(request, due + 1000)
   expect((await publication(request, publications[0]!.id)).state).toBe("cancelled")

@@ -29,7 +29,7 @@ import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { CLIP_MP4, uploadVideo } from "../fixtures.ts"
 import { type Instance, instance } from "../instance.ts"
 import { connectVia, startUrl } from "../oauth.ts"
-import { expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, MINUTE, parallelIndex, pause, publication, Receipt, receiptsFile, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, MINUTE, parallelIndex, pause, publication, readArrived, Receipt, receiptsFile, releaseRead, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const HOUR = 60 * MINUTE
 const SHOTS = "results/tiktok-reads"
@@ -296,6 +296,33 @@ test.describe.serial("with TIKTOK_READS on", () => {
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.goto("/accounts")
     await expect(page.getByTestId("channel").filter({ hasText: handle }).getByTestId("account-reads")).toHaveText("Reconnect TikTok to let PostJr read its numbers.")
+  })
+
+  test("a stale scope refusal cannot undo a reconnect", async () => {
+    const { handle, channelId } = await connect("tt-stale", READ_SCOPES)
+    const id = await publish(channelId, `Stale ${handle}`)
+    await untilState(api, id, ["published"], 30_000)
+    const videoId = await videoIdOf(api, handle, `Stale ${handle}`)
+    const hold = unique("tt-read")
+    await fakeFor(api, handle, { scopes: READ_SCOPES, ...PUBLIC, readsRefused: true, readsHold: hold })
+
+    const firstSweep = api.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(ANALYTICS_CRON)}&time=${readTime()}`)
+
+    try {
+      await readArrived(api, hold)
+      await fakeFor(api, handle, { scopes: READ_SCOPES, ...PUBLIC })
+      expect(await connectVia(api, "tiktok", handle)).toBe(channelId)
+      await releaseRead(api, hold)
+      expect((await firstSweep).ok()).toBe(true)
+      expect((await channelOf(api, channelId)).readsNumbers).toBe(true)
+      expect(await sweep(api, handle, readTime() + HOUR, 1)).toHaveLength(1)
+      expect((await publication(api, id)).metrics).not.toBeNull()
+    } finally {
+      await releaseRead(api, hold)
+      await fakeFor(api, handle, { scopes: READ_SCOPES, ...PUBLIC })
+    }
+
+    expect(videoId).not.toBeNull()
   })
 })
 

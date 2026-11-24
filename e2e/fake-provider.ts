@@ -127,6 +127,7 @@ interface Behavior {
   readonly urlOwnership: "verified" | "unverified"
   /** TikTok: video/query and user/info refuse with scope_not_authorized whatever the token was granted, as after the person took the permission back. */
   readonly readsRefused: boolean
+  readonly readsHold: string
   /** X: how long a new post stays out of the timeline, an upload answer to lose, and whether the app's credits ran out. */
   readonly lagMs: number
   readonly backdateMs: number
@@ -187,7 +188,7 @@ const DEFAULT: Behavior = {
   publish: "ok", lateMs: 0, readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, health: "ok", refreshDelayMs: 0,
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, commentsRefused: false,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
-  upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60, urlOwnership: "verified", readsRefused: false,
+  upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60, urlOwnership: "verified", readsRefused: false, readsHold: "",
   lagMs: 0, backdateMs: 0, xUpload: "ok", credits: "ok", rejectNth: 0,
 }
 
@@ -201,6 +202,22 @@ const descriptions: Array<{ assetId: string; imageBytes: number; mime: string; w
 
 /** Describe calls parked by `describeHold`, per hold id: how many arrived and the resolvers that let them go. */
 const heldDescribes = new Map<string, { arrived: number; releases: Array<() => void> }>()
+const heldReads = new Map<string, { arrived: number; releases: Array<() => void> }>()
+
+const holdRead = async (id: string) => {
+  if (!id) return
+  const held = heldReads.get(id) ?? { arrived: 0, releases: [] }
+  heldReads.set(id, held)
+  held.arrived++
+  await new Promise<void>((release) => held.releases.push(release))
+}
+
+const releaseRead = (id: string) => {
+  const releases = heldReads.get(id)?.releases.splice(0) ?? []
+  releases.forEach((release) => release())
+
+  return releases.length
+}
 
 const releaseHeld = (id: string) => {
   const releases = heldDescribes.get(id)?.releases.splice(0) ?? []
@@ -244,7 +261,7 @@ const vanished = new Set<string>()
 
 const threads = threadsFake({ behaviorOf, receipt, hang, port, countsOf })
 const instagram = instagramFake({ behaviorOf, receipt, hang, port, countsOf })
-const tiktok = tiktokFake({ behaviorOf, receipt, hang, port, countsOf, followersOf, vanished: (id) => vanished.has(id) })
+const tiktok = tiktokFake({ behaviorOf, receipt, hang, port, countsOf, followersOf, vanished: (id) => vanished.has(id), holdRead })
 const x = xFake({ behaviorOf, receipt, hang, port, countsOf, followersOf, vanished: (id) => vanished.has(id) })
 const linkedin = linkedinFake({ behaviorOf, receipt, hang, port })
 const youtube = youtubeFake({ behaviorOf, receipt, hang, port })
@@ -461,10 +478,18 @@ const server = Bun.serve({
 
     if (route === "GET /__describe/held") return Response.json({ count: heldDescribes.get(url.searchParams.get("id") ?? "")?.arrived ?? 0 })
 
+    if (route === "GET /__reads/held") return Response.json({ count: heldReads.get(url.searchParams.get("id") ?? "")?.arrived ?? 0 })
+
     if (route === "POST /__describe/release") {
       const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(await req.json())
 
       return Response.json({ released: releaseHeld(id) })
+    }
+
+    if (route === "POST /__reads/release") {
+      const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(await req.json())
+
+      return Response.json({ released: releaseRead(id) })
     }
 
     if (route === "POST /describe") {

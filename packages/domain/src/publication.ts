@@ -18,8 +18,7 @@ export const InFlightStates: ReadonlySet<PublicationState> = new Set(["claimed",
  * (apps/worker/src/publisher/transitions.ts), so a state change that is not listed here cannot be written, and a write
  * never lands on a row that has moved on. docs/state-machines/publishing.md draws it.
  *
- * Moves whose fence is a person (the owner resolving an unconfirmed copy, cancelling or editing a scheduled one) are not here:
- * they name their own states where they are made.
+ * Owner decisions that resolve an unconfirmed copy use the same table, with the row id and workspace as their fence.
  */
 export const PublicationEvents = {
   /** Due, and taken by a claimer under a claim token. */
@@ -46,6 +45,9 @@ export const PublicationEvents = {
   unconfirm: { from: ["publishing", "processing"], to: "unconfirmed" },
   /** An unconfirmed copy nobody could confirm in UNCONFIRMED_PATIENCE_MS. */
   expire: { from: ["unconfirmed"], to: "failed" },
+  ownerPublish: { from: ["unconfirmed"], to: "published" },
+  ownerRetry: { from: ["unconfirmed"], to: "scheduled" },
+  ownerCancel: { from: ["unconfirmed"], to: "cancelled" },
 } as const satisfies Record<string, { readonly from: ReadonlyArray<PublicationState>; readonly to: PublicationState }>
 
 export type PublicationEvent = keyof typeof PublicationEvents
