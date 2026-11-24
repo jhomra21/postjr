@@ -145,66 +145,80 @@ const threadNames = NETWORK_PAGES.flatMap((network) =>
   .join(", ")
 
 const THREAD_BODY = `{
-  "body": "The main point goes here.",
-  "schedule": { "channelIds": ["<X account id>"], "at": "2026-12-01T09:00:00Z" },
+  "body": "We rebuilt our onboarding. Here's what changed.",
+  "schedule": { "channelIds": ["<your X account id>"], "at": "2026-12-01T09:00:00Z" },
   "thread": [
-    { "body": "Add the first reply.", "delayMinutes": 30 },
-    { "body": "Add another reply after 50 likes.", "minLikes": 50 }
+    { "body": "New accounts now land on a checklist instead of an empty page.", "delayMinutes": 30 },
+    { "body": "The full write-up is here: https://example.com/onboarding", "minLikes": 50 }
   ]
 }`
+
+/** A screenshot from the app, made by e2e/render-guide-shots.ts. */
+const shot = (name: string, alt: string, caption: string, width: number, height: number) =>
+  `<figure class="shot"><img src="/shots/${name}.png" alt="${esc(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async" /><figcaption>${caption}</figcaption></figure>`
 
 export const xThreadGuide = (): Page => ({
   path: "/guides/schedule-x-thread",
   title: "How to Schedule a Thread on X (Twitter) | PostJr",
-  description: "Schedule an X thread with separate text and media for each reply. Choose when each part goes, including a delay or a likes and replies threshold.",
+  description: "X can schedule one post but not a thread. Here's how to write a whole thread now, space out the replies, and have it post tomorrow while you sleep.",
   main: "doc",
   crumbs: [["Guides", "/guides"]],
-  card: ["Schedule an X thread", "Write each reply. Choose when it goes."],
+  card: ["Schedule an X thread", "Write it now. It posts while you sleep."],
   imageAlt: "How to schedule an X thread with PostJr",
   faq: [
-    ["Can X schedule a thread by itself?", "No. X's composer can schedule a single post, but not a thread. PostJr can schedule the thread's first post and its replies."],
-    ["How many posts can a thread have?", `PostJr allows ${LIMITS.threadParts} follow-up parts in a thread, for ${LIMITS.threadParts + 1} posts total. Each part is its own post and counts toward PostJr's cap of ${POSTS_PER_DAY.x} X posts a day.`],
-    ["Can a reply wait for likes?", "Yes. X is one of the networks whose like and reply counts PostJr can read. A reply can wait until the first post reaches the number you choose; PostJr stops waiting after 7 days."],
-    ["Does it post the same thread to Bluesky and Mastodon?", "Yes. Select X, Bluesky and Mastodon accounts for one post. Each network gets a version, and you can edit versions in the To tabs. Each network checks its own limits."],
+    ["Can X schedule a thread by itself?", "No. X's scheduler handles one post at a time, so a thread has to go out live unless another tool sends it for you."],
+    ["How long can a scheduled thread be?", `Up to ${LIMITS.threadParts + 1} posts: the opener and ${LIMITS.threadParts} replies. Each reply counts as one post toward the ${POSTS_PER_DAY.x} posts a day PostJr sends from one X account.`],
+    ["Can a reply wait until the first post does well?", "Yes. Set the reply to go when the first post reaches a number of likes or replies. If it never gets there, PostJr stops waiting after 7 days and the post shows as published with a note."],
+    ["Can the same thread go to Bluesky and Mastodon?", "Yes. Add those accounts under To and each network gets its own tab, so you can change the wording for each one before it goes out."],
   ],
   body: `<h1>How to schedule a thread on X</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">Write the full thread before it goes out, then choose when each reply follows the one before it. Each reply can go right away, after a wait, or once the first post reaches the likes or replies you choose.</p>
+      <p class="lede">X will schedule a single post for you, but not a thread. If you want a thread to go out at 9 tomorrow morning, something else has to post the opener and then each reply under it. Here's how to do that with PostJr, and how to space the replies out so they don't all land at once.</p>
 
       <section aria-labelledby="native">
-        <h2 id="native">Why X's own scheduler is not enough</h2>
-        <p>X's composer can schedule a single post, but not a thread. To have a thread go out later, you need a scheduler that sends the first post and then each reply under it.</p>
-        <p>PostJr schedules one post with a first message and ordered follow-up parts. Each follow-up is sent as a reply to the part before it. A scheduled thread does not depend on your browser staying open.</p>
+        <h2 id="native">Why X can't do it on its own</h2>
+        <p>X's scheduler works one post at a time. Once a second post joins the composer, you can only post the thread live, so you end up awake at 9 a.m. to press the button.</p>
+        <p>PostJr sends the thread from its own servers at the time you pick. The opener goes out first, and each reply is posted under the one before it. Your laptop can be closed the whole time.</p>
       </section>
 
-      <section aria-labelledby="steps">
-        <h2 id="steps">Schedule it in PostJr</h2>
-        <ol>
-          <li><strong>Connect X.</strong> Open Accounts and connect the X account that should publish the thread.</li>
-          <li><strong>Write the opening post.</strong> Start a post and write the first message in the composer. Keep each part focused. The X text check applies to every part, not to the thread as one long block.</li>
-          <li><strong>Add each reply.</strong> Choose <strong>Add reply</strong> for every next part. PostJr labels them <strong>Reply 1</strong>, <strong>Reply 2</strong> and so on. A reply can have its own text and media.</li>
-          <li><strong>Set reply timing.</strong> The line between the cards holds the timing control. Choose <strong>Right away</strong>, <strong>After 30 minutes</strong> (or another wait), or a number of likes or replies the first post must reach first. PostJr can read both counts on X.</li>
-          <li><strong>Choose when the thread starts.</strong> Use <strong>In 1 hour</strong>, <strong>Tomorrow 9:00</strong>, <strong>Next Monday 9:00</strong> or <strong>Pick a time…</strong>. After choosing a time, the send control reads <strong>Schedule · &lt;time&gt;</strong>. Selecting a quick time only sets the time; it does not publish.</li>
-        </ol>
-        <p>Read through every part and check its media before scheduling. Each part is checked on its own against the destination network's rules. If you publish to more than one account, the composer also lets you edit each network's version in its tab under <strong>To</strong>.</p>
+      <section aria-labelledby="write">
+        <h2 id="write">Write the thread</h2>
+        <p>Start a new post and choose your X account under <strong>To</strong>. Write the opener in the first card. It's the post people see in their feed, so the hook goes here.</p>
+        <p>Click <strong>Add reply</strong> for each next post. Every reply gets its own card, named Reply 1, Reply 2 and so on, with its own text, images or video. If you drop a file on a card, it goes into that reply.</p>
+        ${shot("x-thread-composer", "The PostJr composer with an opening post and two replies for @maya_builds on X. The line before Reply 1 says After 15 min; the line before Reply 2 says When it reaches likes, with 50 in the box.", "An opener and two replies. The line between two cards says when the next one goes.", 680, 812)}
+        <p>Each card counts its own characters the way X does, so a link always counts as 23. X allows ${X_RULES.maxChars} characters a post and up to ${X_RULES.maxImages} images or one video. If a reply runs long, its card tells you before you schedule anything.</p>
       </section>
 
-      <section aria-labelledby="limits">
-        <h2 id="limits">X's limits apply to each post</h2>
-        <p>PostJr's X rules allow ${X_RULES.maxChars} characters in each post. A link counts as 23 characters, and text is counted with X's weighted character rules. Each post may include up to ${X_RULES.maxImages} images (JPEG, PNG or WebP) or one video. A thread part is a post for the account's daily posting cap: PostJr's X cap is ${POSTS_PER_DAY.x} posts in 24 hours.</p>
-        <p>The overall API request allows up to ${LIMITS.threadParts} follow-up parts, or ${LIMITS.threadParts + 1} posts counting the opener.</p>
+      <section aria-labelledby="timing">
+        <h2 id="timing">Space out the replies</h2>
+        <p>The replies don't have to land at once. The line joining two cards says when the next post goes. Click it and choose:</p>
+        <ul>
+          <li><strong>Right away</strong> for a normal thread.</li>
+          <li>A wait, like <strong>After 15 min</strong> or <strong>After 1 h</strong>, or <strong>Custom</strong> to type your own. People get time to read the opener before the follow-up shows up.</li>
+          <li><strong>When it reaches likes</strong>, then type how many, or <strong>When it gets comments</strong>. The reply only goes out once the opener has earned it, which makes it a good place for a link or an offer.</li>
+        </ul>
+        ${shot("x-thread-timing", "The line before Reply 2 set to When it reaches likes, with 50 typed in the box beside it.", "This reply waits until the opener has 50 likes.", 680, 128)}
+        <p>If the opener never reaches the number, PostJr stops waiting after 7 days. The post then shows as published with a note that it didn't reach the count, so it doesn't sit on your calendar forever. There's more about this in <a href="/guides/auto-reply-after-likes">replying after likes</a>.</p>
+      </section>
+
+      <section aria-labelledby="time">
+        <h2 id="time">Pick when it goes out</h2>
+        <p>Until you choose a time, the button at the bottom right says <strong>Post now</strong>. To its left are quick times like In 1 hour, Tomorrow 9:00 and Next Monday 9:00, plus <strong>Pick a time…</strong> for anything else. Choosing a time doesn't send anything. The button changes to <strong>Schedule · Tomorrow 09:00</strong> with your time zone, and the thread goes out at that time only after you click it.</p>
+        ${shot("x-thread-schedule", "The send button reading Schedule · Tomorrow 09:00, with the time zone beside it.", "The time is on the button, so you see exactly when it will post.", 680, 83)}
+        <p>From then on the thread sits on your calendar as Scheduled. You can drag it to another time until it goes out.</p>
+        <p>A thread can have up to ${LIMITS.threadParts + 1} posts, the opener and ${LIMITS.threadParts} replies. Each reply counts as a post, and PostJr sends at most ${POSTS_PER_DAY.x} posts a day from one X account.</p>
       </section>
 
       <section aria-labelledby="other-networks">
-        <h2 id="other-networks">Use the same idea on other networks</h2>
-        <p>PostJr can send thread parts in order on ${threadNames}. Choose the accounts together, then review the version for each network. The text and media can differ by version, and each copy is checked against its own limits.</p>
+        <h2 id="other-networks">Send it to Bluesky and Mastodon too</h2>
+        <p>Add more accounts under <strong>To</strong> and the same thread goes to each of them. Every network gets its own tab, so you can change the wording for one without touching the others, and each card counts characters by that network's rules. PostJr sends threads to ${threadNames}.</p>
       </section>
 
       <section aria-labelledby="api">
-        <h2 id="api">Use the API or ask an agent</h2>
-        <p>For automation, send the opening message as <code>body</code>, the ordered follow-ups as <code>thread</code>, and the destination and start time in <code>schedule</code>. Each thread item accepts <code>body</code>, optional <code>media</code>, and timing fields such as <code>delayMinutes</code>, <code>minLikes</code> or <code>minReplies</code>. Here is a minimal example with one delayed reply and one that waits for likes:</p>
+        <h2 id="api">Schedule it from code or an agent</h2>
+        <p>If you'd rather script it, send the opener as <code>body</code> and the replies as <code>thread</code>. Each reply can carry <code>delayMinutes</code>, <code>minLikes</code> or <code>minReplies</code>:</p>
         <pre><code>${esc(THREAD_BODY)}</code></pre>
-        <p>Or ask an agent in plain words: <q>Schedule this thread on my X account tomorrow at 9:00. Send the first reply after 30 minutes and the second once the first post has 50 likes.</q> The agent uses the same PostJr post and scheduling rules. See the <a href="/agents">AI agents page</a>, the <a href="/api">API reference</a> and the guide to <a href="/guides/auto-reply-after-likes">replying after likes</a>.</p>
+        <p>Or ask an agent connected to PostJr: <q>Schedule this thread on my X account for tomorrow at 9. Send the first reply 30 minutes later and the second once the first post has 50 likes.</q> Setup is on the <a href="/agents">AI agents page</a>, and every field is in the <a href="/api">API reference</a>.</p>
       </section>
       ${cta}`,
 })

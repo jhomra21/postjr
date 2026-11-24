@@ -531,6 +531,23 @@ h1 {
   overflow-wrap: normal;
   white-space: pre;
 }
+.doc .shot {
+  max-width: 44rem;
+  margin: 24px 0;
+}
+.doc .shot img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.doc .shot figcaption {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
 .doc a {
   color: var(--primary);
   text-underline-offset: 3px;
