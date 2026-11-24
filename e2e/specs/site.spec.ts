@@ -87,6 +87,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       }
 
       await expect(page.locator("footer").getByRole("link", { name: "Playbooks" })).toHaveAttribute("href", "/playbooks")
+      await expect(page.locator("footer").getByRole("link", { name: "Guides" })).toHaveAttribute("href", "/guides")
       const playbooks = page.getByRole("region", { name: "Playbooks" }).getByRole("heading", { level: 3 }).getByRole("link")
       expect(await playbooks.count(), "home Playbooks block").toBe(2)
 

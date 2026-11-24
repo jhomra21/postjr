@@ -39,7 +39,7 @@ const column = (heading: string, links: ReadonlyArray<readonly [string, string]>
 
 const footer = () => `<footer class="foot">
       <div class="foot-grid">
-        ${column("PostJr", [["Features", "/features"], ["Pricing", "/pricing"], ["AI agents", "/agents"], ["API reference", "/api"], ["Mastodon MCP", "/mcp/mastodon"], ["Bluesky MCP", "/mcp/bluesky"], ["Telegram MCP", "/mcp/telegram"], ["Playbooks", "/playbooks"], ["Character counter", "/tools/character-counter"], ["Mastodon server limits", "/tools/mastodon-server-limits"], ["Announce GitHub releases", "/guides/announce-github-releases"], ["Reply after likes", "/guides/auto-reply-after-likes"]])}
+        ${column("PostJr", [["Features", "/features"], ["Pricing", "/pricing"], ["AI agents", "/agents"], ["API reference", "/api"], ["Mastodon MCP", "/mcp/mastodon"], ["Bluesky MCP", "/mcp/bluesky"], ["Telegram MCP", "/mcp/telegram"], ["Playbooks", "/playbooks"], ["Guides", "/guides"], ["Character counter", "/tools/character-counter"], ["Mastodon server limits", "/tools/mastodon-server-limits"]])}
         ${column("Schedule posts", NETWORK_PAGES.map((n) => [n.name, n.path] as const))}
         ${column("Compare", [["Alternatives", "/alternatives"], ["PostJr vs Buffer", "/vs/buffer"], ["PostJr vs Postiz", "/vs/postiz"], ["PostJr vs Post Bridge", "/vs/post-bridge"], ["Postiz vs Post Bridge", "/compare/postiz-vs-post-bridge"], ["MCP schedulers compared", "/compare/mcp-schedulers"]])}
         ${column("Legal and help", [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"], [SUPPORT, `mailto:${SUPPORT}`]])}

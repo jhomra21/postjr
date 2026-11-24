@@ -4,7 +4,7 @@ import { mcpSchedulersPage, postizVsPostBridgePage } from "./compare-mcp-pages.t
 import { alternativesPage, bufferPage, postBridgePage, postizPage } from "./compare-pages.ts"
 import { cliPage } from "./cli-page.ts"
 import { dataDeletionPage, privacyPage, termsPage } from "./legal-pages.ts"
-import { autoReplyGuide, releasesGuide } from "./guide-pages.ts"
+import { autoReplyGuide, guidesPage, releasesGuide, xThreadGuide } from "./guide-pages.ts"
 import { featuresPage, homePage, pricingPage } from "./main-pages.ts"
 import { MCP_PAGE_IDS, mcpPage } from "./mcp-pages.ts"
 import { networkPage } from "./network-pages.ts"
@@ -27,6 +27,8 @@ export const pages = (): ReadonlyArray<Page> => [
   mastodonLimitsPage(),
   releasesGuide(),
   autoReplyGuide(),
+  xThreadGuide(),
+  guidesPage(),
   playbooksPage(),
   ...playbookPages(),
   alternativesPage(),

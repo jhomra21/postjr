@@ -5,7 +5,8 @@
   "scripts": {
     "build": "bun build.ts",
     "serve": "bun serve.ts",
-    "lighthouse": "bun lighthouse.ts"
+    "lighthouse": "bun lighthouse.ts",
+    "indexnow": "bun indexnow.ts"
   },
   "dependencies": {
     "@postjr/domain": "workspace:*"
