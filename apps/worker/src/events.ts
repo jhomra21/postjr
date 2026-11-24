@@ -276,13 +276,9 @@ export class WorkspaceEvents extends DurableObject<Env> {
       }
     }
   }
-
-  override async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
-    socket.close(code, reason)
-  }
 }
 
-meterObject(WorkspaceEvents.prototype, ["fetch", "notify", "waitForEvent", "cancelWait", "armBefore", "alarm", "webSocketClose"])
+meterObject(WorkspaceEvents.prototype, ["fetch", "notify", "waitForEvent", "cancelWait", "armBefore", "alarm"])
 
 /**
  * Sends events to one workspace's open tabs and arms its alarm. It never

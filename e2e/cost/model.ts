@@ -38,14 +38,14 @@ export const PRICING_MODEL_VERSION = 2
  * means are quantised. `alarm` is a lower bound: it runs checkDueFeeds, which takes seconds against real feeds and
  * is instant against the local fake network.
  */
-export const DO_MS = { fetch: 0, notify: 0.065, cancelWait: 0, armBefore: 0.24, alarm: 13.413, webSocketClose: 0.25 } as const
+export const DO_MS = { fetch: 0, notify: 0.065, cancelWait: 0, armBefore: 0.24, alarm: 13.413 } as const
 
 /**
  * Share of each handler's time (above) that falls outside every `waitForEvent` hold on the same object. In the heavy
  * path the agent is already waiting while the alarm claims and queues a post, and the object is billed once for
  * overlapping time, so only this share is added on top of the hold when the profile has an agent. Same calibration run as DO_MS.
  */
-export const OUTSIDE_HOLD_SHARE = { fetch: 1, notify: 0.432, cancelWait: 1, armBefore: 1, alarm: 0.057, webSocketClose: 1 } as const
+export const OUTSIDE_HOLD_SHARE = { fetch: 1, notify: 0.432, cancelWait: 1, armBefore: 1, alarm: 0.057 } as const
 
 /** Mean milliseconds from a post's due time to the end of its agent's last wait round, from the same calibration run as DO_MS. A round that ran to its timer counts here, so late publications are in the mean. */
 export const COMPLETION_MS = 121.547
