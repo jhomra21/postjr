@@ -88,6 +88,9 @@ const sessions = new Map<string, Session>()
 /** True while a session holds an edit the server does not have (one waiting to save, saving, or refused), or a file is still being processed or uploaded. */
 export const hasUnsavedEdits = () => hasMediaInFlight() || [...sessions.values()].some((session) => session.state() !== "idle" && session.state() !== "saved")
 
+/** True while a composer holds a draft whose emptied row it deleted: the post 404s, yet it is still on screen and its next edit creates it again under the same id. */
+export const discardedHere = (id: string) => sessions.get(id)?.revision() === null
+
 /** Resolves once every save a closed composer left for the post has landed. A reopened composer waits on it, or its next save is refused as edited elsewhere. */
 export const pendingSave = (id: string) => sessions.get(id)?.settle()
 

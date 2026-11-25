@@ -28,6 +28,7 @@
  * - a publish the server refuses leaves the indicator on "Not saved" though the draft saved
  * - slash command text ("/to editor") is saved to the post before Enter runs it
  * - a draft emptied again stays as an empty row with its menu, or one cleared and retyped within the pause, or still addressed to an account, is deleted
+ * - discarding remounts the composer and drops the focus, or typing again afterwards does not bring the post back
  */
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
@@ -594,12 +595,24 @@ test("a draft emptied again is discarded and the page returns to a fresh compose
   await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, id)).body).toBe("Back again")
 
-  // Cleared for good: the row goes, the menu with it, and the URL no longer names it.
+  // Cleared for good: the row goes, the menu with it, and the URL no longer names it. The composer stays, so the field keeps focus.
+  await text.evaluate((el) => el.setAttribute("data-marked", ""))
   await text.fill("")
   await expect(page).toHaveURL(/\/compose$/)
   await expect(page.getByRole("button", { name: "Post actions" })).toHaveCount(0)
   expect((await request.get(`/v1/posts/${id}`)).status()).toBe(404)
   await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled()
+  await expect(text).toBeFocused()
+  await expect(text, "the composer was not remounted").toHaveAttribute("data-marked", "")
+
+  // Typing again brings the same post back.
+  await page.keyboard.type("Returned")
+  await expect(page).toHaveURL(new RegExp(`/posts/${id}$`))
+  await expect(state(page)).toHaveText("All changes saved")
+  expect((await saved(request, id)).body).toBe("Returned")
+  await expect(page.getByRole("button", { name: "Post actions" })).toBeVisible()
+  await text.fill("")
+  await expect(page).toHaveURL(/\/compose$/)
 
   // A draft addressed to an account is not empty: clearing its words keeps it.
   const handle = unique("kept")

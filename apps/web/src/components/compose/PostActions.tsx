@@ -2,6 +2,7 @@ import { createSignal, Show } from "solid-js"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
 import type { Composer } from "../../compose/session.ts"
 import { Button } from "../../ui/button.tsx"
+import { createPresence } from "../../ui/presence.ts"
 import { ActionMenu } from "../ActionMenu.tsx"
 import { deleteAction, DeletePostDialog } from "../DeletePost.tsx"
 import { Icon } from "../Icons.tsx"
@@ -38,9 +39,11 @@ export const SaveState = (props: { composer: Composer }) => {
 export const PostActions = (props: { composer: Composer }) => {
   const { id, busy, publishing, save, savable, session, copies, deleting, setDeleting, navigate, draft } = props.composer
   const [reviewing, setReviewing] = createSignal(false)
+  /** The "…" menu grows in once the post has a row and shrinks out when an emptied draft's row goes, so Save draft slides instead of jumping. */
+  const menu = createPresence(() => session.revision() !== null)
 
   return (
-    <div class="flex items-center gap-2">
+    <div class="flex items-center">
       <Button
         variant="outline"
         icon={<Icon name="save" />}
@@ -54,15 +57,26 @@ export const PostActions = (props: { composer: Composer }) => {
       {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
       <Show when={session.revision() !== null}>
         <ReviewPanel postId={id} open={reviewing()} onOpenChange={setReviewing} />
-        <ActionMenu
-          variant="outline"
-          size="icon"
-          label="Post actions"
-          actions={[
-            { label: "Ask a client to approve…", onSelect: () => setReviewing(true) },
-            deleteAction(copies(), () => setDeleting(true)),
-          ]}
-        />
+      </Show>
+      <Show when={menu.mounted()}>
+        {/* The column eases between 0 and the button's width (grid 0fr to 1fr) with the 8px gap as a margin, so nothing jumps; the button keeps its size and is clipped while it moves. */}
+        <div
+          ref={menu.ref}
+          data-testid="post-actions-slot"
+          class="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,margin,opacity] duration-200 ease-out data-[state=open]:ml-2 data-[state=open]:grid-cols-[1fr] data-[state=open]:opacity-100 starting:data-[state=open]:ml-0 starting:data-[state=open]:grid-cols-[0fr] starting:data-[state=open]:opacity-0 motion-reduce:transition-none"
+        >
+          <div class="min-w-0 overflow-hidden in-data-[state=open]:overflow-visible">
+            <ActionMenu
+              variant="outline"
+              size="icon"
+              label="Post actions"
+              actions={[
+                { label: "Ask a client to approve…", onSelect: () => setReviewing(true) },
+                deleteAction(copies(), () => setDeleting(true)),
+              ]}
+            />
+          </div>
+        </div>
       </Show>
       <DeletePostDialog postId={id} text={draft.body} copies={copies()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
     </div>

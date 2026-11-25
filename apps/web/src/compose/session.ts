@@ -45,6 +45,8 @@ export interface ComposerProps {
   assets?: ReadonlyArray<Media>
   /** A new draft was saved for the first time (Save draft or an autosave), so the page now has an id. */
   onCreated?: (id: string) => void
+  /** The draft was emptied and its row deleted; the composer stays as it is, and its next edit creates the post again. */
+  onDiscarded?: (id: string) => void
   ref?: (handle: ComposerHandle) => void
 }
 
@@ -238,8 +240,7 @@ export const createComposer = (props: ComposerProps) => {
     read: () => (flush(), input()),
     onCreated: props.onCreated,
     empty: () => emptied(),
-    // The page goes back to a fresh composer: the URL named a post that no longer exists.
-    onDiscarded: () => navigate("/compose", { replace: true }),
+    onDiscarded: () => props.onDiscarded?.(id),
   })
 
   onCleanup(session.release)

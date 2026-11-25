@@ -1,7 +1,7 @@
 import { type ComposerHandle, type ComposerProps, createComposer } from "../compose/session.ts"
 import { Composer } from "../components/compose/Composer.tsx"
 import { PostActions, SaveState } from "../components/compose/PostActions.tsx"
-import { isCanvasMedia, type MediaRef } from "@postjr/domain/api"
+import { isCanvasMedia, type MediaRef, type Post } from "@postjr/domain/api"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
 import { api, ApiError, getMedia, getPost } from "../api.ts"
@@ -12,7 +12,7 @@ import { Stage } from "../components/canvas/Stage.tsx"
 import type { JSX } from "@solidjs/web"
 import { DraftsButton, DraftsRail, rememberDraft, savedLabel, useRailOpen } from "../components/DraftsRail.tsx"
 import { PreviewColumn } from "../components/previews/PreviewColumn.tsx"
-import { pendingSave } from "../compose/autosave.ts"
+import { discardedHere, pendingSave } from "../compose/autosave.ts"
 import { toDraft } from "../compose/draft.ts"
 import { partsStatus, worstLabel } from "../format.ts"
 import { useNarrow } from "../viewport.ts"
@@ -193,13 +193,15 @@ const Compose = (props: ComposerProps & {
  * Each attachment's facts load once, for the network rules; the canvas items'
  * assets load the same way.
  */
-const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; drafts: () => JSX.Element; rail: () => JSX.Element }) => {
-  /** Null once the post is gone: deleted here, in another tab, or by an agent. A live refetch then 404s. */
+const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; drafts: () => JSX.Element; rail: () => JSX.Element; onCreated: (id: string) => void; onDiscarded: (id: string) => void }) => {
+  let last: Post | null = null
+
+  /** Null once the post is gone: deleted in another tab, or by an agent. A live refetch then 404s. A draft this composer emptied and deleted keeps its composer, as it is. */
   const post = createMemo(async () => {
     try {
-      return await getPost(props.id)
+      return (last = await getPost(props.id))
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) return null
+      if (e instanceof ApiError && e.status === 404) return discardedHere(props.id) ? last : null
       throw e
     }
   })
@@ -233,7 +235,7 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; dr
           return { initial, media, assets, variantMedia, threadMedia }
         })
 
-        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} variantMedia={untrack(ready).variantMedia} threadMedia={untrack(ready).threadMedia} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} rail={props.rail} />}</Show>
+        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} variantMedia={untrack(ready).variantMedia} threadMedia={untrack(ready).threadMedia} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} rail={props.rail} onCreated={props.onCreated} onDiscarded={props.onDiscarded} />}</Show>
       }}
     </Show>
   )
@@ -253,6 +255,8 @@ export const ComposePage = () => {
   const [railOpen, toggleRail] = useRailOpen()
   /** The new draft this page created; its id arriving in the URL is not a new post to open. */
   const [created, setCreated] = createSignal<string>()
+  /** A draft emptied and deleted while on screen: the URL goes back to /compose, and the composer stays, focus and all. */
+  const [discarded, setDiscarded] = createSignal<string>()
   let composer: ComposerHandle | undefined
   /** What the page shows: a post to edit, or a fresh composer. A new object on each change, so the keyed Show remounts. */
   const [view, setView] = createSignal<{ readonly id?: string }>({ id: params.id })
@@ -261,13 +265,29 @@ export const ComposePage = () => {
     (id) => {
       if (created() !== undefined && id === created()) return
 
+      if (id === undefined && discarded() !== undefined) return
+
       if (created() === undefined && id === view().id) return
       setCreated(undefined)
+      setDiscarded(undefined)
       setView({ id })
     },
   )
-  /** The draft on screen: the one opened, or the one this composer created. */
-  const current = () => view().id ?? created()
+  /** The draft on screen: the one opened, or the one this composer created; none while its emptied row is gone. */
+  const current = () => (discarded() !== undefined ? undefined : view().id ?? created())
+
+  const onCreated = (id: string) => {
+    setDiscarded(undefined)
+    setCreated(id)
+    navigate(`/posts/${id}`, { replace: true })
+  }
+
+  const onDiscarded = (id: string) => {
+    setDiscarded(id)
+    setCreated(undefined)
+    navigate("/compose", { replace: true })
+  }
+
   createEffect(current, (id) => {
     if (id) rememberDraft(id)
   })
@@ -288,17 +308,9 @@ export const ComposePage = () => {
       <Show when={view()} keyed>
         {(v) =>
           v.id ? (
-            <EditPost id={v.id} ref={(h) => (composer = h)} drafts={drafts} rail={rail} />
+            <EditPost id={v.id} ref={(h) => (composer = h)} drafts={drafts} rail={rail} onCreated={onCreated} onDiscarded={onDiscarded} />
           ) : (
-            <Compose
-              drafts={drafts}
-              rail={rail}
-              ref={(h) => (composer = h)}
-              onCreated={(id) => {
-                setCreated(id)
-                navigate(`/posts/${id}`, { replace: true })
-              }}
-            />
+            <Compose drafts={drafts} rail={rail} ref={(h) => (composer = h)} onCreated={onCreated} onDiscarded={onDiscarded} />
           )}
       </Show>
       <Show when={!narrow()}>{rail()}</Show>
