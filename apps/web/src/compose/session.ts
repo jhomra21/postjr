@@ -417,6 +417,8 @@ export const createComposer = (props: ComposerProps) => {
 
   /** Whether the draft has anything worth a post row: an empty composer never creates one. */
   const hasContent = () => draft.body.trim() !== "" || draft.thread.length > 0 || settled(draft.media).length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
+  /** Whether Save draft has anything to keep: content, or media still on its way up (autosave attaches it once stored). */
+  const savable = () => hasContent() || draft.media.length > 0
   props.ref?.({ settle: session.settle })
 
   // A part added later goes the way the last one does, so "Send the rest" keeps applying to the whole thread.
@@ -445,6 +447,8 @@ export const createComposer = (props: ComposerProps) => {
     // "/now" posts under the same checks as the Post now button.
     save: async (mode) => {
       if (mode === "now" && (blocked() || selectedChannels().length === 0)) return
+
+      if (mode === "draft" && !savable()) return
 
       await save(mode)
     },
@@ -607,7 +611,7 @@ export const createComposer = (props: ComposerProps) => {
     editNote, attachNote, toggleNote, removeNote, moveNote,
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, waitingForMedia, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
-    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput: (input: HTMLInputElement) => pickFor(input, pickPart()), edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
+    altIndex, networks, room, blocked, savable, toggle, toggleGroup, pickInput: (input: HTMLInputElement) => pickFor(input, pickPart()), edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, onOpenTime, issues, holdup, planHold, everywhere, copies, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setYouTube, setPinterest, setAlt, removeMedia, offered, setOffered, useStarting,

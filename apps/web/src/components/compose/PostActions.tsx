@@ -32,11 +32,11 @@ export const SaveState = (props: { composer: Composer }) => {
 }
 
 /**
- * What acts on the post as a whole, at the end of the title row: Save draft, and the "…" menu with approval and
+ * What acts on the post as a whole, at the end of the title row: Save draft (enabled once the composer holds something), and the "…" menu with approval and
  * Delete once the post has a row. Save draft shows its words from 30rem of row; below, the disk icon and its name.
  */
 export const PostActions = (props: { composer: Composer }) => {
-  const { id, busy, publishing, save, session, copies, deleting, setDeleting, navigate, draft } = props.composer
+  const { id, busy, publishing, save, savable, session, copies, deleting, setDeleting, navigate, draft } = props.composer
   const [reviewing, setReviewing] = createSignal(false)
 
   return (
@@ -45,8 +45,8 @@ export const PostActions = (props: { composer: Composer }) => {
         variant="outline"
         icon={<Icon name="save" />}
         pending={busy() && !publishing()}
-        disabled={busy()}
-        title="Save draft"
+        disabled={busy() || !savable()}
+        title={savable() ? "Save draft" : "Save draft: write something or add media first"}
         onClick={() => void save("draft")}
       >
         <span class="@max-[30rem]:sr-only">Save draft</span>

@@ -111,7 +111,7 @@ export const DraftsButton = (props: { open?: boolean; onToggle: () => void }) =>
       aria-expanded={props.open ? "true" : "false"}
       onClick={props.onToggle}
     >
-      <Icon name="panel" />
+      <Icon name="panelRight" />
       Drafts
       <Loading fallback={<Skeleton class="h-3 w-4" />}>
         <span class={countBadge} aria-label="Drafts count"><Count posts={posts} /></span>
@@ -121,7 +121,7 @@ export const DraftsButton = (props: { open?: boolean; onToggle: () => void }) =>
 }
 
 /**
- * The pile of drafts beside the composer: a column on a desktop, gone when
+ * The pile of drafts beside the composer: a column at its right on a desktop, clear of the sidebar, gone when
  * closed (DraftsButton reopens it); on a phone only the list, under the
  * title row, when opened (DraftsButton there is the control). Clicking a
  * draft opens it through the page, so a pending save finishes first.
@@ -166,23 +166,24 @@ export const DraftsRail = (props: {
             class={["shrink-0 overflow-hidden transition-[width] duration-250 ease-(--ease-drawer) motion-reduce:transition-none", props.open ? "w-[272px]" : "w-0", props.open && loaded && "starting:w-0"]}
             onTransitionEnd={(e) => e.target === e.currentTarget && !props.open && setMounted(false)}
           >
-          <aside class="flex w-[272px] flex-col border-r border-rule bg-background md:h-dvh" aria-label="Drafts" data-testid="drafts-rail" data-state={props.open ? "open" : "closed"}>
+          <aside class="flex w-[272px] flex-col border-l border-rule bg-background md:h-dvh" aria-label="Drafts" data-testid="drafts-rail" data-state={props.open ? "open" : "closed"}>
             <div class="flex items-center gap-1.5 px-3 pt-3 pb-2">
-              <button
-                class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "[@media(hover:none)]:size-11" })}
-                type="button"
-                aria-label="Hide drafts"
-                aria-expanded="true"
-                onClick={props.onToggle}
-              >
-                <Icon name="panel" />
-              </button>
               <span class="t-meta font-semibold">Drafts</span>
               <Loading fallback={<Skeleton class="h-3 w-4" />}>
                 <span class={countBadge} aria-label="Drafts count">
                   <Count posts={posts} />
                 </span>
               </Loading>
+              {/* The rail sits at the screen's right edge, away from the sidebar, so its control does too. */}
+              <button
+                class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "ml-auto [@media(hover:none)]:size-11" })}
+                type="button"
+                aria-label="Hide drafts"
+                aria-expanded="true"
+                onClick={props.onToggle}
+              >
+                <Icon name="panelRight" />
+              </button>
             </div>
             {list()}
           </aside>

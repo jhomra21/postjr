@@ -7,7 +7,8 @@
  * - the rail lists posts that are not drafts, misses a draft, or shows no account marks for the accounts a draft is addressed to
  * - the open draft is not marked, or clicking a draft while an autosave is pending loses the text typed last
  * - "New post" reopens the last draft instead of a fresh composer, or the fresh composer offers no way back to it
- * - the rail covers the editor, or folding it does not survive a reload
+ * - the rail covers the editor, sits on the sidebar's side, or folding it does not survive a reload
+ * - Save draft is enabled on an empty composer
  * - below 1536 px an open rail and the sidebar leave the editor under 640 px
  * - on a phone the list hides the composer, or a draft cannot be opened from it
  */
@@ -35,9 +36,10 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
   await expect(row(page, scheduled.id)).toHaveCount(0)
   await expect(row(page, addressed.id).locator("span[title='Test network']")).toHaveCount(1)
   await expect(row(page, plain.id).locator("span[title='Test network']")).toHaveCount(0)
-  // The rail is its own column: the editor starts where it ends.
+  // The rail is its own column at the right, clear of the sidebar: it starts where the editor ends, and reaches the screen's edge.
   const [railBox, editorBox] = [await rail(page).boundingBox(), await page.locator("[data-composer]").boundingBox()]
-  expect(editorBox!.x).toBeGreaterThanOrEqual(railBox!.x + railBox!.width)
+  expect(railBox!.x).toBeGreaterThanOrEqual(editorBox!.x + editorBox!.width)
+  expect(Math.round(railBox!.x + railBox!.width)).toBe(1440)
   await page.screenshot({ path: test.info().outputPath("drafts-rail.png") })
 
   // Typed, then switched at once: the pending save goes first, and the other draft opens.
@@ -55,6 +57,13 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
   await expect(page).toHaveURL(/\/compose$/)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("")
   await expect(rail(page).locator("[aria-current=page]")).toHaveCount(0)
+  // An empty composer has nothing to save; a typed character is enough, and clearing it disables Save draft again.
+  const saveDraft = page.getByRole("button", { name: "Save draft", exact: true })
+  await expect(saveDraft).toBeDisabled()
+  await page.getByLabel("Text", { exact: true }).fill("x")
+  await expect(saveDraft).toBeEnabled()
+  await page.getByLabel("Text", { exact: true }).fill("")
+  await expect(saveDraft).toBeDisabled()
   await rail(page).getByRole("button", { name: "Continue last draft" }).click()
   await expect(page).toHaveURL(new RegExp(`/posts/${addressed.id}$`))
   await expect(rail(page).getByRole("button", { name: "Continue last draft" })).toHaveCount(0)

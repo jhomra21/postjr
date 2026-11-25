@@ -285,7 +285,6 @@ export const ComposePage = () => {
 
   return (
     <div class={narrow() ? "" : "md:flex md:h-dvh"}>
-      <Show when={!narrow()}>{rail()}</Show>
       <Show when={view()} keyed>
         {(v) =>
           v.id ? (
@@ -302,6 +301,7 @@ export const ComposePage = () => {
             />
           )}
       </Show>
+      <Show when={!narrow()}>{rail()}</Show>
     </div>
   )
 }
