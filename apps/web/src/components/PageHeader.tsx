@@ -10,7 +10,7 @@ import { Skeleton } from "../ui/skeleton.tsx"
 export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; narrow?: boolean | "split" | "rail" | "list"; children?: JSX.Element }) => (
   <>
     {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. `narrow` takes the width of a `narrow` PageBody, so the controls end at the cards' right edge. */}
-    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 page-x pt-5 pb-3 md:gap-x-4 md:gap-y-2 md:pt-[22px] ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow === "list" ? "page-list" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
+    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 page-x pt-5 pb-3 md:gap-x-4 md:gap-y-2 md:pt-3 ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow === "list" ? "page-list" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
       {/* From md, facts share the title row and wrap below it when the title and controls need the room. The wave stays under the title. The title never shrinks under its own width: when it and the controls do not fit one row, the controls take the next one, so a long title never runs under them. */}
       <div class={`min-w-0 md:min-w-auto md:flex-1 md:basis-0 ${props.inline ? "max-md:contents" : ""}`}>
         <div class="flex min-w-0 flex-wrap items-baseline gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0">
@@ -70,7 +70,7 @@ export const PageBody = (props: { class?: string; narrow?: boolean; template?: "
     return (
       <div class="page-list lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-6">
         {props.header}
-        <div class="max-lg:hidden self-start pt-[22px] pr-7">{props.asideHeading}</div>
+        <div class="max-lg:hidden self-start pt-3 pr-7">{props.asideHeading}</div>
         <div class={["min-w-0 space-y-4 page-x pb-7 lg:pr-0", props.class]}>{props.children}</div>
         <div class="max-lg:hidden col-start-2 row-start-2 pr-7">{props.aside}</div>
       </div>

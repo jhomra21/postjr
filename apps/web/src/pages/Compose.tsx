@@ -316,7 +316,7 @@ export const ComposePage = () => {
       <Show when={!narrow()}>{rail()}</Show>
       {/* A closed rail leaves its button where the rail opens: the screen's top-right corner, level with the rail's own header. */}
       <Show when={!narrow() && !railOpen()}>
-        <div class="absolute top-2 right-3 z-10"><DraftsButton onToggle={toggleRail} /></div>
+        <div class="absolute top-3 right-3 z-10"><DraftsButton onToggle={toggleRail} /></div>
       </Show>
     </div>
   )
