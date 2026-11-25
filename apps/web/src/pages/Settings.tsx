@@ -11,6 +11,7 @@ import { ConnectedAgents } from "../components/ConnectedAgents.tsx"
 import { Feeds } from "../components/Feeds.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { SignInAgain } from "../components/SignInAgain.tsx"
+import { HelpCard } from "../components/Support.tsx"
 import { formatDateTime } from "../format.ts"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { authClient, takeLinkError } from "../session.ts"
@@ -287,6 +288,7 @@ const SECTIONS = [
   ["publishing", "Publishing"],
   ["billing", "Billing"],
   ["developer", "Developer access"],
+  ["help", "Help"],
 ] as const
 
 type SectionId = (typeof SECTIONS)[number][0]
@@ -366,6 +368,7 @@ export const Settings = () => {
               <Loading fallback={<Skeleton class="h-48 w-full" />}><Webhooks /></Loading>
               <Loading fallback={<Skeleton class="h-48 w-full" />}><ConnectedAgents /></Loading>
             </Match>
+            <Match when={current() === "help"}><HelpCard /></Match>
           </Switch>
         </div>
       </PageBody>

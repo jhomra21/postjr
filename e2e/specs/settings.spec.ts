@@ -117,7 +117,7 @@ test("each section is its own address, with the sections in a left rail and Dele
   await page.setViewportSize({ width: 1440, height: 700 })
   await page.goto("/settings")
   const sections = page.getByRole("navigation", { name: "Settings sections" })
-  await expect(sections.getByRole("link")).toHaveText(["Account", "Security", "Publishing", "Developer access"])
+  await expect(sections.getByRole("link")).toHaveText(["Account", "Security", "Publishing", "Developer access", "Help"])
   await expect(sections.getByRole("link", { name: "Account", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(page.getByRole("region", { name: "Profile", exact: true })).toBeVisible()
   await expect(page.getByRole("region", { name: "Sign-in methods" })).toBeVisible()

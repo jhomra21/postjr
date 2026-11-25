@@ -3,6 +3,7 @@
  *
  * Failure modes guarded against:
  * - the dialog is not reachable from the account menu at 1440 (the sidebar) or 390 (the phone's menu sheet)
+ * - Settings has no Help section, a kind's button opens the dialog on another kind, or the email and guides are not links
  * - Send works with an empty or blank message, in the UI or in the API (which must refuse with 400 or 422)
  * - the success toast does not show, or the dialog stays open after a send
  * - no mail reaches the support inbox, or it goes to someone else, or it lacks the message, the person's address (also as Reply-To),
@@ -186,4 +187,25 @@ test("with mail failing the request is still stored and answered 200, and emaile
     await request.post(`${FAKE()}/__smtp`, { data: { refuseAuth: false } })
   }
 
+})
+
+test("Settings has a Help section: each kind opens the dialog on it, and the email and guides are links", async ({ page, request }) => {
+  mkdirSync(SHOTS, { recursive: true })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const me = await json(await request.get("/v1/me"), Me)
+  await page.goto("/settings")
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Help" }).click()
+  await expect(page).toHaveURL(/\/settings\?section=help$/)
+  const card = page.getByRole("region", { name: "Get help" })
+  await expect(card).toContainText(`We reply by email to ${me.email}.`)
+  await expect(card.getByRole("link", { name: SUPPORT_INBOX })).toHaveAttribute("href", `mailto:${SUPPORT_INBOX}`)
+  await expect(card.getByRole("link", { name: /guides/ })).toHaveAttribute("href", "https://postjr.com/guides")
+  await page.screenshot({ path: `${SHOTS}/settings-help-1440.png` })
+
+  for (const [kind, label] of [["bug", "Report a problem"], ["question", "Ask a question"], ["idea", "Suggest an idea"]] as const) {
+    await card.getByText(label, { exact: true }).locator("xpath=ancestor::div[contains(@class,'grid')][1]").getByRole("button", { name: "Write to us" }).click()
+    await expect(dialogOf(page).getByLabel("What is it about?")).toHaveValue(kind)
+    await dialogOf(page).getByRole("button", { name: "Cancel" }).click()
+    await expect(dialogOf(page)).toBeHidden()
+  }
 })

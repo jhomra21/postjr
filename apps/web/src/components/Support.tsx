@@ -1,5 +1,5 @@
 import { SUPPORT, type SupportKind } from "@postjr/domain/api"
-import { createMemo, createSignal, Loading, Show } from "solid-js"
+import { createMemo, createSignal, For, Loading, Show } from "solid-js"
 import { api, getMe } from "../api.ts"
 import { bundleBuild } from "../build.ts"
 import { field, useAction } from "../form.ts"
@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, Dial
 import { inputClass } from "../ui/input.tsx"
 import { Textarea } from "../ui/textarea.tsx"
 import { toast } from "../ui/toast.tsx"
+import { SettingRow, SettingsCard } from "./SettingsCard.tsx"
 
 type Kind = typeof SupportKind.Type
 
@@ -17,9 +18,16 @@ const KINDS: ReadonlyArray<readonly [Kind, string]> = [
   ["idea", "Suggest an idea"],
 ]
 
+/** What each kind is for, under its name in Settings' Help section. */
+const HINTS: Record<Kind, string> = {
+  bug: "Something broke, or a post did not go out.",
+  question: "How something works, or which plan fits.",
+  idea: "A network, feature or change you want.",
+}
+
 const SUPPORT_ADDRESS = "support@postjr.com"
 
-/** The kind the dialog opens on, or null while it is closed. One dialog serves the account menu and the command palette. */
+/** The kind the dialog opens on, or null while it is closed. One dialog serves the account menu, Settings' Help section and the command palette. */
 const [opened, setOpened] = createSignal<Kind | null>(null)
 
 export const openSupport = (kind: Kind = "bug") => setOpened(kind)
@@ -96,5 +104,28 @@ export const SupportDialog = () => {
         </DialogBody>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The Help section of Settings: the same message form as the account menu's "Help and feedback", one button per kind, then email and the guides. */
+export const HelpCard = () => {
+  const me = createMemo(() => getMe())
+
+  return (
+    <SettingsCard id="help" heading="help-heading" title="Get help" help={<>Write to the people who run PostJr. <Loading fallback={null}>We reply by email to {me().email}.</Loading></>}>
+      <For each={KINDS}>
+        {([kind, label]) => (
+          <SettingRow compact label={label} action={<Button variant="secondary" size="sm" type="button" onClick={() => openSupport(kind)}>Write to us</Button>}>
+            <p class="t-body text-muted-foreground">{HINTS[kind]}</p>
+          </SettingRow>
+        )}
+      </For>
+      <SettingRow compact label="Email">
+        <a class="link t-body wrap-anywhere" href={`mailto:${SUPPORT_ADDRESS}`}>{SUPPORT_ADDRESS}</a>
+      </SettingRow>
+      <SettingRow compact label="Guides">
+        <a class="link t-body" href="https://postjr.com/guides" target="_blank" rel="noopener">Step-by-step guides on postjr.com</a>
+      </SettingRow>
+    </SettingsCard>
   )
 }
