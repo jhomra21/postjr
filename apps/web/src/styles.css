@@ -145,6 +145,16 @@
   --button-emphasis-hover: color-mix(in oklch, var(--color-primary), white 22%);
 }
 
+/*
+ * A button anchors its pending spinner. It sits in the components layer, under utilities, so a caller's `absolute` or
+ * `fixed` wins: as an equal-weight utility, `relative` came later in the file and dropped corner buttons into the layout.
+ */
+@layer components {
+  .btn-anchor {
+    position: relative;
+  }
+}
+
 @layer base {
   html {
     font-feature-settings: "tnum" 1;

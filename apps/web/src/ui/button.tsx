@@ -4,7 +4,7 @@ import { omit, Show } from "solid-js"
 import { Spinner } from "./spinner.tsx"
 
 const BASE =
-  "relative inline-flex shrink-0 cursor-pointer [@media(pointer:coarse)]:min-w-11 items-center justify-center gap-1.5 rounded-field border-0 t-control whitespace-nowrap outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 disabled:aria-busy:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+  "btn-anchor inline-flex shrink-0 cursor-pointer [@media(pointer:coarse)]:min-w-11 items-center justify-center gap-1.5 rounded-field border-0 t-control whitespace-nowrap outline-hidden focus-visible:ring-2 focus-visible:ring-primary transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 disabled:aria-busy:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
 const VARIANTS = {
   // Kumo's shine on the element itself, so links and triggers drawn with `buttonVariants` get it too: a top-lit gradient, a 1px highlight under the top edge, and a darker ring.

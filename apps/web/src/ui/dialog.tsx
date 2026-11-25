@@ -147,7 +147,7 @@ export const DialogContent = (props: DialogPanelProps & { readonly showCloseButt
       <div class="relative grid grid-cols-[minmax(0,1fr)] gap-4 p-5">
         {props.children}
         <Show when={props.showCloseButton ?? props.role !== "alertdialog"}>
-          <Button data-slot="dialog-close" variant="ghost" size="icon-sm" class="absolute! top-3 right-3" aria-label="Close" onClick={() => dialog.setOpen(false)}>
+          <Button data-slot="dialog-close" variant="ghost" size="icon-sm" class="absolute top-3 right-3" aria-label="Close" onClick={() => dialog.setOpen(false)}>
             <Icon name="close" />
           </Button>
         </Show>

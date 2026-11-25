@@ -11,6 +11,7 @@
  * - Write a post or Open your draft leads somewhere other than the composer or that draft
  * - Dismiss hides the card only until the next load
  * - on a phone the card or the Sheet runs past the screen edge
+ * - on a wide screen the picture drops under the steps and leaves the right column empty
  */
 import { Schema } from "effect"
 import { Channel } from "../../packages/domain/src/api.ts"
@@ -89,6 +90,28 @@ test("Dismiss hides the card in this browser, and the page says nothing is sched
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await expect(page.getByText("Nothing scheduled.")).toBeVisible()
   await expect(page.getByTestId("first-run")).toHaveCount(0)
+})
+
+test("on a wide screen the picture fills the card's right column, level with the steps, and Dismiss sits on it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/agenda")
+  const card = page.getByTestId("first-run")
+  await expect(card).toBeVisible()
+
+  const [box, picture, heading, dismiss] = [
+    await card.boundingBox(),
+    await card.getByTestId("first-run-picture").boundingBox(),
+    await card.getByRole("heading", { name: "Welcome aboard." }).boundingBox(),
+    await card.getByRole("button", { name: "Dismiss" }).boundingBox(),
+  ]
+
+  // A positioned Dismiss that fell back to `relative` took a grid cell and pushed the picture under the steps.
+  expect(picture!.x).toBeGreaterThan(heading!.x + heading!.width)
+  expect(Math.round(picture!.y)).toBe(Math.round(box!.y + 1))
+  expect(Math.round(picture!.x + picture!.width)).toBe(Math.round(box!.x + box!.width - 1))
+  expect(dismiss!.x).toBeGreaterThan(picture!.x)
+  expect(dismiss!.y).toBeLessThan(box!.y + 24)
+  await card.screenshot({ path: test.info().outputPath("wide-first-run.png") })
 })
 
 test("on a phone the card stacks over its picture and the Sheet fits the screen", async ({ page }) => {
