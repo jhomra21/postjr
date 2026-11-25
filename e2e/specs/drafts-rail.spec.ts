@@ -74,6 +74,10 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
   await expect(row(page, addressed.id)).toHaveCount(0)
   await page.reload()
   await expect(rail(page)).toHaveCount(0)
+  // Its button waits where the rail opens: the screen's top-right corner, not on the post.
+  const show = await page.getByRole("button", { name: "Show drafts" }).boundingBox()
+  expect(1440 - (show!.x + show!.width)).toBeLessThanOrEqual(16)
+  expect(show!.y).toBeLessThanOrEqual(16)
   await page.getByRole("button", { name: "Show drafts" }).click()
   await expect(row(page, addressed.id)).toBeVisible()
 })

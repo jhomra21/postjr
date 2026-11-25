@@ -31,7 +31,7 @@ const STAGE_PADDING = 16
 const dockWidth = (previews: boolean) => previews ? `clamp(420px, calc(100cqw - ${PREVIEWS_WIDTH} - 4rem), 680px)` : "min(680px, calc(100cqw - 2rem))"
 
 const Compose = (props: ComposerProps & {
-  /** The button that reopens a closed drafts rail; empty while the rail is open or on a phone. */
+  /** The phone's Drafts button, which folds the list open; empty on a desktop, where it sits at the screen's corner. */
   readonly drafts: () => JSX.Element
   /** On a phone the drafts list opens under the title row; empty on a desktop, where the rail is a column beside the page. */
   readonly rail: () => JSX.Element
@@ -77,7 +77,7 @@ const Compose = (props: ComposerProps & {
   /** Where the post stands: what its copies read as (scheduled, publishing, published, failed, deleted) once it has some, else how long ago the draft was saved. */
   const stateWord = () => (partial() ? "Publishing" : props.post ? (composer.everywhere() ? worstLabel(props.post.publications) : `Saved ${savedLabel(props.post.updatedAt, now())}`) : "Draft")
 
-  /** The title row: the page title and the post's state at the left; Save draft, the "…" menu and Drafts at the right. It is as wide as the tray, and reads its own width. */
+  /** The title row: the page title and the post's state at the left; Save draft, the "…" menu and, on a phone, Drafts at the right. It is as wide as the tray, and reads its own width. */
   const titleRow = (
     <div class="@container flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
       <div class="min-w-32 flex-1 basis-0">
@@ -279,12 +279,12 @@ export const ComposePage = () => {
     navigate(`/posts/${id}`)
   }
 
-  /** A desktop shows the button only once the rail is closed; a phone always, as the control that opens its list. */
-  const drafts = () => <Show when={narrow() || !railOpen()}><DraftsButton open={narrow() && railOpen()} onToggle={toggleRail} /></Show>
+  /** On a phone the title row holds the button that folds the list open. A desktop draws it at the screen's top-right corner instead, below. */
+  const drafts = () => <Show when={narrow()}><DraftsButton open={railOpen()} onToggle={toggleRail} /></Show>
   const rail = () => <DraftsRail current={current()} open={railOpen()} narrow={narrow()} onToggle={toggleRail} onOpen={(id) => void open(id)} />
 
   return (
-    <div class={narrow() ? "" : "md:flex md:h-dvh"}>
+    <div class={narrow() ? "" : "relative md:flex md:h-dvh"}>
       <Show when={view()} keyed>
         {(v) =>
           v.id ? (
@@ -302,6 +302,10 @@ export const ComposePage = () => {
           )}
       </Show>
       <Show when={!narrow()}>{rail()}</Show>
+      {/* A closed rail leaves its button where the rail opens: the screen's top-right corner, level with the rail's own header. */}
+      <Show when={!narrow() && !railOpen()}>
+        <div class="absolute top-2 right-3 z-10"><DraftsButton onToggle={toggleRail} /></div>
+      </Show>
     </div>
   )
 }
