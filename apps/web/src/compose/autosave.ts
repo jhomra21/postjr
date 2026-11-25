@@ -47,6 +47,8 @@ export interface Session {
    * same pause without saying "Saving…". A failure still shows, and a content edit owed at the same time is reported as usual.
    */
   readonly arrange: () => void
+  /** The draft was emptied: after the same pause as typing, its row is deleted if it is still empty then; an edit in the pause cancels it. */
+  readonly discard: () => void
   /** Sends the draft again after the tries ran out (`stuck`). */
   readonly retry: () => void
   /** Stops this session without sending; a composer reopened on the same post replaces it. */
@@ -70,6 +72,10 @@ interface Options {
   readonly read: () => Content
   /** A new draft was saved for the first time, while its composer is still here. */
   readonly onCreated?: (id: string) => void
+  /** Whether the draft holds nothing worth a row and was never scheduled, read again just before a discard is sent. */
+  readonly empty?: () => boolean
+  /** The emptied draft's row is gone, while its composer is still here. */
+  readonly onDiscarded?: () => void
 }
 
 /**
@@ -90,8 +96,8 @@ export const pendingSave = (id: string) => sessions.get(id)?.settle()
  * holds the revision, runs one request at a time, and lets the latest draft
  * win (each save reads the draft when it starts). A 409 means the post
  * changed elsewhere: say so and stop. A new draft is created by its first
- * save, and nothing is created while the composer is empty (the composer
- * decides when to ask).
+ * save, and nothing is created while the composer is empty; a draft emptied
+ * again is deleted (the composer decides when to ask).
  */
 export const openSession = (id: string, options: Options): Session => {
   // A closed composer's session may still be retrying a failed save; the reopened composer owns the post now.
@@ -103,6 +109,7 @@ export const openSession = (id: string, options: Options): Session => {
   const [state, setState] = createSignal<Autosave>("idle")
   const [problem, setProblem] = createSignal<string | null>(null)
   let created = options.onCreated
+  let discarded = options.onDiscarded
   let attached = true
   let timer: ReturnType<typeof setTimeout> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -119,6 +126,8 @@ export const openSession = (id: string, options: Options): Session => {
   let tickets = 0
   /** The save owed carries only a rearranged canvas: it runs without moving the indicator. A content edit makes it loud again. */
   let quiet = false
+  /** What is owed is the emptied draft's removal, not a save. Any edit makes it a save again. */
+  let discarding = false
 
   const owed = () => timer !== undefined || queued !== null
 
@@ -226,11 +235,31 @@ export const openSession = (id: string, options: Options): Session => {
     void enqueue(() => sendTicket(ticket, silent))
   }
 
+  /** Deletes the emptied draft's row. An edit since the pause, or a row never made, leaves it alone. */
+  const drop = () => {
+    clearTimer()
+    discarding = false
+    void enqueue(async () => {
+      if (current === null || state() === "conflict" || !options.empty?.()) return
+
+      try {
+        await api.deletePosts([id])
+        current = null
+        setRevision(null)
+        setState("idle")
+        discarded?.()
+      } catch (cause) {
+        fail(cause)
+      }
+    })
+  }
+
   /** Sends what is owed, quietly when all it carries is a rearranged canvas. */
-  const flushOwed = () => send(quiet)
+  const flushOwed = () => (discarding ? drop() : send(quiet))
 
   const now = () => {
     quiet = false
+    discarding = false
     send(false)
   }
 
@@ -269,6 +298,8 @@ export const openSession = (id: string, options: Options): Session => {
       clearTimer()
       quiet = false
 
+      discarding = false
+
       // Typing after the tries ran out is a new attempt.
       if (state() === "stuck") failures = 0
 
@@ -281,6 +312,7 @@ export const openSession = (id: string, options: Options): Session => {
       // Quiet only when nothing louder is already owed.
       const louder = timer !== undefined && !quiet
       clearTimer()
+      discarding = false
       quiet = !louder
       // Timer justified: the same pause as typing, so a burst of moves is one save; cleared when a save starts and when the composer leaves.
       timer = setTimeout(flushOwed, IDLE_MS)
@@ -291,6 +323,14 @@ export const openSession = (id: string, options: Options): Session => {
       if (state() === "saving" && !owed() && jobs === 0) setState("idle")
 
       quiet = false
+    },
+    discard: () => {
+      if (state() === "conflict") return
+      clearTimer()
+      quiet = false
+      discarding = true
+      // Timer justified: the same pause as typing, so clearing the text to retype it keeps the draft; cleared by any edit, a save, and when the session ends.
+      timer = setTimeout(flushOwed, IDLE_MS)
     },
     now,
     retry: again,
@@ -315,6 +355,7 @@ export const openSession = (id: string, options: Options): Session => {
     release: () => {
       attached = false
       created = undefined
+      discarded = undefined
 
       if (timer !== undefined) flushOwed()
 

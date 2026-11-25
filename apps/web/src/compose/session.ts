@@ -237,6 +237,9 @@ export const createComposer = (props: ComposerProps) => {
     // A store write made just before a save starts is still queued; apply it so the payload carries it.
     read: () => (flush(), input()),
     onCreated: props.onCreated,
+    empty: () => emptied(),
+    // The page goes back to a fresh composer: the URL named a post that no longer exists.
+    onDiscarded: () => navigate("/compose", { replace: true }),
   })
 
   onCleanup(session.release)
@@ -419,6 +422,8 @@ export const createComposer = (props: ComposerProps) => {
   const hasContent = () => draft.body.trim() !== "" || draft.thread.length > 0 || settled(draft.media).length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
   /** Whether Save draft has anything to keep: content, or media still on its way up (autosave attaches it once stored). */
   const savable = () => hasContent() || draft.media.length > 0
+  /** A draft with nothing left in it: no content, notes, accounts or time, and no copy ever scheduled. Its row is discarded. */
+  const emptied = () => !savable() && draft.notes.length === 0 && draft.selected.length === 0 && !timeChosen(draft.at) && copies().length === 0
   props.ref?.({ settle: session.settle })
 
   // A part added later goes the way the last one does, so "Send the rest" keeps applying to the whole thread.
@@ -476,6 +481,7 @@ export const createComposer = (props: ComposerProps) => {
     saved,
     (changed) => {
       if (changed === null) session.hold()
+      else if (session.revision() !== null && emptied()) session.discard()
       else if (session.revision() !== null || hasContent()) session.soon()
     },
     { defer: true },

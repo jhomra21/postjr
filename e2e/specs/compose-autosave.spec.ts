@@ -27,6 +27,7 @@
  * - a failed autosave stays "Not saved" with the edit only on the page, until the user types again
  * - a publish the server refuses leaves the indicator on "Not saved" though the draft saved
  * - slash command text ("/to editor") is saved to the post before Enter runs it
+ * - a draft emptied again stays as an empty row with its menu, or one cleared and retyped within the pause, or still addressed to an account, is deleted
  */
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
@@ -577,4 +578,39 @@ test("command text is not autosaved while the slash menu is open, and is once it
   await page.keyboard.press("Escape")
   await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, draft.id)).body).toBe("Ready for tomorrow /to editor")
+})
+
+test("a draft emptied again is discarded and the page returns to a fresh composer; one cleared and retyped, or with an account chosen, stays", async ({ page, request }) => {
+  await page.goto("/compose")
+  const text = page.getByLabel("Text", { exact: true })
+  await text.fill(unique("Soon gone"))
+  await expect(page).toHaveURL(/\/posts\/\w+$/)
+  const id = page.url().split("/").pop()!
+  await expect(page.getByRole("button", { name: "Post actions" })).toBeVisible()
+
+  // Cleared and retyped within the pause: the draft is still the same row.
+  await text.fill("")
+  await text.fill("Back again")
+  await expect(state(page)).toHaveText("All changes saved")
+  expect((await saved(request, id)).body).toBe("Back again")
+
+  // Cleared for good: the row goes, the menu with it, and the URL no longer names it.
+  await text.fill("")
+  await expect(page).toHaveURL(/\/compose$/)
+  await expect(page.getByRole("button", { name: "Post actions" })).toHaveCount(0)
+  expect((await request.get(`/v1/posts/${id}`)).status()).toBe(404)
+  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled()
+
+  // A draft addressed to an account is not empty: clearing its words keeps it.
+  const handle = unique("kept")
+  await connectFake(request, handle)
+  await page.reload()
+  await addAccounts(page, handle)
+  await text.fill("Words to clear")
+  await expect(page).toHaveURL(/\/posts\/\w+$/)
+  const kept = page.url().split("/").pop()!
+  await text.fill("")
+  await expect(state(page)).toHaveText("All changes saved")
+  await expect(page).toHaveURL(new RegExp(`/posts/${kept}$`))
+  expect((await saved(request, kept)).body).toBe("")
 })
