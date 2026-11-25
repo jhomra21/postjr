@@ -213,3 +213,25 @@ test("Today on desktop leaves another week and another month for the current one
   await expect(page.getByRole("heading", { name: thisMonth })).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/today-1440-month.png` })
 })
+
+test("on a wide screen Month and Week both spell the month out, and the longest week title still fits", async ({ browser }) => {
+  // Failure modes guarded against:
+  // - Month says "November 2026" while Week says "Nov 23 – 29", so switching views changes how the month is written
+  // - a week over a new year, spelled out, is cut off or runs under the controls at the narrowest desktop width
+  for (const width of [768, 1440]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, storageState: workspaceState() })
+    const page = await context.newPage()
+    await page.goto("/calendar/week?at=2026-11-25")
+    await expect(page.getByRole("heading", { level: 1, name: "November 23 – 29" })).toBeVisible()
+    await page.goto("/calendar/month?at=2026-11-25")
+    await expect(page.getByRole("heading", { level: 1, name: "November 2026" })).toBeVisible()
+
+    await page.goto("/calendar/week?at=2026-12-30")
+    const range = page.getByRole("heading", { level: 1, name: /^December 28.*January 3/ })
+    await expect(range).toBeVisible()
+    expect(await range.evaluate((el) => el.scrollWidth <= el.clientWidth), "the week is not cut off").toBe(true)
+    expect(overlaps(await box(range), await box(page.getByRole("button", { name: "Previous" }))), "the controls are not under the week").toBe(false)
+    await page.screenshot({ path: `${SHOTS}/week-${width}-new-year.png` })
+    await context.close()
+  }
+})

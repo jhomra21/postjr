@@ -10,6 +10,7 @@ const dateTimeThisYear = new Intl.DateTimeFormat(undefined, { month: "short", da
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" })
 const monthYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" })
 const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
+const dayMonthLong = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long" })
 const monthYearShort = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" })
 
 /** "Mar 12, 08:00" in the current year, "Mar 12, 2031, 08:00" in any other: the year is said only when it is not the one the reader is in. */
@@ -92,7 +93,8 @@ export const ANALYTICS_PERIODS = [7, 30, 90] as const
 export const readDays = (value: string | ReadonlyArray<string> | undefined) => ANALYTICS_PERIODS.find((days) => String(days) === value) ?? 30
 
 /** "Mar 10 – 16" inside a month, "Mar 30 – Apr 5" across two; the order of day and month follows the locale. */
-export const formatDayRange = (first: Date, last: Date) => dayMonth.formatRange(first, last)
+/** The week title on a wide screen spells the month out, as the month title does ("November 23 – 29"). */
+export const formatDayRange = (first: Date, last: Date) => dayMonthLong.formatRange(first, last)
 
 /** Like `formatDayRange`, but a range over a new year keeps its days alone ("Dec 28 – Jan 3"), so it fits a phone's title. */
 export const formatDayRangeShort = (first: Date, last: Date) => (first.getFullYear() === last.getFullYear() ? dayMonth.formatRange(first, last) : `${dayMonth.format(first)} – ${dayMonth.format(last)}`)
