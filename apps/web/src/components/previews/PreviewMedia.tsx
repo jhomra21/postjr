@@ -3,6 +3,7 @@ import { createSignal, For, Show } from "solid-js"
 import type { DraftMedia } from "../../compose/draft.ts"
 import { buttonVariants } from "../../ui/button.tsx"
 import { useNarrow } from "../../viewport.ts"
+import { Video } from "../../ui/video.tsx"
 
 const PlayGlyph = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" class="size-6 translate-x-px fill-current"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5z" /></svg>
@@ -39,7 +40,7 @@ const VideoTile = (props: { readonly media: DraftMedia; readonly mode: "tap" | "
   return (
     <>
       {/* The fragment pins the first frame as the poster: the browser shows the frame at 0.001s while paused. */}
-      <video
+      <Video
         ref={(el) => { node = el }}
         data-preview-video=""
         src={`${props.media.url}#t=0.001`}

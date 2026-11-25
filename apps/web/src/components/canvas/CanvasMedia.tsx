@@ -2,6 +2,7 @@ import type { CanvasMediaItem } from "@postjr/domain/api"
 import { createEffect, onCleanup, Show } from "solid-js"
 import { arrowStep, attachItemDrag } from "../../canvas/gestures.ts"
 import { buttonVariants } from "../../ui/button.tsx"
+import { Video } from "../../ui/video.tsx"
 
 const cornerButton = buttonVariants({ variant: "secondary", size: "icon-sm", class: "touch-target absolute top-1.5 rounded-full bg-card/90 text-foreground opacity-0 shadow-sm group-hover:opacity-100 focus-visible:opacity-100 hover:bg-card" })
 
@@ -80,7 +81,7 @@ export const CanvasMedia = (props: {
       onKeyDown={onKeyDown}
     >
       <Show when={props.file.kind === "video"} fallback={<img src={props.file.url} alt="" draggable="false" class="size-full rounded-lg object-cover" />}>
-        <video src={props.file.url} preload="metadata" muted class="size-full rounded-lg object-cover" />
+        <Video src={props.file.url} preload="metadata" muted class="size-full rounded-lg object-cover" />
       </Show>
       <Show
         when={props.inPost}

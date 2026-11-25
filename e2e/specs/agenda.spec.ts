@@ -14,10 +14,11 @@
  * - a post whose copies all failed is listed twice, under Needs attention and under Drafts, with its own Delete
  * - a rate-limited copy looks like any other scheduled copy
  * - a row's thumbnail is missing for a post past the first page of posts, or costs a media lookup per row
+ * - a video post's thumbnail is an empty box because the browser refused to load the video
  */
 import { Schema } from "effect"
 import { Group, Post, Publication } from "../../packages/domain/src/api.ts"
-import { LANDSCAPE_PNG, uploadImage } from "../fixtures.ts"
+import { CLIP_MP4, LANDSCAPE_PNG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { expect, workspaceState, test } from "../support.ts"
 import { connectFake, createPost, fake, fakeFor, json, later, publication, schedule, unique, untilState } from "../support.ts"
 
@@ -276,6 +277,21 @@ test("a row's thumbnail comes with the publication: a post past the first page o
   await expect(thumb).toHaveAttribute("src", `/v1/media/${image.id}/file`)
   await expect.poll(() => thumb.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   expect(lookups).toEqual([])
+})
+
+test("a video post's row shows a frame of the video, not an empty box", async ({ page, request }) => {
+  const handle = unique("thumb-video")
+  const channel = await connectFake(request, handle)
+  const clip = await uploadVideo(request, CLIP_MP4, { width: 640, height: 360, durationMs: 3000 })
+  const post = await createPost(request, `Filmed ${handle}`, [{ assetId: clip.id, alt: "A test pattern" }])
+  await schedule(request, post.id, [channel.id], later(30))
+
+  await page.goto("/agenda")
+  const thumb = page.locator(`[data-testid=agenda-row][data-post="${post.id}"] video`)
+  await expect(thumb).toHaveAttribute("src", `/v1/media/${clip.id}/file#t=0.1`)
+  // A video the browser refused (error 4) stays at readyState 0 and draws nothing; a decoded frame gives it a width.
+  await expect.poll(() => thumb.evaluate((v: HTMLVideoElement) => ({ error: v.error?.code ?? null, width: v.videoWidth }))).toEqual({ error: null, width: 640 })
+  await page.locator(`[data-testid=agenda-row][data-post="${post.id}"]`).screenshot({ path: test.info().outputPath("video-thumb.png") })
 })
 
 test("while the data loads each page keeps its title and shows the rows' skeletons, not a bare Loading line", async ({ page }) => {

@@ -9,6 +9,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { Textarea } from "../../ui/textarea.tsx"
 import { Icon } from "../Icons.tsx"
 import { Button, buttonVariants } from "../../ui/button.tsx"
+import { Video } from "../../ui/video.tsx"
 
 const insertionIndex = (row: HTMLUListElement, x: number, y: number) => {
   const bounds = row.getBoundingClientRect()
@@ -140,7 +141,7 @@ const Thumbnail = (props: {
     >
       {/* A new video shows its still until it is stored; the player takes over with the stored file. */}
       <Show when={props.item.kind === "video" && !props.item.work?.fresh} fallback={<Show when={props.item.url} fallback={<div class="size-full rounded-field border border-border bg-muted" />}><img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" /></Show>}>
-        <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
+        <Video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
       </Show>
       <Show when={props.item.work}>
         {(work) => <WorkOverlay work={work()} kind={props.item.kind} index={props.index} onRetry={props.onRetry} />}
@@ -172,7 +173,7 @@ const MediaView = (props: { item: DraftMedia; index: number; open: boolean; onOp
           <DialogDescription>{sizeLabel(props.item.bytes)} · {props.item.width}×{props.item.height} · Alt text {altStatus(props.item)}</DialogDescription>
         </DialogHeader>
         <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt={props.item.alt} class="max-h-[70dvh] w-full rounded-field object-contain" />}>
-          <video src={props.item.url} controls class="max-h-[70dvh] w-full rounded-field" />
+          <Video src={props.item.url} controls class="max-h-[70dvh] w-full rounded-field" />
         </Show>
       </DialogContent>
     </DialogBody>

@@ -3,6 +3,7 @@ import { For, Show } from "solid-js"
 import type { Note } from "@postjr/domain/api"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Icon } from "../Icons.tsx"
+import { Video } from "../../ui/video.tsx"
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,text/plain,text/markdown,.txt,.md"
 
@@ -64,7 +65,7 @@ export const MediaStrip = (props: {
                   onClick={() => props.onToggle(item.assetId)}
                 >
                   <Show when={file()?.kind === "video"} fallback={<img src={file()?.url} alt="" draggable="false" class="size-full object-cover" />}>
-                    <video src={file()?.url} preload="metadata" muted class="size-full object-cover" />
+                    <Video src={file()?.url} preload="metadata" muted class="size-full object-cover" />
                   </Show>
                 </button>
                 <Show when={props.inPost(item.assetId)}>

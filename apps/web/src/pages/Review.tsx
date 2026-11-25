@@ -14,6 +14,7 @@ import { inputClass, Input } from "../ui/input.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
+import { Video } from "../ui/video.tsx"
 
 type Page = typeof PublicReview.Type
 
@@ -384,7 +385,7 @@ const Content = (props: { token: string }) => {
         fallback={
           <article class="card space-y-3" data-testid="review-plain">
             <p class="t-body whitespace-pre-wrap [overflow-wrap:anywhere]">{page().body}</p>
-            <For each={page().media}>{(m) => <Show when={m.kind === "image"} fallback={<video src={m.url} controls muted class="w-full rounded-lg bg-black" />}><img src={m.url} alt={m.alt} class="max-h-80 w-full rounded-lg object-contain" /></Show>}</For>
+            <For each={page().media}>{(m) => <Show when={m.kind === "image"} fallback={<Video src={m.url} controls muted class="w-full rounded-lg bg-black" />}><img src={m.url} alt={m.alt} class="max-h-80 w-full rounded-lg object-contain" /></Show>}</For>
           </article>
         }
       >

@@ -1,5 +1,6 @@
 import type { Publication } from "@postjr/domain/api"
 import { Show } from "solid-js"
+import { Video } from "../ui/video.tsx"
 
 const SIZES = {
   // Inside a container under 170px wide (a narrow week card) the words get the whole width.
@@ -26,8 +27,8 @@ export const PostThumb = (props: { media: Publication["media"] | undefined; size
           when={media().kind === "video"}
           fallback={<img class={`${frame} ${size().box}`} src={`/v1/media/${media().id}/file`} alt="" loading="lazy" width={size().px} height={size().px} />}
         >
-          {/* The first frame; a video's thumbnail is the browser's own. */}
-          <video class={`${frame} ${size().box}`} src={`/v1/media/${media().id}/file#t=0.1`} preload="metadata" muted playsinline aria-hidden="true" tabindex="-1" />
+          {/* The frame at 0.1s; a video's thumbnail is the browser's own. */}
+          <Video class={`${frame} ${size().box}`} src={`/v1/media/${media().id}/file#t=0.1`} preload="metadata" muted playsinline aria-hidden="true" tabindex="-1" />
         </Show>
       )}
     </Show>

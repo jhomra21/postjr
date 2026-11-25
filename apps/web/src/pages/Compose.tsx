@@ -16,6 +16,7 @@ import { pendingSave } from "../compose/autosave.ts"
 import { toDraft } from "../compose/draft.ts"
 import { partsStatus, worstLabel } from "../format.ts"
 import { useNarrow } from "../viewport.ts"
+import { Video } from "../ui/video.tsx"
 
 /** The previews column beside the editor: what the stage leaves after the editor's full 680px, between 240 and 360px, so the editor keeps the room its send row needs. */
 const PREVIEWS_WIDTH = "clamp(240px, calc(100cqw - 680px - 4rem), 360px)"
@@ -155,7 +156,7 @@ const Compose = (props: ComposerProps & {
         {(g) => (
           <div class="pointer-events-none fixed z-50 size-16 -translate-1/2 overflow-hidden rounded-field border border-border bg-card opacity-90 shadow-lg" style={{ left: `${g().x}px`, top: `${g().y}px` }} data-testid="drag-ghost" aria-hidden="true">
             <Show when={g().media.kind === "video"} fallback={<img src={g().media.url} alt="" class="size-full object-cover" />}>
-              <video src={g().media.url} preload="metadata" muted class="size-full object-cover" />
+              <Video src={g().media.url} preload="metadata" muted class="size-full object-cover" />
             </Show>
           </div>
         )}
