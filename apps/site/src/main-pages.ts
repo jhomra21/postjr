@@ -93,13 +93,7 @@ const homeBody = () => {
         </a>
       </section>
 
-      <section class="about reveal" aria-labelledby="about-title">
-        <h2 id="about-title" class="sr-only">What you get</h2>
-        <ul>
-          <li><h3>Schedule once. It goes out at that time.</h3></li>
-          <li><h3>See each network's version.</h3></li>
-          <li><h3>Your agent uses the same API you do.</h3></li>
-        </ul>
+      <section class="about reveal" aria-label="Comparisons">
         <p class="pricing">See how PostJr compares with <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
       </section>`
 }

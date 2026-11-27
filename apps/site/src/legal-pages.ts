@@ -26,6 +26,7 @@ export const privacyPage = (): Page =>
       <h2>What PostJr keeps</h2>
       <ul>
         <li>Your account: email, name, and your password only as a keyed hash of a key your browser derives from it. Passkeys are kept as their public keys.</li>
+        <li>If you sign in with Google or GitHub: your name and email from that account, used only to create and sign in to your PostJr account. PostJr gets no access to your Gmail, Drive or contacts.</li>
         <li>Sessions, with the IP address and browser they started from, so you can stay signed in.</li>
         <li>For each connected social account: its name and picture, and the access tokens PostJr needs to post for you, encrypted.</li>
         <li>Your posts, the images and videos you attach (location data is removed), and what happened when each was published.</li>

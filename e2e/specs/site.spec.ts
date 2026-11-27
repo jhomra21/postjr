@@ -117,12 +117,15 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(page.getByRole("link", { name: "Deleting your data" })).toHaveAttribute("href", "/data-deletion")
       await expect(page.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
 
-      // Google's brand review reads the page for what the app is for and what a Google sign-in is used for.
-      const about = page.locator("main")
-      await expect(about).toContainText("PostJr is a social media scheduler for creators and small businesses")
-      await expect(about).toContainText("Your agent uses the same API you do")
-      await expect(page.locator("footer")).toContainText("Google or GitHub sign-in only creates your PostJr account")
-      await expect(page.locator("footer")).toContainText("never your Gmail, Drive or contacts")
+      // Google's brand review reads the page for what the app is for; what a Google sign-in is used for is in the privacy policy.
+      await expect(page.locator("main")).toContainText("PostJr is a social media scheduler for creators and small businesses")
+
+      // The agent link stays under the middle of its sentence when it wraps on a narrow screen.
+      const door = (await page.locator(".door").boundingBox())!
+      const go = (await page.locator(".door-go").boundingBox())!
+      const sentence = (await page.locator(".door-text").boundingBox())!
+
+      if (go.y >= sentence.y + sentence.height - 1) expect(Math.abs(go.x + go.width / 2 - (door.x + door.width / 2)), "Set up your agent is centred").toBeLessThanOrEqual(2)
 
       // The Classic video is behind its tab; the Agentic video is open first. With reduced motion neither starts.
       const classicVideo = page.locator("video#classic-video")
@@ -287,6 +290,8 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     // Google's OAuth verification requires the policy to name how sensitive data is protected.
     await expect(privacy.getByRole("heading", { name: "How PostJr protects your data" })).toBeVisible()
     await expect(privacy).toContainText("encrypted with AES-256-GCM")
+      await expect(privacy).toContainText("If you sign in with Google or GitHub: your name and email")
+      await expect(privacy).toContainText("no access to your Gmail, Drive or contacts")
     await expect(privacy.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
     await expect(privacy).not.toContainText("whoever runs this PostJr")
 

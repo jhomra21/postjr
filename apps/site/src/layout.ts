@@ -46,7 +46,6 @@ const footer = () => `<footer class="foot">
         ${column("Compare", [["Alternatives", "/alternatives"], ["PostJr vs Buffer", "/vs/buffer"], ["PostJr vs Postiz", "/vs/postiz"], ["PostJr vs Post Bridge", "/vs/post-bridge"], ["Postiz vs Post Bridge", "/compare/postiz-vs-post-bridge"], ["MCP schedulers compared", "/compare/mcp-schedulers"]])}
         ${column("Legal and help", [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"], [SUPPORT, `mailto:${SUPPORT}`]])}
       </div>
-      <p class="foot-line">Google or GitHub sign-in only creates your PostJr account; PostJr sees your name and email, never your Gmail, Drive or contacts.</p>
     </footer>`
 
 const faqSection = (faq: NonNullable<Page["faq"]>) => `<section class="faq reveal" aria-labelledby="faq-title">

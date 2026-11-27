@@ -296,7 +296,8 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  /* Centred, so when the link wraps under the sentence on a narrow screen it stays under the sentence's middle. */
+  justify-content: center;
   gap: 4px 24px;
   max-width: 44rem;
   margin-top: 32px;
@@ -629,9 +630,6 @@ h1 {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.foot-line {
-  margin: 28px 0 0;
 }
 .foot-brand {
   margin-bottom: 20px;
