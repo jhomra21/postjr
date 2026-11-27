@@ -91,10 +91,6 @@ const homeBody = () => {
           <span class="door-text"><strong>Using Claude, ChatGPT or Codex?</strong> Connect it in a minute.</span>
           <span class="door-go" aria-hidden="true">Set up your agent →</span>
         </a>
-      </section>
-
-      <section class="about reveal" aria-label="Comparisons">
-        <p class="pricing">See how PostJr compares with <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
       </section>`
 }
 
@@ -107,6 +103,7 @@ const homePlaybooks = () => `
             .join("\n          ")}
         </ul>
         <p class="pricing"><a href="/playbooks">All playbooks</a></p>
+        <p class="pricing">See how PostJr compares with <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
       </section>`
 
 export const homePage = (): Page => ({
