@@ -39,6 +39,8 @@
   box-sizing: border-box;
 }
 html {
+  /* Keeps a heading reached by its #anchor clear of the sticky header. */
+  scroll-padding-top: 96px;
   background: var(--background);
   color: var(--foreground);
   font: 400 16px/24px var(--sans);
@@ -86,6 +88,31 @@ main:not(.doc) > .faq,
  * below are the parts' measured sizes added up (e2e/specs/site.spec.ts fails when a link is hidden with room to spare
  * or shown without it). The links are plain text that darkens on hover; the current page keeps an underline.
  */
+/*
+ * The header stays at the top while the page scrolls under it. The band spans the window (the header itself keeps the page's width)
+ * and blurs what passes behind it; its edge fades in over the first 40px of scroll, so the page's top reads as one ground.
+ */
+.bar-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid transparent;
+  background: color-mix(in srgb, var(--background) 78%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+}
+@supports (animation-timeline: scroll()) {
+  .bar-wrap {
+    animation: bar-edge linear both;
+    animation-timeline: scroll();
+    animation-range: 0 40px;
+  }
+}
+@keyframes bar-edge {
+  to {
+    border-bottom-color: var(--border);
+  }
+}
 .bar {
   container-type: inline-size;
   display: flex;

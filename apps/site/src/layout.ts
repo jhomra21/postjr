@@ -20,7 +20,7 @@ const NAV: ReadonlyArray<readonly [label: string, path: string]> = [
   ["Playbooks", "/playbooks"],
 ]
 
-const header = (page: Page) => `<header class="bar">
+const header = (page: Page) => `<div class="bar-wrap"><header class="bar">
       <a class="brand" href="/" aria-label="PostJr">${BRAND}
         PostJr
       </a>
@@ -31,7 +31,7 @@ const header = (page: Page) => `<header class="bar">
         <a class="nav-link" href="${APP}/">Sign in</a>
         <a class="button button-small" href="${APP}/">Start for $0</a>
       </div>
-    </header>`
+    </header></div>`
 
 const column = (heading: string, links: ReadonlyArray<readonly [string, string]>) =>
   `<div><h2 class="foot-title">${heading}</h2><ul>${links.map(([label, href]) => `<li><a href="${href}">${label}</a></li>`).join("")}</ul></div>`

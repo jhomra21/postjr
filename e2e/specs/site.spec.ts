@@ -6,7 +6,8 @@
  * Failure modes guarded against:
  * - the sign-up button or "Sign in" points anywhere but https://app.postjr.com/
  * - the footer loses Privacy (Google's brand review looks for it on the homepage), Terms, Deleting your data or the support address
- * - the page stops saying in visible text what PostJr is for, or what a Google or GitHub sign-in is used for (Google rejected a homepage that did not explain the app)
+ * - the page stops saying in visible text what PostJr is for (Google rejected a homepage that did not explain the app), or the privacy policy stops saying what a Google or GitHub sign-in is used for
+ * - the header scrolls away, stops blurring what passes behind it, is drawn under the page, or covers a heading reached by its #anchor
  * - /privacy, /terms or /data-deletion on postjr.com stop being real pages (they are listed in Google's branding settings), or the footer links to another origin
  * - the app name "PostJr" is not visible, or the title, description, Open Graph image or favicon is missing or does not load
  * - the page scrolls sideways at 390
@@ -445,6 +446,37 @@ test("resizing the window changes the header only by the parts that show", async
 
     expect(faults).toEqual([])
     await page.close()
+  } finally {
+    await close(server)
+  }
+})
+
+test("the header stays at the top while the page scrolls under it, blurred, and an anchor lands below it", async ({ browser }) => {
+  const server = await serve()
+  // SAFETY: a server listening on a port reports an AddressInfo, not a pipe path or null.
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  try {
+    for (const [name, width, height] of [["1440", 1440, 900], ["390", 390, 844]] as const) {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" })
+      await page.goto(`${origin}/pricing`)
+      const bar = page.locator(".bar-wrap")
+      await page.mouse.wheel(0, 1500)
+      await expect.poll(() => page.evaluate(() => scrollY), name).toBeGreaterThan(1000)
+      const box = (await bar.boundingBox())!
+      expect(box.y, `${name}: the header stays at the top`).toBe(0)
+      expect(box.width, `${name}: the header band spans the window`).toBeGreaterThanOrEqual(width - 20)
+      expect(await bar.evaluate((el) => getComputedStyle(el).backdropFilter), name).toContain("blur")
+      // The header is drawn over the page, not under it.
+      const top = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest(".bar-wrap") !== null, [width / 2, box.height / 2])
+      expect(top, `${name}: the header is on top`).toBe(true)
+      // A link to a heading on the page leaves it below the header, not under it.
+      await page.goto(`${origin}/pricing#faq-title`)
+      const heading = (await page.locator("#faq-title").boundingBox())!
+      expect(heading.y, `${name}: the anchored heading clears the header`).toBeGreaterThanOrEqual((await bar.boundingBox())!.height)
+      await page.screenshot({ path: join(OUT, `sticky-header-${name}.png`), clip: { x: 0, y: 0, width, height: 200 } })
+      await page.close()
+    }
   } finally {
     await close(server)
   }
