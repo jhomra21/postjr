@@ -10,7 +10,7 @@
  * - an internal link, image, script or stylesheet that answers 404
  * - robots.txt that blocks the site or omits the sitemap; the 404 page answering 200 or being indexable
  * - an image without alt text; the page scrolling sideways at 390; a console error
- * - the app's index.html or _headers losing the noindex, or its robots.txt blocking the link-preview bots from a review page
+ * - the app's index.html or _headers losing the noindex, or its robots.txt blocking its pages, so crawlers never read the noindex and list the bare address (app.postjr.com/ did)
  * - a playbook (/playbooks/<slug>) without BlogPosting data, or with one whose headline is too long for Google, whose dates are not ISO dates, whose author or publisher is not the PostJr Organization, whose image is not its own share card or whose card does not load, or whose mainEntityOfPage is not its page
  * - a playbook whose breadcrumb is not Home > Playbooks > title, with no "Sources checked" line, with a number linked to a URL its Sources list leaves out, or with a Sources entry that has no check date
  * - a playbook shorter than 900 words or longer than 1,400, an em dash in a playbook, or the /playbooks index missing a card for a playbook that is built
@@ -232,12 +232,13 @@ test("every page of the public site is ready for search", async ({ browser }) =>
     await close(server)
   }
 
-  // app.postjr.com: no index, but link-preview bots may read a review page.
+  // app.postjr.com: no index, and every page open to crawlers so they read that; link-preview bots read a review page.
   const appHtml = await readFile(join(WEB, "index.html"), "utf8")
   expect(appHtml).toContain('<meta name="robots" content="noindex, nofollow"')
   expect(appHtml).toContain('<link rel="canonical" href="https://postjr.com/"')
   expect(appHtml).toContain('<meta property="og:image" content="https://postjr.com/og.png"')
   expect(await readFile(join(WEB, "public/_headers"), "utf8")).toContain("X-Robots-Tag: noindex, nofollow")
   const appRobots = await readFile(join(WEB, "public/robots.txt"), "utf8")
-  expect(appRobots).toMatch(/User-agent: facebookexternalhit[\s\S]*Allow: \/review\//)
+  expect(appRobots).not.toMatch(/^Disallow:\s*\/\s*$/m)
+  expect(appRobots.match(/^Disallow:.*$/gm)).toEqual(["Disallow: /v1/", "Disallow: /api/", "Disallow: /mcp"])
 })

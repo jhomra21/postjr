@@ -1,21 +1,8 @@
 # app.postjr.com is a private workspace, not a site for search. The public site is https://postjr.com/ (its sitemap is https://postjr.com/sitemap.xml).
+# Its pages are kept out of search by "X-Robots-Tag: noindex" (_headers) and the robots meta tag in index.html, not here: a crawler has to fetch a
+# page to read either one, and a page blocked here can still be listed by its address alone. That is how app.postjr.com/ reached Google's results.
+# Only the API, sign-in and MCP endpoints, which are no pages, stay closed.
 User-agent: *
-Disallow: /
-
-# Link-preview bots may fetch the review pages (and the assets they draw with), so a review link pasted into a chat shows a card.
-# Their pages are noindex through the X-Robots-Tag header in _headers.
-User-agent: facebookexternalhit
-User-agent: Twitterbot
-User-agent: Slackbot
-User-agent: Slack-ImgProxy
-User-agent: LinkedInBot
-User-agent: Discordbot
-User-agent: WhatsApp
-User-agent: TelegramBot
-User-agent: Mastodon
-User-agent: Bluesky Cardyb
-User-agent: Applebot
-Allow: /review/
-Allow: /assets/
-Allow: /fonts/
-Disallow: /
+Disallow: /v1/
+Disallow: /api/
+Disallow: /mcp
