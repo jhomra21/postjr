@@ -1,6 +1,5 @@
 import { APP, cardPath, ORIGIN, SUPPORT, url, type Page } from "./page.ts"
 import { NETWORK_PAGES } from "./networks.ts"
-import { PRODUCT_DESCRIPTION } from "./facts.ts"
 import logos from "./logos.json" with { type: "json" }
 
 export const esc = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
@@ -38,13 +37,15 @@ const column = (heading: string, links: ReadonlyArray<readonly [string, string]>
   `<div><h2 class="foot-title">${heading}</h2><ul>${links.map(([label, href]) => `<li><a href="${href}">${label}</a></li>`).join("")}</ul></div>`
 
 const footer = () => `<footer class="foot">
+      <a class="brand foot-brand" href="/" aria-label="PostJr home">${BRAND}
+        PostJr
+      </a>
       <div class="foot-grid">
-        ${column("PostJr", [["Features", "/features"], ["Pricing", "/pricing"], ["AI agents", "/agents"], ["API reference", "/api"], ["Mastodon MCP", "/mcp/mastodon"], ["Bluesky MCP", "/mcp/bluesky"], ["Telegram MCP", "/mcp/telegram"], ["Playbooks", "/playbooks"], ["Guides", "/guides"], ["Character counter", "/tools/character-counter"], ["Mastodon server limits", "/tools/mastodon-server-limits"]])}
+        ${column("Product", [["Features", "/features"], ["Pricing", "/pricing"], ["AI agents", "/agents"], ["API reference", "/api"], ["Mastodon MCP", "/mcp/mastodon"], ["Bluesky MCP", "/mcp/bluesky"], ["Telegram MCP", "/mcp/telegram"], ["Playbooks", "/playbooks"], ["Guides", "/guides"], ["Character counter", "/tools/character-counter"], ["Mastodon server limits", "/tools/mastodon-server-limits"]])}
         ${column("Schedule posts", NETWORK_PAGES.map((n) => [n.name, n.path] as const))}
         ${column("Compare", [["Alternatives", "/alternatives"], ["PostJr vs Buffer", "/vs/buffer"], ["PostJr vs Postiz", "/vs/postiz"], ["PostJr vs Post Bridge", "/vs/post-bridge"], ["Postiz vs Post Bridge", "/compare/postiz-vs-post-bridge"], ["MCP schedulers compared", "/compare/mcp-schedulers"]])}
         ${column("Legal and help", [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"], [SUPPORT, `mailto:${SUPPORT}`]])}
       </div>
-      <p class="foot-line">PostJr is ${PRODUCT_DESCRIPTION.toLowerCase()}.</p>
       <p class="foot-line">Google or GitHub sign-in only creates your PostJr account; PostJr sees your name and email, never your Gmail, Drive or contacts.</p>
     </footer>`
 

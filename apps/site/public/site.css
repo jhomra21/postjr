@@ -633,8 +633,9 @@ h1 {
 .foot-line {
   margin: 28px 0 0;
 }
-.foot-line + .foot-line {
-  margin-top: 4px;
+.foot-brand {
+  margin-bottom: 20px;
+  color: var(--foreground);
 }
 .foot a {
   display: inline-flex;
