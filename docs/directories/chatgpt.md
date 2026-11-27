@@ -1,6 +1,6 @@
 # ChatGPT plugin directory submission
 
-Everything the owner needs to submit PostJr to OpenAI's plugin directory (shared by ChatGPT and Codex), checked against OpenAI's docs on 2026-11-15. Nothing here has been submitted.
+Everything the owner needs to submit PostJr to OpenAI's plugin directory (shared by ChatGPT and Codex), checked against OpenAI's docs on 2026-11-15. Submitted on 2026-11-15 (OpenAI's receipt: case C-k6xRdiUPHl9y). On 2026-11-27 platform.openai.com/plugins showed version 0.1.3 "In review", estimated completion Nov 29, not published.
 
 Sources:
 - [Upload and submit](https://developers.openai.com/plugins/deploy/submission)

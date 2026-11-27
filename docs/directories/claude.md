@@ -1,6 +1,6 @@
 # Claude directory submission
 
-Everything the owner needs to submit PostJr to Claude's connector directory, checked against Anthropic's docs on 2026-11-15. Nothing here has been submitted.
+Everything the owner needs to submit PostJr to Claude's connector directory, checked against Anthropic's docs on 2026-11-15. Submitted on 2026-11-15. On 2026-11-27 claude.ai/directory/manage showed the MCP connector "In review" ("A reviewer is checking your listing"), last updated Nov 15.
 
 Sources:
 - [Submission guide](https://claude.com/docs/connectors/building/submission) and [review criteria](https://claude.com/docs/connectors/building/review-criteria)
