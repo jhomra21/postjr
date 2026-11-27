@@ -607,13 +607,6 @@ h1 {
   font-size: 15px;
   line-height: 22px;
 }
-.signin-note {
-  max-width: 44rem;
-  margin: 28px 0 0;
-  color: var(--muted-foreground);
-  font-size: 14px;
-  line-height: 20px;
-}
 
 .foot {
   padding-block: 32px 40px;
@@ -639,6 +632,9 @@ h1 {
 }
 .foot-line {
   margin: 28px 0 0;
+}
+.foot-line + .foot-line {
+  margin-top: 4px;
 }
 .foot a {
   display: inline-flex;

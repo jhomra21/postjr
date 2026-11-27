@@ -6,7 +6,7 @@ import { NETWORK_PAGES } from "./networks.ts"
 import { APP, CHECKED, ORIGIN, type Faq, type Page } from "./page.ts"
 import { playbookLinks } from "./playbook-pages.ts"
 
-import { monthlyWords, offers, PLAN_PRICES, planCards, PLANS_SENTENCE, PRICE, PRICE_TEXT } from "./plans.ts"
+import { offers, PLAN_PRICES, planCards, PLANS_SENTENCE, PRICE, PRICE_TEXT } from "./plans.ts"
 
 const PRICE_LINE = `<p class="price">${PRICE_TEXT}</p>`
 
@@ -96,22 +96,11 @@ const homeBody = () => {
       <section class="about reveal" aria-labelledby="about-title">
         <h2 id="about-title" class="sr-only">What you get</h2>
         <ul>
-          <li>
-            <h3>Schedule once. It goes out at that time.</h3>
-            <p>Write the post, pick your accounts, choose a time. PostJr publishes it at that time.</p>
-          </li>
-          <li>
-            <h3>See each network's version.</h3>
-            <p>Every network gets its own preview and its own edits, so you catch a cut-off line or a wrong image before it goes live. <a href="/features">All features</a>.</p>
-          </li>
-          <li>
-            <h3>Your agent uses the same API you do.</h3>
-            <p>It can check a post against each network's limits, schedule it, wait for it to publish, and delete it from the network. You can cut an agent's access in Settings at any time. <a href="/agents">How to connect an agent</a>.</p>
-          </li>
+          <li><h3>Schedule once. It goes out at that time.</h3></li>
+          <li><h3>See each network's version.</h3></li>
+          <li><h3>Your agent uses the same API you do.</h3></li>
         </ul>
-        <p class="pricing">Start for $0 today: ${TRIAL_DAYS} days free, card required. After that plans start at ${monthlyWords("starter")}. <a href="/pricing">See the three plans</a>.</p>
         <p class="pricing">See how PostJr compares with <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
-        <p class="signin-note">Signing in with Google or GitHub is only used to create and sign in to your PostJr account. PostJr sees your name and email, and has no access to your Gmail, Drive or contacts.</p>
       </section>`
 }
 

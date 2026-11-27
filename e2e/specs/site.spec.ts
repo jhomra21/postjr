@@ -99,7 +99,6 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       // The page links leave the header below 900px; a phone reaches Pricing from the footer.
       await expect((phone ? page.locator("footer") : header).getByRole("link", { name: "Pricing", exact: true })).toHaveAttribute("href", "/pricing")
       await expect(page.getByRole("link", { name: /Using Claude, ChatGPT or Codex/ })).toHaveAttribute("href", "/agents")
-      await expect(page.locator("main")).toContainText("$0 today")
       await expect(page.locator("main")).toContainText(`from ${usd(PLANS.starter.monthlyCents)} a month`)
       const retiredReddit = await page.request.get(`${origin}/schedule-reddit-posts`, { maxRedirects: 0 })
       expect(retiredReddit.status()).toBe(301)
@@ -122,8 +121,8 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       const about = page.locator("main")
       await expect(about).toContainText("PostJr is a social media scheduler for creators and small businesses")
       await expect(about).toContainText("Your agent uses the same API you do")
-      await expect(about).toContainText("Signing in with Google or GitHub is only used to create and sign in to your PostJr account")
-      await expect(about).toContainText("no access to your Gmail, Drive or contacts")
+      await expect(page.locator("footer")).toContainText("Google or GitHub sign-in only creates your PostJr account")
+      await expect(page.locator("footer")).toContainText("never your Gmail, Drive or contacts")
 
       // The Classic video is behind its tab; the Agentic video is open first. With reduced motion neither starts.
       const classicVideo = page.locator("video#classic-video")

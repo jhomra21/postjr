@@ -45,6 +45,7 @@ const footer = () => `<footer class="foot">
         ${column("Legal and help", [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"], [SUPPORT, `mailto:${SUPPORT}`]])}
       </div>
       <p class="foot-line">PostJr is ${PRODUCT_DESCRIPTION.toLowerCase()}.</p>
+      <p class="foot-line">Google or GitHub sign-in only creates your PostJr account; PostJr sees your name and email, never your Gmail, Drive or contacts.</p>
     </footer>`
 
 const faqSection = (faq: NonNullable<Page["faq"]>) => `<section class="faq reveal" aria-labelledby="faq-title">
