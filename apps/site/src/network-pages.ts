@@ -222,7 +222,6 @@ const COPY: Record<Id, Copy> = {
     counted: "Discord counts each character you see as one, up to 2,000.",
     does: [
       "Adds a bot to your server and lets you choose the text and announcement channels it may post in. Each channel is its own account.",
-      "Checks a post against Discord's limits as you write: 2,000 characters, up to 10 images or one video.",
       "Shows a Discord message preview next to your text.",
       "Deletes a published message from Discord, from the calendar or through the API.",
     ],
@@ -442,7 +441,7 @@ export const networkPage = (id: Id): Page => {
 
       <section aria-labelledby="limits">
         <h2 id="limits">What PostJr checks for ${esc(rules.label)}</h2>
-        <p>These come from the same rules PostJr applies when you save a post, so a post that breaks one is flagged before it is scheduled.</p>
+        <p>PostJr checks these every time you save a post, so you hear about a broken limit before the post is scheduled.</p>
         ${limitsTable(id, copy)}
         ${id === "mastodon" ? `<p>These are Mastodon's defaults. To see what your own server allows, use the <a href="/tools/mastodon-server-limits">server limits lookup</a>.</p>` : ""}
         <p>To count a draft against ${esc(rules.label)} and every other network at once, use the <a href="/tools/character-counter">character counter</a>.</p>

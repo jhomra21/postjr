@@ -147,7 +147,7 @@ export const pricingPage = (): Page => ({
       <div class="wave" aria-hidden="true"></div>
       <p class="lede">The plans differ in how many accounts you connect and how often post numbers refresh. Every feature is in every plan. You start with ${TRIAL_DAYS} days free.</p>
 
-      ${planCards(`${APP}/`, liveNetworkCount())}
+      ${planCards(`${APP}/`)}
       <p class="price">During the trial: up to ${TRIAL_POSTS_PER_DAY} posts a day, and X post numbers start when your plan does.</p>
       <p class="price">$0 today. Card required, charged on day ${TRIAL_DAYS}. Pay monthly or yearly. No limit on posts once your plan starts, and you cancel any time in the billing portal. Sales tax is added at checkout where it applies.</p>
 
