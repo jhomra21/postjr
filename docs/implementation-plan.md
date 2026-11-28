@@ -117,9 +117,9 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 |---|---|---|
 | bun | 1.4.4 | Runtime for scripts and the fake provider |
 | typescript | 7.0.2 | Native compiler; `baseUrl` is removed in 7, use package `exports` |
-| solid-js, @solidjs/web | 2.0.1 | Stable since 2.0.0 (2026-11-17); stores live in `solid-js`; JSX types come from `@solidjs/web` |
+| solid-js, @solidjs/web | 2.0.4 | Stable since 2.0.0 (2026-11-17); stores live in `solid-js`; JSX types come from `@solidjs/web` |
 | @solidjs/vite-plugin | 3.0.1 | Replaces `vite-plugin-solid` |
-| @solidjs/router | 2.0.0 | Config routes, plain `<a>` links, `query` with async `createMemo` |
+| @solidjs/router | 2.0.1 | Config routes, plain `<a>` links, `query` with async `createMemo` |
 | vite | 8.3.5 | |
 | tailwindcss, @tailwindcss/vite | 4.3.4 | Custom classes use `@utility` |
 | effect | 4.1.2 | HttpApi at `effect/http-api`, HTTP at `effect/http`; Alchemy beta.85 needs 4.1 or later |
