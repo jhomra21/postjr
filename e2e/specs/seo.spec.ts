@@ -7,6 +7,7 @@
  * - no h1, or two h1s, or a heading level that skips
  * - JSON-LD that does not parse, or lacks Organization and WebSite; a subpage without BreadcrumbList; a page with a visible FAQ and no FAQPage; the home and pricing pages without SoftwareApplication and one Offer per plan and interval at the price PLANS sets
  * - the sitemap lists a page that does not answer 200, an address that is not canonical, or leaves out a page that is built
+ * - the sitemap's lastmod is not the day of the last commit to the site, so search engines are told nothing changed (it sat at the fallback date for two weeks)
  * - an internal link, image, script or stylesheet that answers 404
  * - robots.txt that blocks the site or omits the sitemap; the 404 page answering 200 or being indexable
  * - an image without alt text; the page scrolling sideways at 390; a console error
@@ -15,6 +16,7 @@
  * - a playbook whose breadcrumb is not Home > Playbooks > title, with no "Sources checked" line, with a number linked to a URL its Sources list leaves out, or with a Sources entry that has no check date
  * - a playbook shorter than 900 words or longer than 1,400, an em dash in a playbook, or the /playbooks index missing a card for a playbook that is built
  */
+import { execFileSync } from "node:child_process"
 import { mkdir, readFile, readdir } from "node:fs/promises"
 import { join } from "node:path"
 import type { Server } from "node:http"
@@ -69,6 +71,9 @@ test("every page of the public site is ready for search", async ({ browser }) =>
     const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1] ?? "")
     expect(new Set(listed).size, "the sitemap repeats an address").toBe(listed.length)
     expect(sitemap).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}/)
+
+    const lastSiteCommit = execFileSync("git", ["log", "-1", "--format=%cs", "--", ":(top)apps/site", ":(top)packages/domain/src/networks.ts"], { encoding: "utf8" }).trim()
+    expect(sitemap, "lastmod is the day of the last commit to the site").toContain(`<lastmod>${lastSiteCommit}</lastmod>`)
 
     const built = (await readdir(DIST, { recursive: true })).filter((f) => f.endsWith(".html") && f !== "404.html")
     expect(listed.length, "the sitemap and the built pages differ").toBe(built.length)

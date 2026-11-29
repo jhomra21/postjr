@@ -56,7 +56,7 @@ const lasting = [...hashes.keys(), ...(await readdir(join(dist, "fonts"))).map((
 await appendFile(join(dist, "_headers"), lasting.map((file) => `/${file}\n  Cache-Control: public, max-age=31536000, immutable\n`).join(""))
 
 /** The day of the last commit that touched the site or the limits it prints; today when git cannot say. */
-const git = Bun.spawnSync(["git", "log", "-1", "--format=%cs", "--", "apps/site", "packages/domain/src/networks.ts"], { cwd: root })
+const git = Bun.spawnSync(["git", "log", "-1", "--format=%cs", "--", ":(top)apps/site", ":(top)packages/domain/src/networks.ts"], { cwd: root })
 const updated = git.stdout.toString().trim() || CHECKED
 
 const write = async (path: string, text: string) => {
