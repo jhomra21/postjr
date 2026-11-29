@@ -14,6 +14,8 @@ All of it from the preview browser's default profile, which is signed in to Sear
 - **The site's own numbers**: `bun run --cwd apps/site crawl` (words in main, links into each page, nearest duplicate).
 - **Bing Webmaster Tools** (same Google sign-in) once a week.
 - Once a week, `https://www.google.com/search?q=postjr` signed out of nothing in particular: which pages show, and what the AI Overview says PostJr is.
+- Once a week, Bing Webmaster Tools > AI Performance: citations and grounding queries, which show when Copilot and Bing's AI answers cite a page.
+- Once a week, ask ChatGPT (chatgpt.com, signed in) the buyer questions below and record who it cites: "best social media scheduler with an API", "Buffer alternative with MCP", "schedule posts from Claude", "schedule Bluesky and Mastodon posts", "Mastodon instance limits".
 
 Record the numbers in `log.md` with the date, even on a day nothing ships.
 

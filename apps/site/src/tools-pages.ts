@@ -1,4 +1,4 @@
-import { rulesFor } from "@postjr/domain/networks"
+import { MASTODON_DEFAULTS, rulesFor } from "@postjr/domain/networks"
 import { esc, logo } from "./layout.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { APP, type Faq, type Page } from "./page.ts"
@@ -61,7 +61,13 @@ export const counterPage = (): Page => ({
       <p class="price">${PRICE_TEXT}</p>`,
 })
 
+const mb = (bytes: number) => `${bytes / 1024 / 1024} MB`
+
+/** Mastodon's defaults in one sentence, from the same numbers PostJr checks posts against. */
+const MASTODON_DEFAULT_LIMITS = `${MASTODON_DEFAULTS.maxChars} characters a post, ${MASTODON_DEFAULTS.maxImages} images or videos, links counted as ${MASTODON_DEFAULTS.urlLength} characters, images up to ${mb(MASTODON_DEFAULTS.imageBytes)} and videos up to ${mb(MASTODON_DEFAULTS.videoBytes)}`
+
 const LIMITS_FAQ: Faq = [
+  ["What are Mastodon's default instance limits?", `${MASTODON_DEFAULT_LIMITS}. A server, also called an instance, can change any of them, so look up your own.`],
   ["How does the tool find a server's limits?", "Your browser asks the server you type for its public instance document, at /api/v2/instance and, if that fails, /api/v1/instance, and shows the limits in it. The request goes from your browser to that server, and nothing goes through PostJr."],
   ["Why is a server's limit not 500?", "500 characters is Mastodon's default. A server's admin can change it, and some servers raise it. The lookup shows what the server reports, and marks a value that is Mastodon's default."],
   ["Why does the tool say it could not read a server?", "The server has to let other websites read its public data (CORS). Mastodon allows this by default, but a server can turn it off, be down, or run software that does not offer the endpoint. The server's own About page lists the same limits."],
@@ -72,18 +78,18 @@ const LIMITS_FAQ: Faq = [
 
 export const mastodonLimitsPage = (): Page => ({
   path: "/tools/mastodon-server-limits",
-  title: "Mastodon Server Character Limit Lookup | PostJr",
-  description: "Type a Mastodon server and see its post length limit, media count and file sizes, read from the server's own public instance data. Free, in your browser.",
+  title: "Mastodon Instance Limits Lookup: Characters and Media | PostJr",
+  description: `Mastodon's default instance limits are ${MASTODON_DEFAULTS.maxChars} characters and ${MASTODON_DEFAULTS.maxImages} images or videos a post. Type a server to see its own post length and file sizes. Free, in your browser.`,
   main: "doc",
   crumbs: [],
-  card: ["Mastodon server limits", "Type a server. See its real post length."],
+  card: ["Mastodon instance limits", "Type a server. See its real post length."],
   scripts: ["tools/mastodon-limits.js"],
   faq: LIMITS_FAQ,
-  imageAlt: "PostJr's Mastodon server limits lookup",
+  imageAlt: "PostJr's Mastodon instance limits lookup",
   nodes: [
     {
       "@type": "WebApplication",
-      name: "PostJr Mastodon server limits lookup",
+      name: "PostJr Mastodon instance limits lookup",
       url: "https://postjr.com/tools/mastodon-server-limits",
       applicationCategory: "UtilitiesApplication",
       operatingSystem: "Any",
@@ -92,9 +98,9 @@ export const mastodonLimitsPage = (): Page => ({
       publisher: { "@id": "https://postjr.com/#org" },
     },
   ],
-  body: `<h1>Mastodon server limits lookup</h1>
+  body: `<h1>Mastodon instance limits lookup</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">Most post counters assume 500 characters. Each Mastodon server sets its own. Type a server to see its post length, how many images or videos a post takes, and its file size limits.</p>
+      <p class="lede">Mastodon's default instance limits are ${MASTODON_DEFAULT_LIMITS}. Each server, or instance, can change them. Type yours to see the limits it reports.</p>
       <noscript><p class="note">The lookup needs JavaScript. A server's About page lists its limits too.</p></noscript>
 
       <form id="lookup" novalidate>
