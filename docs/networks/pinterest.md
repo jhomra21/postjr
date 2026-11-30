@@ -2,6 +2,8 @@
 
 Pinterest is listed in `NETWORKS_IN_REVIEW` until it grants Standard access (`REVIEW_WORKSPACES` may still connect it).
 
+**Checked 2026-11-30:** app 1639647 shows "Trial access active" and "Upgrade to Standard access pending"; no email from Pinterest about it.
+
 PostJr creates one Pin on a board the person chooses, through Pinterest's API v5 (`POST /v5/pins`). A Pin is one image, 2 to 5 images (a carousel) or one video. Idea Pins, shopping, ads, comments and analytics are not built.
 
 The adapter is `packages/providers/src/pinterest.ts`; the fake network is `e2e/fake/pinterest.ts`; the end-to-end check is `e2e/specs/pinterest.spec.ts`. Facts below were read from Pinterest's documentation and OpenAPI description in November 2026. Sources are listed at the end.

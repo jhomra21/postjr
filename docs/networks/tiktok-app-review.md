@@ -22,6 +22,8 @@ TikTok cannot rename an organization ("You cannot change the organization name a
 
 **Submitted 2026-11-19:** imported from the sandbox, explanation pasted (979 characters), `docs/review/tiktok/demo-postjr-v2.mp4` attached, reason "Initial submission: PostJr, a paid social media scheduler for creators and small businesses, posting videos to TikTok." Status: In review.
 
+**Checked 2026-11-30:** still In review (app 7709908077000050696), with the portal's note that a high volume of requests may delay it. No email from TikTok since the Nov 18 rejection of the old app.
+
 ## Fixed in the product
 
 - A workspace is named after its person ("Juan's workspace"), and the sidebar shows that name instead of a hard-coded "Personal".
