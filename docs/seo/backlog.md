@@ -11,6 +11,7 @@ Each item names the number behind it. Items without one wait until a number show
 
 ## Needs the owner
 
+- **ChatGPT buyer questions (Nov 30).** The signed-in chatgpt.com account has the PostJr app connected, so ChatGPT answers from the app instead of the web. The weekly check needs an account or session without that app, or the app disconnected for the check.
 - **Brand profiles.** The AI Overview for "postjr" names The Post-Journal. The Organization markup on postjr.com has no `sameAs`, and the only PostJr-named profile found is pinterest.com/postjrdev. Once PostJr has its own X, LinkedIn or GitHub page, list them in `sameAs`.
 - **Links.** Search Console shows 0 external links. Listings (AlternativeTo, MCP registries, directories) wait for the owner's go-ahead.
 - **X articles (Postiz's playbook).** Nevo David says Postiz grows through X articles with the outcome in the title, which then show up on Google and in ChatGPT, then turns them into blog posts. A PostJr version needs the owner's X account; drafts can come from the playbooks.
