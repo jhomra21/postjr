@@ -1,6 +1,6 @@
 # ChatGPT plugin directory submission
 
-Everything the owner needs to submit PostJr to OpenAI's plugin directory (shared by ChatGPT and Codex), checked against OpenAI's docs on 2026-11-15. Submitted on 2026-11-15 (OpenAI's receipt: case C-k6xRdiUPHl9y). On 2026-11-27 platform.openai.com/plugins showed version 0.1.3 "In review", estimated completion Nov 29, not published.
+Everything the owner needs to submit PostJr to OpenAI's plugin directory (shared by ChatGPT and Codex), checked against OpenAI's docs on 2026-11-15. Submitted on 2026-11-15 (OpenAI's receipt: case C-k6xRdiUPHl9y). On 2026-11-27 platform.openai.com/plugins showed version 0.1.3 "In review", estimated completion Nov 29, not published. OpenAI approved it on 2026-11-30 ("ChatGPT Plugin Submission Approved", plugin asdk_app_6afa38bd175c8191a62e09581cf534df), and it was published on 2026-12-01: "Listed publicly" at <https://chatgpt.com/plugins/plugin_asdk_app_6afa38bd175c8191a62e09581cf534df>. The portal's daily MCP scan still says "Needs attention": its sign-in had expired, Reconnect signed it in again, and the rescan then ended with "The review service could not complete the scan ... this is not a finding against your tools." Rescan again later.
 
 Sources:
 - [Upload and submit](https://developers.openai.com/plugins/deploy/submission)

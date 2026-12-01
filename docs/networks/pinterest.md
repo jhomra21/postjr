@@ -2,7 +2,7 @@
 
 Pinterest is listed in `NETWORKS_IN_REVIEW` until it grants Standard access (`REVIEW_WORKSPACES` may still connect it).
 
-**Checked 2026-11-30:** app 1639647 shows "Trial access active" and "Upgrade to Standard access pending"; no email from Pinterest about it.
+**Checked 2026-11-30:** app 1639647 shows "Trial access active" and "Upgrade to Standard access pending"; no email from Pinterest about it. Same on 2026-12-01.
 
 PostJr creates one Pin on a board the person chooses, through Pinterest's API v5 (`POST /v5/pins`). A Pin is one image, 2 to 5 images (a carousel) or one video. Idea Pins, shopping, ads, comments and analytics are not built.
 
