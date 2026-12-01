@@ -22,7 +22,7 @@ import { type CopyGroup, groupCopies } from "../copies.ts"
 import { addDays, calendarAnchor, calendarCells, calendarView, dayLabel, formatDayHeading, isInFlight, isoDay, isScheduled, formatDayMonth, formatDayRange, formatDayRangeShort, formatMonth, formatMonthShort, formatTime, formatWeekday, isoWeek, isWeekend, sameDay, startOfDay, type ShownState, worstState, zoneLabel, zoneName } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
-import { useNarrow } from "../viewport.ts"
+import { useNarrow, useWide } from "../viewport.ts"
 import { useMinute } from "../clock.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
@@ -378,6 +378,7 @@ const CalendarPage = () => {
   // A done post dropped on a day: the Post again dialog asks what to do with it.
   const [again, setAgain] = createSignal<{ copies: ReadonlyArray<Publication>; dueAt: number } | null>(null)
   const narrow = useNarrow()
+  const wide = useWide()
   // The clock the now line and "today" use: it moves each minute while the page is open.
   const now = useMinute()
 
@@ -1359,7 +1360,8 @@ const CalendarPage = () => {
     <div class={["relative flex flex-col", { "h-screen": !narrow() }]}>
       {/* A phone reads "‹ Mar 10 – 16 ›" with the view menu and the filter on the same row; Today moves into the view menu. */}
       {/* A week over a new year is too long for the title row with the controls beside it: they take their own row under it. */}
-      <PageHeader inline={!(narrow() && view() !== "month" && cells()[0]!.getFullYear() !== cells()[6]!.getFullYear())} title={title()} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
+      {/* From lg the controls stay on the title's row in both views, so a week too long for it there ("November 30 – December 6" at 1024px) is shortened instead. */}
+      <PageHeader inline={!(narrow() && view() !== "month" && cells()[0]!.getFullYear() !== cells()[6]!.getFullYear())} title={title()} shortTitle={wide() && view() !== "month" ? formatDayRangeShort(cells()[0]!, cells()[6]!) : undefined} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
         <Show when={!narrow()}>
           {prev()}
           <Button variant="secondary" type="button" aria-keyshortcuts="T" title={view() === "week" ? "Today, at the current time (T)" : "Today (T)"} onClick={view() === "week" ? jumpToNow : today}>Today</Button>

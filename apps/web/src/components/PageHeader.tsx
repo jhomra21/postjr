@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web"
-import { Loading } from "solid-js"
+import { createSignal, Loading, onCleanup } from "solid-js"
 import { Skeleton } from "../ui/skeleton.tsx"
 
 /**
@@ -7,26 +7,53 @@ import { Skeleton } from "../ui/skeleton.tsx"
  * page's controls on the right, and the wave rule the Ferry style draws
  * under every title.
  */
-export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; narrow?: boolean | "split" | "rail" | "list"; children?: JSX.Element }) => (
+export const PageHeader = (props: { title: string; shortTitle?: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; narrow?: boolean | "split" | "rail" | "list"; children?: JSX.Element }) => {
+  // `shortTitle` replaces the title only while the full one and the controls would not fit one row, so the controls never drop under it.
+  const [fits, setFits] = createSignal(true)
+
+  // The probe holds the full title at its natural width whichever title shows, so the choice never flips back and forth.
+  // A ref runs before the probe is placed in the header, so the header and the controls are found, and observed, once it is laid out.
+  const measure = (probe: HTMLElement) => {
+    const observer = new ResizeObserver(() => {
+      const header = probe.parentElement
+
+      if (!header) return
+      const controls = header.querySelector<HTMLElement>("[data-header-controls]")
+      const style = getComputedStyle(header)
+      const room = header.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+
+      observer.observe(header)
+
+      if (controls) observer.observe(controls)
+      setFits(probe.offsetWidth + (controls?.offsetWidth ?? 0) + Number.parseFloat(style.columnGap) <= room)
+    })
+
+    observer.observe(probe)
+    onCleanup(() => observer.disconnect())
+  }
+
+  return (
   <>
     {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. `narrow` takes the width of a `narrow` PageBody, so the controls end at the cards' right edge. */}
-    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 page-x pt-5 pb-3 md:gap-x-4 md:gap-y-2 md:pt-3 ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow === "list" ? "page-list" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
+    <header class={`${props.shortTitle ? "relative" : ""} flex flex-wrap items-start justify-between gap-x-2 gap-y-3 page-x pt-5 pb-3 md:gap-x-4 md:gap-y-2 md:pt-3 ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow === "list" ? "page-list" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
       {/* From md, facts share the title row and wrap below it when the title and controls need the room. The wave stays under the title. The title never shrinks under its own width: when it and the controls do not fit one row, the controls take the next one, so a long title never runs under them. */}
       <div class={`min-w-0 md:min-w-auto md:flex-1 md:basis-0 ${props.inline ? "max-md:contents" : ""}`}>
         <div class="flex min-w-0 flex-wrap items-baseline gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0">
           {props.before}
           {/* On a phone the title keeps one line and gives way (an ellipsis) before it runs under the controls; pages pass a shorter title there. */}
-          <h1 class={`title shrink-0 md:whitespace-nowrap ${props.inline ? "max-md:min-w-0 max-md:truncate" : ""}`}>{props.title}</h1>
+          <h1 class={`title shrink-0 md:whitespace-nowrap ${props.inline ? "max-md:min-w-0 max-md:truncate" : ""}`}>{props.shortTitle && !fits() ? props.shortTitle : props.title}</h1>
           {props.after}
           {props.finding && <div class="t-meta min-w-0 basis-full wrap-anywhere text-muted-foreground md:ml-4 md:basis-0 md:flex-1">{props.finding}</div>}
         </div>
         {/* Three of the wave's 28px tiles: an accent under the title itself, so it never lands under the page's controls. */}
         <div class="wave mt-1 mb-1.5 w-[84px] opacity-45 max-md:col-start-1 max-md:row-start-2" aria-hidden="true" />
       </div>
-      {props.children && <div class={`flex flex-wrap items-center gap-2 md:ml-auto md:justify-end ${props.inline ? "max-md:col-start-2 max-md:row-start-1 max-md:flex-nowrap max-md:gap-1" : ""}`}>{props.children}</div>}
+      {props.children && <div data-header-controls class={`flex flex-wrap items-center gap-2 md:ml-auto md:justify-end ${props.inline ? "max-md:col-start-2 max-md:row-start-1 max-md:flex-nowrap max-md:gap-1" : ""}`}>{props.children}</div>}
+      {props.shortTitle && <span ref={measure} class="title pointer-events-none invisible absolute top-0 left-0 whitespace-nowrap" aria-hidden="true">{props.title}</span>}
     </header>
   </>
-)
+  )
+}
 
 /** Where a page's rows will land while its data loads. */
 const RowSkeletons = () => (
