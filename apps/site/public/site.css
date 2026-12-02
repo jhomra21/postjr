@@ -411,6 +411,15 @@ h1 {
 .door:hover {
   border-color: var(--primary);
 }
+.door-also {
+  margin: 12px 0 0;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.door-also a {
+  color: var(--primary);
+  text-underline-offset: 3px;
+}
 .door-go {
   color: var(--primary);
   font-weight: 500;

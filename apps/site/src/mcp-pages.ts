@@ -1,3 +1,4 @@
+import { CHATGPT_PLUGIN } from "./facts.ts"
 import { esc } from "./layout.ts"
 import { limitsTableFor, networkDisplayName } from "./network-pages.ts"
 import { NETWORK_PAGES } from "./networks.ts"
@@ -130,7 +131,7 @@ export const mcpPage = (id: Id): Page => {
     body: `<h1>${esc(copy.headline)}</h1>
       <div class="wave" aria-hidden="true"></div>
       <p class="lede">${esc(copy.lede)}</p>
-      <p>Setup for Claude, ChatGPT and Codex is on the <a href="/agents">AI agents page</a>. This page holds what is particular to ${name}.</p>
+      <p>Setup for Claude, ChatGPT and Codex is on the <a href="/agents">AI agents page</a>; in ChatGPT you can also <a href="${CHATGPT_PLUGIN}">install the PostJr plugin</a>. This page holds what is particular to ${name}.</p>
 
       <section aria-labelledby="connect">
         <h2 id="connect">Connect ${name}</h2>

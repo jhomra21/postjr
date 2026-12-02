@@ -11,7 +11,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { render } from "./src/layout.ts"
 import { openApi } from "./src/api-pages.ts"
-import { AGENT_CANNOT, NOT_YET, PRODUCT_DESCRIPTION } from "./src/facts.ts"
+import { AGENT_CANNOT, CHATGPT_PLUGIN, NOT_YET, PRODUCT_DESCRIPTION } from "./src/facts.ts"
 import { mcpTools } from "./src/mcp-tools.ts"
 import { liveNetworkNames, soonNetworkNames } from "./src/network-pages.ts"
 import { APP, CHECKED, ORIGIN, url, type Page } from "./src/page.ts"
@@ -135,6 +135,7 @@ ${all.map((page) => `- [${page.title}](${url(page.path)}): ${page.description}`)
 ## Connect an agent
 
 - MCP server: ${APP}/mcp
+- ChatGPT plugin: ${CHATGPT_PLUGIN}
 - API reference: ${url("/api")}
 - OpenAPI description: ${url("/openapi.json")} (live copy: ${APP}/v1/openapi.json)
 `,

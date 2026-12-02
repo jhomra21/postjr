@@ -13,6 +13,7 @@
  * - the page scrolls sideways at 390
  * - a console error: a blocked font, a missing image, a CSP violation
  * - the Classic / Agentic tabs stop switching, lose arrow-key support, or hide both panels without JavaScript; the Agentic or Classic video is missing, is not MP4, is too big, autoplays under reduced motion, does not start with its tab, or keeps playing behind the other tab
+ * - the home page, the features page or a network MCP page stops linking to the ChatGPT plugin listing
  * - /agents loses the MCP address or a client's setup step, or a script/media source is blocked by the Content-Security-Policy
  * - the header's start button wraps off the screen at 390
  * - the header or footer loses its Playbooks link, or the home page's Playbooks block lists other than two playbooks or links to one that does not exist
@@ -200,6 +201,12 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "agents page scrolls sideways").toBeLessThanOrEqual(0)
       await page.evaluate(() => document.fonts.ready)
       await page.screenshot({ path: join(OUT, `agents-${name}.png`), animations: "disabled", fullPage: true })
+
+      // ChatGPT users find the plugin listing from the home page, the features page and each network's MCP page.
+      for (const [path, name] of [["/", "install the PostJr plugin"], ["/features", "ChatGPT plugin"], ["/mcp/mastodon", "install the PostJr plugin"]] as const) {
+        await page.goto(`${origin}${path}`)
+        await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", "https://chatgpt.com/plugins/plugin_asdk_app_6afa38bd175c8191a62e09581cf534df")
+      }
 
       expect(problems).toEqual([])
       await context.close()

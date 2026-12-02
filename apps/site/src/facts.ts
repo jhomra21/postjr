@@ -2,6 +2,9 @@
 
 export const PRODUCT_DESCRIPTION = "A social media scheduler for creators and small businesses"
 
+/** PostJr's listing in ChatGPT's plugin directory (published 2026-12-01). */
+export const CHATGPT_PLUGIN = "https://chatgpt.com/plugins/plugin_asdk_app_6afa38bd175c8191a62e09581cf534df"
+
 /** What PostJr does not do. The features page lists them; llms.txt says "not yet" with the same lines. */
 export const NOT_YET: ReadonlyArray<string> = [
   "No post numbers from LinkedIn yet.",
