@@ -17,6 +17,21 @@ export const safeAgentRedirect = (value: string) => {
 /** Both are advertised to MCP clients: ChatGPT requests exactly what the resource names, and gets no refresh token without offline_access. */
 export const MCP_SCOPES = ["mcp", "offline_access"]
 
+/**
+ * An authorization request for "mcp" alone also gets offline_access. A client that kept the scope it saw before the
+ * challenge named offline_access (OpenAI's plugin scanner, registered 2026-11-15) otherwise gets a five-minute token
+ * and no refresh token, and loses access a day later.
+ */
+export const withOfflineAccess = (request: Request) => {
+  const url = new URL(request.url)
+  const scopes = url.searchParams.get("scope")?.split(" ") ?? []
+
+  if (url.pathname !== "/api/auth/oauth2/authorize" || !scopes.includes("mcp") || scopes.includes("offline_access")) return request
+  url.searchParams.set("scope", [...scopes, "offline_access"].join(" "))
+
+  return new Request(url, request)
+}
+
 export const mcpAuthPlugin = (appUrl: string, db?: D1Database) => mcp({
   loginPage: "/agent-sign-in",
   consentPage: "/agent-consent",

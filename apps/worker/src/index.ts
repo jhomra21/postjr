@@ -9,6 +9,7 @@ import { sendMail } from "./mail.ts"
 import { DELETION_STATUS_PATH, deletionStatus, handleMetaCallback, metaCallbackAt } from "./meta-callbacks.ts"
 import { meterHandlers } from "./meter.ts"
 import { handleMcp, protectedResourceMetadata } from "./mcp.ts"
+import { withOfflineAccess } from "./mcp-auth-options.ts"
 import { agentConsentDetails } from "./mcp-consent.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
@@ -157,7 +158,7 @@ const handlers = {
 
     if (pathname.startsWith("/assets/")) return env.ASSETS.fetch(request).then(builtFile)
 
-    if (pathname.startsWith("/api/auth/")) return withRetryAfter(auth.handler(request))
+    if (pathname.startsWith("/api/auth/")) return withRetryAfter(auth.handler(withOfflineAccess(request)))
 
     if (pathname === "/.well-known/openai-apps-challenge") {
       return env.OPENAI_APPS_CHALLENGE ? new Response(env.OPENAI_APPS_CHALLENGE, { headers: { "content-type": "text/plain" } }) : new Response("Not found", { status: 404 })

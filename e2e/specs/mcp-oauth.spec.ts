@@ -15,6 +15,7 @@
  * 13. Static SPA HTML can be framed, exposing consent/sign-in to clickjacking.
  * 14. Duplicate client names collapse together, use dates sort incorrectly, or bulk revoke includes a recently used grant.
  * 15. A delayed Developer access card hides the other cards or the list makes per-consent client lookups.
+ * 16. A client that asks for "mcp" alone (OpenAI's plugin scanner) gets a five-minute token and no refresh token, so it loses access the next day.
  */
 import { auth, Client, type FetchLike, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client"
 import { execFileSync } from "node:child_process"
@@ -488,6 +489,25 @@ test("OAuth exchanges bind code, redirect, verifier and resource; refresh tokens
     expect((await mcpRequest(anonymous, rotated.access_token)).status()).toBe(401)
     expect((await anonymous.post("/api/auth/oauth2/token", { form: valid })).status()).toBe(400)
     expect((await mcpRequest(request)).status()).toBe(401)
+  } finally {
+    await anonymous.dispose()
+  }
+})
+
+test("OAuth a client that asks for mcp alone still gets a refresh token", async ({ page, baseURL, playwright }) => {
+  const flow = await sdkFlow(baseURL!, unique("scanner"))
+  flow.authorize.searchParams.set("scope", "mcp")
+  const returned = await consent(page, flow.authorize)
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+
+  try {
+    const form = { grant_type: "authorization_code", client_id: flow.client().client_id, code: returned.searchParams.get("code")!, code_verifier: flow.verifier(), redirect_uri: callback, resource: `${baseURL}/mcp` }
+    const issued = await anonymous.post("/api/auth/oauth2/token", { form })
+    expect(issued.ok(), await issued.text()).toBe(true)
+    const tokens = await json(issued, Token)
+    const refreshed = await anonymous.post("/api/auth/oauth2/token", { form: { grant_type: "refresh_token", client_id: form.client_id, refresh_token: tokens.refresh_token, resource: form.resource } })
+    expect(refreshed.ok(), await refreshed.text()).toBe(true)
+    expect((await mcpRequest(anonymous, (await json(refreshed, Token)).access_token)).status()).toBe(200)
   } finally {
     await anonymous.dispose()
   }
