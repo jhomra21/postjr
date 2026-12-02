@@ -10,6 +10,7 @@ export const auditSpecs = [
   "media-bench.spec.ts",
   "network-shots.spec.ts",
   "guide-shots.spec.ts",
+  "layout-shift.spec.ts",
 ] as const
 
 // Each worker runs its own local Worker, fake network and Chromium; the video

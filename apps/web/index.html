@@ -11,6 +11,9 @@
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Every screen sets text in both, so they load with the page rather than when the first text is laid out. -->
+    <link rel="preload" href="/fonts/work-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
     <!-- A review link shows this card when it is pasted into a chat or a post. It names no post: a review link's content is private. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="PostJr" />

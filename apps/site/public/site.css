@@ -13,6 +13,78 @@
   font-display: swap;
   src: url("/fonts/work-sans-latin.woff2") format("woff2");
 }
+/* The matched fallbacks of apps/web/src/styles.css (how they were measured is there); bold Fraunces is sized for the site's 24-48px headings. */
+@font-face {
+  font-family: "Work Sans Fallback Arial";
+  src: local("Arial"), local("ArialMT");
+  font-weight: 100 549;
+  ascent-override: 84.70%;
+  descent-override: 22.13%;
+  line-gap-override: 0%;
+  size-adjust: 109.80%;
+}
+@font-face {
+  font-family: "Work Sans Fallback Arial";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 550 900;
+  ascent-override: 90.23%;
+  descent-override: 23.58%;
+  line-gap-override: 0%;
+  size-adjust: 103.07%;
+}
+@font-face {
+  font-family: "Work Sans Fallback Roboto";
+  src: local("Roboto Regular"), local("Roboto-Regular");
+  ascent-override: 82.9031%;
+  descent-override: 21.6618%;
+  line-gap-override: 0%;
+  size-adjust: 112.1791%;
+}
+@font-face {
+  font-family: "Fraunces Fallback Georgia";
+  src: local("Georgia");
+  font-weight: 100 549;
+  ascent-override: 94.04%;
+  descent-override: 24.52%;
+  line-gap-override: 0%;
+  size-adjust: 104.00%;
+}
+@font-face {
+  font-family: "Fraunces Fallback Georgia";
+  src: local("Georgia Bold"), local("Georgia-Bold");
+  font-weight: 550 900;
+  ascent-override: 106.30%;
+  descent-override: 27.72%;
+  line-gap-override: 0%;
+  size-adjust: 92.00%;
+}
+/* Bold Fraunces narrows as it grows (its optical size), so the wide screen's 50-64px headline has its own fallback. */
+@font-face {
+  font-family: "Fraunces Fallback Georgia Display";
+  src: local("Georgia");
+  font-weight: 100 549;
+  ascent-override: 94.04%;
+  descent-override: 24.52%;
+  line-gap-override: 0%;
+  size-adjust: 104.00%;
+}
+@font-face {
+  font-family: "Fraunces Fallback Georgia Display";
+  src: local("Georgia Bold"), local("Georgia-Bold");
+  font-weight: 550 900;
+  ascent-override: 110.51%;
+  descent-override: 28.81%;
+  line-gap-override: 0%;
+  size-adjust: 88.50%;
+}
+@font-face {
+  font-family: "Fraunces Fallback Noto Serif";
+  src: local("Noto Serif Regular"), local("NotoSerif-Regular");
+  ascent-override: 90.8143%;
+  descent-override: 23.6786%;
+  line-gap-override: 0%;
+  size-adjust: 107.6923%;
+}
 
 :root {
   --background: #f4ecdd;
@@ -31,8 +103,9 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   /* One side margin at every width, so resizing never moves the page's edges. */
   --gutter: 20px;
-  --display: "Fraunces", Georgia, serif;
-  --sans: "Work Sans", system-ui, sans-serif;
+  --display: "Fraunces", "Fraunces Fallback Georgia", "Fraunces Fallback Noto Serif", Georgia, serif;
+  --sans: "Work Sans", "Work Sans Fallback Arial", "Work Sans Fallback Roboto", system-ui, sans-serif;
+  --display-hero: "Fraunces", "Fraunces Fallback Georgia Display", "Fraunces Fallback Noto Serif", Georgia, serif;
 }
 
 * {
@@ -222,7 +295,7 @@ main:not(.doc) > .faq,
 h1 {
   max-width: 20ch;
   margin: 0;
-  font: 600 clamp(36px, 5.2vw, 64px) / 1.06 var(--display);
+  font: 600 clamp(36px, 5.2vw, 64px) / 1.06 var(--display-hero);
   letter-spacing: -0.015em;
   text-wrap: balance;
 }
@@ -1099,6 +1172,9 @@ input.count-input {
 }
 
 @media (width < 48rem) {
+  :root {
+    --display-hero: var(--display);
+  }
   .foot-grid {
     grid-template-columns: repeat(2, 1fr);
   }

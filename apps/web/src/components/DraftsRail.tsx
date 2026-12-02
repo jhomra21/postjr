@@ -98,6 +98,9 @@ const Count = (props: { posts: Pages<Post> }) => <>{props.posts.items().filter(i
 /** A count is text beside its label; a pill is for a state. */
 const countBadge = "t-meta tabular-nums text-muted-foreground"
 
+/** One digit wide, as the count usually is, so its row or button keeps its width when the count arrives. */
+const CountPending = () => <Skeleton class="t-meta h-3 w-[1ch]" />
+
 /** The control on the composer's title row: on a desktop it brings back a closed rail; on a phone it folds the list open and shut. */
 export const DraftsButton = (props: { open?: boolean; onToggle: () => void }) => {
   const posts = usePostPages()
@@ -113,7 +116,7 @@ export const DraftsButton = (props: { open?: boolean; onToggle: () => void }) =>
     >
       <Icon name="panelRight" />
       Drafts
-      <Loading fallback={<Skeleton class="h-3 w-4" />}>
+      <Loading fallback={<CountPending />}>
         <span class={countBadge} aria-label="Drafts count"><Count posts={posts} /></span>
       </Loading>
     </button>
@@ -169,7 +172,7 @@ export const DraftsRail = (props: {
           <aside class="flex w-[272px] flex-col border-l border-rule bg-background md:h-dvh" aria-label="Drafts" data-testid="drafts-rail" data-state={props.open ? "open" : "closed"}>
             <div class="flex items-center gap-1.5 px-3 pt-3 pb-2">
               <span class="t-meta font-semibold">Drafts</span>
-              <Loading fallback={<Skeleton class="h-3 w-4" />}>
+              <Loading fallback={<CountPending />}>
                 <span class={countBadge} aria-label="Drafts count">
                   <Count posts={posts} />
                 </span>

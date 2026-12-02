@@ -52,6 +52,66 @@
   font-display: swap;
   src: url("/fonts/work-sans-latin.woff2") format("woff2");
 }
+/*
+ * Fallback faces sized to Fraunces' and Work Sans' metrics, so the swap from the fallback to the web font keeps every
+ * line's width and height and nothing on the page moves. Arial and Georgia (Windows, macOS) have a face per weight
+ * range, since their bold is a separate design: size-adjust is the measured width ratio of the web font to that face
+ * over this product's own titles and labels (Fraunces at its heading sizes, whose optical size narrows it as it grows),
+ * and ascent and descent are the web font's (Work Sans 0.930 and 0.243 em, Fraunces 0.978 and 0.255) divided by it.
+ * Roboto and Noto Serif (Android) use Capsize's average-width values. Measure again if the font files change.
+ */
+@font-face {
+  font-family: "Work Sans Fallback Arial";
+  src: local("Arial"), local("ArialMT");
+  font-weight: 100 549;
+  ascent-override: 84.70%;
+  descent-override: 22.13%;
+  line-gap-override: 0%;
+  size-adjust: 109.80%;
+}
+@font-face {
+  font-family: "Work Sans Fallback Arial";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 550 900;
+  ascent-override: 90.23%;
+  descent-override: 23.58%;
+  line-gap-override: 0%;
+  size-adjust: 103.07%;
+}
+@font-face {
+  font-family: "Work Sans Fallback Roboto";
+  src: local("Roboto Regular"), local("Roboto-Regular");
+  ascent-override: 82.9031%;
+  descent-override: 21.6618%;
+  line-gap-override: 0%;
+  size-adjust: 112.1791%;
+}
+@font-face {
+  font-family: "Fraunces Fallback Georgia";
+  src: local("Georgia");
+  font-weight: 100 549;
+  ascent-override: 94.04%;
+  descent-override: 24.52%;
+  line-gap-override: 0%;
+  size-adjust: 104.00%;
+}
+@font-face {
+  font-family: "Fraunces Fallback Georgia";
+  src: local("Georgia Bold"), local("Georgia-Bold");
+  font-weight: 550 900;
+  ascent-override: 105.50%;
+  descent-override: 27.51%;
+  line-gap-override: 0%;
+  size-adjust: 92.70%;
+}
+@font-face {
+  font-family: "Fraunces Fallback Noto Serif";
+  src: local("Noto Serif Regular"), local("NotoSerif-Regular");
+  ascent-override: 90.8143%;
+  descent-override: 23.6786%;
+  line-gap-override: 0%;
+  size-adjust: 107.6923%;
+}
 
 /*
  * The Ferry tokens (docs/design/mockups/src/styles.ts) under shadcn's variable
@@ -63,8 +123,8 @@
  * theirs. `faint`, `ochre-ink` and `input` are the AA fixes from plan.md.
  */
 @theme {
-  --font-sans: "Work Sans", system-ui, sans-serif;
-  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Work Sans", "Work Sans Fallback Arial", "Work Sans Fallback Roboto", system-ui, sans-serif;
+  --font-display: "Fraunces", "Fraunces Fallback Georgia", "Fraunces Fallback Noto Serif", Georgia, serif;
 
   --color-background: #f4ecdd;
   --color-foreground: #1f2a37;
