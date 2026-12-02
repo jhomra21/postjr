@@ -88,11 +88,10 @@ const homeBody = () => {
           </ul>
         </div>
 
-        <a class="door" href="/agents">
-          <span class="door-text"><strong>Using Claude, ChatGPT or Codex?</strong> Connect it in a minute.</span>
-          <span class="door-go" aria-hidden="true">Set up your agent →</span>
-        </a>
-        <p class="door-also">In ChatGPT, <a href="${CHATGPT_PLUGIN}">install the PostJr plugin</a>.</p>
+        <div class="door">
+          <span class="door-text"><strong>Using Claude, <a href="${CHATGPT_PLUGIN}">ChatGPT</a> or <a href="${CHATGPT_PLUGIN}">Codex</a>?</strong> Connect it in a minute.</span>
+          <a class="door-go" href="/agents">Set up your agent →</a>
+        </div>
       </section>`
 }
 

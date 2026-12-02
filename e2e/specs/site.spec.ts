@@ -100,7 +100,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
 
       // The page links leave the header below 900px; a phone reaches Pricing from the footer.
       await expect((phone ? page.locator("footer") : header).getByRole("link", { name: "Pricing", exact: true })).toHaveAttribute("href", "/pricing")
-      await expect(page.getByRole("link", { name: /Using Claude, ChatGPT or Codex/ })).toHaveAttribute("href", "/agents")
+      await expect(page.getByRole("link", { name: "Set up your agent →", exact: true })).toHaveAttribute("href", "/agents")
       await expect(page.locator("main")).toContainText(`from ${usd(PLANS.starter.monthlyCents)} a month`)
       const retiredReddit = await page.request.get(`${origin}/schedule-reddit-posts`, { maxRedirects: 0 })
       expect(retiredReddit.status()).toBe(301)
@@ -202,8 +202,8 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await page.evaluate(() => document.fonts.ready)
       await page.screenshot({ path: join(OUT, `agents-${name}.png`), animations: "disabled", fullPage: true })
 
-      // ChatGPT users find the plugin listing from the home page, the features page and each network's MCP page.
-      for (const [path, name] of [["/", "install the PostJr plugin"], ["/features", "ChatGPT plugin"], ["/mcp/mastodon", "install the PostJr plugin"]] as const) {
+      // ChatGPT and Codex users find the plugin listing (one listing serves both) from the home page's agent card, the features page and each network's MCP page.
+      for (const [path, name] of [["/", "ChatGPT"], ["/", "Codex"], ["/features", "ChatGPT plugin"], ["/mcp/mastodon", "install the PostJr plugin"]] as const) {
         await page.goto(`${origin}${path}`)
         await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", "https://chatgpt.com/plugins/plugin_asdk_app_6afa38bd175c8191a62e09581cf534df")
       }

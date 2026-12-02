@@ -408,15 +408,11 @@ h1 {
   text-decoration: none;
   transition: border-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.door:hover {
+/* The card is no longer one link (ChatGPT and Codex in its sentence are links of their own), so only its "Set up your agent" lights it. */
+.door:has(.door-go:hover) {
   border-color: var(--primary);
 }
-.door-also {
-  margin: 12px 0 0;
-  color: var(--muted-foreground);
-  font-size: 15px;
-}
-.door-also a {
+.door-text a {
   color: var(--primary);
   text-underline-offset: 3px;
 }
