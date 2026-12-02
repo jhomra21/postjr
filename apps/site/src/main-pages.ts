@@ -40,8 +40,9 @@ const homeBody = () => {
   const soon = NETWORK_PAGES.filter((n) => isComingSoon(n.id))
 
   return `<section class="hero">
-        <h1>Schedule your social posts yourself, or let your AI agent do it</h1>
+        <h1>Grow your audience on every network, without living in each app</h1>
         <div class="wave" aria-hidden="true"></div>
+        <p class="lede">Schedule your posts from one calendar, or let Claude, ChatGPT or Codex do it for you.</p>
         <ul class="network-list hero-networks" aria-label="Publishes to">
           ${live.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("\n          ")}
         </ul>
