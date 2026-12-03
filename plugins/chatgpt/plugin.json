@@ -68,7 +68,7 @@
               "prompt": "What is the weather in Madrid tomorrow?"
             },
             {
-              "description": "AI image generation is not a PostJr feature.",
+              "description": "The PostJr connector makes no images.",
               "prompt": "Generate a picture of a sunset and post it on my accounts."
             },
             {

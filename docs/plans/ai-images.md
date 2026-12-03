@@ -29,7 +29,7 @@ Cost of one 9:16 image near 768x1344 (six 512px tiles):
 - **Models shown:** FLUX.1 schnell ("Fast"), FLUX.2 klein 4B ("Better"), and Nano Banana 2 Lite ("Gemini", best text in images) only when `GEMINI_API_KEY` is set. Ids live in one table in the domain package so adding one is a row.
 - **Size and format, never asked:** chosen from the post's accounts. Any TikTok account: 9:16. Otherwise 4:5, which Instagram, Threads, Facebook, X and LinkedIn all show uncropped in feed. Every generated image is stored as JPEG at a size inside every chosen network's limits, so the PNG problem never reaches it.
 - **Path:** one function `generateImage(workspaceId, { prompt, model, aspect })` calls the model, then the existing `storeUpload`, so the file gets the same sniffing, caps and media row as an upload. The media row records `generated: { model, prompt }`.
-- **API and agents:** `POST /v1/media/generate { prompt, model, postId? }` returns `Media`; MCP `generate_image`; CLI `media generate`. The model list comes from `GET /v1/media/models` (only the ones this install can run). Rows in `SURFACES`.
+- **API and agents:** `POST /v1/media/generate { prompt, model, postId? }` returns `Media`; CLI `media generate`. Not over MCP: Anthropic's connector review rejects connectors that generate images, so `generate_image` and `list_image_models` were removed from the tools on 2026-12-03. The model list comes from `GET /v1/media/models` (only the ones this install can run). Rows in `SURFACES`.
 - **Web:** "Generate image" beside Attach media in a writing card opens a small dialog: prompt, model select, Generate. The tile shows a spinner in place while it runs (no layout shift), then becomes a normal media tile.
 - **Limits:** per workspace per day, counted in D1: free plan 10 images, paid plans 100; Gemini images count 5 each. Prompt up to 2,048 characters. A global daily neuron guard in `meter.ts` stops Workers AI generation before the account pays more than a set amount. The answer when a cap is hit says when it resets.
 - **Self-hosted:** Workers AI comes with any Cloudflare deploy; without `GEMINI_API_KEY` the Gemini model is not listed, and asking for it answers "not available on this install".
@@ -40,7 +40,7 @@ Cost of one 9:16 image near 768x1344 (six 512px tiles):
 
 A fake image model behind `FAKE_PROVIDER_URL`, like the fake networks, returns a fixed PNG so tests never call Workers AI or Gemini.
 
-1. MCP `generate_image` with a TikTok post: media is `image/jpeg`, 9:16, `generated.model` set, attached to the post.
+1. REST `POST /v1/media/generate` with a TikTok post (MCP lists no image tool): media is `image/jpeg`, 9:16, `generated.model` set, attached to the post.
 2. Web: the dialog generates into the card; screenshot of the dialog and the tile; no layout shift.
 3. The 11th image on a free workspace is refused with the reset time.
 4. Without `GEMINI_API_KEY`, the model list omits Gemini and asking for it is refused.

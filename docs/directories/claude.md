@@ -24,7 +24,7 @@ PostJr's server is a plain MCP server with no in-chat interface, so it is **not 
 | OAuth 2.0 with PKCE S256 | Better Auth. 401 carries `WWW-Authenticate: Bearer resource_metadata=…`. Protected-resource `resource` equals the MCP URL. Refresh tokens rotate. |
 | Callbacks | Dynamic client registration accepts `https://claude.ai/api/mcp/auth_callback` and `https://claude.com/api/mcp/auth_callback`, plus Claude Code's loopback `http://localhost:<port>/callback`. Proved in `e2e/specs/mcp-oauth.spec.ts` ("accepts the callbacks Claude, Claude Code and ChatGPT send"). |
 | Title and a read-only or destructive hint on every tool | Done in `apps/worker/src/mcp.ts`; all four hints are set, and `agents.spec.ts` enforces them. See [tools.md](tools.md). |
-| Tool names at most 64 characters | Longest is 24. Checked in `agents.spec.ts`. |
+| Tool names at most 64 characters | Longest is 27 (`refresh_publication_metrics`). Checked in `agents.spec.ts`. |
 | Read and write tools are separate | Yes. No tool takes a "method" argument. |
 | Privacy policy, documentation, support, icon | Below. |
 
@@ -44,7 +44,7 @@ The server does not advertise Client ID Metadata Documents, so Claude registers 
 - Per-customer URLs: no. One URL for everyone.
 
 ### 2. Tools
-Synced from the server. Expect 48 tools, none flagged for a missing title or annotation. Full list with hints: [tools.md](tools.md).
+Synced from the server. Expect 53 tools, none flagged for a missing title or annotation. Full list with hints: [tools.md](tools.md).
 
 ### 3. Listing
 - Server name (max 100): `PostJr`
@@ -104,7 +104,7 @@ Seven acknowledgments. PostJr's honest answers:
 1. Directory guidelines: yes.
 2. First-party API use: yes, PostJr's own API.
 3. Financial transactions: PostJr moves no money and no crypto. Billing is in the web app only; no tool charges a card. `get_billing` is read-only.
-4. AI media generation: PostJr generates none. `describe_media` suggests alt text for an image the person uploaded.
+4. AI media generation: PostJr's MCP server generates no AI media. It has no image, video or audio tool, and no tool description says it can. Image generation exists only in the PostJr web app and the CLI (`postjr media generate`). `describe_media` suggests alt text for an image the person uploaded.
 5. Prompt injection: see risk 1. No tool descriptions hide instructions or override behavior.
 6. Conversation data collection: none.
 7. Public documentation: <https://postjr.com/agents>.

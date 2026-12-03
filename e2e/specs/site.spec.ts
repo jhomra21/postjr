@@ -197,6 +197,9 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(doc).toContainText("Add custom MCP server")
       await expect(page.getByRole("link", { name: "PostJr in ChatGPT's plugins" })).toHaveAttribute("href", "https://chatgpt.com/plugins/plugin_asdk_app_6afa38bd175c8191a62e09581cf534df")
       await expect(doc).toContainText("Bearer")
+
+      for (const client of ["Perplexity", "Mistral Le Chat", "Manus"]) await expect(page.getByRole("heading", { level: 2, name: client })).toBeVisible()
+
       await expect(page.getByRole("link", { name: "AI agents" }).first()).toHaveAttribute("href", "/agents")
       // Long commands scroll inside their box, not the page.
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "agents page scrolls sideways").toBeLessThanOrEqual(0)

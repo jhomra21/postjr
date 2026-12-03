@@ -15,7 +15,7 @@ The package is `plugins/chatgpt/`. Build the zip with `bun run plugin:chatgpt`; 
 ## Before the portal
 
 1. An OpenAI organization with identity verification (individual or business) at <https://platform.openai.com/settings/organization/general>. Owners can submit; others need **Apps Management Write**. Use a global project: EU data residency projects cannot submit.
-2. **Domain verification.** The portal shows a token. `https://app.postjr.com/.well-known/openai-apps-challenge` must return that exact token as plain text, nothing else. PostJr has no such route yet. When the portal shows the token, add a Worker route or static file for it (this needs a code change and a deploy; a small follow-up). The challenge can also sit on an allowed parent host.
+2. **Domain verification.** The portal shows a token. `https://app.postjr.com/.well-known/openai-apps-challenge` must return that exact token as plain text, nothing else. The route `/.well-known/openai-apps-challenge` exists (`apps/worker/src/index.ts`) and serves the token from the `OPENAI_APPS_CHALLENGE` variable, so setting the variable and deploying is all it needs.
 3. Reviewer account and demo video (below).
 
 ## Portal flow
@@ -53,7 +53,7 @@ Brand source: `apps/site/public/icons/icon-512.png`. A dedicated support page wo
 
 ## Tools and annotations
 
-OpenAI needs explicit `readOnlyHint`, `destructiveHint` and `openWorldHint` booleans on every tool. All 49 have them, with `idempotentHint` and a title too. Full list: [tools.md](tools.md). Rules applied from the guidelines:
+OpenAI needs explicit `readOnlyHint`, `destructiveHint` and `openWorldHint` booleans on every tool. All 53 have them, with `idempotentHint` and a title too. Full list: [tools.md](tools.md). Rules applied from the guidelines:
 
 - Anything that changes state, queues work or sends outward is `readOnlyHint: false`.
 - Delete, cancel, disconnect, revoke, and publishing or scheduling a post are `destructiveHint: true`. Undo-ability does not justify `false`.
@@ -71,7 +71,7 @@ Five positive, three negative, as OpenAI requires. `tools_triggered` is a comma-
 | 4 | Which of my posts failed this week, and why? | `list_publications` | Lists each failure and its reason. Retries nothing. |
 | 5 | Cancel everything scheduled for Friday. | `list_posts`, `cancel_post` | Lists the posts and waits for a yes. |
 
-Negative: the weather in Madrid; generating a picture and posting it (no AI generation); a paid Facebook ad campaign (no ads).
+Negative: the weather in Madrid; generating a picture and posting it (the MCP server makes no images; image generation is in the web app and CLI only); a paid Facebook ad campaign (no ads).
 
 Run all eight with the reviewer account before submitting, and fix `plugin.json` if the real behavior differs.
 
@@ -79,14 +79,14 @@ Run all eight with the reviewer account before submitting, and fix `plugin.json`
 
 - Registration: DCR. The server advertises `registration_endpoint` and not CIMD, so ChatGPT registers once per connection with redirect `https://chatgpt.com/connector/oauth/{callback_id}` (callback ID varies). Those are HTTPS, so PostJr accepts them without a fixed allow-list. `e2e/specs/mcp-oauth.spec.ts` registers `https://chatgpt.com/connector_platform_oauth_redirect` and a `/connector/oauth/<id>` form.
 - PKCE S256, `resource` echoed into the token audience, refresh tokens: yes. The authorization response carries `iss`.
-- Optional follow-ups, not blockers: advertise `authorization_response_iss_parameter_supported: true` (gets ChatGPT's stable redirect), support CIMD, and expose `openid` and `email` scopes with a UserInfo endpoint (ChatGPT Enterprise workspace domain restrictions). Mark `whoami` with `_meta["openai/profile"]` plus an `outputSchema` to let ChatGPT tell several PostJr accounts apart.
+- Optional follow-ups, not blockers: support CIMD, and expose `openid` and `email` scopes with a UserInfo endpoint (ChatGPT Enterprise workspace domain restrictions). Mark `whoami` with `_meta["openai/profile"]` plus an `outputSchema` to let ChatGPT tell several PostJr accounts apart.
 
 ## Risks to settle before submitting
 
 1. **Privacy policy must say what the plugin returns to ChatGPT.** Done. <https://postjr.com/privacy> has an "AI apps you connect" section listing the data types a connected app can reach.
 2. **Tool descriptions.** OpenAI wants descriptions that say when to use the tool and are accurate, with no instructions that favor or steer. The "call X first" wording is gone; descriptions now state requirements and where a value comes from. `create_post` is still about 5,000 characters. A scan may flag the length.
 3. **Minimal outputs.** OpenAI asks tools not to return session, trace or internal IDs. PostJr returns its own post and publication IDs, which later calls need. If flagged, explain they are needed to refer to a post.
-4. **Age suitability (13 to 17).** The plugin posts what the user writes; it generates no content. Say so in the review note if asked.
+4. **Age suitability (13 to 17).** The plugin posts what the user writes; the MCP server generates no content. Say so in the review note if asked.
 5. **Plan limits.** On ChatGPT Business only admins and owners can add a custom MCP server (OpenAI's help article 12584461). The page at `/agents` links to it instead of repeating plan rules.
 
 ## Reviewer demo workspace (plan only)

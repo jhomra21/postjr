@@ -1,6 +1,6 @@
 # PostJr MCP tools and their hints
 
-The 48 tools of `https://app.postjr.com/mcp`, as `tools/list` returns them. Both directories read these hints. The agents e2e spec (`e2e/specs/agents.spec.ts`) fails if a tool lacks a title or any hint, checks that reads are not destructive, and checks that publish, delete and webhook tools say what they reach.
+The 53 tools of `https://app.postjr.com/mcp`, as `tools/list` returns them. None makes an image: the server leaves out image generation on purpose, because Anthropic's connector review rejects it. Both directories read these hints. The agents e2e spec (`e2e/specs/agents.spec.ts`) fails if a tool lacks a title or any hint, checks that reads are not destructive, and checks that publish, delete and webhook tools say what they reach.
 
 - **Read-only**: changes nothing in PostJr or on a network.
 - **Destructive**: deletes, cancels or overwrites, or sends something that cannot be taken back. Scheduling or publishing a post is marked destructive because a published post cannot always be recalled. ChatGPT's guidelines say that undo-ability does not justify `false`.
@@ -33,6 +33,8 @@ The 48 tools of `https://app.postjr.com/mcp`, as `tools/list` returns them. Both
 | `delete_webhook` | Delete a webhook endpoint | no | yes | yes | no |
 | `get_media` | Get an uploaded file | yes | no | yes | no |
 | `describe_media` | Suggest alt text for an image | yes | no | yes | no |
+| `create_media_upload` | Get a link to upload a file to | no | no | no | no |
+| `upload_media_from_urls` | Upload several files from links | no | no | no | yes |
 | `upload_media_from_url` | Upload media from a link | no | no | no | yes |
 | `list_posts` | List posts | yes | no | yes | no |
 | `get_post` | Get a post | yes | no | yes | no |
@@ -40,8 +42,9 @@ The 48 tools of `https://app.postjr.com/mcp`, as `tools/list` returns them. Both
 | `check_post` | Check a post against each network's limits | yes | no | yes | no |
 | `create_posts` | Create several posts | no | yes | no | yes |
 | `update_post` | Edit a post | no | yes | yes | yes |
+| `patch_post` | Change some fields of a post | no | yes | no | yes |
 | `schedule_post` | Schedule or publish a post | no | yes | no | yes |
-| `cancel_post` | Cancel a scheduled post | no | yes | yes | no |
+| `cancel_post` | Move a scheduled post to drafts | no | yes | yes | no |
 | `create_review_link` | Create a client review link | no | no | no | yes |
 | `set_review_requirement` | Turn the approval hold on or off | no | yes | yes | yes |
 | `revoke_review_link` | Revoke a client review link | no | yes | yes | no |
@@ -55,5 +58,7 @@ The 48 tools of `https://app.postjr.com/mcp`, as `tools/list` returns them. Both
 | `wait_for_publications` | Wait for publications to finish | yes | no | yes | no |
 | `resolve_publication` | Resolve an unconfirmed publication | no | yes | no | yes |
 | `delete_publication` | Delete a published copy from its network | no | yes | yes | yes |
+| `refresh_publication_metrics` | Read a post's numbers now | no | no | yes | yes |
+| `get_analytics` | Get analytics | yes | no | yes | no |
 | `mark_publication_deleted` | Mark a TikTok copy as deleted | no | no | yes | no |
 | `delete_from_networks` | Delete posts from their networks | no | yes | yes | yes |

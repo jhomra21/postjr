@@ -27,7 +27,7 @@ Paths below are relative to `APP_URL`. The issuer is `<APP_URL>/api/auth`, and t
 | Purpose | Endpoint |
 | --- | --- |
 | Protected resource metadata | `/.well-known/oauth-protected-resource`, also `/.well-known/oauth-protected-resource/mcp` |
-| Authorization server metadata | `/.well-known/oauth-authorization-server/api/auth`, also `/api/auth/.well-known/oauth-authorization-server` |
+| Authorization server metadata | `/.well-known/oauth-authorization-server/api/auth`, also `/api/auth/.well-known/oauth-authorization-server` and the bare `/.well-known/oauth-authorization-server` |
 | Registration | `POST /api/auth/oauth2/register` |
 | Authorization | `GET /api/auth/oauth2/authorize` |
 | Code exchange and refresh | `POST /api/auth/oauth2/token` |

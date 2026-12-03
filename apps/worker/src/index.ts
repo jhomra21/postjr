@@ -9,7 +9,7 @@ import { sendMail } from "./mail.ts"
 import { DELETION_STATUS_PATH, deletionStatus, handleMetaCallback, metaCallbackAt } from "./meta-callbacks.ts"
 import { meterHandlers } from "./meter.ts"
 import { handleMcp, protectedResourceMetadata } from "./mcp.ts"
-import { withOfflineAccess } from "./mcp-auth-options.ts"
+import { withIssuerPath, withOfflineAccess } from "./mcp-auth-options.ts"
 import { agentConsentDetails } from "./mcp-consent.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { receiveUpload, UPLOAD_LINK_PATH } from "./upload-link.ts"
@@ -167,7 +167,7 @@ const handlers = {
 
     if (pathname.startsWith("/.well-known/oauth-protected-resource")) return auth.handler(request).then(protectedResourceMetadata)
 
-    if (pathname.startsWith("/.well-known/")) return auth.handler(request)
+    if (pathname.startsWith("/.well-known/")) return auth.handler(withIssuerPath(request))
 
     if (pathname === "/api/agent-consent" && request.method === "GET") return agentConsentDetails(request)
 

@@ -16,10 +16,10 @@
  * - a failed model call is counted, or leaves a media row, or answers as success
  * - calls made at once pass a count read before any of them was written (more than 10 succeed)
  * - the media list endpoint answers 404 or a media id (the static "models" path loses to /media/:id)
- * - a MCP tool description tells the model to call another tool; a signed-out call is answered
+ * - MCP lists an image tool, or a tool description tells an agent it can make images (Anthropic's connector review rejects that); a signed-out call is answered
  * - a generated image on a TikTok post goes out with is_aigc false, an explicit "not AI" is overridden, or an uploaded photo is flagged
  * - three generated images of different prompts collapse into one asset (a slideshow of three needs three)
- * - the CLI's `media models` or `media generate` answers another list, shape, size or model than REST and MCP, or ignores --channel
+ * - the CLI's `media models` or `media generate` answers another list, shape, size or model than REST, or ignores --channel
  * - a failed `media generate` (a paid model on a free workspace, a day past the cap) exits 0, prints to stdout, or leaves the problem off stderr
  */
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
@@ -81,7 +81,7 @@ const connectMcp = async (request: APIRequestContext, baseURL: string) => {
   return { client, call, close: async () => { await client.close(); await request.delete(`/v1/api-keys/${key.id}`) } }
 }
 
-test("MCP generate_image on a post with a TikTok account stores a 9:16 JPEG that says how it was made and attaches to the post", async ({ playwright, request, baseURL }) => {
+test("REST generate on a post with a TikTok account stores a 9:16 JPEG that says how it was made and attaches to the post, and MCP offers no image tools", async ({ playwright, request, baseURL }) => {
   const handle = unique("ai-tt")
   const tiktok = await connectVia(request, "tiktok", handle)
   const other = await connectFake(request, unique("ai-other"))
@@ -91,16 +91,14 @@ test("MCP generate_image on a post with a TikTok account stores a 9:16 JPEG that
 
   try {
     const tools = (await mcp.client.listTools()).tools
-    const tool = tools.find((t) => t.name === "generate_image")!
-    expect(tool, "generate_image is listed").toBeDefined()
-    expect(tool._meta).toMatchObject({ "postjr/endpoint": "media.generate" })
+    // Anthropic's connector review rejects connectors that generate images, so MCP offers neither tool, and no tool tells an agent it can.
+    expect(tools.map((t) => t.name)).not.toContain("generate_image")
+    expect(tools.map((t) => t.name)).not.toContain("list_image_models")
 
-    for (const sibling of tools.filter((t) => t.name !== "generate_image")) expect(tool.description ?? "", `it names ${sibling.name}`).not.toContain(sibling.name)
+    for (const t of tools) expect(t.description ?? "", t.name).not.toMatch(/generate (an |one |the )?image|make one image/i)
 
     const prompt = "A lighthouse at dusk, flat illustration"
-    const answer = await mcp.call("generate_image", { prompt, model: "flux-schnell", postId: post.id })
-    expect(answer.isError, JSON.stringify(answer.value)).toBe(false)
-    const media = Schema.decodeUnknownSync(Generated)(answer.value)
+    const media = await json(await generate(request, { prompt, model: "flux-schnell", postId: post.id }), Generated)
 
     expect(media.mime).toBe("image/jpeg")
     expect(media.kind).toBe("image")
@@ -118,7 +116,7 @@ test("MCP generate_image on a post with a TikTok account stores a 9:16 JPEG that
     expect(await json(await request.get(`/v1/media/${media.id}`), Generated)).toEqual(media)
 
     // The same prompt for a post whose accounts take 4:5 (no TikTok) is not 9:16.
-    const square = Schema.decodeUnknownSync(Generated)((await mcp.call("generate_image", { prompt, model: "flux-klein", postId: plain.id })).value)
+    const square = await json(await generate(request, { prompt, model: "flux-klein", postId: plain.id }), Generated)
     expect(ratio(square)).toBeCloseTo(FOUR_FIFTH, 2)
     expect(square.mime).toBe("image/jpeg")
 
@@ -149,33 +147,31 @@ test("MCP generate_image on a post with a TikTok account stores a 9:16 JPEG that
     expect((await generate(signedOut, { prompt: "x", model: "flux-schnell" })).status()).toBe(401)
     await signedOut.dispose()
 
-    save("mcp-generate-image", { tool: { name: tool.name, description: tool.description, endpoint: tool._meta }, answer: answer.value, square: { ratio: ratio(square), media: square }, modelAsked: asked })
+    save("rest-generate-image", { answer: media, square: { ratio: ratio(square), media: square }, modelAsked: asked })
   } finally {
     await mcp.close()
   }
 })
 
-test("the CLI lists the models and makes an image like REST and MCP do, with the shape the post's accounts choose", async ({ request, baseURL }) => {
+test("the CLI lists the models and makes an image like REST does, with the shape the post's accounts choose", async ({ request, baseURL }) => {
   const tiktok = await connectVia(request, "tiktok", unique("ai-cli-tt"))
   const key = await json(await request.post("/v1/api-keys", { data: { name: unique("ai images cli") } }), CreatedKey)
   const cli = cliFor(baseURL!, key.key)
-  const mcp = await connectMcp(request, baseURL!)
 
   try {
     const listed = await cli("media", "models")
     expect(listed.code, listed.stderr).toBe(0)
     const models = JSON.parse(listed.stdout)
     expect(models).toEqual(await json(await request.get("/v1/media/models"), Models))
-    expect(models).toEqual((await mcp.call("list_image_models", {})).value)
 
     const prompt = "A harbour at dawn from the CLI"
     const made = await cli("media", "generate", prompt, "--model", "flux-schnell", "--channel", tiktok)
     expect(made.code, made.stderr).toBe(0)
     const media = Schema.decodeUnknownSync(Generated)(JSON.parse(made.stdout))
-    const viaMcp = Schema.decodeUnknownSync(Generated)((await mcp.call("generate_image", { prompt, model: "flux-schnell", channelIds: [tiktok] })).value)
+    const viaRest = await json(await generate(request, { prompt, model: "flux-schnell", channelIds: [tiktok] }), Generated)
 
     expect(media).toMatchObject({ kind: "image", mime: "image/jpeg", width: 720, height: 1280, generated: { model: "flux-schnell", prompt } })
-    expect([media.kind, media.mime, media.width, media.height, media.generated]).toEqual([viaMcp.kind, viaMcp.mime, viaMcp.width, viaMcp.height, viaMcp.generated])
+    expect([media.kind, media.mime, media.width, media.height, media.generated]).toEqual([viaRest.kind, viaRest.mime, viaRest.width, viaRest.height, viaRest.generated])
     expect(await json(await request.get(`/v1/media/${media.id}`), Generated)).toEqual(media)
 
     // Without --channel or --post the shape is 4:5, as through REST.
@@ -185,7 +181,6 @@ test("the CLI lists the models and makes an image like REST and MCP do, with the
 
     save("cli-generate-image", { models, made: media })
   } finally {
-    await mcp.close()
     await request.delete(`/v1/api-keys/${key.id}`)
   }
 })

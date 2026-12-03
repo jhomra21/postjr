@@ -32,6 +32,19 @@ export const withOfflineAccess = (request: Request) => {
   return new Request(url, request)
 }
 
+/**
+ * The issuer is /api/auth, so Better Auth serves its metadata at /.well-known/oauth-authorization-server/api/auth
+ * (RFC 8414). A directory that probes the domain root asks for the bare path; it gets the same document.
+ */
+export const withIssuerPath = (request: Request) => {
+  const url = new URL(request.url)
+
+  if (url.pathname !== "/.well-known/oauth-authorization-server") return request
+  url.pathname += "/api/auth"
+
+  return new Request(url, request)
+}
+
 export const mcpAuthPlugin = (appUrl: string, db?: D1Database) => mcp({
   loginPage: "/agent-sign-in",
   consentPage: "/agent-consent",

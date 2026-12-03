@@ -8,7 +8,7 @@
   <p>This is PostJr's MCP server. Your agent finds the sign-in on its own: it opens PostJr in a browser, you sign in and approve what the app may do, and you are done. You need a PostJr account first, and the trial starts at $0 today.</p>
 </section>
 
-<p>Steps for Claude and ChatGPT were checked on {{CHECKED_LONG}}. They describe other companies' menus and can change.</p>
+<p>Steps for Claude and ChatGPT were checked on {{CHECKED_LONG}}. The steps for Perplexity, Mistral Le Chat and Manus come from each company's own help pages. All of them describe other companies' menus and can change.</p>
 
 <section aria-labelledby="claude-ai">
   <h2 id="claude-ai">Claude and Claude Desktop</h2>
@@ -60,6 +60,39 @@ url = "https://app.postjr.com/mcp"</code></pre>
     <li>Type <code>@PostJr</code> in a new chat.</li>
   </ol>
   <p>If your workspace does not show the directory, add the server yourself: open <strong>Plugins</strong>, press the plus button, choose <strong>Add custom MCP server</strong>, enter <code>https://app.postjr.com/mcp</code>, pick OAuth and choose <strong>Create as a plugin</strong>. Which plans can do this, and whether an admin must, is OpenAI's rule and changes: check <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">OpenAI's guide</a>.</p>
+</section>
+
+<section aria-labelledby="perplexity">
+  <h2 id="perplexity">Perplexity</h2>
+  <ol>
+    <li>Open <strong>Plugins</strong> in the sidebar, then choose <strong>Add custom</strong> and <strong>Add MCP connector</strong>.</li>
+    <li>Choose <strong>Remote</strong>. Name it PostJr and enter <code>https://app.postjr.com/mcp</code> as the MCP server URL.</li>
+    <li>Under <strong>Advanced</strong>, set <strong>Authentication</strong> to <strong>OAuth</strong> and <strong>Transport</strong> to <strong>Streamable HTTP</strong>.</li>
+    <li>Tick the acknowledgement box and press <strong>Add</strong>.</li>
+    <li>Select the PostJr card, sign in to PostJr when asked, and ask for a post.</li>
+  </ol>
+  <p>If you are in an organization, an administrator must first turn on <strong>Allow members to add custom connectors</strong>.</p>
+</section>
+
+<section aria-labelledby="mistral">
+  <h2 id="mistral">Mistral Le Chat</h2>
+  <ol>
+    <li>Open the <strong>Connectors</strong> page and press <strong>Add Connector</strong>.</li>
+    <li>Open the <strong>Custom MCP Connector</strong> tab.</li>
+    <li>Name it PostJr (no spaces or special characters) and enter <code>https://app.postjr.com/mcp</code> as the server URL.</li>
+    <li>Press <strong>Connect</strong> and sign in to PostJr when asked.</li>
+  </ol>
+  <p>Adding a connector is an administrator task. On a Free, Pro or Student plan, you are the administrator.</p>
+</section>
+
+<section aria-labelledby="manus">
+  <h2 id="manus">Manus</h2>
+  <ol>
+    <li>Open <strong>Connectors</strong> and press <strong>Create</strong>.</li>
+    <li>Choose to add an MCP server by URL. Name it PostJr and enter <code>https://app.postjr.com/mcp</code>.</li>
+    <li>If Manus asks how to sign in, choose a bearer token and paste an API key from PostJr's Settings (see API keys below).</li>
+    <li>Ask for a post and name PostJr in the prompt.</li>
+  </ol>
 </section>
 
 {{SAFETY}}

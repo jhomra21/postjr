@@ -133,6 +133,10 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
     expect(server.code_challenge_methods_supported).toEqual(["S256"])
     expect(server.registration_endpoint).toBe(`${baseURL}/api/auth/oauth2/register`)
     expect(server.scopes_supported).toEqual(expect.arrayContaining(["mcp", "offline_access"]))
+    // Directories probe the domain root; it answers the same document.
+    const root = await anonymous.get("/.well-known/oauth-authorization-server")
+    expect(root.status()).toBe(200)
+    expect(await root.json()).toEqual(server)
 
     for (const path of ["/agent-consent", "/"]) {
       const response = await anonymous.get(path)

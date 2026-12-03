@@ -20,7 +20,7 @@
  * - shortenLinks is dropped by a surface, a read differs in shortLinks or clicks, or a CLI edit turns the option off
  * - a retry with the same `id` duplicates a post on one surface only
  * - an endpoint is added to the contract with no decision about MCP, or a tool calls an endpoint it should not
- * - an MCP tool added for parity (delete_group, preview/update/check_feed, set_review_requirement, revoke_review_link, disconnect_channel, describe_media, generate_image, list_image_models, whoami) sends another request than the web app, or answers an empty delete as an error
+ * - an MCP tool added for parity (delete_group, preview/update/check_feed, set_review_requirement, revoke_review_link, disconnect_channel, describe_media, whoami) sends another request than the web app, or answers an empty delete as an error
  * - `postjr posts create/update --file` drops a field of the file (variants, plannedAt), mixes the file with flags silently, or sends the flags' text instead
  */
 import { makeClient, toProblem } from "@postjr/client"
@@ -436,8 +436,9 @@ const SURFACES = {
   "media.get": ["web", "mcp", "cli"],
   "media.file": ["web", "cli"],
   "media.describe": ["web", "mcp", "cli"],
-  "media.generate": ["web", "mcp", "cli"],
-  "media.models": ["web", "mcp", "cli"],
+  // Anthropic's connector review rejects connectors that generate images through AI models, so the tools are not offered over MCP.
+  "media.generate": ["web", "cli"],
+  "media.models": ["web", "cli"],
   "posts.list": ["web", "mcp", "cli"],
   "posts.check": ["mcp", "cli"],
   "posts.create": ["web", "mcp", "cli"],
@@ -606,13 +607,10 @@ test("the tools and commands an agent was missing do what the web app does: grou
     expect(alt.alt.length).toBeGreaterThan(0)
     expect(await cliCall("media", "describe", media.id)).toEqual(alt)
 
-    // An image made from a prompt, and the models that may make it, from the CLI and the tools.
-    expect(await cliCall("media", "models")).toEqual(await mcpCall("list_image_models", {}))
+    // An image made from a prompt, and the models that may make it, from the CLI as from REST; the tools do not offer them.
+    expect(await cliCall("media", "models")).toEqual(await (await request.get("/v1/media/models")).json())
     const prompt = "A paper boat on a pond"
-    const viaCli = await cliCall("media", "generate", prompt, "--model", "flux-schnell")
-    const viaTool = await mcpCall("generate_image", { prompt, model: "flux-schnell" })
-    expect(viaCli).toMatchObject({ kind: "image", mime: "image/jpeg", generated: { model: "flux-schnell", prompt } })
-    expect(viaTool).toMatchObject({ kind: "image", mime: "image/jpeg", generated: { model: "flux-schnell", prompt } })
+    expect(await cliCall("media", "generate", prompt, "--model", "flux-schnell")).toMatchObject({ kind: "image", mime: "image/jpeg", generated: { model: "flux-schnell", prompt } })
 
     // A whole post from a file: variants and a planned time, which the flags cannot say; then replaced whole by update.
     const input = { body: "From a file", plannedAt: Date.now() + 86_400_000, channelIds: [channel.id], variants: [{ channelId: channel.id, body: "Its own words" }] }
