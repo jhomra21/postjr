@@ -81,3 +81,38 @@ Email "Your app status update" (Dec 3, 00:03) gave no reasons; the portal's "See
 3. The Website URL is invalid, blank, errors or is not fully developed. On 2026-12-03 `https://postjr.com/`, `/privacy` and `/terms` answered 200 to every user agent tried, http and www redirect to it, and the page renders. What a reviewer can read as unfinished: the home page lists TikTok under "Coming soon", and /schedule-tiktok-posts says PostJr cannot publish to TikTok until TikTok approves the app.
 
 Next submission: the owner records the shot list above by hand, in a normal browser window with the address bar visible from postjr.com onward, no captions or overlays. Status in the portal: Not approved; "Return to Draft" reopens the form.
+
+## Recording the demo (v3, by hand)
+
+Everything except the recording is done (2026-12-03): the site no longer says "coming soon" (a70ab83c), and the review workspace (reviewer@postjr.com) has no TikTok account connected, no test posts, and TikTok's Connect button. Change reviewer@postjr.com's password before recording.
+
+Two recordings, both by hand: the computer screen (the whole flow) and the iPhone screen (the TikTok app). The portal takes up to 5 files of 50 MB.
+
+### Before you press record
+1. Sign in to TikTok on the iPhone as @jhonra121 (private, a sandbox target user). In Chrome on the PC, sign in to tiktok.com as @jhonra121 too, so the consent screen picks it.
+2. Chrome: one normal window, maximized, at 100% zoom; close other tabs; hide the bookmarks bar (Ctrl+Shift+B); no extensions popping up. Sign out of app.postjr.com in this window.
+3. Have the clip ready: Desktop\postjr-week-in-two-minutes.mp4 (vertical, 16 s).
+4. Recorder: Snipping Tool, Record (Win+Shift+R), drag over the WHOLE screen so the address bar and taskbar clock show. No captions, no zoom, no edits, no music. 1080p is enough; keep it under 50 MB (5 to 6 minutes is fine).
+
+### Recording 1: the website and PostJr (one take)
+1. Type postjr.com in the address bar and press Enter. Scroll the home page slowly to the bottom. Point the mouse at Terms and Privacy in the footer.
+2. Click Pricing. Pause on the three plans. Click Terms, then Privacy, each for a second.
+3. Click Sign in (top right). The address bar now reads app.postjr.com. Sign in as reviewer@postjr.com.
+4. Click Accounts. Show the connected Bluesky and Mastodon accounts, then click Connect next to TikTok.
+5. On TikTok's screen: pause so the app name (PostJr) and the permissions show, then Authorize as @jhonra121.
+6. Back in Accounts: hover the new @jhonra121 row, showing its name and photo (user.info.basic).
+7. Click New post. Type a normal caption, for example: "Plan your week of posts in two minutes. Write once, pick your accounts, done." Click Add recipient and pick @jhonra121. Click Attach media and choose the clip.
+8. Open TikTok settings for @jhonra121 in the composer: point at the creator's name, open "Who can see this" and show the choices, pick "Only me". Turn Comments on. Open the disclosure ("promotional content") and leave it off. Show the AI-generated switch off.
+9. Choose Pick a time, set it 2 minutes from now, click Schedule. Open Agenda and show the post as Scheduled. Wait on screen until it turns Published (about 2 to 3 minutes; do not cut).
+10. Click New post again. Short caption, @jhonra121, attach the same clip. In TikTok settings choose "Send to your TikTok inbox as a draft". Click "Send draft now". Show the row reading "Sent as draft" in History.
+11. Open Settings > Account and point at the plan and Delete account. Stop recording.
+
+### Recording 2: the iPhone (one take, iPhone screen recording)
+1. Start Screen Recording from Control Center. Open TikTok.
+2. Profile: show the new video with its "Only me"/private mark and play it for 2 seconds (video.publish).
+3. Inbox: open Inbox (and System notifications) and show the draft notification from PostJr; tap it to open the draft, then leave without posting (video.upload). If no notification shows, open Profile > Drafts if it is there; say nothing, just show what is there. Stop recording.
+
+### Submit
+1. developers.tiktok.com > PostJr > Production > Return to Draft.
+2. App review: delete demo-postjr-v2.mp4, upload both new files (Windows recording first). Keep the description, URLs, scopes and explanation as they are.
+3. Submit for review. Tell me when it's in, and I'll note the date here.
