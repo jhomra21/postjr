@@ -1,5 +1,5 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type PatchPostInput, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
-import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, pinterestProblems, type PostSettings, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf, youtubeProblems } from "@postjr/domain/networks"
+import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, pinterestProblems, type PostSettings, rulesFor, sendsParts, tiktokProblems, type TikTokSettings, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf, youtubeProblems } from "@postjr/domain/networks"
 import { TRIAL_UNREAD_NETWORKS } from "@postjr/domain/billing"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
@@ -15,7 +15,7 @@ import { describeAsset } from "./describe.ts"
 import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
 import { emitScheduled } from "./webhook-events.ts"
-import { factsOf, findAssets, snapshotMedia } from "./media.ts"
+import { type AssetRow, factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { requirePostRoom, scheduleLimits } from "./post-limits.ts"
 import { claim } from "./publisher/cron.ts"
 import { HAS_SENT_PARTS, IN_FLIGHT_SQL, partsOf, PUBLICATION_SELECT, snapshotOf as readSnapshot, toPublication, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
@@ -582,6 +582,10 @@ const validateTarget = (
   return { channelId: target.id, network: target.network, text, length: parts[0]!.length, limit: parts[0]!.limit, problems, parts, notes }
 }
 
+/** TikTok asks for its AI-generated label on realistic AI content: a copy with a generated image carries it unless the person chose otherwise. */
+const labelledGenerated = (settings: TikTokSettings | undefined, assets: ReadonlyMap<string, AssetRow>, refs: ReadonlyArray<MediaRef>) =>
+  settings && settings.aiGenerated === undefined && refs.some((ref) => assets.get(ref.assetId)?.generated_model) ? { ...settings, aiGenerated: true } : settings
+
 /** What each channel's copy publishes: its text after variants, the media as stored, and its network's settings. */
 const snapshotter = (content: PostContent, media: CheckedMedia) => {
   const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
@@ -610,7 +614,7 @@ const snapshotter = (content: PostContent, media: CheckedMedia) => {
       text: withNotes(variant?.body ?? content.body, content.notes ?? [], content.attachedNotes ?? []),
       ...files,
       settings: target.network === "tiktok"
-        ? { tiktok: variant?.tiktok }
+        ? { tiktok: labelledGenerated(variant?.tiktok, media.assets, own ?? media.resolved) }
         : target.network === "youtube"
           ? { youtube: variant?.youtube }
           : target.network === "pinterest"

@@ -50,8 +50,13 @@ const RING = 2 * Math.PI * 11
 
 /** What is happening to a file: a ring that fills while it is processed and turns while it uploads, or the failure and its Retry. */
 const WorkOverlay = (props: { work: MediaWork; kind: string; index: number; onRetry: () => void }) => {
+  /** Uploading and generating have no measure of progress, so the ring turns. */
+  const turns = () => props.work.state === "uploading" || props.work.state === "generating"
+
   const label = () => {
     if (props.work.state === "uploading") return "Uploading"
+
+    if (props.work.state === "generating") return "Generating"
 
     return `${Math.round(props.work.progress * 100)}%`
   }
@@ -64,11 +69,11 @@ const WorkOverlay = (props: { work: MediaWork; kind: string; index: number; onRe
         <Button variant="destructive" size="sm" class="bg-rust-bg px-2 font-medium hover:bg-rust-bg/70" type="button" aria-label={`Retry ${props.kind} ${props.index + 1}`} onClick={(event) => { event.stopPropagation(); props.onRetry() }}>Retry</Button>
       </>}
     >
-      <svg class={`size-7 -rotate-90 ${props.work.state === "uploading" ? "motion-safe:animate-spin" : ""}`} viewBox="0 0 28 28" aria-hidden="true">
+      <svg class={`size-7 -rotate-90 ${turns() ? "motion-safe:animate-spin" : ""}`} viewBox="0 0 28 28" aria-hidden="true">
         <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" stroke-width="3" class="text-border" />
-        <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" class="text-primary" stroke-dasharray={String(RING)} stroke-dashoffset={String(props.work.state === "uploading" ? RING * 0.7 : RING * (1 - props.work.progress))} />
+        <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" class="text-primary" stroke-dasharray={String(RING)} stroke-dashoffset={String(turns() ? RING * 0.7 : RING * (1 - props.work.progress))} />
       </svg>
-      <span class="t-meta font-medium" role="status" aria-label={`${props.work.state === "uploading" ? "Uploading" : "Processing"} ${props.kind} ${props.index + 1}`}>{label()}</span>
+      <span class="t-meta font-medium" role="status" aria-label={`${label() === "Uploading" || label() === "Generating" ? label() : "Processing"} ${props.kind} ${props.index + 1}`}>{label()}</span>
     </Show>
   </div>
 }

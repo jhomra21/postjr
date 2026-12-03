@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@postjr/client"
-import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, MediaFromUrlsInput, type NotFound, PatchPostInput, PostInput, PreviewFeedInput, ScheduleInput, SEARCH_CHARS, SupportRequestInput, type TooLarge, type TooManyRequests, type Unauthorized, UpdateFeedInput, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
+import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, GenerateImageInput, Invalid, MAX_BULK, MediaFromUrlInput, MediaFromUrlsInput, type NotFound, PatchPostInput, PostInput, PreviewFeedInput, ScheduleInput, SEARCH_CHARS, SupportRequestInput, type TooLarge, type TooManyRequests, type Unauthorized, UpdateFeedInput, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
 import { METRICS_REFRESH_WORDS } from "@postjr/domain/billing"
 import { metricsReported } from "@postjr/domain/networks"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
@@ -246,6 +246,14 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({
     name: "upload_media_from_urls", annotations: adds("Upload several files from links", { openWorld: true }), group: "media", endpoint: "fromUrls", schema: MediaFromUrlsInput, request: (a) => ({ payload: a }),
     summary: "Fetch and store 1 to 10 public HTTPS image or video links, three at a time, with upload_media_from_url's rules for each. Required: urls. results has one item per link in the order sent: media when it was stored, else error (code, message). One failing link does not stop the others.",
+  }),
+  tool({
+    name: "generate_image", annotations: adds("Generate an image"), group: "media", endpoint: "generate", schema: GenerateImageInput, request: (a) => ({ payload: a }),
+    summary: "Make one image from a text prompt and store it as media: a JPEG, 9:16 when the post's accounts include TikTok, else 4:5. Required: prompt (up to 2,048 characters), model: flux-schnell (Fast), flux-klein (Better) or gemini (best text in images; paid workspaces on an install with a Gemini key). Optional postId and channelIds name the accounts that choose the shape. The answer is the stored media, with generated holding the model and the prompt. A free workspace may make 10 images in 24 hours and a paid one 100; a gemini image counts 5. Past the limit the answer is 429 with retryAfter in seconds. A failed call is not counted.",
+  }),
+  tool({
+    name: "list_image_models", annotations: reads("List image models"), group: "media", endpoint: "models", request: () => ({}),
+    summary: "The image models this install can run for this workspace (id and label), and used of limit images made in the last 24 hours. gemini is listed only on paid workspaces of an install that has a Gemini key.",
   }),
   tool({ name: "upload_media_from_url", annotations: adds("Upload media from a link", { openWorld: true }), group: "media", endpoint: "fromUrl", schema: MediaFromUrlInput, request: (a) => ({ payload: a }), summary: "Fetch and store a public HTTPS image (20 MiB max) or video (95 MB max); at most 3 redirects and 20 seconds. Required: url. Optional alt fills an empty asset description." }),
   tool({

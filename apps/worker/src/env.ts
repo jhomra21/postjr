@@ -88,6 +88,8 @@ export interface Env {
   readonly PINTEREST_CLIENT_SECRET?: string
   /** "1" sends Pinterest calls, the token exchange included, to api-sandbox.pinterest.com, which a Trial app needs to create Pins. Leave it unset in normal use. */
   readonly PINTEREST_SANDBOX?: string
+  /** An AI Studio key (billing on) for Gemini's image model. The Gemini model is offered to paid workspaces only when it is set (docs/plans/ai-images.md). */
+  readonly GEMINI_API_KEY?: string
   /** The Slack app's Client ID and Client Secret (api.slack.com/apps > Basic Information). Slack is offered only when both are set. See docs/networks/slack.md. */
   readonly SLACK_CLIENT_ID?: string
   readonly SLACK_CLIENT_SECRET?: string

@@ -23,6 +23,8 @@ export const PostCard = (props: {
   /** Absent: the card takes no media of its own. */
   onAttach?: () => void
   onFiles?: (files: Array<File>) => void
+  /** More buttons for the message bar, after Attach media. */
+  actions?: JSX.Element
   counter: JSX.Element
   children: JSX.Element
 }) => {
@@ -71,6 +73,7 @@ export const PostCard = (props: {
               </Tooltip>
             )}
           </Show>
+          {props.actions}
           <div class="ml-auto min-w-0">{props.counter}</div>
         </div>
       </div>

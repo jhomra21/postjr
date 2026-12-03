@@ -137,6 +137,8 @@ const InitBody = Schema.Struct({
   source_info: Schema.optional(SourceInfo),
   post_mode: Schema.optional(Schema.String),
   media_type: Schema.optional(Schema.String),
+  /** A photo post's AI-generated label sits beside post_info, not in it (developers.tiktok.com/doc/content-posting-api-reference-photo-post). */
+  is_aigc: Schema.optional(Schema.Boolean),
 })
 
 const StatusBody = Schema.Struct({ publish_id: Schema.optional(Schema.String) })
@@ -377,7 +379,7 @@ export const tiktokFake = (deps: Deps) => {
       const fetchPhoto = mediaFetcher(deps.receipt, "/tiktok/fetch")
       const photos = await Promise.all(urls.map((u) => fetchPhoto("image", u, "")))
       tasks.set(id, { ...common, photos, size: 0, chunkSize: 0, total: 0, expiresAt: 0, hash: createHash("sha256"), completedAt: Date.now() })
-      deps.receipt({ method: req.method, path: "/tiktok/init", handle, publishId: id, postInfo: info, sourceInfo: source, postMode: body.post_mode, photoUrls: urls, status: 200 })
+      deps.receipt({ method: req.method, path: "/tiktok/init", handle, publishId: id, postInfo: info, sourceInfo: source, postMode: body.post_mode, photoUrls: urls, isAigc: body.is_aigc === true, status: 200 })
 
       // TikTok accepts a photo post that can be pulled, and says nothing about it until status/fetch.
       if (photos.every(pullable) && b.processResult === "finished") leave(tasks.get(id)!)

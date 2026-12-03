@@ -168,6 +168,7 @@ export default Alchemy.Stack(
           "DISCORD_BOT_TOKEN",
           "TELEGRAM_BOT_TOKEN",
           "TELEGRAM_WEBHOOK_SECRET",
+          "GEMINI_API_KEY",
           // Billing is off while STRIPE_SECRET_KEY is empty (apps/worker/src/billing.ts).
           "STRIPE_SECRET_KEY",
           "STRIPE_WEBHOOK_SECRET",

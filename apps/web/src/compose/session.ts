@@ -249,7 +249,7 @@ export const createComposer = (props: ComposerProps) => {
   })
 
   const {
-    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput: pickFor, edit, retry, discard, settle, addFiles, addToPost, retryDescribe, move,
+    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput: pickFor, generate, edit, retry, discard, settle, addFiles, addToPost, retryDescribe, move,
     moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas,
   } = createComposerMedia({
     draft, setDraft, files, setFiles, setError, full: mediaFull, maxMedia, mixedMedia, listOf, signal: controller.signal, saveCanvas: session.now, altOpen, setAltOpen,
@@ -622,7 +622,7 @@ export const createComposer = (props: ComposerProps) => {
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, onOpenTime, issues, holdup, planHold, everywhere, copies, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setYouTube, setPinterest, setAlt, removeMedia, offered, setOffered, useStarting,
-    mediaFull, openFilePicker,
+    mediaFull, openFilePicker, generate,
   }
 }
 

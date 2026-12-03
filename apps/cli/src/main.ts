@@ -3,6 +3,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { type Client, makeClient, toProblem } from "@postjr/client"
 import { OAuthNetwork, Post, type ScheduleInput } from "@postjr/domain/api"
 import { Intervals, METRICS_REFRESH_WORDS, PlanIds } from "@postjr/domain/billing"
+import { IMAGE_MODEL_IDS } from "@postjr/domain/images"
 import { metricsReported, readableOn } from "@postjr/domain/networks"
 import { RepeatRule } from "@postjr/domain/recurrence"
 import { Array as Arr, Data, Effect, Option, Predicate, Schema } from "effect"
@@ -398,6 +399,18 @@ const media = Command.make("media").pipe(
           Effect.catch(failed),
         ),
     ).pipe(Command.withDescription("Upload a file sized for the networks; a video needs --width, --height and --duration-ms")),
+    Command.make(
+      "generate",
+      {
+        prompt: Argument.String("prompt"),
+        model: Flag.Literals("model", IMAGE_MODEL_IDS).pipe(Flag.withDescription("An id from `media models`")),
+        post: Flag.String("post").pipe(Flag.optional, Flag.withDescription("The post whose accounts choose the shape (9:16 with a TikTok account, else 4:5)")),
+        channels,
+      },
+      ({ prompt, model, post, channels }) =>
+        out((c) => c.media.generate({ payload: { prompt, model, postId: opt(post), channelIds: channels } })),
+    ).pipe(Command.withDescription("Make an image from a prompt and store it as media; the answer says which model and prompt made it")),
+    Command.make("models", {}, () => out((c) => c.media.models())).pipe(Command.withDescription("The image models this install and workspace can use, and the day's count")),
     Command.make("get", { id }, ({ id }) => out((c) => c.media.get({ params: { id } }))),
     Command.make("describe", { id, language: Flag.String("language").pipe(Flag.withDefault("en"), Flag.withDescription("The language of the alt text")) }, ({ id, language }) =>
       out((c) => c.media.describe(id, { language })),

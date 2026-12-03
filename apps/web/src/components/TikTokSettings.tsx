@@ -26,7 +26,8 @@ export interface TikTokDraft {
   readonly disclose: boolean
   readonly yourBrand: boolean
   readonly brandedContent: boolean
-  readonly aiGenerated: boolean
+  /** Undefined until the person chooses: the server then labels a post holding a generated image as AI-generated and any other as not. */
+  readonly aiGenerated: boolean | undefined
   /** A direct photo post only: TikTok picks a track. */
   readonly autoAddMusic: boolean
 }
@@ -41,7 +42,7 @@ export const tiktokDraft = (s?: TikTokSettings): TikTokDraft => ({
   disclose: s?.yourBrand === true || s?.brandedContent === true,
   yourBrand: s?.yourBrand === true,
   brandedContent: s?.brandedContent === true,
-  aiGenerated: s?.aiGenerated === true,
+  aiGenerated: s?.aiGenerated,
   autoAddMusic: s?.autoAddMusic === true,
 })
 
@@ -57,7 +58,7 @@ export const tiktokSettings = (d: TikTokDraft | undefined, photo: boolean): TikT
   return d?.privacy
     ? {
         privacy: d.privacy, allowComment: d.allowComment, allowDuet: !photo && d.allowDuet, allowStitch: !photo && d.allowStitch,
-        yourBrand: d.disclose && d.yourBrand, brandedContent: d.disclose && d.brandedContent, aiGenerated: d.aiGenerated, ...(photo && d.autoAddMusic && { autoAddMusic: true }), ...title,
+        yourBrand: d.disclose && d.yourBrand, brandedContent: d.disclose && d.brandedContent, ...(d.aiGenerated !== undefined && { aiGenerated: d.aiGenerated }), ...(photo && d.autoAddMusic && { autoAddMusic: true }), ...title,
       }
     : undefined
 }
@@ -131,7 +132,7 @@ const ModeChoice = (props: { mode: TikTokMode; canInbox: boolean; onChange: (mod
   </fieldset>
 )
 
-export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; videoMs: number | null; photo: boolean; onChange: (patch: Partial<TikTokDraft>) => void }) => {
+export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; videoMs: number | null; photo: boolean; generated: boolean; onChange: (patch: Partial<TikTokDraft>) => void }) => {
   const creator = creatorOf(() => props.channel.id)
 
   const d = () => props.draft
@@ -217,7 +218,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                     </div>
                   </Show>
                 </div>
-                <Toggle label="AI-generated content" checked={d().aiGenerated} onChange={(v) => props.onChange({ aiGenerated: v })} />
+                <Toggle label="AI-generated content" checked={d().aiGenerated ?? props.generated} onChange={(v) => props.onChange({ aiGenerated: v })} />
                 <Show when={props.photo}>
                   <div class="space-y-0.5">
                     <Toggle label="Add music" checked={d().autoAddMusic} onChange={(v) => props.onChange({ autoAddMusic: v })} />

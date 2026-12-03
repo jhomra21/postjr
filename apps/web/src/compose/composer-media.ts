@@ -1,4 +1,4 @@
-import { MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type Media, type Note } from "@postjr/domain/api"
+import { type GenerateImageInput, LIMITS, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type Media, type Note } from "@postjr/domain/api"
 import { flush } from "solid-js"
 import { ulid } from "ulid"
 import { api, messageOf } from "../api.ts"
@@ -118,6 +118,50 @@ export const createComposerMedia = (deps: {
     // The next file of the same pick is checked against a list that already holds this one.
     flush()
     void run(id)
+  }
+
+  /**
+   * Puts a tile in the post at once and asks the server for the image: the tile holds the place the picture takes, so nothing
+   * moves when it lands. A refusal or failure takes the tile away and says why above, since there is nothing to retry from.
+   */
+  const generate = (request: Pick<typeof GenerateImageInput.Type, "prompt" | "model">, part: number) => {
+    const refused = refusal(false, part)
+
+    if (refused) return void setError(refused)
+    setError(null)
+    const id = `pending-${ulid()}`
+    setDraft((d) => void listOf(d, part).push({ assetId: id, alt: "", url: "", kind: "image", mime: "image/jpeg", bytes: 0, width: 0, height: 0, durationMs: null, work: { state: "generating", progress: 0, fresh: true } }))
+    flush()
+
+    void api.generate({ ...request, channelIds: [...draft.selected] }).then(
+      (media) => {
+        if (signal.aborted) return
+        let swapped = false
+
+        setDraft((d) => {
+          for (const list of lists(d)) {
+            const at = list.findIndex((m) => m.assetId === id)
+
+            if (at < 0) continue
+            list[at] = toDraft(media, request.prompt.slice(0, LIMITS.altChars))
+            swapped = true
+          }
+        })
+
+        if (swapped) setFiles((f) => void (f[media.id] = media))
+      },
+      (cause) => {
+        if (signal.aborted) return
+        setDraft((d) => {
+          for (const list of lists(d)) {
+            const at = list.findIndex((m) => m.assetId === id)
+
+            if (at >= 0) list.splice(at, 1)
+          }
+        })
+        setError(messageOf(cause))
+      },
+    )
   }
 
   const revoke = (assetId: string) => {
@@ -523,5 +567,5 @@ export const createComposerMedia = (deps: {
     if (note) d.attachedNotes.splice(Math.max(0, Math.min(d.attachedNotes.length, index + by)), 0, note)
   })
 
-  return { editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, edit, retry, discard, settle, addFiles, addToPost, retryDescribe, move, moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas }
+  return { editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, generate, edit, retry, discard, settle, addFiles, addToPost, retryDescribe, move, moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas }
 }

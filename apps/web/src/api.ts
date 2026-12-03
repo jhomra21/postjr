@@ -1,5 +1,5 @@
 import { type Client, makeClient, toProblem } from "@postjr/client"
-import { type ApiKey, type BillingStatus, type Channel, type ConnectedAgent, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type SupportRequestInput, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput, type WebhookEndpoint } from "@postjr/domain/api"
+import { type ApiKey, type BillingStatus, type Channel, type ConnectedAgent, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type GenerateImageInput, type Group, type ImageModels, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type SupportRequestInput, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput, type WebhookEndpoint } from "@postjr/domain/api"
 import type { PlanChoice } from "@postjr/domain/billing"
 import { query } from "@solidjs/router"
 import { Array as Arr, Effect, Schema } from "effect"
@@ -106,6 +106,10 @@ export const getPublicReview = query((token: string): Promise<typeof PublicRevie
 
 /** A post's detail is the same row a posts list holds, and fetchPosts seeds it from there. */
 export const getPost = kept((id: string): Promise<Post> => run((c) => fullPost(c.posts.get({ params: { id }, query: {} }))), "post")
+
+/** The image models this workspace can run and the day's count; kept until a generation from this client refreshes it. */
+export const getImageModels = kept((): Promise<typeof ImageModels.Type> => run((c) => c.media.models()), "image-models")
+
 export const getMedia = query((id: string): Promise<Media> => run((c) => c.media.get({ params: { id } })), "media")
 
 /** Rows per request of the lists that load more on demand (the API's cap for posts), and per request of the lists read to their end (the cap for publications). */
@@ -348,6 +352,7 @@ export const api = {
     run((c) => c.reviewPublic.decide({ params: { token }, payload: input })).finally(() => refresh(["public-review"])),
   upload: (file: Blob, video?: VideoFacts) =>
     run((c) => c.media.upload(file, { contentType: file.type || "application/octet-stream", ...video })),
+  generate: (input: typeof GenerateImageInput.Type) => mutate(["image-models"], () => run((c) => c.media.generate({ payload: input }))),
   describe: (id: string, frame: Blob | undefined, language: string) => run((c) => c.media.describe(id, { frame, language })),
   /** Where to send the browser to pay (Stripe Checkout) or to manage the plan (the customer portal). */
   startCheckout: (choice: PlanChoice) => run((c) => c.billing.checkout({ payload: choice })),

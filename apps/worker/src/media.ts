@@ -32,10 +32,14 @@ export interface AssetRow {
   readonly height: number
   readonly duration_ms: number | null
   readonly description: string | null
+  /** Set on an image PostJr generated (generate-image.ts); rows read with `SELECT *` carry them, the ones a store builds do not. */
+  readonly generated_model?: string | null
+  readonly generated_prompt?: string | null
 }
 
 export const mediaView = (a: AssetRow) => ({
   id: a.id, kind: a.kind, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms, url: `/v1/media/${a.id}/file`,
+  ...(a.generated_model && { generated: { model: a.generated_model, prompt: a.generated_prompt ?? "" } }),
 })
 
 export const factsOf = (a: AssetRow): MediaFacts => ({ kind: a.kind, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms })

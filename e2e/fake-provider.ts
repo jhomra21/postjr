@@ -65,6 +65,7 @@ import { feedsFake } from "./fake/feeds.ts"
 import { webhooksFake } from "./fake/webhooks.ts"
 import { stripeFake } from "./fake/stripe.ts"
 import { avatar, type Persona, SentPersona } from "./fake/persona.ts"
+import { imageModelFake } from "./fake/image-model.ts"
 import { mediaUrl } from "./fake/media-url.ts"
 import type { Counts, ReceiptEntry } from "./fake/meta.ts"
 import { linkedinFake } from "./fake/linkedin.ts"
@@ -259,6 +260,7 @@ const followersOf = (handle: string) => followers.get(handle) ?? 0
 /** Posts a test made vanish (POST /__vanish): the network still has them in its timeline but no longer returns them by id. */
 const vanished = new Set<string>()
 
+const imageModel = imageModelFake({ receipt })
 const threads = threadsFake({ behaviorOf, receipt, hang, port, countsOf })
 const instagram = instagramFake({ behaviorOf, receipt, hang, port, countsOf })
 const tiktok = tiktokFake({ behaviorOf, receipt, hang, port, countsOf, followersOf, vanished: (id) => vanished.has(id), holdRead })
@@ -490,6 +492,14 @@ const server = Bun.serve({
       const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(await req.json())
 
       return Response.json({ released: releaseRead(id) })
+    }
+
+    if (route === "POST /generate-image") return imageModel.call(req, url)
+
+    if (route === "POST /__image/release") {
+      imageModel.release()
+
+      return Response.json({ released: true })
     }
 
     if (route === "POST /describe") {

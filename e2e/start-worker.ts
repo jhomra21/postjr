@@ -125,6 +125,8 @@ const child = spawn("bun", [
     PINTEREST_CLIENT_SECRET: "fake-pinterest-secret",
     SLACK_CLIENT_ID: "fake-slack-client",
     SLACK_CLIENT_SECRET: "fake-slack-secret",
+    // The fake network answers image generation for every model; ai-images.spec.ts starts an instance with "" to see the install without the key.
+    GEMINI_API_KEY: process.env.E2E_GEMINI_API_KEY ?? "fake-gemini-key",
     // Mail goes to the fake network's SMTP server beside its HTTP port.
     MAIL_FROM: "PostJr <auth@postjr.test>",
     SMTP_HOST: "127.0.0.1",

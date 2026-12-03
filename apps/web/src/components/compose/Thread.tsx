@@ -12,6 +12,7 @@ import { Input, inputClass } from "../../ui/input.tsx"
 import { Switch } from "../../ui/switch.tsx"
 import { Icon } from "../Icons.tsx"
 import { Counter } from "./Counter.tsx"
+import { GenerateImage } from "./GenerateImage.tsx"
 import { MediaRow } from "./MediaRow.tsx"
 import { bodyClass, PostCard } from "./PostCard.tsx"
 import { SlashMenu } from "./SlashMenu.tsx"
@@ -148,7 +149,7 @@ export const Thread = (props: {
   const {
     draft, setDraft, selectedChannels, copyId, slashMenu, shortcut, setOverride, addPart, editPart, timePart, timeRest, removePart,
     listOf, noteOpen, setNoteOpen, altOpen, setAltOpen, altIndex, editNote, removeNote, moveNote, setAlt, edit, retry, retryDescribe, move, removeMedia,
-    onDragAt, onDrop, onNoteDragAt, onNoteDrop, addFiles, openFilePicker, dropping,
+    onDragAt, onDrop, onNoteDragAt, onNoteDrop, addFiles, openFilePicker, generate, dropping,
   } = props.composer
 
   const slashPresence = createPresence(() => !!slashMenu.state())
@@ -263,6 +264,7 @@ export const Thread = (props: {
         attachLabel="Attach media"
         onAttach={() => openFilePicker(0)}
         onFiles={(files) => void addFiles(files, { part: 0 })}
+        actions={<GenerateImage label="Generate image" onGenerate={(request) => generate(request, 0)} />}
         counter={<Counter channels={selectedChannels()} draft={draft} part={0} />}
       >
         {text()}
@@ -283,6 +285,7 @@ export const Thread = (props: {
                 attachLabel={`Attach media to reply ${i() + 1}`}
                 onAttach={() => openFilePicker(i() + 1)}
                 onFiles={(files) => void addFiles(files, { part: i() + 1 })}
+                actions={<GenerateImage label={`Generate image for reply ${i() + 1}`} onGenerate={(request) => generate(request, i() + 1)} />}
                 counter={<Counter channels={repliers()} draft={draft} part={i() + 1} />}
                 header={
                   <div class="flex items-center justify-between pt-1.5 pr-1.5 pl-4">

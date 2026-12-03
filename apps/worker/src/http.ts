@@ -34,6 +34,7 @@ import { randomToken, sha256Hex } from "./crypto.ts"
 import { all, first, run } from "./db.ts"
 import { PUBLISHED, transition } from "./publisher/transitions.ts"
 import { describeAsset, readFrame } from "./describe.ts"
+import { generateImage, imageModels } from "./generate-image.ts"
 import { env } from "./env.ts"
 import { announce, announceBilling, armBefore } from "./events.ts"
 import { checkFeedNow, createFeed, listFeeds, previewFeed, removeFeed, updateFeed } from "./feeds.ts"
@@ -392,6 +393,8 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
         Effect.map(mediaFromUrls(workspaceId, payload.urls), (results) => ({ results: results.map((r) => (r.asset ? { index: r.index, media: mediaView(r.asset) } : { index: r.index, error: r.error })) })),
       ),
     )
+    .handle("generate", ({ payload }) => inWorkspace((workspaceId) => Effect.map(generateImage(workspaceId, payload), mediaView)))
+    .handle("models", () => inWorkspace(imageModels))
     .handle("createUpload", () => inWorkspace(createUploadLink))
     .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))
     .handleRaw("describe", ({ params }) =>

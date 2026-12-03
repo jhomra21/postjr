@@ -66,6 +66,7 @@ export const AccountSettings = (props: {
           draft={props.draft.tiktok[props.channel.id] ?? tiktokDraft()}
           videoMs={mediaOf(props.draft, props.channel.id).find((m) => m.kind === "video")?.durationMs ?? null}
           photo={isPhotoPost(props.draft, props.channel.id)}
+          generated={mediaOf(props.draft, props.channel.id).some((m) => m.generated)}
           onChange={props.onTikTok}
         />
       </Show>

@@ -1,5 +1,6 @@
 import { Context, Schema } from "effect"
 import { ABUSE } from "./abuse.ts"
+import { IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_PROMPT_MAX, IMAGES_PER_DAY } from "./images.ts"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
 import { metricsReported, Networks, readableOn, TikTokModes, TikTokPrivacyLevels, VIDEO_TARGET, YouTubePrivacyLevels } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
@@ -181,6 +182,8 @@ export const Media = Schema.Struct({
   /** Video only. */
   durationMs: Nullable(Millis),
   url: Schema.String,
+  /** Present only on an image PostJr generated: the model's id and the prompt it was given. */
+  generated: Schema.optional(Schema.Struct({ model: Schema.String, prompt: Schema.String })),
 })
 
 export const TikTokPrivacy = Schema.Literals(TikTokPrivacyLevels)
@@ -1296,6 +1299,23 @@ export const MediaFromUrlsResult = Schema.Struct({
   results: Schema.Array(Schema.Struct({ index: Schema.Finite, media: Schema.optional(Media), error: Schema.optional(BatchError) })),
 })
 
+export const GenerateImageInput = Schema.Struct({
+  /** Up to IMAGE_PROMPT_MAX characters; the handler refuses a longer one in words, which the schema's own 400 cannot. */
+  prompt: Schema.String,
+  model: Schema.Literals(IMAGE_MODEL_IDS),
+  /** The post whose accounts choose the shape: 9:16 when one is TikTok, else 4:5. */
+  postId: Schema.optional(Schema.String),
+  /** Accounts that choose the shape when there is no post yet; added to the post's. */
+  channelIds: Schema.optional(Schema.Array(Schema.String)),
+})
+
+/** The models this install can run for the workspace now, and the day's count against its limit (a model counts its weight). */
+export const ImageModels = Schema.Struct({
+  models: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
+  used: Schema.Finite,
+  limit: Schema.Finite,
+})
+
 /** A sealed address the file of one upload is sent to without credentials, and when it stops working. */
 export const MediaUploadLink = Schema.Struct({ uploadUrl: Schema.String, expiresAt: Millis })
 
@@ -1307,6 +1327,14 @@ export class MediaGroup extends HttpApiGroup.make("media")
   .add(
     HttpApiEndpoint.post("fromUrls", "/media/from-urls", { payload: MediaFromUrlsInput, success: MediaFromUrlsResult, error: Invalid })
       .annotateMerge(doc("Upload media from several URLs", `Like \`POST /media/from-url\` for 1 to ${MAX_MEDIA_URLS} links, three fetched at a time. \`results\` has one item per link, in the order sent: \`media\` when it was stored, else \`error\` (code, message) saying why; one failing link does not stop the others. More than ${MAX_MEDIA_URLS} links, or none, is 422.`)),
+  )
+  .add(
+    HttpApiEndpoint.post("generate", "/media/generate", { payload: GenerateImageInput, success: Media, error: [Invalid, TooManyRequests, BadGateway, NotFound] })
+      .annotateMerge(doc("Generate an image", `Makes one image from \`prompt\` (up to ${IMAGE_PROMPT_MAX} characters) with \`model\` (an id from \`GET /media/models\`) and stores it like an upload: a JPEG, 9:16 when the post's accounts include TikTok, else 4:5. The shape comes from \`postId\` and \`channelIds\` together; with neither it is 4:5. The answer is the stored media, with \`generated\` holding the model and the prompt. A workspace may make ${IMAGES_PER_DAY.free} images in 24 hours without a plan and ${IMAGES_PER_DAY.paid} with one; a Gemini image counts ${IMAGE_MODELS.find((m) => m.id === "gemini")!.weight}. At the limit the answer is 429 with \`retryAfter\` in seconds. A call that fails is not counted. The \`gemini\` model is for paid workspaces on an install that has a Gemini key.`)),
+  )
+  .add(
+    HttpApiEndpoint.get("models", "/media/models", { success: ImageModels })
+      .annotateMerge(doc("List image models", "The models this install can run for this workspace, and `used` of `limit` images made in the last 24 hours (a Gemini image counts 5).")),
   )
   .add(
     HttpApiEndpoint.post("createUpload", "/media/upload-link", { success: MediaUploadLink, error: Invalid })

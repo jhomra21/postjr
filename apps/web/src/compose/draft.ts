@@ -14,7 +14,7 @@ import { type Timing, wireTiming } from "./timing.ts"
  * came from. A `fresh` item has no stored asset yet, so it stays out of saves, previews and checks until it has one.
  */
 export interface MediaWork {
-  readonly state: "processing" | "uploading" | "failed"
+  readonly state: "processing" | "uploading" | "generating" | "failed"
   /** Share of processing done, 0 to 1; upload has no measure. */
   readonly progress: number
   readonly fresh: boolean
@@ -31,7 +31,7 @@ export interface MediaEdit {
   readonly applied: Edits
 }
 
-export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean; describeFailed?: boolean; work?: MediaWork; edit?: MediaEdit }
+export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; generated?: Media["generated"]; describing?: boolean; describeFailed?: boolean; work?: MediaWork; edit?: MediaEdit }
 
 /** The attachments that are stored assets: a file still on its way up is not part of the post. */
 export const settled = (media: ReadonlyArray<DraftMedia>) => media.filter((m) => !m.work?.fresh)
@@ -91,6 +91,7 @@ export const toDraft = (media: Media, alt: string): DraftMedia => ({
   width: media.width,
   height: media.height,
   durationMs: media.durationMs,
+  ...(media.generated && { generated: media.generated }),
 })
 
 /** The asset behind an attachment, as the stage and the canvas draw it. */
