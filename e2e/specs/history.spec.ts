@@ -77,7 +77,7 @@ test("tabs count what they list, the search narrows the counts by text and accou
   await expect(page.getByText("Nothing matches.")).toBeVisible()
   await tab("All").click()
   await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByRole("list", { name: "Facts" })).toContainText(/2 deliveries from \d+ posts?/)
+  await expect(page.getByRole("list", { name: "Facts" })).toContainText(/2 copies from \d+ posts?/)
 
   // The other account, typed in capitals; then text that nothing holds.
   await search(page).fill(b.toUpperCase())

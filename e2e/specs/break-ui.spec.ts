@@ -544,7 +544,7 @@ const run = async (browser: Browser, baseURL: string, state: StateName) => {
       await shot("history")
 
       // With nothing delivered there is nothing to count by account: no empty card.
-      if (state === "empty" && (await page.getByTestId("history-accounts").count()) > 0) broken.push(`${vp.label}: "Deliveries by account" is drawn with no deliveries`)
+      if (state === "empty" && (await page.getByTestId("history-accounts").count()) > 0) broken.push(`${vp.label}: "Copies by account" is drawn with no copies`)
       await page.getByRole("searchbox").or(page.getByPlaceholder(/search/i)).first().fill("https://example.com")
       await shot("history-search", false)
     })

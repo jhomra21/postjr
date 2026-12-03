@@ -178,7 +178,15 @@ export const toPublication = (r: PublicationRow): Publication => {
   }
 }
 
-/** One page of a workspace's publications, newest due time first. */
+/**
+ * A copy that rescheduling or editing cancelled before it was ever tried, because a newer copy of the same post and account
+ * took its place: it never reached a network and the person did not cancel it. A copy the person cancelled with nothing
+ * after it, and a failed copy that Retry cancelled (it was attempted and keeps its reason), are not superseded.
+ */
+const SUPERSEDED = `(p.state = 'cancelled' AND p.attempt_count = 0 AND p.error_message IS NULL AND p.deletion IS NULL
+  AND EXISTS (SELECT 1 FROM publication n WHERE n.post_id = p.post_id AND n.channel_id = p.channel_id AND (n.created_at, n.id) > (p.created_at, p.id)))`
+
+/** One page of a workspace's publications, newest due time first, without the copies a newer one replaced (SUPERSEDED). */
 export const listPublications = (
   workspaceId: string,
   q: { readonly state?: string | undefined; readonly channelId?: string | undefined; readonly from?: number | undefined; readonly to?: number | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined; readonly cursor?: string | undefined },
@@ -195,6 +203,7 @@ export const listPublications = (
          AND (?3 IS NULL OR p.channel_id = ?3)
          AND (?4 IS NULL OR p.due_at >= ?4)
          AND (?5 IS NULL OR p.due_at < ?5)
+         AND NOT ${SUPERSEDED}
          ${after ? "AND (p.due_at, p.id) < (?8, ?9)" : ""}
        ORDER BY p.due_at DESC, p.id DESC LIMIT ?6 OFFSET ?7`,
       workspaceId, q.state ? JSON.stringify(q.state.split(",")) : null, q.channelId ?? null, q.from ?? null, q.to ?? null,

@@ -207,7 +207,9 @@ test("edit and reschedule retries keep one current revision and cancel removed t
 
   for (const pub of original.publications) expect((await (await request.get(`/v1/publications/${pub.id}`)).json()).state).toBe("cancelled")
   const all = await json(await request.get("/v1/publications?limit=500"), Schema.Array(Publication))
-  expect(all.filter((p) => p.postId === original.id)).toHaveLength(3)
+  // The list leaves out the copy the edit replaced; the removed account's cancelled copy has no newer one and stays.
+  expect(all.filter((p) => p.postId === original.id).map((p) => [p.channelId, p.state])).toEqual(expect.arrayContaining([[channels[1]!.id, "cancelled"], [channels[0]!.id, "scheduled"]]))
+  expect(all.filter((p) => p.postId === original.id)).toHaveLength(2)
   expect((await request.patch(`/v1/posts/${original.id}`, { data: { ...data, body: "Stale edit" } })).status()).toBe(409)
   expect((await request.patch(`/v1/posts/${original.id}`, { data: { ...data, expectedRevision: undefined } })).status()).toBe(422)
   await tick(request, c.publications[0]!.dueAt)

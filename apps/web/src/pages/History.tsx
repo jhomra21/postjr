@@ -18,7 +18,7 @@ import { buttonVariants } from "../ui/button.tsx"
 import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
 
 const TABS = [
-  ["all", "All deliveries"],
+  ["all", "All"],
   ["published", "Published"],
   ["failed", "Failed"],
   ["cancelled", "Cancelled"],
@@ -65,7 +65,7 @@ const HistoryPage = () => {
 
   const accountOf = useAccountOf()
 
-  // Deliveries per account among the entries loaded, most first; the rail's rows search for the account.
+  // Copies per account among the entries loaded, most first; the rail's rows search for the account.
   const perAccount = createMemo(() => {
     const accounts = new Map<string, { channel: AccountChannel; n: number; failed: number }>()
 
@@ -93,8 +93,8 @@ const HistoryPage = () => {
 
   return (
     <>
-      {/* The tabs and the account rail count deliveries (one post to one account), so the header says what they are made of. */}
-      <PageHeader narrow="list" title="History" finding={<Facts facts={[{ value: items().length, label: `${items().length === 1 ? "delivery" : "deliveries"} from ${posts()} ${posts() === 1 ? "post" : "posts"}` }]} />} />
+      {/* The tabs and the account rail count copies (one post to one account), so the header says what they are made of. */}
+      <PageHeader narrow="list" title="History" finding={<Facts facts={[{ value: items().length, label: `${items().length === 1 ? "copy" : "copies"} from ${posts()} ${posts() === 1 ? "post" : "posts"}` }]} />} />
       {/* The tabs and the search run over both columns; from lg up the account rail then starts level with the list. */}
       <PageBody
         template="list"
@@ -123,12 +123,12 @@ const HistoryPage = () => {
             </Show>
           </div>
           <div class={["flex min-w-0 items-center justify-between gap-3 max-md:hidden", hasAside() && "lg:col-start-1 lg:row-start-1"]}>
-            <TabsList aria-label="State, counted in deliveries" class="max-w-full">
+            <TabsList aria-label="State, counted in copies" class="max-w-full">
               <For each={TABS}>
                 {([id, label]) => (
                   <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>
                     {label}
-                    <span class={["tabular-nums", id === "failed" && count(id) > 0 ? "text-rust-ink" : "text-muted-foreground"]} data-testid={`count-${id}`} title={`${count(id)} ${count(id) === 1 ? "delivery" : "deliveries"}`}>{count(id)}</span>
+                    <span class={["tabular-nums", id === "failed" && count(id) > 0 ? "text-rust-ink" : "text-muted-foreground"]} data-testid={`count-${id}`} title={`${count(id)} ${count(id) === 1 ? "copy" : "copies"}`}>{count(id)}</span>
                   </TabsTrigger>
                 )}
               </For>
@@ -158,7 +158,7 @@ const HistoryPage = () => {
         aside={
       <Show when={perAccount().length > 0}>
       <aside class="card max-lg:hidden" aria-labelledby="history-accounts-heading" data-testid="history-accounts">
-        <h2 class="mb-1.5 t-head" id="history-accounts-heading">Deliveries by account</h2>
+        <h2 class="mb-1.5 t-head" id="history-accounts-heading">Copies by account</h2>
         <ul>
           <For each={perAccount()} keyed={(a) => a.channel.handle}>
             {(a) => {
@@ -175,7 +175,7 @@ const HistoryPage = () => {
                   >
                     {/* The handle keeps its whole width; a failure count that no longer fits moves under it rather than breaking it. */}
                     <Account channel={a().channel} size="sm" label class="flex-1" />
-                    <span class="text-muted-foreground tabular-nums" title={`${a().n} ${a().n === 1 ? "delivery" : "deliveries"}`}>{a().n}</span>
+                    <span class="text-muted-foreground tabular-nums" title={`${a().n} ${a().n === 1 ? "copy" : "copies"}`}>{a().n}</span>
                   </button>
                   {/* An account's failures are one click from its Failed list. */}
                   <Show when={a().failed > 0}>
@@ -183,7 +183,7 @@ const HistoryPage = () => {
                     <button
                       class={buttonVariants({ variant: "link", size: "sm", class: "mb-1 min-h-7 w-full justify-start pr-2 pl-[2.625rem] text-left font-medium whitespace-nowrap text-rust-ink underline-offset-2" })}
                       type="button"
-                      title={`Show ${a().channel.handle}'s failed deliveries`}
+                      title={`Show ${a().channel.handle}'s failed copies`}
                       onClick={() => (setSearch(a().channel.handle), setTab("failed"))}
                     >
                       {a().failed} failed
