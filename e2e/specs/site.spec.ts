@@ -22,7 +22,7 @@
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
  * - a font, site.css, site.js or a tool script loses its year-long cache, or a missing file under /fonts or /tools answers a 404 a browser keeps for a year
  */
-import { mkdir } from "node:fs/promises"
+import { mkdir, readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
@@ -106,13 +106,14 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       expect(retiredReddit.status()).toBe(301)
       expect(retiredReddit.headers().location).toBe("/")
       await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "YouTube Shorts", "Discord", "Telegram", "Slack"])
-      await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["TikTok", "Threads", "Instagram", "Pinterest", "Coming soon"])
+      await expect(page.getByRole("list", { name: "Awaiting each network's approval" }).getByRole("listitem")).toHaveText(["TikTok", "Threads", "Instagram", "Pinterest", "Awaiting approval"])
 
       // The FAQ is closed, so read the answer's text, not what is visible.
       const answer = (await page.locator("details", { hasText: "Which networks does PostJr publish to?" }).locator("p").textContent()) ?? ""
-      const [published = "", comingSoon = ""] = answer.split(". ")
+      const [published = "", awaiting = ""] = answer.split(". ")
       expect(published, "FAQ names Discord and Slack as published to").toMatch(/Discord.*Slack/)
-      expect(comingSoon, "FAQ does not call Discord coming soon").not.toContain("Discord")
+      expect(awaiting, "FAQ does not list Discord as awaiting approval").not.toContain("Discord")
+      expect(answer, "FAQ says the networks are awaiting approval").toContain("TikTok, Threads, Instagram and Pinterest are built. Connecting an account opens once each network approves PostJr's app")
       await expect(page.locator("body")).not.toContainText("web app")
       await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy")
       await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms")
@@ -320,6 +321,20 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
   } finally {
     await close(server)
   }
+})
+
+test("no built page calls TikTok, Pinterest, Threads or Instagram coming soon, or says PostJr cannot publish to them", async () => {
+  const files = (await readdir(DIST, { recursive: true })).filter((name) => /\.(html|txt|md|xml|json)$/.test(name))
+  expect(files.length, "built pages found").toBeGreaterThan(20)
+
+  for (const name of files) {
+    const body = await readFile(join(DIST, name), "utf8")
+    expect(body, name).not.toMatch(/coming soon/i)
+    expect(body, name).not.toMatch(/cannot publish to (TikTok|Pinterest|Threads|Instagram)/i)
+  }
+
+  const tiktok = await readFile(join(DIST, "schedule-tiktok-posts", "index.html"), "utf8").catch(() => readFile(join(DIST, "schedule-tiktok-posts.html"), "utf8"))
+  expect(tiktok).toContain("Connecting a TikTok account opens once TikTok approves PostJr's app.")
 })
 
 test("build files are kept for a year, and a missing one is a 404 nobody keeps", async ({ request }) => {

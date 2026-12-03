@@ -71,3 +71,13 @@ TikTok cannot rename an organization ("You cannot change the organization name a
 11. Optional: open Settings and show where the customer manages the plan and deletes the account.
 
 Keep the address bar visible throughout, so the reviewer sees postjr.com and app.postjr.com.
+
+## Rejected 2026-12-03 (app 7709908077000050696)
+
+Email "Your app status update" (Dec 3, 00:03) gave no reasons; the portal's "See why" names the field **Website URL** with three notes:
+
+1. The demo video does not clearly show the complete website interface or the full website URL; record full screen (or properly oriented) so both show during the flow. `demo-postjr-v2.mp4` is 1800x1204 with no browser address bar and caption bars over the bottom.
+2. Demo videos must not be recorded with AI agents, automated tools or screen simulation; the developer must click through the whole flow by hand. v2 was recorded by automation (captioned steps, synthetic cursor).
+3. The Website URL is invalid, blank, errors or is not fully developed. On 2026-12-03 `https://postjr.com/`, `/privacy` and `/terms` answered 200 to every user agent tried, http and www redirect to it, and the page renders. What a reviewer can read as unfinished: the home page lists TikTok under "Coming soon", and /schedule-tiktok-posts says PostJr cannot publish to TikTok until TikTok approves the app.
+
+Next submission: the owner records the shot list above by hand, in a normal browser window with the address bar visible from postjr.com onward, no captions or overlays. Status in the portal: Not approved; "Return to Draft" reopens the form.

@@ -1,5 +1,5 @@
 import { esc } from "./layout.ts"
-import { liveNetworkNames, NO_FACEBOOK, soonNetworkNames } from "./network-pages.ts"
+import { approvalNetworkNames, approvalSentence, liveNetworkNames, NO_FACEBOOK } from "./network-pages.ts"
 import { APP, CHECKED, CHECKED_LONG, MCP_CHECKED_LONG, SUPPORT, type Faq, type Page } from "./page.ts"
 import { PLANS, TRIAL_DAYS } from "@postjr/domain/billing"
 import { PLAN_PRICES, PLANS_SENTENCE, PRICE, PRICE_TEXT } from "./plans.ts"
@@ -23,14 +23,14 @@ export const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start fo
 
 const POSTJR_FACTS: ReadonlyArray<string> = [
   `PostJr has three plans: ${PLANS_SENTENCE} Every plan has a ${TRIAL_DAYS}-day free trial. A card is required, and it is charged on day ${TRIAL_DAYS}.`,
-  `PostJr publishes to ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr. ${NO_FACEBOOK}`,
+  `PostJr publishes to ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${approvalSentence()} ${NO_FACEBOOK}`,
   "PostJr reads post numbers and follower counts on X, Bluesky and Mastodon, and nothing from LinkedIn yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
 ]
 
 const NUMBERS_CELL = "Post numbers and follower counts on X, Bluesky and Mastodon only. Nothing from LinkedIn yet"
 
 /** PostJr's "Networks" cell in every comparison table. */
-const NETWORKS_CELL = `${liveNetworkNames({ linkedin: "LinkedIn profiles" })}. ${soonNetworkNames()} coming soon. No Facebook`
+const NETWORKS_CELL = `${liveNetworkNames({ linkedin: "LinkedIn profiles" })}. ${approvalNetworkNames()} built, awaiting each network's approval. No Facebook`
 
 export const link = (path: string, label: string) => `<a href="${path}">${esc(label)}</a>`
 

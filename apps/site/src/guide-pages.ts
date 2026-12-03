@@ -2,7 +2,7 @@ import { PART_COUNTS, POSTS_PER_DAY, rulesFor, THREADS } from "@postjr/domain/ne
 import { LIMITS } from "@postjr/domain/api"
 import { esc } from "./layout.ts"
 import { requireTools } from "./mcp-tools.ts"
-import { isComingSoon } from "./network-pages.ts"
+import { awaitsApproval } from "./network-pages.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { APP, type Page } from "./page.ts"
 import { PRICE_TEXT } from "./plans.ts"
@@ -44,7 +44,7 @@ const LIST_CHANNELS = `curl -sS https://app.postjr.com/v1/channels \\
 export const releasesGuide = (): Page => {
   requireTools("check_post", "create_post", "list_channels")
 
-  const liveNames = NETWORK_PAGES.filter((n) => !isComingSoon(n.id))
+  const liveNames = NETWORK_PAGES.filter((n) => !awaitsApproval(n.id))
     .map((n) => `<a href="${n.path}">${esc(n.name)}</a>`)
     .join(", ")
 
@@ -92,7 +92,7 @@ export const releasesGuide = (): Page => {
 }
 
 const LIKE_NETWORKS = () =>
-  NETWORK_PAGES.filter((n) => !isComingSoon(n.id) && PART_COUNTS[n.id]?.includes("likes"))
+  NETWORK_PAGES.filter((n) => !awaitsApproval(n.id) && PART_COUNTS[n.id]?.includes("likes"))
     .map((n) => `<a href="${n.path}">${esc(n.name)}</a>`)
     .join(", ")
 
@@ -140,7 +140,7 @@ export const autoReplyGuide = (): Page => ({
 const X_RULES = rulesFor("x")
 
 const threadNames = NETWORK_PAGES.flatMap((network) =>
-  THREADS.has(network.id) && !isComingSoon(network.id) ? [`<a href="${network.path}">${esc(network.name)}</a>`] : [],
+  THREADS.has(network.id) && !awaitsApproval(network.id) ? [`<a href="${network.path}">${esc(network.name)}</a>`] : [],
 )
   .join(", ")
 

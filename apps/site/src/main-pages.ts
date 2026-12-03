@@ -1,7 +1,7 @@
 import { PLANS, TRIAL_DAYS, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
 import { CHATGPT_PLUGIN, NOT_YET, PRODUCT_DESCRIPTION } from "./facts.ts"
 import { logo } from "./layout.ts"
-import { isComingSoon, liveNetworkCount, liveNetworkNames, NO_FACEBOOK, soonNetworkNames } from "./network-pages.ts"
+import { approvalSentence, awaitsApproval, liveNetworkCount, liveNetworkNames, NO_FACEBOOK } from "./network-pages.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { APP, CHECKED, ORIGIN, type Faq, type Page } from "./page.ts"
 import { playbookLinks } from "./playbook-pages.ts"
@@ -29,15 +29,15 @@ const networkChips = () => `<ul class="chips">${NETWORK_PAGES.map((n) => `<li><a
 const HOME_FAQ: Faq = [
   ["What is PostJr?", `PostJr is ${PRODUCT_DESCRIPTION.toLowerCase()}. You write once, pick the accounts, choose a time, and it publishes at that time.`],
   ["How much does PostJr cost?", `${PLANS_SENTENCE} You start with ${TRIAL_DAYS} days free on any plan. A card is required, and it is charged on day ${TRIAL_DAYS}.`],
-  ["Which networks does PostJr publish to?", `${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${soonNetworkNames()} are coming soon, once each network approves PostJr. ${NO_FACEBOOK}`],
+  ["Which networks does PostJr publish to?", `${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${approvalSentence()} ${NO_FACEBOOK}`],
   ["Can an AI agent schedule posts for me?", "Yes. Add PostJr's MCP address to Claude, Claude Code, Codex or ChatGPT, sign in once, and ask. The agent can check a post against each network's limits, schedule it, wait for it to publish and delete it from the network. The same API is open to scripts through API keys."],
   ["Does PostJr post when my computer is off?", "Yes. Publishing runs on Cloudflare, so no tab or laptop has to be open at the time."],
 ]
 
 /** The home page body is the page the site always had; its network lists and links to the new pages are the changes. */
 const homeBody = () => {
-  const live = NETWORK_PAGES.filter((n) => !isComingSoon(n.id))
-  const soon = NETWORK_PAGES.filter((n) => isComingSoon(n.id))
+  const live = NETWORK_PAGES.filter((n) => !awaitsApproval(n.id))
+  const approval = NETWORK_PAGES.filter((n) => awaitsApproval(n.id))
 
   return `<section class="hero">
         <h1>Grow your audience on every network, without living in each app</h1>
@@ -82,9 +82,9 @@ const homeBody = () => {
 
       <section class="reach reveal" aria-label="Networks and agents">
         <div class="networks">
-          <ul class="network-list soon" aria-label="Coming soon">
-            ${soon.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("\n            ")}
-            <li class="soon-tag">Coming soon</li>
+          <ul class="network-list approval" aria-label="Awaiting each network's approval">
+            ${approval.map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("\n            ")}
+            <li class="approval-tag">Awaiting approval</li>
           </ul>
         </div>
 
@@ -183,7 +183,7 @@ export const featuresPage = (): Page => ({
       <div class="wave" aria-hidden="true"></div>
       <p class="lede">PostJr is ${PRODUCT_DESCRIPTION.toLowerCase()}. These are the parts it has, and the parts it does not have.</p>
       ${networkChips()}
-      <p>${soonNetworkNames()} are coming soon, once each network approves PostJr. ${NO_FACEBOOK} Each network above has a page with its exact limits.</p>
+      <p>${approvalSentence()} ${NO_FACEBOOK} Each network above has a page with its exact limits.</p>
 
       <section aria-labelledby="schedule">
         <h2 id="schedule">Schedule once, published at that time</h2>

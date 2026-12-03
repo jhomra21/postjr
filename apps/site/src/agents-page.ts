@@ -4,7 +4,7 @@ import { TRIAL_DAYS } from "@postjr/domain/billing"
 import { esc } from "./layout.ts"
 import { AGENT_CANNOT } from "./facts.ts"
 import { effectWords, mcpTools, requireTools } from "./mcp-tools.ts"
-import { isComingSoon, liveNetworkNames, soonNetworkNames } from "./network-pages.ts"
+import { approvalSentence, awaitsApproval, liveNetworkNames } from "./network-pages.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { CHECKED_LONG, type Faq, type Page } from "./page.ts"
 import { PRICE, PRICE_TEXT } from "./plans.ts"
@@ -41,16 +41,16 @@ const safety = () => {
 
 const links = () => `<section aria-labelledby="more-agent">
   <h2 id="more-agent">Where it posts</h2>
-  <p>PostJr's MCP server posts to ${esc(liveNetworkNames())}. Each network has a page with its limits: ${NETWORK_PAGES.filter((n) => !isComingSoon(n.id))
+  <p>PostJr's MCP server posts to ${esc(liveNetworkNames())}. Each network has a page with its limits: ${NETWORK_PAGES.filter((n) => !awaitsApproval(n.id))
     .map((n) => `<a href="${n.path}">${esc(n.name)}</a>`)
-    .join(", ")}. ${esc(soonNetworkNames())} are coming soon.</p>
+    .join(", ")}. ${esc(approvalSentence())}</p>
   <p>Network pages for agents: <a href="/mcp/mastodon">Mastodon</a>, <a href="/mcp/bluesky">Bluesky</a> and <a href="/mcp/telegram">Telegram</a>. See <a href="/features">all features</a>, <a href="/pricing">pricing</a>, the <a href="/api">API reference</a>, the <a href="/cli">command line</a>, <a href="/compare/mcp-schedulers">how MCP schedulers compare</a>, and <a href="/vs/buffer">PostJr vs Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
 </section>`
 
 const FAQ: Faq = [
   ["Can Claude schedule posts to Bluesky and Mastodon?", "Yes. Add PostJr's MCP address to Claude, sign in once, and ask. Claude can check a post against Bluesky's and your Mastodon server's limits, schedule it, and wait for it to publish."],
   ["Can an agent publish without asking me?", "Yes, once you have signed in and approved the app: a tool can publish a post at once. Tools that change data are marked destructive so a client can ask first, and you can hold a post until a reviewer approves it."],
-  ["Which networks can the MCP server post to?", `PostJr posts to ${liveNetworkNames()}. ${soonNetworkNames()} are coming soon, once each network approves PostJr.`],
+  ["Which networks can the MCP server post to?", `PostJr posts to ${liveNetworkNames()}. ${approvalSentence()}`],
   ["Does the MCP server cost extra?", `No. It is in every plan, from ${PRICE.starter} a month. You start with ${TRIAL_DAYS} days free, and a card is required.`],
   ["How do I stop an agent?", "Open Settings in PostJr. Connected agent apps are listed beside your API keys, with the dates they were approved and last used. Revoking one cuts its access at once."],
 ]

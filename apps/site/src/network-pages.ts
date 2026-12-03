@@ -12,10 +12,10 @@ interface Copy {
   readonly description: string
   readonly headline: string
   readonly lede: string
-  /** Set while the network waits on its owner's app review. */
-  readonly soon?: string
-  /** Who reviews the app while `soon` is set; Meta unless this says otherwise. */
-  readonly waitingOn?: string
+  /** Set while the network has not yet approved PostJr's app: what PostJr does with the network, then that connecting opens once it approves. */
+  readonly approval?: string
+  /** Who approves the app while `approval` is set; Meta unless this says otherwise. */
+  readonly approvedBy?: string
   readonly counted: string
   readonly does: ReadonlyArray<string>
   readonly know: ReadonlyArray<string>
@@ -165,12 +165,12 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   tiktok: {
-    title: "Schedule TikTok Videos (Coming Soon) | PostJr",
-    description: "PostJr's TikTok support is built and waiting on TikTok's approval. Here is what it will check: privacy and interaction choices, photo carousels and video.",
+    title: "Schedule TikTok Videos | PostJr",
+    description: "PostJr's TikTok support is built. Connecting opens once TikTok approves PostJr's app. It checks privacy and interaction choices, photo carousels and video.",
     headline: "Schedule TikTok videos and photos",
     lede: "TikTok support is built and waits for TikTok's approval of the app. Once it opens, you upload a video or photos, choose who can see it and pick a time, and PostJr trims the file in your browser and sends it to TikTok at that time.",
-    soon: "TikTok is coming soon. PostJr cannot publish to TikTok for the public until TikTok approves the app, and TikTok has not yet. Until then you can write and check posts against these limits, but not send them.",
-    waitingOn: "TikTok",
+    approval: "PostJr posts to TikTok directly, with the privacy, comment, duet, stitch and disclosure choices. It sends drafts to your TikTok inbox and posts photo carousels of up to 35 photos. Connecting a TikTok account opens once TikTok approves PostJr's app.",
+    approvedBy: "TikTok",
     counted: "The caption is TikTok's title field.",
     does: [
       "Asks for the choices TikTok requires on every post: who can see it, whether comments, duets and stitches are allowed, and the disclosure for promotional content.",
@@ -181,12 +181,12 @@ const COPY: Record<Id, Copy> = {
       "A post is one video or a photo carousel of up to 35 JPEG, WebP or PNG photos, not both. PostJr scales larger photos to 1080p, sends PNGs as JPEG, and TikTok takes 20 MB each.",
       "You can also send a draft to your TikTok inbox. PostJr shows it as sent to the inbox, not published: you finish the post in the TikTok app. Sending drafts needs one more permission when you connect.",
       "TikTok does not let apps delete a post. Deleting it in PostJr marks it Deleted in PostJr and gives you the link to delete it in TikTok.",
-      "TikTok shows posts made through an app it has not approved to you alone. PostJr's TikTok app is in TikTok's review.",
+      "Until TikTok approves PostJr's app, TikTok shows posts made through it only to the person who posts them.",
       "TikTok connects the account signed in on TikTok in your browser. To connect another account, choose Switch account on the TikTok screen.",
     ],
     faq: [
-      ["Will PostJr schedule TikTok photo posts?", "Yes, once TikTok approves the app. You will add up to 35 JPEG, WebP or PNG photos and PostJr will send them to TikTok as a carousel. Photo posts take a title, a description and comments; Duet and Stitch do not apply."],
-      ["Who will be able to see a video posted through PostJr?", "You choose the visibility on each post from the options your account offers. Until TikTok approves PostJr's app, TikTok shows these posts only to you."],
+      ["Will PostJr schedule TikTok photo posts?", "Yes. You add up to 35 JPEG, WebP or PNG photos and PostJr sends them to TikTok as a carousel. Photo posts take a title, a description and comments. Duet and Stitch do not apply. Connecting a TikTok account opens once TikTok approves PostJr's app."],
+      ["Who will be able to see a video posted through PostJr?", "You choose the visibility on each post from the options your account offers. Until TikTok approves PostJr's app, TikTok shows posts from it only to the person who posts them."],
       ["How long can a TikTok video be?", "Up to 10 minutes, and no more than your own account allows. PostJr reads your account's limit before it publishes."],
     ],
   },
@@ -262,12 +262,12 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   pinterest: {
-    title: "Schedule Pinterest Pins (Coming Soon) | PostJr",
-    description: "PostJr's Pinterest support is built and waiting on Pinterest's approval. Here is what it will check: an image, carousel or video, the board, link and alt text.",
+    title: "Schedule Pinterest Pins | PostJr",
+    description: "PostJr's Pinterest support is built. Connecting opens once Pinterest approves PostJr's app. It checks the image, carousel or video, the board, link and alt text.",
     headline: "Schedule Pinterest Pins",
     lede: "Pinterest support is built and waits for Pinterest's approval of the app. Once it opens, you write once, choose the board and pick a time, and PostJr creates the Pin at that time.",
-    soon: "Pinterest is coming soon. Until Pinterest approves PostJr's app for general use, Pins it creates are visible only to the app's owner. Until then you can write and check posts against these limits, but not send them to others' boards.",
-    waitingOn: "Pinterest",
+    approval: "PostJr creates Pins on the board you choose, from one image, a carousel of 2 to 5 images or one video, with a link and alt text. Connecting a Pinterest account opens once Pinterest approves PostJr's app. Until then, Pins from PostJr are visible only to the app's owner.",
+    approvedBy: "Pinterest",
     counted: "The first line is the title, cut to 100 characters; the lines after it are the description, up to 800 characters. The first link in the text becomes the Pin's link.",
     does: [
       "Asks which board each Pin goes to, and optionally which section of it. There is no default board.",
@@ -281,8 +281,8 @@ const COPY: Record<Id, Copy> = {
       "A new Pinterest app starts with Trial access, where Pins are visible only to the app's owner, until Pinterest reviews a demo and upgrades it.",
     ],
     faq: [
-      ["Can I pin to a group board?", "Yes, when your account can pin to it. PostJr will list every board your account can pin to."],
-      ["Will PostJr publish when my computer is off?", "Yes, once it opens. Publishing runs on Cloudflare, so nothing has to be open on your side."],
+      ["Can I pin to a group board?", "Yes, when your account can pin to it. PostJr lists every board your account can pin to."],
+      ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
   slack: {
@@ -310,11 +310,11 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   threads: {
-    title: "Schedule Threads Posts (Coming Soon) | PostJr",
-    description: "PostJr's Threads support is built and waiting on Meta's app review. Here is what it will check: the 500-character limit, 5 links, images and video.",
+    title: "Schedule Threads Posts | PostJr",
+    description: "PostJr's Threads support is built. Connecting opens once Meta approves PostJr's app. Here is what it checks: the 500-character limit, 5 links, images and video.",
     headline: "Schedule Threads posts",
-    lede: "Threads support is built and waits for Meta's app review. Once it opens, you write once, choose a time, and PostJr publishes to Threads at that time.",
-    soon: "Threads is coming soon. PostJr cannot connect to Threads until Meta approves the app, and Meta has not yet. Until then you can write and check posts against these limits, but not send them.",
+    lede: "Threads support is built and waits for Meta to approve the app. Once it opens, you write once, choose a time, and PostJr publishes to Threads at that time.",
+    approval: "PostJr posts to Threads with a check of the 500-character and 5-link limits, images or one video, and threads sent as a chain of replies. Connecting a Threads account opens once Meta approves PostJr's app.",
     counted: "Threads counts what you see as one character each.",
     does: [
       "Checks a post against Threads' limits as you write: 500 characters, at most 5 links.",
@@ -326,16 +326,16 @@ const COPY: Record<Id, Copy> = {
       "Sends a thread as a chain of replies, at once, after a wait you choose, or once the first post has the likes or replies you set.",
     ],
     faq: [
-      ["When will PostJr support Threads?", "When Meta approves PostJr's app. The Threads connection is built, and Meta's review is the step that remains. We cannot give a date."],
+      ["Can I connect Threads?", "Connecting a Threads account opens once Meta approves PostJr's app. The Threads connection is built, and Meta's review is the step that remains. We cannot give a date."],
       ["What is the Threads post limit?", "500 characters, with at most 5 links in a post."],
     ],
   },
   instagram: {
-    title: "Schedule Instagram Posts (Coming Soon) | PostJr",
-    description: "PostJr's Instagram support is built and waiting on Meta's app review. Here is what it will check: captions, hashtags, image shape, and Reels.",
+    title: "Schedule Instagram Posts | PostJr",
+    description: "PostJr's Instagram support is built. Connecting opens once Meta approves PostJr's app. Here is what it checks: captions, hashtags, image shape, and Reels.",
     headline: "Schedule Instagram posts",
-    lede: "Instagram support is built and waits for Meta's app review. Once it opens, you write a caption, attach an image or video and choose a time, and PostJr publishes it to your professional Instagram account at that time.",
-    soon: "Instagram is coming soon. PostJr cannot connect to Instagram until Meta approves the app, and Meta has not yet. Until then you can write and check posts against these limits, but not send them.",
+    lede: "Instagram support is built and waits for Meta to approve the app. Once it opens, you write a caption, attach an image or video and choose a time, and PostJr publishes it to your professional Instagram account at that time.",
+    approval: "PostJr posts images and Reels to professional Instagram accounts, with checks on the caption, hashtags and mentions. Connecting an Instagram account opens once Meta approves PostJr's app.",
     counted: "Meta does not say how it counts, so PostJr counts the longest way and never undercounts. A post can have at most 30 hashtags and 20 @mentions.",
     does: [
       "Checks the caption, hashtag count and mention count as you write.",
@@ -350,7 +350,7 @@ const COPY: Record<Id, Copy> = {
       "Later parts of a post go out as your first comments under it, at once, after a wait, or once it gets enough likes or comments.",
     ],
     faq: [
-      ["When will PostJr support Instagram?", "When Meta approves PostJr's app. The Instagram connection is built, and Meta's review is the step that remains. We cannot give a date."],
+      ["Can I connect Instagram?", "Connecting an Instagram account opens once Meta approves PostJr's app. The Instagram connection is built, and Meta's review is the step that remains. We cannot give a date."],
       ["Do I need a Facebook Page to schedule Instagram posts?", "No, but the Instagram account must be a Business or Creator account."],
       ["What is the Instagram caption limit?", "2,200 characters, with at most 30 hashtags and 20 @mentions."],
     ],
@@ -394,21 +394,24 @@ const fromAgent = (id: Id, label: string) => {
 /** What each network page offers in the "Other networks" list: live ones first, as in the footer. */
 const others = (id: Id) => `<ul class="chips">${NETWORK_PAGES.filter((n) => n.id !== id).map((n) => `<li><a href="${n.path}">${logo(n.id)}${n.name}</a></li>`).join("")}</ul>`
 
-/** Whether a network's page says it is coming soon; the home page lists the others as live. */
-export const isComingSoon = (id: Id) => COPY[id].soon !== undefined
+/** Whether a network is built but waits for its owner to approve PostJr's app; the home page lists the others as live. */
+export const awaitsApproval = (id: Id) => COPY[id].approval !== undefined
 
 /** "A, B and C". */
 const joinNames = (names: ReadonlyArray<string>) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
 
 /** The networks PostJr publishes to now, as a sentence list; `labels` rewrites a name (LinkedIn's "(personal profiles)"). */
 export const liveNetworkNames = (labels: Partial<Record<Id, string>> = {}) =>
-  joinNames(NETWORK_PAGES.filter((n) => !isComingSoon(n.id)).map((n) => labels[n.id] ?? n.name))
+  joinNames(NETWORK_PAGES.filter((n) => !awaitsApproval(n.id)).map((n) => labels[n.id] ?? n.name))
 
 /** The networks that are built and wait on their owner's approval. Facebook is not among them: PostJr has no Facebook adapter (see NO_FACEBOOK). */
-export const soonNetworkNames = () => joinNames(NETWORK_PAGES.filter((n) => isComingSoon(n.id)).map((n) => n.name))
+export const approvalNetworkNames = () => joinNames(NETWORK_PAGES.filter((n) => awaitsApproval(n.id)).map((n) => n.name))
+
+/** The one sentence pair every page uses for those networks: built, and connecting opens on approval. */
+export const approvalSentence = () => `${approvalNetworkNames()} are built. Connecting an account opens once each network approves PostJr's app.`
 
 /** How many networks PostJr publishes to now. */
-export const liveNetworkCount = () => NETWORK_PAGES.filter((n) => !isComingSoon(n.id)).length
+export const liveNetworkCount = () => NETWORK_PAGES.filter((n) => !awaitsApproval(n.id)).length
 
 /** The one true statement about Facebook: packages/domain/src/networks.ts says it has no adapter yet. */
 export const NO_FACEBOOK = "PostJr does not publish to Facebook."
@@ -423,20 +426,20 @@ export const networkPage = (id: Id): Page => {
   const entry = NETWORK_PAGES.find((n) => n.id === id)!
   const rules = rulesFor(id)
 
-  const soon = copy.soon !== undefined
+  const approval = copy.approval !== undefined
 
-  const questions = soon
+  const questions = approval
     ? `<section aria-labelledby="questions">
         <h2 id="questions">Questions</h2>
         ${copy.faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("")}
       </section>`
     : ""
 
-  const body = `<h1>${esc(copy.headline)}${soon ? " (coming soon)" : ""}</h1>
+  const body = `<h1>${esc(copy.headline)}</h1>
       <div class="wave" aria-hidden="true"></div>
       <p class="lede">${esc(copy.lede)}</p>
-      ${copy.soon ? `<p class="note">${esc(copy.soon)}</p>` : ""}
-      ${soon ? `<p>PostJr publishes to ${liveNetworkNames()} today. <a href="/features">See what works now</a>.</p>` : `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
+      ${copy.approval ? `<p class="note">${esc(copy.approval)}</p>` : ""}
+      ${approval ? `<p>PostJr publishes to ${liveNetworkNames()} today. <a href="/features">See what works now</a>.</p>` : `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
       <p class="price">${PRICE_TEXT}</p>`}
 
       <section aria-labelledby="limits">
@@ -448,7 +451,7 @@ export const networkPage = (id: Id): Page => {
       </section>
 
       <section aria-labelledby="does">
-        <h2 id="does">What PostJr ${soon ? "will do" : "does"} for ${esc(rules.label)}</h2>
+        <h2 id="does">What PostJr does for ${esc(rules.label)}</h2>
         <ul>${copy.does.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
       </section>
 
@@ -457,7 +460,7 @@ export const networkPage = (id: Id): Page => {
         <ul>${copy.know.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
       </section>
 
-      ${soon ? "" : fromAgent(id, rules.label)}
+      ${approval ? "" : fromAgent(id, rules.label)}
 
       ${questions}
 
@@ -473,9 +476,9 @@ export const networkPage = (id: Id): Page => {
     body,
     main: "doc",
     crumbs: [["Features", "/features"]],
-    card: [copy.headline, copy.soon ? `Coming soon, waiting on ${copy.waitingOn ?? "Meta"}'s app review.` : "One calendar. Published at the time you choose."],
-    faq: soon ? undefined : copy.faq,
+    card: [copy.headline, copy.approval ? `Built. Connects once ${copy.approvedBy ?? "Meta"} approves PostJr's app.` : "One calendar. Published at the time you choose."],
+    faq: approval ? undefined : copy.faq,
     logos: true,
-    imageAlt: soon ? `${copy.headline}, coming soon` : `${copy.headline} with PostJr`,
+    imageAlt: approval ? `${copy.headline}, awaiting ${copy.approvedBy ?? "Meta"}'s approval` : `${copy.headline} with PostJr`,
   }
 }

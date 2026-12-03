@@ -271,7 +271,7 @@ main:not(.doc) > .faq,
 }
 /*
  * The home page's opening is centred over the full-width demo at every width, so the headline, networks, start
- * button, view tabs and the coming-soon row share the demo's axis.
+ * button, view tabs and the awaiting-approval row share the demo's axis.
  */
 .hero,
 .reach {
@@ -385,11 +385,11 @@ h1 {
   height: 18px;
   fill: currentColor;
 }
-.soon {
+.approval {
   color: var(--muted-foreground);
   font-weight: 400;
 }
-.soon-tag {
+.approval-tag {
   font-size: 14px;
 }
 .door {

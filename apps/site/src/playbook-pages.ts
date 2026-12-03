@@ -179,7 +179,7 @@ const PLAYBOOKS: ReadonlyArray<Playbook> = [
       <section aria-labelledby="postjr">
         <h2 id="postjr">Where PostJr helps</h2>
         <p>The repetitive part is keeping up the weekly posts so one video is not a one-off. In PostJr you can schedule the follow-up and the weekly videos the day you film them. A recurring post can carry "this week's hours" without retyping it. One draft can also go to X, Bluesky and Mastodon with a version for each.</p>
-        <p>One limit matters here. PostJr cannot publish to TikTok yet: TikTok has not approved PostJr's app. Post the video in the TikTok app for now. Details are on the ${local("/schedule-tiktok-posts", "TikTok page")}.</p>
+        <p>One limit matters here. PostJr's TikTok support is built, and connecting a TikTok account opens once TikTok approves PostJr's app. Until then, post the video in the TikTok app. Details are on the ${local("/schedule-tiktok-posts", "TikTok page")}.</p>
       </section>`,
   },
   {
@@ -314,7 +314,7 @@ const PLAYBOOKS: ReadonlyArray<Playbook> = [
       <section aria-labelledby="postjr">
         <h2 id="postjr">Where PostJr helps</h2>
         <p>The repetitive part is keeping a steady rhythm. In PostJr every scheduled, published and failed post shows on one calendar, so a thin week is easy to see. You can drag a post to a new time, keep ideas as drafts for your bank, and set a recurring post for a regular slot. RSS or Atom feed items become drafts for you to edit, never published on their own.</p>
-        <p>PostJr reads likes, replies and reposts for posts on X, Bluesky and Mastodon, and views on X, so you can compare weeks. It reads nothing from LinkedIn yet. Instagram is coming soon to PostJr; Buffer's Instagram data is the source here, not a PostJr feature. See the ${local("/features", "features")} and the ${local("/schedule-instagram-posts", "Instagram page")}.</p>
+        <p>PostJr reads likes, replies and reposts for posts on X, Bluesky and Mastodon, and views on X, so you can compare weeks. It reads nothing from LinkedIn yet. Instagram connects once Meta approves PostJr's app; Buffer's Instagram data is the source here, not a PostJr feature. See the ${local("/features", "features")} and the ${local("/schedule-instagram-posts", "Instagram page")}.</p>
       </section>`,
   },
   {
@@ -378,7 +378,7 @@ const PLAYBOOKS: ReadonlyArray<Playbook> = [
       <section aria-labelledby="postjr">
         <h2 id="postjr">Where PostJr helps</h2>
         <p>The repetitive part is making and sending a version for each network. In PostJr you write one post, pick the accounts, and edit each network's version in its own preview, with the character count each network uses. On ${local("/schedule-x-posts", "X")}, Bluesky and Mastodon you can ${local("/guides/schedule-x-thread", "write a thread")}, so the first post carries the idea and a later part holds the link. LinkedIn takes only the first part of a thread, so add a link there by hand.</p>
-        <p>${local("/schedule-linkedin-posts", "LinkedIn")} takes text, images or video, so upload a PDF carousel on LinkedIn itself. TikTok, Threads and Instagram are coming soon. Try the ${local("/tools/character-counter", "character counter")} to see one idea measured for each network.</p>
+        <p>${local("/schedule-linkedin-posts", "LinkedIn")} takes text, images or video, so upload a PDF carousel on LinkedIn itself. TikTok, Threads and Instagram are built, and connecting opens once each network approves PostJr's app. Try the ${local("/tools/character-counter", "character counter")} to see one idea measured for each network.</p>
       </section>`,
   },
 ]

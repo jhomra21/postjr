@@ -13,7 +13,7 @@ import { render } from "./src/layout.ts"
 import { openApi } from "./src/api-pages.ts"
 import { AGENT_CANNOT, CHATGPT_PLUGIN, NOT_YET, PRODUCT_DESCRIPTION } from "./src/facts.ts"
 import { mcpTools } from "./src/mcp-tools.ts"
-import { liveNetworkNames, soonNetworkNames } from "./src/network-pages.ts"
+import { approvalSentence, liveNetworkNames } from "./src/network-pages.ts"
 import { APP, CHECKED, ORIGIN, url, type Page } from "./src/page.ts"
 import { pages } from "./src/pages.ts"
 import { PRICE } from "./src/plans.ts"
@@ -112,9 +112,9 @@ await write(
 
 ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}.
 
-## Not yet
+## Awaiting approval
 
-${soonNetworkNames()} are built and wait for each network's approval, so PostJr does not publish to them today.
+${approvalSentence()}
 
 ${list(NOT_YET)}
 
