@@ -291,7 +291,7 @@ Final text for the four top submissions. Nothing here was sent. The server has 5
 ### Before you submit anything
 
 - **Deploy this change first.** Until then the live server still lists the two image tools and the root OAuth metadata still returns 404.
-- **Reviewer account.** The Grok form's test box and every hand review want one. It does not exist yet ([claude.md](claude.md#reviewer-demo-workspace-plan-only)). Fill the two bracketed values below only once it does.
+- **Reviewer account.** The Grok form's test box and every hand review want one. It exists: reviewer@postjr.com, in its own workspace with billing waived, with test Bluesky and Mastodon accounts connected (set up for TikTok's review). Change its password before you share it, and fill the two bracketed values below with it.
 - **Glama.** The listing exists at https://glama.ai/mcp/connectors/com.postjr/postjr. On 2026-12-03 at 15:48 it showed Unhealthy, 0.0% uptime, with the last two health checks failed. Glama says missing test credentials may be the cause. Claim the listing and add a test profile under Admin, then Test Profile.
 - **postjr.com does not link to the Glama listing.** I searched `apps/site` and read the live home page and /agents on 2026-12-03: no Glama link on any of them. The awesome-list pull request needs one (see its section).
 - **Public repository.** `github.com/jhomra21/j-post` returns 404, so it is private. The public one is `github.com/jhomra21/postjr-plugins` (the Claude and ChatGPT plugins).
@@ -397,7 +397,7 @@ The description is 119 characters and ends in a period. The badge URL follows th
 
 ## Order of work
 
-1. Deploy this change, so the image tools leave the live server and the root metadata answers.
+1. Done 2026-12-03 (c1637773): the image tools are off the live server and the root metadata answers 200.
 2. Add the Glama link to /agents, fix the Glama health check, then open the awesome-remote-mcp-servers pull request.
 3. Submit the Grok Bot and Cursor form, then mcp.so and mcpservers.org. Search mcp.directory first.
 4. Join the Gemini interest list and publish a Gemini CLI extension.
