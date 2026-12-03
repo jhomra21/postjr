@@ -89,7 +89,7 @@ Everything except the recording is done (2026-12-03): the site no longer says "c
 Two recordings, both by hand: the computer screen (the whole flow) and the iPhone screen (the TikTok app). The portal takes up to 5 files of 50 MB.
 
 ### Before you press record
-1. Sign in to TikTok on the iPhone as @jhonra121 (private, a sandbox target user). In Chrome on the PC, sign in to tiktok.com as @jhonra121 too, so the consent screen picks it.
+1. Use @macrosios (a sandbox target user). It is public today, and TikTok refuses an unaudited app's direct post to a public account, so in the TikTok app turn on Settings and privacy > Privacy > Private account before recording; turn it off after. Sign in to TikTok on the iPhone as @macrosios, and on tiktok.com in Chrome too, so the consent screen picks it.
 2. Chrome: one normal window, maximized, at 100% zoom; close other tabs; hide the bookmarks bar (Ctrl+Shift+B); no extensions popping up. Sign out of app.postjr.com in this window.
 3. Have the clip ready: Desktop\postjr-week-in-two-minutes.mp4 (vertical, 16 s).
 4. Recorder: Snipping Tool, Record (Win+Shift+R), drag over the WHOLE screen so the address bar and taskbar clock show. No captions, no zoom, no edits, no music. 1080p is enough; keep it under 50 MB (5 to 6 minutes is fine).
@@ -99,12 +99,12 @@ Two recordings, both by hand: the computer screen (the whole flow) and the iPhon
 2. Click Pricing. Pause on the three plans. Click Terms, then Privacy, each for a second.
 3. Click Sign in (top right). The address bar now reads app.postjr.com. Sign in as reviewer@postjr.com.
 4. Click Accounts. Show the connected Bluesky and Mastodon accounts, then click Connect next to TikTok.
-5. On TikTok's screen: pause so the app name (PostJr) and the permissions show, then Authorize as @jhonra121.
-6. Back in Accounts: hover the new @jhonra121 row, showing its name and photo (user.info.basic).
-7. Click New post. Type a normal caption, for example: "Plan your week of posts in two minutes. Write once, pick your accounts, done." Click Add recipient and pick @jhonra121. Click Attach media and choose the clip.
-8. Open TikTok settings for @jhonra121 in the composer: point at the creator's name, open "Who can see this" and show the choices, pick "Only me". Turn Comments on. Open the disclosure ("promotional content") and leave it off. Show the AI-generated switch off.
+5. On TikTok's screen: pause so the app name (PostJr) and the permissions show, then Authorize as @macrosios.
+6. Back in Accounts: hover the new @macrosios row, showing its name and photo (user.info.basic).
+7. Click New post. Type a normal caption, for example: "Plan your week of posts in two minutes. Write once, pick your accounts, done." Click Add recipient and pick @macrosios. Click Attach media and choose the clip.
+8. Open TikTok settings for @macrosios in the composer: point at the creator's name, open "Who can see this" and show the choices, pick "Only me". Turn Comments on. Open the disclosure ("promotional content") and leave it off. Show the AI-generated switch off.
 9. Choose Pick a time, set it 2 minutes from now, click Schedule. Open Agenda and show the post as Scheduled. Wait on screen until it turns Published (about 2 to 3 minutes; do not cut).
-10. Click New post again. Short caption, @jhonra121, attach the same clip. In TikTok settings choose "Send to your TikTok inbox as a draft". Click "Send draft now". Show the row reading "Sent as draft" in History.
+10. Click New post again. Short caption, @macrosios, attach the same clip. In TikTok settings choose "Send to your TikTok inbox as a draft". Click "Send draft now". Show the row reading "Sent as draft" in History.
 11. Open Settings > Account and point at the plan and Delete account. Stop recording.
 
 ### Recording 2: the iPhone (one take, iPhone screen recording)
