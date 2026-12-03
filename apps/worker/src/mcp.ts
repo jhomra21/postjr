@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@postjr/client"
-import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, PreviewFeedInput, ScheduleInput, SEARCH_CHARS, SupportRequestInput, type TooLarge, type TooManyRequests, type Unauthorized, UpdateFeedInput, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
+import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, MediaFromUrlsInput, type NotFound, PatchPostInput, PostInput, PreviewFeedInput, ScheduleInput, SEARCH_CHARS, SupportRequestInput, type TooLarge, type TooManyRequests, type Unauthorized, UpdateFeedInput, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
 import { METRICS_REFRESH_WORDS } from "@postjr/domain/billing"
 import { metricsReported } from "@postjr/domain/networks"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
@@ -239,6 +239,14 @@ const TOOLS: ReadonlyArray<Tool> = [
     summary: "Suggest alt text for an uploaded image: its stored description, else its own caption, else Workers AI. Required: id. Optional language (default en). A video has no frame to read here, so give it alt text through upload_media_from_url or the post's media alt.",
     run: (a: { readonly id: string; readonly language?: string }) => ({ value: client.media.describe(a.id, { language: a.language ?? "en" }) }),
   },
+  tool({
+    name: "create_media_upload", annotations: adds("Get a link to upload a file to"), group: "media", endpoint: "createUpload", request: () => ({}),
+    summary: "Returns uploadUrl and expiresAt. For 10 minutes the uploadUrl takes a raw file by POST or PUT with no Authorization header, such as curl --data-binary @photo.png -H \"content-type: image/png\" uploadUrl; the answer is the stored media (id, kind, mime, size, url) to use in a post's media. Images: JPEG, PNG, WebP or GIF up to 20 MB. A video also sends x-media-width, x-media-height and x-media-duration-ms and is up to 95 MB. The link is not one-time: it takes more files until it expires, each counted in the workspace's upload limits, and anyone who holds it can upload to this workspace until then.",
+  }),
+  tool({
+    name: "upload_media_from_urls", annotations: adds("Upload several files from links", { openWorld: true }), group: "media", endpoint: "fromUrls", schema: MediaFromUrlsInput, request: (a) => ({ payload: a }),
+    summary: "Fetch and store 1 to 10 public HTTPS image or video links, three at a time, with upload_media_from_url's rules for each. Required: urls. results has one item per link in the order sent: media when it was stored, else error (code, message). One failing link does not stop the others.",
+  }),
   tool({ name: "upload_media_from_url", annotations: adds("Upload media from a link", { openWorld: true }), group: "media", endpoint: "fromUrl", schema: MediaFromUrlInput, request: (a) => ({ payload: a }), summary: "Fetch and store a public HTTPS image (20 MiB max) or video (95 MB max); at most 3 redirects and 20 seconds. Required: url. Optional alt fills an empty asset description." }),
   tool({
     name: "list_posts", annotations: reads("List posts"), group: "posts", endpoint: "list", schema: Schema.Struct({
@@ -249,26 +257,31 @@ const TOOLS: ReadonlyArray<Tool> = [
       view: View,
     }),
     request: (a) => ({ query: a }),
-    summary: "List posts, newest edited first. limit defaults to 50 (max 200); cursor (max 100 chars) is preferred over offset. Optional q searches body text (max 100 chars). Set view: brief to omit content.",
+    summary: "List posts, newest edited first. limit defaults to 50 (max 200); cursor (max 100 chars) is preferred over offset. Optional q searches body text (max 100 chars). Set view: brief to omit content; each post then has an excerpt (its first 80 characters).",
   }),
-  tool({ name: "get_post", annotations: reads("Get a post"), group: "posts", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get a post and its publications. Required: id. Set view: brief to omit content and media." }),
+  tool({ name: "get_post", annotations: reads("Get a post"), group: "posts", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get a post and its publications. Required: id. Set view: brief to omit content and media; the post then has an excerpt (its first 80 characters)." }),
   tool({
     name: "create_post", annotations: changes("Create a post, optionally schedule or publish it", { openWorld: true }), group: "posts", endpoint: "create", schema: Schema.Struct({ ...CreatePostInput.fields, view: View }), request: (a) => ({ payload: a }),
   }),
   tool({ name: "check_post", annotations: reads("Check a post against each network's limits"), group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }), summary: "Validate a post without saving; returns each channel's final text, length, limit and problems." }),
   tool({
     name: "create_posts", annotations: changes("Create several posts", { openWorld: true }), group: "posts", endpoint: "bulk", schema: Schema.Struct({ posts: Schema.Array(CreatePostInput), view: View }), request: (a) => ({ payload: a }),
-    summary: `Create up to ${MAX_BULK} posts per call; each item has create_post's fields and rules. Give each a canonical uppercase ULID id for safe retries. Use view: brief to omit content and media.`,
+    summary: `Create up to ${MAX_BULK} posts per call; each item has create_post's fields and rules. Give each a canonical uppercase ULID id for safe retries. Use view: brief to omit content and media; each post then has an excerpt (its first 80 characters).`,
   }),
   tool({
     name: "update_post", annotations: changes("Edit a post", { openWorld: true, idempotent: true }), group: "posts", endpoint: "update", schema: Schema.Struct({ postId: Schema.String, ...UpdatePostInput.fields }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
-    summary: "Replace a post's content. Required: postId and body (max 100,000 chars). Send media, thread, canvas, notes, attachedNotes, variants, channelIds and shortenLinks to keep them; omitted fields are cleared. Stale expectedRevision returns 409. Scheduling requires expectedRevision and create_post's schedule rules. To send one scheduled copy as a draft instead of publishing it, save without schedule (the copies keep their times) with that channel's variant set to tiktok.mode inbox (needs canInbox) or youtube.privacy private; the copy's sendsAsDraft is then true. Set tiktok.mode direct with a privacy, or a public youtube privacy, to publish it instead.",
+    summary: "Replace a post's content: every field is replaced, so a field left out is cleared. Required: postId and body (max 100,000 chars). Send media, thread, canvas, notes, attachedNotes, variants, channelIds and shortenLinks to keep them. Stale expectedRevision returns 409. Scheduling requires expectedRevision and create_post's schedule rules. To send one scheduled copy as a draft instead of publishing it, save without schedule (the copies keep their times) with that channel's variant set to tiktok.mode inbox (needs canInbox) or youtube.privacy private; the copy's sendsAsDraft is then true. Set tiktok.mode direct with a privacy, or a public youtube privacy, to publish it instead.",
+  }),
+  tool({
+    name: "patch_post", annotations: changes("Change some fields of a post", { openWorld: true }), group: "posts", endpoint: "patch", schema: Schema.Struct({ postId: Schema.String, ...PatchPostInput.fields }),
+    request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
+    summary: "Change only the fields sent; fields left out and the times of scheduled copies stay as they are. Required: postId and expectedRevision (the revision read; a stale one returns 409 and writes nothing). Optional body, media, thread, canvas, notes, attachedNotes, variants, channelIds, shortenLinks, plannedAt and schedule. A sent field replaces that field whole: media [] clears the media, and variants replaces every variant, including each copy's tiktok settings. Same validation as update_post. A scheduled copy whose content changes is replanned for the same time.",
   }),
   tool({
     name: "schedule_post", annotations: changes("Schedule or publish a post", { openWorld: true }), group: "posts", endpoint: "schedule", schema: Schema.Struct({ postId: Schema.String, ...ScheduleInput.fields, view: View }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
-    summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Optional repeat makes a series: frequency daily|weekly (weekdays mon..sun)|monthly (monthDay 1–31), time HH:MM, timeZone (IANA, required), until (YYYY-MM-DD) or count; the time is then the start. endSeries (a series id from list_series) ends that series in the same write, only if this schedule lands. Missing media alt text must be resolvable. A channel whose variant sets tiktok.mode inbox or youtube.privacy private sends a draft at that time (see update_post). Use view: brief to omit content and media.",
+    summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Optional repeat makes a series: frequency daily|weekly (weekdays mon..sun)|monthly (monthDay 1–31), time HH:MM, timeZone (IANA, required), until (YYYY-MM-DD) or count; the time is then the start. endSeries (a series id from list_series) ends that series in the same write, only if this schedule lands. Missing media alt text must be resolvable. A channel whose variant sets tiktok.mode inbox or youtube.privacy private sends a draft at that time (see update_post). A channel whose copy is already published gets a new copy with the post's current text and media; an earlier TikTok inbox draft stays in the creator's TikTok inbox, and its publication then carries replacedBy (the new copy's id). Use view: brief to omit content and media; each post and copy then has an excerpt (its first 80 characters).",
   }),
   tool({ name: "cancel_post", annotations: changes("Move a scheduled post to drafts", { idempotent: true }), group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId }, query: {} }), summary: "Cancel the post's scheduled publications. Nothing is sent at their time, and a post with nothing else sent or scheduled returns to Drafts with its text and media (publications' returnsToDrafts says so before you call). Required: postId. For a repeating post this skips that occurrence only, and the post is not a draft; cancel_series ends the series." }),
   tool({
@@ -308,7 +321,7 @@ const TOOLS: ReadonlyArray<Tool> = [
       view: View,
     }),
     request: (a) => ({ query: { limit: 20, ...a } }),
-    summary: "List publications newest due first (20 by default, max 500). state is comma-separated: scheduled, claimed, publishing, processing, published, failed, unconfirmed, cancelled. Scheduling a replacement cancels the failed copy; multi-state queries retain it in history. Optional channelId, from (inclusive)/to (exclusive, UTC ms), cursor (max 100 chars) or offset. Use view: brief to omit text and account details.",
+    summary: "List publications newest due first (20 by default, max 500). state is comma-separated: scheduled, claimed, publishing, processing, published, failed, unconfirmed, cancelled. Scheduling a replacement cancels the failed copy; multi-state queries retain it in history. Optional channelId, from (inclusive)/to (exclusive, UTC ms), cursor (max 100 chars) or offset. Use view: brief to omit account details; the text is cut to an excerpt (its first 80 characters).",
   }),
   tool({ name: "get_publication", annotations: reads("Get a publication"), group: "publications", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get publication state, URL and errors. Required: id. Set view: brief to omit attempts and timestamps." }),
   tool({ name: "wait_for_publications", annotations: reads("Wait for publications to finish"), group: "publications", endpoint: "wait", schema: Schema.Struct({ ...WaitForPublicationsInput.fields, view: View }), request: (a) => ({ payload: a }), summary: "Wait for 1–50 publication ids; timeoutMs defaults to 20,000 and maxes at 25,000. Returns states, URLs and errors." }),

@@ -3,9 +3,10 @@ import type { JSX } from "@solidjs/web"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { TIKTOK_INBOX_UNAVAILABLE_SHORT } from "@postjr/domain/networks"
+import { linksIn, mapLinks } from "@postjr/domain/text"
 import { api, ApiError, getHealth, getTikTokCreator, messageWithProblems } from "../api.ts"
 import { copyPost } from "../copyPost.ts"
-import { excerpt, fixLabel, formatDateTime, formatWait, NETWORK_LABELS, readsNumbers, toLocalInput } from "../format.ts"
+import { excerpt, fixLabel, formatDateTime, formatWait, NETWORK_LABELS, postName, readsNumbers, toLocalInput } from "../format.ts"
 import { canSendAsDraft, NeedsChoice, setSendAsDraft } from "../sendAsDraft.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
@@ -62,6 +63,26 @@ const waitForCopyRefresh = (id: string) =>
     const timer = setTimeout(done, RETRY_SWAP_MS)
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] })
   })
+
+/** The words a draft's network was sent: a post that shortens links sent its short links, so those are what the owner pastes into TikTok. */
+const sentCaption = async (c: Publication) => {
+  if (linksIn(c.text).length === 0) return c.text
+  const post = await api.post(c.postId)
+  const short = new Map(post.shortLinks.map((l) => [l.url, l.short]))
+
+  return post.shortenLinks ? mapLinks(c.text, (url) => short.get(url) ?? url) : c.text
+}
+
+/** Writes the caption inside the click, as browsers require; the clipboard waits on the short links when there are any. */
+const copyCaption = async (c: Publication) => {
+  try {
+    const blob = sentCaption(c).then((caption) => new Blob([caption], { type: "text/plain" }))
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })])
+    toast({ title: "Caption copied" })
+  } catch (e) {
+    failedToast("Could not copy the caption")(e)
+  }
+}
 
 const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
   const [at, setAt] = createSignal(toLocalInput(props.dueAt))
@@ -139,6 +160,8 @@ export const PostActions = (props: {
   const health = createMemo(() => getHealth())
   const [duplicating, setDuplicating] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
+  const [again, setAgain] = createSignal<Publication | null>(null)
+  const [sendingAgain, setSendingAgain] = createSignal(false)
   const [deleteCopies, setDeleteCopies] = createSignal<ReadonlyArray<Publication>>(props.copies)
   const navigate = useNavigate()
   const first = () => props.copies[0]!
@@ -230,6 +253,19 @@ export const PostActions = (props: {
     }
   }
 
+  const sendAgain = async (c: Publication) => {
+    setSendingAgain(true)
+
+    try {
+      await api.schedule(c.postId, [c.channelId])
+    } catch (e) {
+      failedToast("Could not send again")(e)
+    } finally {
+      setSendingAgain(false)
+      setAgain(null)
+    }
+  }
+
   const draftActions = (): ReadonlyArray<MenuAction> => {
     const copies = scheduled().filter(canSendAsDraft)
 
@@ -287,6 +323,16 @@ export const PostActions = (props: {
       }),
       ...(ofCopy && scheduled().length > 0 && !scheduled().some((c) => c.betweenParts) ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
       ...(ofCopy ? draftActions() : []),
+      // The earlier draft stays in TikTok's inbox, which PostJr cannot clear; only the newest copy of a draft is offered again.
+      ...(ofCopy ? props.copies.filter((c) => c.state === "published" && c.inbox && c.deletion === null && c.replacedBy === null) : []).map((c, _, all): MenuAction => ({
+        label: all.length > 1 ? `Send again · ${c.handle}` : "Send again",
+        onSelect: () => setAgain(c),
+      })),
+      // TikTok drafts take their caption in the TikTok app, so the owner pastes it from here.
+      ...(ofCopy ? props.copies.filter((c) => c.network === "tiktok" && (c.inbox || c.sendsAsDraft) && c.text.trim() !== "") : []).map((c, _, all): MenuAction => ({
+        label: all.length > 1 ? `Copy caption · ${c.handle}` : "Copy caption",
+        onSelect: () => void copyCaption(c),
+      })),
       { label: "Duplicate", pending: duplicating(), onSelect: () => void duplicate() },
       ...(ofCopy && scheduled().length > 0
         ? [{
@@ -323,6 +369,20 @@ export const PostActions = (props: {
         </Show>
         <ActionMenu onOpen={checkInbox} class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
       </div>
+      <Dialog open={again() !== null} onOpenChange={(open) => !open && !sendingAgain() && setAgain(null)}>
+        <DialogContent role="alertdialog" class="w-[min(380px,calc(100vw-2rem))]">
+          <DialogHeader>
+            <DialogTitle>Send this draft again?</DialogTitle>
+            <DialogDescription>
+              {postName(again()?.text ?? "")} goes to the {NETWORK_LABELS.tiktok} inbox of {again()?.handle} as a new draft, with the post's current words and media. The earlier draft stays in TikTok until you delete it there.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose variant="secondary" disabled={sendingAgain()}>Keep</DialogClose>
+            <Button type="button" pending={sendingAgain()} onClick={() => void sendAgain(again()!)}>Send again</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <DeletePostDialog postId={first().postId} text={first().text} copies={deleteCopies()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
       <Show when={scheduled().length > 0}>
         <Dialog open={moving()} onOpenChange={setMoving}>

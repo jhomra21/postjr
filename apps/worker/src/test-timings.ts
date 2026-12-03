@@ -17,6 +17,8 @@ export const TestTimings = Schema.Struct({
   alarmRetryMs: Schema.optional(Schema.Finite),
   /** How long a channel's lease lasts: what a killed instance leaves behind. */
   channelLeaseMs: Schema.optional(Schema.Finite),
+  /** How long an upload link works. */
+  uploadLinkTtlMs: Schema.optional(Schema.Finite),
 })
 
 export type TestTimings = typeof TestTimings.Type

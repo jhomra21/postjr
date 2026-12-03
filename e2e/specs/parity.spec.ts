@@ -364,9 +364,9 @@ test("REST, MCP and CLI return the same brief bodies", async ({ baseURL, request
       publications: post.publications.map((publication) => ({ ...publication, id: "publication", postId: "post" })),
     })
 
-    const normalizeRestSchedule = normalizePublicationIds(Schema.decodeSync(PostBrief)(restScheduled))
-    expect(normalizePublicationIds(Schema.decodeSync(PostBrief)(mcpScheduled))).toEqual(normalizeRestSchedule)
-    expect(normalizePublicationIds(Schema.decodeSync(PostBrief)(cliScheduled))).toEqual(normalizeRestSchedule)
+    const normalizeRestSchedule = normalizePublicationIds(Schema.decodeUnknownSync(PostBrief)(restScheduled))
+    expect(normalizePublicationIds(Schema.decodeUnknownSync(PostBrief)(mcpScheduled))).toEqual(normalizeRestSchedule)
+    expect(normalizePublicationIds(Schema.decodeUnknownSync(PostBrief)(cliScheduled))).toEqual(normalizeRestSchedule)
     const publicationId = cliScheduled.publications[0]!.id
     const restPubList = await Effect.runPromise(restClient.publications.list({ query: { state: "scheduled", view: "brief" } }))
     const mcpPubList = await mcpCall("list_publications", { state: "scheduled", view: "brief" })
@@ -443,6 +443,9 @@ const SURFACES = {
   "webhooks.delete": ["web", "mcp", "cli"],
   "media.upload": ["web", "cli"],
   "media.fromUrl": ["mcp", "cli"],
+  "media.fromUrls": ["mcp"],
+  // An agent's own shell takes the file to the link; the web and the CLI send it with their own sign-in.
+  "media.createUpload": ["mcp"],
   "media.get": ["web", "mcp", "cli"],
   "media.file": ["web", "cli"],
   "media.describe": ["web", "mcp", "cli"],
@@ -453,6 +456,8 @@ const SURFACES = {
   "posts.deleteMany": ["web", "mcp", "cli"],
   "posts.get": ["web", "mcp", "cli"],
   "posts.update": ["web", "mcp", "cli"],
+  // The web and the CLI send whole posts (update); only an agent edits one field at a time.
+  "posts.patch": ["mcp"],
   "posts.schedule": ["web", "mcp", "cli"],
   "posts.cancel": ["web", "mcp", "cli"],
   "posts.delete": ["web"],

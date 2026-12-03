@@ -479,6 +479,7 @@ export interface Timings {
   readonly unconfirmedPatienceMs?: number
   readonly alarmRetryMs?: number
   readonly channelLeaseMs?: number
+  readonly uploadLinkTtlMs?: number
 }
 
 /** Sets the caller's workspace's waits, replacing any set before. The workspace is the test's own, so nothing leaks into another test. */

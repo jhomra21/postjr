@@ -1,6 +1,6 @@
 import { TooManyRequests } from "@postjr/domain/api"
 import { TRIAL_DAYS, TRIAL_GATE_MESSAGE, TRIAL_POSTS_MESSAGE, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
-import { type Network, rulesFor, sendsParts } from "@postjr/domain/networks"
+import { type Network, rulesFor, sendsParts, TIKTOK_INBOX_DRAFTS } from "@postjr/domain/networks"
 import { Effect } from "effect"
 import { isEntitled, trialOf } from "./billing.ts"
 import type { ChannelRow } from "./channels.ts"
@@ -61,7 +61,27 @@ export const trialDayCopies = (workspaceId: string, dueAt: number, trialEnd: num
 export interface ScheduleLimits {
   readonly channels: Readonly<Record<string, ReadonlyArray<string>>>
   readonly schedule: string | null
+  /** Per channel, things worth knowing that do not stop the schedule. */
+  readonly notes: Readonly<Record<string, ReadonlyArray<string>>>
 }
+
+/**
+ * Per TikTok channel in `ids`, the drafts PostJr sent or has waiting to send to its inbox in the 24 hours ending at `dueAt`, except
+ * those of `postId` (its copy is replaced). Failed and cancelled copies never reached the inbox, and a draft marked deleted is gone from it.
+ * The rows come from the (workspace, due time) index; the published time is read from what that range holds.
+ */
+const inboxDrafts = (workspaceId: string, postId: string, ids: ReadonlyArray<string>, dueAt: number) =>
+  Effect.map(
+    all<{ channel_id: string; n: number }>(
+      `SELECT channel_id, COUNT(*) AS n FROM publication
+       WHERE workspace_id = ?1 AND post_id <> ?2 AND due_at > ?3 AND due_at < ?4 AND channel_id IN (SELECT value FROM json_each(?5))
+         AND ((state = 'published' AND inbox = 1 AND deletion IS NULL AND published_at > ?6 AND published_at <= ?7)
+           OR (state IN ('scheduled', 'claimed', 'publishing', 'processing') AND json_extract(snapshot_json, '$.settings.tiktok.mode') = 'inbox' AND due_at > ?6 AND due_at <= ?7))
+       GROUP BY channel_id`,
+      workspaceId, postId, dueAt - 3 * DAY_MS, dueAt + DAY_MS, JSON.stringify(ids), dueAt - DAY_MS, dueAt,
+    ),
+    (rows) => new Map(rows.map((row) => [row.channel_id, row.n])),
+  )
 
 /**
  * Checks a schedule against the 24 hours on both sides of its time: a steady poster reaches an account's cap at about
@@ -69,7 +89,7 @@ export interface ScheduleLimits {
  * `postId` is left out of every count, because its old copies are cancelled by the same batch. A thread counts each part.
  * It is a read before the write, so schedules in flight at once can pass the cap together by that many calls.
  */
-export const scheduleLimits = (o: { readonly workspaceId: string; readonly postId?: string; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number; readonly gated?: ReadonlyArray<string> }) =>
+export const scheduleLimits = (o: { readonly workspaceId: string; readonly postId?: string; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number; readonly gated?: ReadonlyArray<string>; readonly inbox?: ReadonlyArray<string> }) =>
   Effect.gen(function* () {
     const own = o.postId ?? ""
 
@@ -126,10 +146,23 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
       }
     }
 
+    // A sixth draft is not refused: TikTok may still have room, and PostJr tries again by itself if it has none.
+    const notes: Record<string, Array<string>> = {}
+    const drafts = o.inbox?.length ? yield* inboxDrafts(o.workspaceId, own, o.inbox, o.dueAt) : new Map<string, number>()
+
+    for (const id of o.inbox ?? []) {
+      const next = (drafts.get(id) ?? 0) + 1
+
+      if (next > TIKTOK_INBOX_DRAFTS) {
+        notes[id] = [`This would make ${next} drafts sent from PostJr to this account in 24 hours. TikTok keeps at most ${TIKTOK_INBOX_DRAFTS} unfinished drafts from apps: if ${TIKTOK_INBOX_DRAFTS} are still unfinished in TikTok, TikTok refuses it and PostJr tries again a day later.`]
+      }
+    }
+
     const waiting = (yield* first<{ n: number }>("SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND state = 'scheduled' AND post_id <> ?2", o.workspaceId, own))!.n
 
     return {
       channels,
+      notes,
       schedule: trialDay !== null && trialDay + o.targets.length > TRIAL_POSTS_PER_DAY
         ? TRIAL_POSTS_MESSAGE
         : waiting + o.targets.length > limits.postsWaiting

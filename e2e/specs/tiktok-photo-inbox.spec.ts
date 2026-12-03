@@ -26,7 +26,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Channel, Post, TikTokCreator } from "../../packages/domain/src/api.ts"
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
-import { CLIP_MP4, fixture, LANDSCAPE_PNG, LOCATION_JPG, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
+import { CLIP_MP4, fixture, LOCATION_GIF, LOCATION_JPG, SQUARE_JPG, TALL_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
 import { addAccounts, createPost, expect, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext } from "../support.ts"
 
@@ -112,7 +112,7 @@ test("a photo carousel is chosen as photos, publishes with TikTok pulling PostJr
   await expect(panel.getByRole("checkbox", { name: "Allow Stitch" })).toHaveCount(0)
   await expect(panel.getByRole("checkbox", { name: "Disclose photo content" })).not.toBeChecked()
   await expect(panel.getByRole("link", { name: "Music Usage Confirmation" })).toBeVisible()
-  await expect(panel.getByText("up to 35 photos, JPEG or WebP, 20 MB each. PostJr scales them to 1080p.")).toBeVisible()
+  await expect(panel.getByText("up to 35 photos, JPEG, WebP or PNG, 20 MB each. PostJr scales them to 1080p and sends PNGs as JPEG.")).toBeVisible()
   await expect(panel.getByText("every post is Only me")).toBeVisible()
   await expect(panel.getByRole("radio", { name: "Post to your profile" })).toBeChecked()
   await expect(panel.getByRole("radio", { name: "Send to your TikTok inbox as a draft" })).toBeEnabled()
@@ -284,6 +284,9 @@ test("a photo draft for the inbox sends photos with MEDIA_UPLOAD, and five draft
   for (const n of [2, 3, 4, 5]) await untilState(request, await publishNow(request, channelId, `Draft ${n}`, [photo], INBOX), ["published"], 30_000)
   const sixth = await untilRetried(request, await publishNow(request, channelId, "Draft 6", [photo], INBOX))
   expect(sixth.dueAt).toBeGreaterThan(Date.now() + 23 * 60 * 60_000)
+  // PostJr tries again by itself, so the owner is not told to send it again, or that it is "today" or "tomorrow".
+  expect(sixth.errorMessage).toContain("PostJr tries again in a day")
+  expect(sixth.errorMessage).not.toMatch(/today|tomorrow/i)
   expect(receipts(handle).filter((r) => r.code === "spam_risk_too_many_pending_share")).toHaveLength(1)
 })
 
@@ -367,7 +370,7 @@ test("the API holds a photo post to TikTok's rules", async ({ request }) => {
   const handle = unique("tt-photo-rules")
   const channelId = await connectVia(request, "tiktok", handle)
   const jpg = await image(request)
-  const png = (await uploadImage(request, LANDSCAPE_PNG, "image/png")).id
+  const gif = (await uploadImage(request, LOCATION_GIF, "image/gif")).id
 
   const refused = async (body: string, media: ReadonlyArray<string>, tiktok: TikTokSettings | null) => {
     const response = await request.post("/v1/posts", {
@@ -379,7 +382,7 @@ test("the API holds a photo post to TikTok's rules", async ({ request }) => {
     return JSON.stringify(await response.json())
   }
 
-  expect(await refused("A PNG", [png], PRIVATE)).toContain("TikTok takes JPEG or WEBP images.")
+  expect(await refused("A GIF", [gif], PRIVATE)).toContain("TikTok takes JPEG or WEBP or PNG images.")
   expect(await refused("No privacy", [jpg], null)).toContain("Choose who can see this TikTok post.")
   expect(await refused("No privacy", [jpg], { allowComment: true })).toContain("Choose who can see this TikTok post.")
   expect(await refused("Branded and private", [jpg], { privacy: "SELF_ONLY", brandedContent: true })).toContain("Branded content visibility cannot be set to private.")

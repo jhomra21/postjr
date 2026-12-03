@@ -14,7 +14,6 @@ import {
   toBriefPost,
   toBriefPublication,
   toBriefWait,
-  TooManyRequests,
   Unauthorized,
 } from "@postjr/domain/api"
 import { rulesFor } from "@postjr/domain/networks"
@@ -39,14 +38,15 @@ import { env } from "./env.ts"
 import { announce, announceBilling, armBefore } from "./events.ts"
 import { checkFeedNow, createFeed, listFeeds, previewFeed, removeFeed, updateFeed } from "./feeds.ts"
 import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
-import { limits } from "./limits.ts"
+import { limits, spendRequest } from "./limits.ts"
 import { mailEnabled } from "./mail.ts"
 import { objectResponse } from "./stored-file.ts"
-import { type AssetRow } from "./media.ts"
+import { type AssetRow, mediaView } from "./media.ts"
 import { storeUpload } from "./media-upload.ts"
-import { mediaFromUrl } from "./media-from-url.ts"
+import { mediaFromUrl, mediaFromUrls } from "./media-from-url.ts"
+import { createUploadLink } from "./upload-link.ts"
 import { deletePost, deletePosts, removeWhenDeleted } from "./post-deletion.ts"
-import { cancelPost, checkPost, createPost, createPosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
+import { cancelPost, checkPost, createPost, createPosts, getPost, listPosts, patchPost, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 import { addComment, createReviewLink, decide, getReview, openReview, resolveComment, revokeReviewLink, setNeedsApproval, toBriefReview } from "./review.ts"
 import { withChannelLease } from "./publisher/lease.ts"
@@ -72,18 +72,6 @@ const inWorkspace = <A, E, R>(f: (workspaceId: string) => Effect.Effect<A, E, R>
     return yield* f(workspaceId)
   })
 
-/** The bindings count approximately and per Cloudflare location, and do not say when their window ends, so a refusal answers the whole period. */
-const RATE_WINDOW_SECONDS = 60
-
-/** Counts one request of the workspace against the minute's allowance, and a write against the smaller one for writes. */
-const spendRequest = (workspaceId: string, method: string) =>
-  Effect.gen(function* () {
-    const wait = () => new TooManyRequests({ message: "Too many requests from this workspace. Try again in a minute.", retryAfter: RATE_WINDOW_SECONDS })
-
-    if (!(yield* Effect.promise(() => env.REQUESTS.limit({ key: workspaceId }))).success) return yield* wait()
-
-    if (method !== "GET" && method !== "HEAD" && !(yield* Effect.promise(() => env.WRITES.limit({ key: workspaceId }))).success) return yield* wait()
-  })
 
 const AuthenticatedLive = Layer.succeed(Authenticated)((httpEffect) =>
   Effect.gen(function* () {
@@ -381,10 +369,6 @@ const WebhooksLive = HttpApiBuilder.group(Api, "webhooks", (h) =>
 
 // ---------------------------------------------------------------- media
 
-const mediaView = (a: AssetRow) => ({
-  id: a.id, kind: a.kind, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms, url: `/v1/media/${a.id}/file`,
-})
-
 const asset = (id: string) =>
   Effect.gen(function* () {
     const { workspaceId } = yield* CurrentWorkspace
@@ -403,6 +387,12 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
       }),
     )
     .handle("fromUrl", ({ payload }) => inWorkspace((workspaceId) => Effect.map(mediaFromUrl(workspaceId, payload), mediaView)))
+    .handle("fromUrls", ({ payload }) =>
+      inWorkspace((workspaceId) =>
+        Effect.map(mediaFromUrls(workspaceId, payload.urls), (results) => ({ results: results.map((r) => (r.asset ? { index: r.index, media: mediaView(r.asset) } : { index: r.index, error: r.error })) })),
+      ),
+    )
+    .handle("createUpload", () => inWorkspace(createUploadLink))
     .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))
     .handleRaw("describe", ({ params }) =>
       Effect.gen(function* () {
@@ -449,6 +439,7 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
       Effect.map(getPost(workspaceId, params.id), (post) => query.view === "brief" ? toBriefPost(post) : post),
     ))
     .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updatePost(workspaceId, params.id, payload)))
+    .handle("patch", ({ params, payload }) => inWorkspace((workspaceId) => patchPost(workspaceId, params.id, payload)))
     .handle("schedule", ({ params, payload }) =>
       inWorkspace((workspaceId) => Effect.map(schedulePost(workspaceId, params.id, payload), (post) => payload.view === "brief" ? toBriefPost(post) : post)),
     )
@@ -605,8 +596,10 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
       review: "none",
       sendsAsDraft: false,
       returnsToDrafts: false,
+      replacedBy: null,
       media: { id: "startup", kind: "image" },
       metrics: null,
+      publishedAt: null,
       handle: "startup",
       revision: 1,
       text: "",

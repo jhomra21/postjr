@@ -59,10 +59,14 @@ export interface PublicationRow {
   readonly error_message: string | null
   readonly content_rejected: number
   readonly updated_at: number
+  /** When the copy went out; NULL until it has. */
+  readonly published_at: number | null
   readonly needs_approval: number
   readonly review_state: Publication["review"]
   /** 1 when cancelling the copies due at this copy's time leaves its post nothing sent, scheduled or repeating: a draft (see PUBLICATION_SELECT). */
   readonly to_drafts: number
+  /** The first newer copy of this draft's post and account that is published or on its way (see PUBLICATION_SELECT); NULL for any other copy. */
+  readonly replaced_by: string | null
   /** The post's first media asset; NULL when it has none. */
   readonly media_id: string | null
   readonly media_kind: "image" | "video" | null
@@ -115,11 +119,16 @@ export const snapshotOf = (row: Pick<PublicationRow, "snapshot_json">) => JSON.p
 /** Every part the copy sends, the first included. */
 export const partsOf = (snapshot: Snapshot): ReadonlyArray<SnapshotPart> => [snapshot, ...(snapshot.thread ?? [])]
 
+/** InFlightStates as the list inside `state IN (...)`. */
+export const IN_FLIGHT_SQL = [...InFlightStates].map((s) => `'${s}'`).join(", ")
+
 export const PUBLICATION_SELECT =
   `SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.state AS series_state, s.rule_json AS series_rule_json,
      m.id AS media_id, m.kind AS media_kind,
      (o.series_id IS NULL AND NOT EXISTS (SELECT 1 FROM publication q WHERE q.post_id = p.post_id
         AND NOT (q.state IN ('failed', 'cancelled') AND q.deletion IS NULL) AND NOT (q.state = 'scheduled' AND q.due_at = p.due_at))) AS to_drafts,
+     (SELECT n.id FROM publication n WHERE p.state = 'published' AND p.inbox = 1 AND n.post_id = p.post_id AND n.channel_id = p.channel_id
+        AND (n.created_at, n.id) > (p.created_at, p.id) AND n.state IN ('published', ${IN_FLIGHT_SQL}) ORDER BY n.created_at, n.id LIMIT 1) AS replaced_by,
      (SELECT COUNT(*) FROM publication_part t WHERE t.publication_id = p.id) AS part,
      (SELECT json_group_array(json_object('index', n.idx + 1, 'externalId', n.external_id, 'externalUrl', n.external_url))
         FROM (SELECT idx, external_id, external_url FROM publication_part WHERE publication_id = p.id ORDER BY idx) n) AS parts_json,
@@ -161,8 +170,10 @@ export const toPublication = (r: PublicationRow): Publication => {
     review: r.review_state,
     sendsAsDraft: snapshot.settings?.tiktok?.mode === "inbox" || snapshot.settings?.youtube?.privacy === "private",
     returnsToDrafts: r.to_drafts === 1,
+    replacedBy: r.replaced_by,
     media: r.media_id === null ? null : { id: r.media_id, kind: r.media_kind! },
     metrics: metricsOf(r),
+    publishedAt: r.published_at,
     updatedAt: r.updated_at,
   }
 }
@@ -324,9 +335,6 @@ export const LIVE_ON_NETWORK = `((state = 'published' AND external_id IS NOT NUL
 
 /** A publication PostJr can ask its network to delete: live there, not already deleted or being deleted, and on a network that can delete. */
 const DELETABLE = `${LIVE_ON_NETWORK} AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`
-
-/** InFlightStates as the list inside `state IN (...)`. */
-export const IN_FLIGHT_SQL = [...InFlightStates].map((s) => `'${s}'`).join(", ")
 
 /** The networks of these publications, to explain why one cannot be deleted. */
 const networksOf = (workspaceId: string, ids: ReadonlyArray<string>) =>

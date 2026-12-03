@@ -23,6 +23,20 @@ export const graphemes = (text: string): number => {
 
 export const utf8Bytes = (text: string): number => encoder.encode(text).length
 
+/** The start of a text on one line, at most `length` characters, cut on a word with an ellipsis; "" for no words. */
+export const excerpt = (text: string, length = 80): string => {
+  const flat = text.trim().replace(/\s+/g, " ")
+
+  if (flat.length <= length) return flat
+  const head = flat.slice(0, length)
+  // Slicing between a surrogate pair leaves a lone half; a cut that lands on a space is already clean.
+  const clean = /[\uD800-\uDBFF]$/.test(head) ? head.slice(0, -1) : head
+  const space = flat[length] === " " ? length : clean.lastIndexOf(" ")
+
+  // Trailing punctuation before the ellipsis reads as ".…" or "....".
+  return `${(space > 0 ? clean.slice(0, space) : clean).replace(/[\s.,;:!?-]+$/, "")}…`
+}
+
 /** Distinct links in the text. The regex runs only when there may be one. */
 export const linkCount = (text: string): number => (text.includes("http") ? new Set(text.match(URL_RE)).size : 0)
 

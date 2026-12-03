@@ -1,4 +1,4 @@
-import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
+import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type PatchPostInput, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
 import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, pinterestProblems, type PostSettings, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf, youtubeProblems } from "@postjr/domain/networks"
 import { TRIAL_UNREAD_NETWORKS } from "@postjr/domain/billing"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
@@ -510,6 +510,13 @@ const gatedTargets = (targets: ReadonlyArray<Pick<ChannelRow, "id" | "network">>
     TRIAL_UNREAD_NETWORKS.includes(t.network) && threadOf(content).some((part) => hasGate(timingOn(t.network, part, variants.get(t.id)?.later ?? undefined))) ? [t.id] : [])
 }
 
+/** The TikTok targets whose copy goes to the creator's inbox as a draft. */
+const inboxTargets = (targets: ReadonlyArray<Pick<ChannelRow, "id" | "network">>, content: PostContent) => {
+  const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
+
+  return targets.flatMap((t) => (t.network === "tiktok" && variants.get(t.id)?.tiktok?.mode === "inbox" ? [t.id] : []))
+}
+
 /** The one per-target validation used by both dry runs and publication planning. */
 const validateTarget = (
   target: Pick<ChannelRow, "id" | "network" | "handle" | "status" | "config_json">,
@@ -672,15 +679,15 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
     for (const channel of channelResults) add(channel.channelId, channel.problems)
 
     // A dry run has no post id, so a post already scheduled counts its own copies here; the schedule itself does not.
-    if (publishing && input.schedule && !invalidTime && targets.length > 0) {
-      const limited = yield* scheduleLimits({ workspaceId, targets, dueAt: Math.max(checkedSchedule?.dueAt ?? Date.now(), Date.now()), threadParts: threadOf(input).length, gated: gatedTargets(targets, input) })
+    const limited = publishing && input.schedule && !invalidTime && targets.length > 0
+      ? yield* scheduleLimits({ workspaceId, targets, dueAt: Math.max(checkedSchedule?.dueAt ?? Date.now(), Date.now()), threadParts: threadOf(input).length, gated: gatedTargets(targets, input), inbox: inboxTargets(targets, input) })
+      : undefined
 
-      for (const [id, messages] of Object.entries(limited.channels)) add(id, messages)
+    for (const [id, messages] of Object.entries(limited?.channels ?? {})) add(id, messages)
 
-      if (limited.schedule) add("schedule", [limited.schedule])
-    }
+    if (limited?.schedule) add("schedule", [limited.schedule])
 
-    return { channels: channelResults, problems }
+    return { channels: channelResults.map((c) => ({ ...c, notes: [...c.notes, ...(limited?.notes[c.channelId] ?? [])] })), problems }
   })
 
 const sameContent = (a: SnapshotPart | undefined, b: SnapshotPart | undefined) =>
@@ -743,7 +750,7 @@ const planPublications = (o: {
       if (found.length > 0) problems[target.id] = found
     }
 
-    const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, postId: o.postId, targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length, gated: gatedTargets(o.targets, o.content) })
+    const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, postId: o.postId, targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length, gated: gatedTargets(o.targets, o.content), inbox: inboxTargets(o.targets, o.content) })
 
     if (limited.schedule) return yield* new Invalid({ message: limited.schedule, problems: { schedule: [limited.schedule] } })
 
@@ -926,6 +933,26 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     if (content.schedule && scheduledDue! <= now) yield* claim(now, plans.flatMap((p) => p.ids))
 
     return yield* changedPost(workspaceId, postId)
+  })
+
+/** The fields sent replace those fields of the post; the rest are read from the post itself, and the save is an edit at `expectedRevision`, so a change that lands in between answers 409. */
+export const patchPost = (workspaceId: string, postId: string, input: typeof PatchPostInput.Type) =>
+  Effect.gen(function* () {
+    const post = yield* getPost(workspaceId, postId)
+
+    return yield* updatePost(workspaceId, postId, {
+      body: post.body,
+      media: post.media,
+      canvas: post.canvas,
+      notes: post.notes,
+      attachedNotes: post.attachedNotes,
+      thread: post.thread,
+      channelIds: post.channelIds,
+      plannedAt: post.plannedAt,
+      variants: post.variants,
+      shortenLinks: post.shortenLinks,
+      ...input,
+    })
   })
 
 export const cancelPost = (workspaceId: string, postId: string, dueAt?: number) =>

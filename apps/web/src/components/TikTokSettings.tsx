@@ -164,7 +164,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                       />
                     </label>
                     <p class={d().title.length > TIKTOK_TITLE_MAX ? "text-rust-ink" : "text-muted-foreground"}>{d().title.length} of {TIKTOK_TITLE_MAX} characters. The post's text is the description, up to 4,000 characters. The first photo is the cover.</p>
-                    <p class="text-muted-foreground">TikTok takes up to 35 photos, JPEG or WebP, 20 MB each. PostJr scales them to 1080p.</p>
+                    <p class="text-muted-foreground">TikTok takes up to 35 photos, JPEG, WebP or PNG, 20 MB each. PostJr scales them to 1080p and sends PNGs as JPEG.</p>
                   </div>
                 </Show>
                 <Show

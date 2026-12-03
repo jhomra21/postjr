@@ -5,6 +5,7 @@ import { metricsReported, Networks, readableOn, TikTokModes, TikTokPrivacyLevels
 import { DeletionStates, PublicationStates } from "./publication.ts"
 import { BillingStatuses, GRACE_DAYS, Intervals, METRICS_REFRESH_WORDS, PlanIds, PLANS, TRIAL_DAYS, TRIAL_DESCRIPTIONS_PER_DAY, TRIAL_POSTS_PER_DAY } from "./billing.ts"
 import { RepeatRule } from "./recurrence.ts"
+import { excerpt } from "./text.ts"
 
 // ---------------------------------------------------------------- errors
 
@@ -196,7 +197,7 @@ export const TikTokSettings = Schema.Struct({
   aiGenerated: Schema.optional(Schema.Boolean),
   autoAddMusic: Schema.optional(Schema.Boolean),
 }).annotate({
-  description: "Required for a TikTok channel. What the post carries decides its kind: one video is a video post, images (JPEG or WebP, 20 MB each, up to 35 by API; the post holds up to 32) are a photo carousel. PostJr serves TikTok each photo scaled to fit 1080p, never enlarged, so larger images are accepted. "
+  description: "Required for a TikTok channel. What the post carries decides its kind: one video is a video post, images (JPEG, WebP or PNG, 20 MB each, up to 35 by API; the post holds up to 32) are a photo carousel. PostJr serves TikTok each photo scaled to fit 1080p, never enlarged, and a PNG as a JPEG, so larger images are accepted. "
     + "`mode` is \"direct\" (default: posts to the profile; needs the video.publish permission) or \"inbox\" (uploads a draft to the creator's TikTok inbox; needs video.upload; the creator must open TikTok and finish it, so nothing is posted by PostJr, "
     + "the copy ends published with `inbox: true`, and a video's text is not sent because TikTok takes none for inbox videos). "
     + "For a direct post `privacy` is required and has no default: choose one of the account's privacyOptions (GET /v1/channels/:id/tiktok); an inbox draft takes none of the choices below, the creator makes them in TikTok. "
@@ -327,10 +328,14 @@ export const Publication = Schema.Struct({
   sendsAsDraft: Schema.Boolean,
   /** Cancelling the copies due at this copy's time would leave the post with nothing sent, scheduled or repeating, so it returns to Drafts with its text and media. False while another time is still scheduled, anything went out, or the post repeats. */
   returnsToDrafts: Schema.Boolean,
+  /** On a published TikTok draft: the id of a newer copy of the same post and account that is published or on its way. PostJr cannot see or delete the earlier draft in TikTok's inbox, so it stays there until the creator deletes it; this says only that a newer one was sent. Null otherwise, and again once the newer copy fails or is cancelled. */
+  replacedBy: Nullable(Schema.String),
   /** Its post's first media, for lists that draw a thumbnail: the file is at `/v1/media/{id}/file`. */
   media: Nullable(Schema.Struct({ id: Schema.String, kind: Schema.Literals(["image", "video"]) })),
   /** The copy's latest numbers, or null when it has never been read (not published yet, on a network PostJr does not read, or the first read is not due). */
   metrics: Nullable(PostMetrics),
+  /** When the copy went out, or null while it has not. A TikTok draft counts toward TikTok's limit of unfinished drafts from this time. */
+  publishedAt: Nullable(Millis),
   updatedAt: Millis,
 })
 
@@ -413,10 +418,14 @@ export const PublicationBrief = Schema.Struct({
   externalUrl: Nullable(Schema.String),
   errorCode: Nullable(Schema.String),
   errorMessage: Nullable(Schema.String),
+  /** The first 80 characters of the copy's text, cut on a word; "" for a copy with no words. */
+  excerpt: Schema.String,
 })
 
 export const PostBrief = Schema.Struct({
   id: Schema.String,
+  /** The first 80 characters of the post's text, cut on a word; "" for a post with no words. */
+  excerpt: Schema.String,
   publications: Schema.Array(PublicationBrief),
 })
 
@@ -425,7 +434,7 @@ export const WaitForPublicationsBrief = Schema.Struct({
   publications: Schema.Array(WaitPublication),
 })
 
-export const BriefView = Schema.Literal("brief").annotate({ description: "Return only ids, publication states, due times, external URLs, errors and actionable problems." })
+export const BriefView = Schema.Literal("brief").annotate({ description: "Return only ids, the first words of the text (excerpt), publication states, due times, external URLs, errors and actionable problems." })
 export const View = Schema.optional(BriefView)
 
 export const toBriefPublication = (publication: Publication) => ({
@@ -441,6 +450,7 @@ export const toBriefPublication = (publication: Publication) => ({
   externalUrl: publication.externalUrl,
   errorCode: publication.errorCode,
   errorMessage: publication.errorMessage,
+  excerpt: excerpt(publication.text),
 })
 
 export const toBriefWait = (result: typeof WaitForPublicationsResult.Type) => ({
@@ -639,6 +649,7 @@ export type Post = typeof Post.Type
 
 export const toBriefPost = (post: Post) => ({
   id: post.id,
+  excerpt: excerpt(post.body),
   publications: post.publications.map(toBriefPublication),
 })
 
@@ -819,6 +830,13 @@ export const UpdatePostInput = Schema.Struct({
     + "Body and ordered media compare exactly; omitted media/variants/channelIds are empty, variants with a null body, no tiktok settings and no own media are ignored, variants and channelIds sort by channel, "
     + "and schedule compares unique sorted channelIds and the original optional dueAt. Explicit schedule replaces scheduled targets; omitting it preserves their times and channels. "
     + "A later save, schedule or cancel supersedes replay eligibility.",
+})
+
+/** Every field of a post is optional here; `expectedRevision` is not. A field that is sent replaces that field whole. */
+export const PatchPostInput = Schema.Struct({
+  ...PostInput.fields,
+  body: Schema.optional(Text),
+  expectedRevision: Schema.Int,
 })
 
 export const ApiKey = Schema.Struct({
@@ -1269,10 +1287,30 @@ export class Channels extends HttpApiGroup.make("channels")
 
 export const MediaFromUrlInput = Schema.Struct({ url: Schema.String, alt: Schema.optional(Schema.String) })
 
+/** Links one `from-urls` request takes: each is buffered whole while it is stored, so the count keeps one request's memory bounded. */
+export const MAX_MEDIA_URLS = 10
+
+export const MediaFromUrlsInput = Schema.Struct({ urls: Schema.Array(Schema.String) })
+
+export const MediaFromUrlsResult = Schema.Struct({
+  results: Schema.Array(Schema.Struct({ index: Schema.Finite, media: Schema.optional(Media), error: Schema.optional(BatchError) })),
+})
+
+/** A sealed address the file of one upload is sent to without credentials, and when it stops working. */
+export const MediaUploadLink = Schema.Struct({ uploadUrl: Schema.String, expiresAt: Millis })
+
 export class MediaGroup extends HttpApiGroup.make("media")
   .add(
     HttpApiEndpoint.post("fromUrl", "/media/from-url", { payload: MediaFromUrlInput, success: Media, error: [Invalid, TooLarge] })
       .annotateMerge(doc("Upload media from a URL", "Fetches an HTTPS image or video from a public destination, validates and stores it just like a raw upload, with at most three redirects and a 20-second overall deadline.")),
+  )
+  .add(
+    HttpApiEndpoint.post("fromUrls", "/media/from-urls", { payload: MediaFromUrlsInput, success: MediaFromUrlsResult, error: Invalid })
+      .annotateMerge(doc("Upload media from several URLs", `Like \`POST /media/from-url\` for 1 to ${MAX_MEDIA_URLS} links, three fetched at a time. \`results\` has one item per link, in the order sent: \`media\` when it was stored, else \`error\` (code, message) saying why; one failing link does not stop the others. More than ${MAX_MEDIA_URLS} links, or none, is 422.`)),
+  )
+  .add(
+    HttpApiEndpoint.post("createUpload", "/media/upload-link", { success: MediaUploadLink, error: Invalid })
+      .annotateMerge(doc("Get an upload link", "Returns `uploadUrl`, an address that takes raw files with no Authorization header, until `expiresAt` (10 minutes). Send the file as in `POST /media` (the body is the file, typed by Content-Type; a video also sends the x-media-* headers) with POST or PUT to `uploadUrl`; the answer is the stored media. The link is not one-time: until it expires it takes more files, each counted in this workspace's upload limits. Anyone who has the link can upload to this workspace until then, so keep it private.")),
   )
   .add(
     HttpApiEndpoint.post("upload", "/media", {
@@ -1347,7 +1385,7 @@ export class Posts extends HttpApiGroup.make("posts")
           problems: Schema.Array(Schema.String),
           /** What this channel sends, part by part: one entry for a plain post or a network that sends part 1 only, else one per part. A part's problems are also in `problems`, starting "Part N:". */
           parts: Schema.Array(Schema.Struct({ index: Schema.Finite, text: Schema.String, length: Schema.Finite, limit: Schema.Finite, problems: Schema.Array(Schema.String) })),
-          /** Things that are not errors, such as a network that sends only part 1 of a thread. */
+          /** Things that are not errors, such as a network that sends only part 1 of a thread, or a TikTok draft that may be the sixth waiting in the inbox. */
           notes: Schema.Array(Schema.String),
         })),
         problems: Schema.Record(Schema.String, Schema.Array(Schema.String)),
@@ -1384,6 +1422,12 @@ export class Posts extends HttpApiGroup.make("posts")
     HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Edit a post",
       `Replaces its body, media, thread, canvas, notes, attachedNotes, variants and channelIds. Notes named by \`attachedNotes\` join each account's own text in tile order. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409, and so does a schedule, cancel or other save that lands while this one validates: reload the post and save again.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("patch", "/posts/:id/patch", { params: Id, payload: PatchPostInput, success: Post, error: [NotFound, Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
+      "Change some fields of a post",
+      `Changes only the fields sent, each replaced whole (\`media: []\` clears the media; \`variants\` replaces every variant, so a copy's TikTok settings are sent again with it). Fields left out, and the times of scheduled copies, stay as they are; a copy whose content changes is replanned for the same time. \`expectedRevision\` is required: a stale one answers 409 and writes nothing. It is checked like an edit (PATCH /v1/posts/:id), which replaces the whole post.`,
     )),
   )
   .add(

@@ -24,7 +24,7 @@ const Item = Schema.Struct({
   t: Schema.Literals(["image", "video"]),
   b: Schema.Finite,
   e: Schema.Finite,
-  /** An image larger than the network takes: the size (width, height, aspect kept) it is scaled down to and served as a JPEG. */
+  /** An image larger than the network takes, or in a type it refuses: the size (width, height, aspect kept) it is scaled down to and served as a JPEG, clear parts on white. */
   f: Schema.optional(Schema.Struct({ w: Schema.Finite, h: Schema.Finite })),
 })
 
@@ -36,7 +36,7 @@ export const publicMediaUrl = (file: {
   readonly mime: string
   readonly kind: "image" | "video"
   readonly bytes: number
-  /** Serve the image scaled down to this size as a JPEG. */
+  /** Serve the image scaled down to this size (or re-encoded at it) as a JPEG. */
   readonly fit?: { readonly width: number; readonly height: number } | undefined
 }) =>
   Effect.map(
@@ -64,7 +64,7 @@ export const servePublicMedia = (request: Request) =>
 
       // The size already keeps the aspect: the local Images binding stretches to a box where Cloudflare's contains.
       const original = fit
-        ? yield* Effect.promise(async () => new Uint8Array(await (await env.IMAGES.input(object.body).transform({ width: fit.w, height: fit.h, fit: "scale-down" }).output({ format: "image/jpeg" })).response().arrayBuffer()))
+        ? yield* Effect.promise(async () => new Uint8Array(await (await env.IMAGES.input(object.body).transform({ width: fit.w, height: fit.h, fit: "scale-down", background: "#ffffff" }).output({ format: "image/jpeg" })).response().arrayBuffer()))
         : new Uint8Array(yield* Effect.promise(() => object.arrayBuffer()))
 
       const type = fit ? "image/jpeg" : mime

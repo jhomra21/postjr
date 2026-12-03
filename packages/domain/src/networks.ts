@@ -493,8 +493,15 @@ export const IMAGE_TARGET = { maxSide: 2048, maxBytes: 976 * 1024, mime: "image/
 /**
  * The frame TikTok takes a photo in, either way round: the long side up to `long`, the short side up to `short`.
  * The composer's images are larger, so PostJr serves TikTok a JPEG scaled to fit (never enlarged) instead of refusing them.
+ * A type outside `native` (a PNG) is served as a JPEG at its own size, since TikTok takes only JPEG and WebP.
  */
-export const TIKTOK_PHOTO_FIT = { long: 1920, short: 1080 } as const
+export const TIKTOK_PHOTO_FIT = { long: 1920, short: 1080, native: new Set(["image/jpeg", "image/webp"]) } as const
+
+/** How many unfinished drafts from apps TikTok keeps in a creator's inbox before it refuses another (TikTok's documentation; PostJr cannot see the inbox). */
+export const TIKTOK_INBOX_DRAFTS = 5
+
+/** What the Accounts row says about drafts PostJr sent: it counts its own sends, not what TikTok still holds. */
+export const TIKTOK_DRAFTS_HINT = `TikTok keeps at most ${TIKTOK_INBOX_DRAFTS} unfinished drafts from apps. PostJr cannot see which ones you finished or deleted.`
 
 /** The size an image is scaled down to so it fits `fit` either way round with its aspect kept, or null when it already fits. */
 export const fitSizeFor = (fit: { readonly long: number; readonly short: number }, width: number, height: number) => {
@@ -618,7 +625,7 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         // A photo post takes 35; a post holds LIMITS.media.
         maxImages: 35,
         requiresMedia: true,
-        imageMimes: new Set(["image/jpeg", "image/webp"]),
+        imageMimes: new Set(["image/jpeg", "image/webp", "image/png"]),
         imageBytes: 20 * 1024 * 1024,
         imagePixels: null,
         gifPixels: null,

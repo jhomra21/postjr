@@ -1,6 +1,6 @@
 import type { Channel, Group } from "@postjr/domain/api"
 import { trialReadsMessage } from "@postjr/domain/billing"
-import { accountHint, RECONNECT_NOTICE_MS, TIKTOK_READS_UNAVAILABLE } from "@postjr/domain/networks"
+import { accountHint, RECONNECT_NOTICE_MS, TIKTOK_DRAFTS_HINT, TIKTOK_READS_UNAVAILABLE } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getAnalytics, getBilling, getChannels, getGroups, getHealth, getMe, getPublications, getUpcoming } from "../api.ts"
@@ -61,8 +61,10 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
 const WEEK_DAYS = 7
 const WEEK = WEEK_DAYS * 24 * 60 * 60 * 1000
 
-/** `lastPost` is when the account's newest published copy went out, when the page has one; `failed` counts its copies that failed in the last week; `followers` is its daily follower count over the last week. */
-const Row = (props: { channel: Channel; lastPost?: number; failed?: number; followers?: ReadonlyArray<{ readonly day: string; readonly followers: number }> }) => {
+const DAY = 24 * 60 * 60 * 1000
+
+/** `lastPost` is when the account's newest published copy went out, when the page has one; `failed` counts its copies that failed in the last week; `drafts` the TikTok drafts PostJr sent it in the last 24 hours; `followers` is its daily follower count over the last week. */
+const Row = (props: { channel: Channel; lastPost?: number; failed?: number; drafts?: number; followers?: ReadonlyArray<{ readonly day: string; readonly followers: number }> }) => {
   const { busy, error, run } = useAction()
   const [bluesky, setBluesky] = createSignal(false)
   const [telegram, setTelegram] = createSignal(false)
@@ -124,9 +126,17 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number; foll
   const billing = createMemo(() => getBilling())
   const waits = () => !broken() && waitsForPlan(c().network, billing())
 
+  // PostJr counts its own sends: it cannot see which drafts the creator finished or deleted, so this is never "N of 5".
+  const draftsLine = () => (
+    <Show when={props.drafts}>
+      {(n) => <span data-testid="account-drafts" title={TIKTOK_DRAFTS_HINT}>{n()} {n() === 1 ? "draft" : "drafts"} sent from PostJr in the last 24 hours</span>}
+    </Show>
+  )
+
   const followersLine = () => (
     <>
       <Show when={followers()}>{(text) => <span data-testid="account-followers">{text()}</span>}</Show>
+      {draftsLine()}
       <Show when={needsReads()}><span data-testid="account-reads">{TIKTOK_READS_UNAVAILABLE}</span></Show>
       <Show when={waits()}><span data-testid="account-reads-wait">{trialReadsMessage(NETWORK_LABELS[c().network])}</span></Show>
     </>
@@ -166,7 +176,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number; foll
           <Show when={!narrow() && !broken()}>{!props.failed && activity()}{scheduledLink()}</Show>
           <Show when={!narrow()}>{followersLine()}</Show>
         </p>
-        <Show when={narrow() && (props.failed || followers() || needsReads() || waits() || (!broken() && (health() !== null || scheduled().length > 0)))}>
+        <Show when={narrow() && (props.failed || props.drafts || followers() || needsReads() || waits() || (!broken() && (health() !== null || scheduled().length > 0)))}>
           <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
             {failedLink()}
             <Show when={!broken() && !props.failed}>{activity()}</Show>
@@ -557,6 +567,16 @@ export const Accounts = () => {
     return latest
   })
 
+  // Drafts sent to each TikTok inbox in the last 24 hours, among the latest page of published copies; one marked deleted is gone from the inbox.
+  const drafts = createMemo(() => {
+    const since = Date.now() - DAY
+    const counts = new Map<string, number>()
+
+    for (const p of published()) if (p.inbox && p.deletion === null && p.publishedAt !== null && p.publishedAt >= since) counts.set(p.channelId, (counts.get(p.channelId) ?? 0) + 1)
+
+    return counts
+  })
+
   // Failed copies per account in the last week, among the latest page of failed copies.
   const failed = createMemo(() => getPublications("failed"))
   // One read of the stored numbers gives every account's follower series.
@@ -611,7 +631,7 @@ export const Accounts = () => {
           <div class="min-w-0 space-y-8">
             <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
               <ul class="divide-y divide-rule overflow-hidden card-surface">
-                <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} failed={failedWeek().get(c().id)} followers={followers().get(c().id)} />}</For>
+                <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} failed={failedWeek().get(c().id)} drafts={drafts().get(c().id)} followers={followers().get(c().id)} />}</For>
               </ul>
             </Show>
             <Show when={groups().length > 0}><Groups groups={groups()} channels={channels()} /></Show>

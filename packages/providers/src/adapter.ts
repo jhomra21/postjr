@@ -33,8 +33,8 @@ export interface Profile {
 export interface Image {
   readonly read: Effect.Effect<Uint8Array<ArrayBuffer>>
   readonly publicUrl: Effect.Effect<string>
-  /** Like `publicUrl`, but the link serves a JPEG scaled down to fit `fit` (either way round, never enlarged) when the image is larger. */
-  readonly fittedUrl: (fit: { readonly long: number; readonly short: number }) => Effect.Effect<string>
+  /** Like `publicUrl`, but the link serves a JPEG scaled down to fit `fit` (either way round, never enlarged) when the image is larger, and a JPEG at its own size when its type is not in `fit.native`. */
+  readonly fittedUrl: (fit: { readonly long: number; readonly short: number; readonly native: ReadonlySet<string> }) => Effect.Effect<string>
   readonly mime: string
   readonly alt: string
   readonly width: number

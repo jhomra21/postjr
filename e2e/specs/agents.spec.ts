@@ -52,9 +52,9 @@ for (const mode of ["legacy", "auto"] as const) {
 
     const { tools } = await client.listTools()
     expect(tools.map((t) => t.name).sort()).toEqual([
-      "add_feed", "cancel_post", "cancel_series", "check_channel", "check_feed", "check_post", "contact_support", "create_group", "create_post", "create_posts", "create_review_link", "create_webhook", "delete_from_networks", "delete_group", "delete_posts", "delete_publication", "delete_webhook",
+      "add_feed", "cancel_post", "cancel_series", "check_channel", "check_feed", "check_post", "contact_support", "create_group", "create_media_upload", "create_post", "create_posts", "create_review_link", "create_webhook", "delete_from_networks", "delete_group", "delete_posts", "delete_publication", "delete_webhook",
       "describe_media", "disconnect_channel", "get_analytics", "get_billing", "get_media", "get_post", "get_publication", "get_tiktok_options", "list_channels", "list_feeds", "list_groups", "list_pinterest_boards", "list_posts", "list_publications", "list_review", "list_series", "list_webhooks",
-      "mark_publication_deleted", "preview_feed", "refresh_publication_metrics", "remove_feed", "resolve_comment", "resolve_publication", "revoke_review_link", "schedule_post", "set_review_requirement", "test_webhook", "update_feed", "update_group", "update_post", "upload_media_from_url", "wait_for_publications", "whoami",
+      "mark_publication_deleted", "patch_post", "preview_feed", "refresh_publication_metrics", "remove_feed", "resolve_comment", "resolve_publication", "revoke_review_link", "schedule_post", "set_review_requirement", "test_webhook", "update_feed", "update_group", "update_post", "upload_media_from_url", "upload_media_from_urls", "wait_for_publications", "whoami",
     ])
 
     // Claude's and ChatGPT's directories reject a tool with no title or with a missing hint.

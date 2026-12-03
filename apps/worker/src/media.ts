@@ -34,6 +34,10 @@ export interface AssetRow {
   readonly description: string | null
 }
 
+export const mediaView = (a: AssetRow) => ({
+  id: a.id, kind: a.kind, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms, url: `/v1/media/${a.id}/file`,
+})
+
 export const factsOf = (a: AssetRow): MediaFacts => ({ kind: a.kind, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms })
 
 export interface SnapshotImage {
@@ -240,7 +244,7 @@ const imageOf = (i: SnapshotImage): Image => ({
   read: Effect.promise(async () => stripImageLocation(new Uint8Array(await (await fetchObject(i.key)).arrayBuffer()), i.mime)),
   // Images are streamed whole; only video links carry a size, for the Range answer.
   publicUrl: publicMediaUrl({ key: i.key, mime: i.mime, kind: "image", bytes: 0 }),
-  fittedUrl: (fit) => publicMediaUrl({ key: i.key, mime: i.mime, kind: "image", bytes: 0, fit: fitSizeFor(fit, i.width, i.height) ?? undefined }),
+  fittedUrl: (fit) => publicMediaUrl({ key: i.key, mime: i.mime, kind: "image", bytes: 0, fit: fitSizeFor(fit, i.width, i.height) ?? (fit.native.has(i.mime) ? undefined : { width: i.width, height: i.height }) }),
 })
 
 export const imagesOf = (images: ReadonlyArray<SnapshotImage>) =>

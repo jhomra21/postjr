@@ -103,6 +103,14 @@ export const makeClient = (options: ClientOptions) =>
           // SAFETY: "fromUrl" is the media group's JSON endpoint, with Derived's request and response types.
           return endpoint("media", "fromUrl") as Derived["media"]["fromUrl"]
         },
+        get fromUrls() {
+          // SAFETY: "fromUrls" is the media group's JSON endpoint, with Derived's request and response types.
+          return endpoint("media", "fromUrls") as Derived["media"]["fromUrls"]
+        },
+        get createUpload() {
+          // SAFETY: "createUpload" is the media group's JSON endpoint, with Derived's request and response types.
+          return endpoint("media", "createUpload") as Derived["media"]["createUpload"]
+        },
         get get() {
           // SAFETY: "get" is an endpoint of the media group, so the built call has Derived's type for it.
           return endpoint("media", "get") as Derived["media"]["get"]

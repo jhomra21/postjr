@@ -178,14 +178,14 @@ const COPY: Record<Id, Copy> = {
       "Trims, crops and compresses video in your browser, so the file that goes up is within TikTok's limits.",
     ],
     know: [
-      "A post is one video or a photo carousel of up to 35 JPEG or WebP photos, not both. PostJr scales larger photos to 1080p, and TikTok takes 20 MB each.",
+      "A post is one video or a photo carousel of up to 35 JPEG, WebP or PNG photos, not both. PostJr scales larger photos to 1080p, sends PNGs as JPEG, and TikTok takes 20 MB each.",
       "You can also send a draft to your TikTok inbox. PostJr shows it as sent to the inbox, not published: you finish the post in the TikTok app. Sending drafts needs one more permission when you connect.",
       "TikTok does not let apps delete a post. Deleting it in PostJr marks it Deleted in PostJr and gives you the link to delete it in TikTok.",
       "TikTok shows posts made through an app it has not approved to you alone. PostJr's TikTok app is in TikTok's review.",
       "TikTok connects the account signed in on TikTok in your browser. To connect another account, choose Switch account on the TikTok screen.",
     ],
     faq: [
-      ["Will PostJr schedule TikTok photo posts?", "Yes, once TikTok approves the app. You will add up to 35 JPEG or WebP photos and PostJr will send them to TikTok as a carousel. Photo posts take a title, a description and comments; Duet and Stitch do not apply."],
+      ["Will PostJr schedule TikTok photo posts?", "Yes, once TikTok approves the app. You will add up to 35 JPEG, WebP or PNG photos and PostJr will send them to TikTok as a carousel. Photo posts take a title, a description and comments; Duet and Stitch do not apply."],
       ["Who will be able to see a video posted through PostJr?", "You choose the visibility on each post from the options your account offers. Until TikTok approves PostJr's app, TikTok shows these posts only to you."],
       ["How long can a TikTok video be?", "Up to 10 minutes, and no more than your own account allows. PostJr reads your account's limit before it publishes."],
     ],

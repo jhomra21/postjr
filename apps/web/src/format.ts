@@ -1,6 +1,7 @@
 import type { BillingStatus, Health, Me, Post, Publication } from "@postjr/domain/api"
 import { TRIAL_UNREAD_NETWORKS } from "@postjr/domain/billing"
 import { ANALYTICS, gateWords, META_NETWORKS, type Network } from "@postjr/domain/networks"
+import { excerpt as excerptOf } from "@postjr/domain/text"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
 // Every clock time on screen is 24-hour, "09:55" or "13:38": `time` and `dateTime` share the hour cycle so a row never mixes the two styles.
@@ -283,10 +284,10 @@ export const distinctName = (c: { readonly displayName: string | null; readonly 
   return short.length >= 3 && long.includes(short) ? null : name
 }
 
-/** What a copy reads as: its state, except that a published copy removed from its network is "deleted", not still "published", and one the network refused to delete is "failed". */
-export type ShownState = Publication["state"] | "deleted" | "deleting"
+/** What a copy reads as: its state, except that a published copy removed from its network is "deleted", not still "published", one the network refused to delete is "failed", and a draft a newer copy was sent after is "replaced". */
+export type ShownState = Publication["state"] | "deleted" | "deleting" | "replaced"
 
-export const shownState = (p: Pick<Publication, "state" | "deletion" | "betweenParts">): ShownState => {
+export const shownState = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox" | "replacedBy">): ShownState => {
   if (p.state === "published") {
     if (p.deletion === "deleted") return "deleted"
 
@@ -294,6 +295,9 @@ export const shownState = (p: Pick<Publication, "state" | "deletion" | "betweenP
 
     // Asked to be removed and not yet: it is no longer simply "Published".
     if (p.deletion === "pending") return "deleting"
+
+    // The draft is still in TikTok's inbox; only a newer copy of it has been sent.
+    if (p.inbox && p.replacedBy !== null) return "replaced"
   }
 
   return p.betweenParts ? "publishing" : p.state
@@ -348,11 +352,12 @@ export const STATE_LABELS: Record<ShownState, string> = {
   cancelled: "Cancelled",
   deleted: "Deleted",
   deleting: "Deleting",
+  replaced: "Replaced",
 }
 
 export const INBOX_LABEL = "Sent as draft"
 
-type DraftCopy = Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox" | "network" | "sendsAsDraft">
+type DraftCopy = Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox" | "network" | "sendsAsDraft" | "replacedBy">
 
 /**
  * What a copy that goes out as a draft reads as, or null for one that goes out whole. A TikTok copy that reached the creator's inbox and a
@@ -411,6 +416,7 @@ export const STATE_BADGES: Record<ShownState, BadgeVariant> = {
   cancelled: "outline",
   deleted: "outline",
   deleting: "outline",
+  replaced: "outline",
 }
 
 type ReviewState = Post["review"]["state"]
@@ -424,9 +430,9 @@ export const REVIEW_BADGES: Record<ReviewState, BadgeVariant> = { none: "outline
 export const HELD_LABEL = REVIEW_LABELS.waiting
 
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
-const STATE_RANK: Record<ShownState, number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, deleting: 3, deleted: 4, cancelled: 5 }
+const STATE_RANK: Record<ShownState, number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, deleting: 3, deleted: 4, replaced: 4, cancelled: 5 }
 
-export const worstState = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion" | "betweenParts">>) =>
+export const worstState = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox" | "replacedBy">>) =>
   copies.map(shownState).reduce<ShownState>((worst, state) => (STATE_RANK[state] < STATE_RANK[worst] ? state : worst), "cancelled")
 
 /** The word for `worstState`: where the only copies that went out (or are still to go) are drafts, it says so instead of "Published" or "Scheduled". */
@@ -442,18 +448,7 @@ export const worstLabel = (copies: ReadonlyArray<DraftCopy>) => {
 }
 
 /** First words of a text, for a calendar cell or a chip: cut at the last word boundary within `length`, with "…". A single word longer than that is cut where it falls. */
-export const excerpt = (text: string, length = 80) => {
-  const flat = text.trim().replace(/\s+/g, " ")
-
-  if (flat.length <= length) return flat || "Untitled post"
-  const head = flat.slice(0, length)
-  // Slicing between a surrogate pair leaves a lone half; a cut that lands on a space is already clean.
-  const clean = /[\uD800-\uDBFF]$/.test(head) ? head.slice(0, -1) : head
-  const space = flat[length] === " " ? length : clean.lastIndexOf(" ")
-
-  // Trailing punctuation before the ellipsis reads as ".…" or "....".
-  return `${(space > 0 ? clean.slice(0, space) : clean).replace(/[\s.,;:!?-]+$/, "")}…`
-}
+export const excerpt = (text: string, length = 80) => excerptOf(text, length) || "Untitled post"
 
 /** A post named by its first words for a dialog: about 60 characters, and "No text" for a blank one. */
 export const postName = (text: string) => (text.trim() ? excerpt(text, 60) : "No text")

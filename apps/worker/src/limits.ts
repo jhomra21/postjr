@@ -1,6 +1,6 @@
-import { ABUSE } from "@postjr/domain/api"
+import { ABUSE, TooManyRequests } from "@postjr/domain/api"
 import { type Network, POSTS_PER_DAY } from "@postjr/domain/networks"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { env } from "./env.ts"
 
 /** FAKE_LIMITS keys: any ABUSE key, or a network's name for its per-account daily cap. */
@@ -44,3 +44,16 @@ export const waitWords = (seconds: number) => {
 export const secondsUntil = (at: number, now: number) => Math.max(1, Math.ceil((at - now) / 1000))
 
 export const postsPerDayFor = (network: Network) => pick(network, POSTS_PER_DAY[network])
+
+/** The bindings count approximately and per Cloudflare location, and do not say when their window ends, so a refusal answers the whole period. */
+const RATE_WINDOW_SECONDS = 60
+
+/** Counts one request of the workspace against the minute's allowance, and a write against the smaller one for writes. */
+export const spendRequest = (workspaceId: string, method: string) =>
+  Effect.gen(function* () {
+    const wait = () => new TooManyRequests({ message: "Too many requests from this workspace. Try again in a minute.", retryAfter: RATE_WINDOW_SECONDS })
+
+    if (!(yield* Effect.promise(() => env.REQUESTS.limit({ key: workspaceId }))).success) return yield* wait()
+
+    if (method !== "GET" && method !== "HEAD" && !(yield* Effect.promise(() => env.WRITES.limit({ key: workspaceId }))).success) return yield* wait()
+  })

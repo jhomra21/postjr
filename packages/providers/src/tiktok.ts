@@ -189,7 +189,7 @@ const MESSAGES = new Map([
   ["picture_size_check_failed", "TikTok does not take this picture size. Videos: 360 to 4096 pixels on each side. Photos: PostJr scales them to 1080p."],
   ["publish_cancelled", "The post was cancelled in TikTok."],
   ["url_ownership_unverified", "TikTok has not verified the address PostJr serves photos from. Whoever runs this PostJr must add its domain under URL properties in the TikTok developer portal."],
-  ["spam_risk_too_many_pending_share", "This TikTok account already has 5 drafts from apps waiting in its inbox today. Finish or delete one in TikTok, then send again tomorrow."],
+  ["spam_risk_too_many_pending_share", "This TikTok account already has 5 drafts from apps waiting in its inbox. Finish or delete one in TikTok; PostJr tries again in a day."],
   ["app_version_check_failed", "Sending to the inbox needs TikTok app 31.8 or newer. Update the TikTok app on the phone, then send again."],
 ])
 

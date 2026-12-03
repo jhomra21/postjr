@@ -240,6 +240,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
         </ul>
       </Show>
       <Show when={p().deletion === "pending"}><p class="t-meta mt-1 text-muted-foreground">Deleting from {network()}…</p></Show>
+      <Show when={shownState(p()) === "replaced"}><p class="t-meta mt-1 text-muted-foreground" data-testid="replaced-hint">Still in {network()}'s inbox until you delete it there.</p></Show>
       <Show when={p().deletion === "deleted"}>
         <p class="t-meta mt-1 text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Deleted in PostJr only" : `Deleted from ${network()}`}</p>
       </Show>

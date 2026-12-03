@@ -12,6 +12,7 @@ import { handleMcp, protectedResourceMetadata } from "./mcp.ts"
 import { withOfflineAccess } from "./mcp-auth-options.ts"
 import { agentConsentDetails } from "./mcp-consent.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
+import { receiveUpload, UPLOAD_LINK_PATH } from "./upload-link.ts"
 import { consumeBatch } from "./publisher/consume.ts"
 import { followShortLink, SHORT_LINK_PATH } from "./short-links.ts"
 import { legalRedirect } from "./site.ts"
@@ -174,6 +175,9 @@ const handlers = {
 
     // The sealed link is the authorization: networks fetch these without a session.
     if (pathname.startsWith(PUBLIC_MEDIA_PATH)) return Effect.runPromise(servePublicMedia(request))
+
+    // The sealed link is the authorization for one workspace's uploads.
+    if (pathname.startsWith(UPLOAD_LINK_PATH)) return Effect.runPromise(receiveUpload(request))
 
     // Short links are public: the code is the whole address, and following one needs no session.
     if (pathname.startsWith(SHORT_LINK_PATH)) return Effect.runPromise(followShortLink(request))

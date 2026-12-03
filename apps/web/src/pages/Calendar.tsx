@@ -93,6 +93,7 @@ const FILL: Record<ShownState, string> = {
   cancelled: "text-muted-foreground",
   deleted: "text-muted-foreground",
   deleting: "text-muted-foreground",
+  replaced: "text-muted-foreground",
 }
 
 /** A block waiting on a reviewer is a plain white card, not a hue: it will not go out until a reviewer approves, and rust is only for failures. */
