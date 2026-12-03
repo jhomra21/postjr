@@ -79,3 +79,11 @@ Test plan before any change: list the failure modes first (webhook arrives befor
 
 - Verified: our code paths; the data table; identical-bytes resend landed; first-check SEND_TO_USER_INBOX for both misses; no cap error; media links fetched by TikTok.
 - Not verified: which other drafts landed (owner's word); whether inbox_delivered webhooks fired; TikTok's primary documentation (secondary pages only); anything about why TikTok did not notify.
+
+## Update 2026-12-03, evening: the drafts were late, not lost
+
+The 18:00 UTC Chick-fil-A draft reached @macrosios's TikTok inbox hours later; the owner reported it arriving in the evening. So for these misses TikTok accepted the draft (SEND_TO_USER_INBOX), held it, and delivered it late. That also explains the resends: while the first copy was still held, TikTok refused the same 7 photos for the same account (photo_pull_failed after fetching 6 of 7), but took 7 photos for @jhonra121 and 1 photo for @macrosios.
+
+What this means for PostJr:
+- A "Sent as draft" copy that has not shown up yet is most likely still on its way. Sending it again does not help and can fail while the first copy is held.
+- A hint on "Sent as draft" rows should say the draft can take hours to appear in TikTok's inbox, and that a resend of the same photos may be refused until it does.
