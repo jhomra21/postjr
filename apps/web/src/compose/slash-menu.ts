@@ -1,9 +1,11 @@
-import type { Channel, Note } from "@postjr/domain/api"
+import type { Channel, GenerateImageInput, ImageModels, Note } from "@postjr/domain/api"
+import { IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_PROMPT_MAX } from "@postjr/domain/images"
 import { ulid } from "ulid"
 import { createMemo, createSignal, flush } from "solid-js"
 import type { SlashOption } from "../components/compose/SlashMenu.tsx"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
 import type { Draft } from "./draft.ts"
+import { preferredImageModel } from "./image-model.ts"
 import { commands, isSlashCommand, matches, slashAt, type SlashCommand } from "./slash.ts"
 import type { SaveMode } from "./session.ts"
 import { parseWhen } from "./when.ts"
@@ -26,6 +28,8 @@ export const createSlashMenu = (deps: {
   readonly addPart: () => void
   readonly openFilePicker: () => void
   readonly addNote: (note: typeof Note.Type) => boolean
+  readonly imageModels: () => typeof ImageModels.Type
+  readonly generate: (request: Pick<typeof GenerateImageInput.Type, "prompt" | "model">, part: number) => void
 }) => {
   const [state, setState] = createSignal<SlashState | null>(null)
   const [field, setField] = createSignal<Field | null>(null)
@@ -41,7 +45,7 @@ export const createSlashMenu = (deps: {
     const current = state()
 
     if (!current) return []
-    const { command, query, token } = current
+    const { command, query, token, argument } = current
     const draft = deps.draft()
 
     if (!command) return offered(field()?.part ?? 0).filter((item) => matches(item.label, token)).map((item) => ({ id: item.command, label: item.label }))
@@ -59,6 +63,21 @@ export const createSlashMenu = (deps: {
     if (command === "copy") return deps.selectedChannels().filter((channel) => matches(`${channel.handle} ${channel.displayName ?? ""}`, query)).map((channel) => ({
       id: channel.id, label: channel.handle, detail: NETWORK_LABELS[channel.network], channel,
     }))
+
+    if (command === "image") {
+      const { models, used, limit } = deps.imageModels()
+      const today = `${used} of ${limit} today`
+
+      if (!argument) return [{ id: "image", label: "Describe the image", detail: today, disabled: true }]
+      const tooLong = argument.length > IMAGE_PROMPT_MAX
+
+      return models.map((model, index) => {
+        const weight = IMAGE_MODELS.find((candidate) => candidate.id === model.id)?.weight ?? 1
+        const facts = [...(weight > 1 ? [`Counts as ${weight}`] : []), ...(index === 0 ? [today] : [])].join(" · ")
+
+        return { id: model.id, label: `Generate with ${model.label}`, detail: tooLong ? `Over ${IMAGE_PROMPT_MAX} characters` : facts || undefined, disabled: tooLong }
+      })
+    }
 
     if (command === "schedule") {
       const result = parseWhen(query)
@@ -94,7 +113,8 @@ export const createSlashMenu = (deps: {
     const closesWithoutArguments = parsed !== null && noArguments && /\s/.test(parsed.token.slice(parsed.command.length))
 
     setState(recognized && !closesWithoutArguments ? parsed : null)
-    setActive(0)
+    // /image opens on the model the person used last.
+    setActive(parsed?.command === "image" && parsed.argument ? Math.max(0, deps.imageModels().models.findIndex((model) => model.id === preferredImageModel(deps.imageModels().models))) : 0)
     setTicks([])
     setRangeAnchor(null)
     setArrowSinceInput(false)
@@ -144,14 +164,26 @@ export const createSlashMenu = (deps: {
 
     if (current.command === "schedule") return perform("schedule", current)
 
+    if (current.command === "image") {
+      const model = IMAGE_MODEL_IDS.find((id) => id === option.id)
+      const part = field()?.part ?? 0
+
+      if (!model) return
+      replaceCommandText(current)
+      // The tile is added to the card the command was typed in, so its text must already be gone.
+      flush()
+
+      return deps.generate({ prompt: current.argument, model }, part)
+    }
+
     if (!current.command) {
       if (!isSlashCommand(option.id)) return
       const picked = option.id
 
-      if (["to", "group", "copy", "schedule"].includes(picked)) {
+      if (["to", "group", "copy", "schedule", "image"].includes(picked)) {
         const typed = `/${picked} `
         write(field()?.part ?? 0, (text) => `${text.slice(0, current.start)}${typed}${text.slice(current.end)}`)
-        setState({ start: current.start, end: current.start + typed.length, command: picked, query: "", token: `${picked} ` })
+        setState({ start: current.start, end: current.start + typed.length, command: picked, query: "", token: `${picked} `, argument: "" })
         setActive(0)
       } else perform(picked, current)
 
@@ -189,7 +221,8 @@ export const createSlashMenu = (deps: {
 
     const enabled = options().filter((option) => !option.disabled)
 
-    if (enabled.length === 0) return false
+    // A disabled /image row ("Describe the image") still takes Enter, so it does not add a line to the text.
+    if (enabled.length === 0 && current.command !== "image") return false
 
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()

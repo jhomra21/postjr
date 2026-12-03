@@ -1,5 +1,5 @@
 import type { RoutePreloadFunc } from "@solidjs/router"
-import { getAnalytics, getGroups, getHasCopies, getLatestPost, getPost, getPostsPage, getPublications, getPublicationsBetween, getPublicationsPage, HISTORY_STATES } from "./api.ts"
+import { getAnalytics, getGroups, getImageModels, getHasCopies, getLatestPost, getPost, getPostsPage, getPublications, getPublicationsBetween, getPublicationsPage, HISTORY_STATES } from "./api.ts"
 import { calendarRange, readDays } from "./format.ts"
 import { FIRST_RUN_DISMISSED_KEY, readStored } from "./storage.ts"
 
@@ -46,8 +46,9 @@ export const preloadAnalytics: RoutePreloadFunc = ({ location }) => {
   void getAnalytics(readDays(days))
 }
 
-/** A new post reads no post; an edit reads the post, and the composer reads the groups. */
+/** A new post reads no post; an edit reads the post, and the composer reads the groups and the image models. */
 export const preloadCompose: RoutePreloadFunc = ({ params }) => {
   if (params.id) void getPost(params.id)
   void getGroups()
+  void getImageModels()
 }

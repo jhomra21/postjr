@@ -6,7 +6,7 @@ import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } fro
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
 import { postLimitMessage } from "@postjr/domain/billing"
-import { ApiError, getBilling, getChannels, getGroups } from "../api.ts"
+import { ApiError, getBilling, getChannels, getGroups, getImageModels } from "../api.ts"
 import { dropTargetAt } from "../canvas/gestures.ts"
 import { type StageHandle } from "../components/canvas/Stage.tsx"
 import { isDraft, isMarkable } from "../components/DeletePost.tsx"
@@ -56,6 +56,7 @@ export const createComposer = (props: ComposerProps) => {
   onCleanup(() => controller.abort())
   const navigate = useNavigate()
   const channels = createMemo(() => getChannels())
+  const imageModels = createMemo(() => getImageModels())
   const active = () => channels().filter((c) => c.status === "active")
   const groups = createMemo(() => getGroups())
 
@@ -459,6 +460,7 @@ export const createComposer = (props: ComposerProps) => {
       await save(mode)
     },
     openFilePicker: () => openFilePicker(),
+    imageModels, generate,
     addNote: (note) => {
       if (draft.notes.length >= MAX_NOTES) {
         setError(`A post can keep up to ${MAX_NOTES} notes.`)

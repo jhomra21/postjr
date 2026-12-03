@@ -4,6 +4,7 @@ import { ulid } from "ulid"
 import { api, messageOf } from "../api.ts"
 import { boundsOf } from "../canvas/camera.ts"
 import type { Draft } from "./draft.ts"
+import { rememberImageModel } from "./image-model.ts"
 import { type DraftMedia, type MediaWork, toDraft } from "./draft.ts"
 import { moveCanvasItem, placedMedia, placedNote, withoutCanvasItem } from "./canvas-items.ts"
 import { classifyFile, prepareForUpload, refusalMessage } from "./intake.ts"
@@ -129,6 +130,7 @@ export const createComposerMedia = (deps: {
 
     if (refused) return void setError(refused)
     setError(null)
+    rememberImageModel(request.model)
     const id = `pending-${ulid()}`
     setDraft((d) => void listOf(d, part).push({ assetId: id, alt: "", url: "", kind: "image", mime: "image/jpeg", bytes: 0, width: 0, height: 0, durationMs: null, work: { state: "generating", progress: 0, fresh: true } }))
     flush()

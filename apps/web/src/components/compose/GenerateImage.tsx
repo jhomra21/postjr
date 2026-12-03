@@ -2,6 +2,7 @@ import type { GenerateImageInput } from "@postjr/domain/api"
 import { IMAGE_MODEL_IDS, IMAGE_PROMPT_MAX } from "@postjr/domain/images"
 import { createMemo, createSignal, For, Loading } from "solid-js"
 import { getImageModels } from "../../api.ts"
+import { preferredImageModel } from "../../compose/image-model.ts"
 import { buttonVariants } from "../../ui/button.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../ui/dialog.tsx"
 import { inputClass } from "../../ui/input.tsx"
@@ -15,7 +16,7 @@ const Form = (props: { onGenerate: (request: Request) => void }) => {
   const [prompt, setPrompt] = createSignal("")
   const [model, setModel] = createSignal("")
   const models = createMemo(() => getImageModels())
-  const chosen = () => model() || models().models[0]?.id
+  const chosen = () => model() || preferredImageModel(models().models)
   const picked = () => IMAGE_MODEL_IDS.find((id) => id === chosen())
   const ready = () => prompt().trim() !== "" && picked() !== undefined
 
@@ -29,7 +30,7 @@ const Form = (props: { onGenerate: (request: Request) => void }) => {
         <label class="block">
           <span class="label">Model</span>
           <select class={[inputClass, "mt-1"]} value={chosen() ?? ""} onChange={(e) => setModel(e.currentTarget.value)}>
-            <For each={models().models}>{(m) => <option value={m.id}>{m.label}</option>}</For>
+            <For each={models().models}>{(m) => <option value={m.id} selected={m.id === chosen()}>{m.label}</option>}</For>
           </select>
         </label>
         <p class="t-meta text-muted-foreground">{models().used} of {models().limit} images today. A Gemini image counts as 5.</p>
