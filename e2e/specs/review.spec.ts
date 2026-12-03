@@ -24,27 +24,14 @@
  */
 import { makeClient } from "@postjr/client"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
-import { Effect, Predicate, Schema } from "effect"
-import { execFile } from "node:child_process"
-import { fileURLToPath } from "node:url"
+import { Effect, Schema } from "effect"
 import { Me, Media, Post, PublicReview, Review, ReviewComment, ReviewCommentInput, ReviewDecisionInput, ReviewLinkCreated, ReviewStatus } from "../../packages/domain/src/api.ts"
 import { LANDSCAPE_PNG } from "../fixtures.ts"
 import {
   attachReceipts, clientId, localDb, connectFake, CreatedKey, designShot, expect, fakePosts, freshUser, json, jsonLine, later, MINUTE, OWNER, pause, passwordAccount, publication, schedule, SIGNED_OUT, untilIdle,
-  test, tick, unique, untilState,
+  runCli, test, tick, unique, untilState,
 } from "../support.ts"
 import type { APIRequestContext, Browser, Page, Playwright } from "../support.ts"
-
-const CLI = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
-
-const runCli = (args: ReadonlyArray<string>, env: Record<string, string>) =>
-  new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-    const child = execFile("bun", [CLI, ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) =>
-      resolve({ code: error ? (Predicate.isNumber(error.code) ? error.code : 1) : 0, stdout, stderr }),
-    )
-
-    child.stdin?.end("")
-  })
 
 /** Each public request comes from its own address, so the per-caller budget never decides a test about something else. */
 const ip = () => `198.51.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`

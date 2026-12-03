@@ -30,9 +30,7 @@ import { Post, Series } from "@postjr/domain/api"
 import type { RepeatRule } from "@postjr/domain/recurrence"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect, Schema } from "effect"
-import { execFile } from "node:child_process"
-import { fileURLToPath } from "node:url"
-import { addAccounts, armedAlarm, attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, FAKE, fakePosts, fireAlarm, freshUser, json, MINUTE, parallelIndex, pause, scheduleAt, SIGNED_OUT, test, tick, unique, untilState, signUp } from "../support.ts"
+import { addAccounts, armedAlarm, attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, FAKE, fakePosts, fireAlarm, freshUser, json, MINUTE, parallelIndex, pause, scheduleAt, SIGNED_OUT, test, tick, unique, untilState, signUp, runCli } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 import { instance } from "../instance.ts"
 import type { ChildProcess } from "node:child_process"
@@ -321,14 +319,6 @@ test("a series survives a Worker restart and publishes its next occurrence", asy
     await api.dispose()
   }
 })
-
-const CLI = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
-
-const runCli = (args: ReadonlyArray<string>, env: Record<string, string>) =>
-  new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-    const child = execFile("bun", [CLI, ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) => resolve({ code: error ? 1 : 0, stdout, stderr }))
-    child.stdin?.end("")
-  })
 
 /** The typed REST client, an MCP session and the CLI, each signed in with one new API key. */
 const surfaces = async (request: APIRequestContext, baseURL: string | undefined) => {

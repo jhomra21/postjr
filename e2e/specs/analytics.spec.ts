@@ -24,13 +24,12 @@
  * - REST, MCP and the CLI answer different numbers for the same request
  */
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
-import { Predicate, Schema } from "effect"
-import { execFile } from "node:child_process"
+import { Schema } from "effect"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Analytics, Channel, Post, PostMetrics } from "../../packages/domain/src/api.ts"
 import { ANALYTICS_CRON } from "../../packages/domain/src/publication.ts"
-import { connectFake, CreatedKey, expect, FAKE, localDb, fakeFor, fakePostsOf, json, MINUTE, pause, publication, receiptsFile, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { connectFake, CreatedKey, expect, FAKE, localDb, fakeFor, fakePostsOf, json, MINUTE, pause, publication, receiptsFile, runCli, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { connectVia } from "../oauth.ts"
 
 const HOUR = 60 * MINUTE
@@ -398,13 +397,6 @@ test("refresh of a network PostJr does not read answers a plain 422", async ({ r
 })
 
 // ---------------------------------------------------------------- analytics, and the same numbers on every surface
-
-const runCli = (args: ReadonlyArray<string>, env: Record<string, string>) =>
-  new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-    execFile("bun", [fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url)), ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) =>
-      resolve({ code: error ? (Predicate.isNumber(error.code) ? error.code : 1) : 0, stdout, stderr }),
-    )
-  })
 
 test("analytics totals, top posts and followers match the stored rows, and REST, MCP and the CLI answer the same numbers", async ({ request, baseURL }) => {
   const bluesky = await connectBluesky(request)

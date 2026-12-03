@@ -35,12 +35,10 @@
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
-import { execFile } from "node:child_process"
-import { fileURLToPath } from "node:url"
 import { Conflict, CreateFeedInput, Feed, FeedBrief, FeedPreview, FEED_INTERVAL_MS, FEED_PAUSE_AFTER, Group, Invalid } from "../../packages/domain/src/api.ts"
 import { backdate, entries, feedDrafts, feedHits, feedUrl, maintenance, rss, runDue, setFeed } from "../feed-fixtures.ts"
 import type { APIRequestContext } from "../support.ts"
-import { localDb, armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, receiptsFor, schedule, SIGNED_OUT, test, tick, unique, untilIdle, untilState, signUp, newAccount } from "../support.ts"
+import { localDb, armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, receiptsFor, schedule, SIGNED_OUT, test, tick, unique, untilIdle, untilState, signUp, newAccount, runCli } from "../support.ts"
 
 const Feeds = Schema.Array(Feed)
 
@@ -485,11 +483,13 @@ test("MCP and the CLI follow, list and remove feeds like the API, and the brief 
 
     const env = { JPOST_URL: baseURL!, JPOST_API_KEY: key.key, JPOST_CONFIG: `${test.info().outputDir}/absent.json` }
 
-    const cli = (...args: Array<string>) =>
-      new Promise<unknown>((resolve, reject) => {
-        const cliMain = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
-        execFile("bun", [cliMain, "feeds", ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(JSON.parse(stdout))))
-      })
+    const cli = async (...args: Array<string>) => {
+      const { code, stdout, stderr } = await runCli(["feeds", ...args], env)
+
+      if (code !== 0) throw new Error(stderr)
+
+      return JSON.parse(stdout)
+    }
 
     expect(await cli("preview", feedUrl(name))).toMatchObject({ title: "Tools", items: [{ title: "t 2" }, { title: "t 1" }] })
     expect(await cli("list", "--brief")).toEqual([added.value])

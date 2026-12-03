@@ -381,6 +381,9 @@ const media = Command.make("media").pipe(
     Command.make("upload-url", { url: Argument.String("url"), alt: Flag.String("alt").pipe(Flag.optional) }, ({ url, alt }) =>
       out((c) => c.media.fromUrl({ payload: { url, alt: opt(alt) } })),
     ).pipe(Command.withDescription("Fetch and upload an image or video from a public HTTPS URL")),
+    Command.make("upload-urls", { urls: Argument.String("url").pipe(Argument.variadic({ min: 1 })) }, ({ urls }) => out((c) => c.media.fromUrls({ payload: { urls } }))).pipe(
+      Command.withDescription("Fetch and upload up to 10 public HTTPS URLs; each answers its media or why it failed"),
+    ),
     Command.make(
       "upload",
       { file: Argument.String("file"), width: Flag.Int("width").pipe(Flag.optional), height: Flag.Int("height").pipe(Flag.optional), durationMs: Flag.Int("duration-ms").pipe(Flag.optional) },

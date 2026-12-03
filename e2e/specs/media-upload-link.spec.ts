@@ -12,6 +12,7 @@
  * - upload_media_from_urls answers in another order than it was given, one bad link fails the rest, or it takes more than 10 links
  * - the per-item results hide why a link failed, or a failed link counts as stored
  * - REST, MCP and the CLI disagree, or a new endpoint has no parity decision
+ * - `postjr media upload-urls` answers other ids, another order or other per-item error codes than MCP for the same links, drops a link, or exits non-zero because one link failed
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
@@ -19,7 +20,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Media } from "../../packages/domain/src/api.ts"
 import { LANDSCAPE_PNG, LOCATION_PNG, SQUARE_JPG } from "../fixtures.ts"
-import { CreatedKey, expect, FAKE, json, setTimings, SIGNED_OUT, test, unique } from "../support.ts"
+import { CreatedKey, expect, FAKE, json, runCli, setTimings, SIGNED_OUT, test, unique } from "../support.ts"
 
 const PROOF = fileURLToPath(new URL("../results/tiktok-fixes/", import.meta.url))
 const ToolResult = Schema.Struct({ isError: Schema.optional(Schema.Boolean), content: Schema.Array(Schema.Struct({ text: Schema.String })) })
@@ -164,6 +165,16 @@ test("upload_media_from_urls stores up to ten links in order and answers each on
   const rest = await json(await request.post("/v1/media/from-urls", { data: { urls: [remote("jpeg")] } }), BatchResult)
 
   expect(rest.results[0]!.media!.id).toBe(results[0]!.media!.id)
+
+  // The CLI answers the same ids, order and per-item errors as MCP.
+  const viaCli = await runCli(["media", "upload-urls", ...urls], { JPOST_URL: baseURL!, JPOST_API_KEY: key.key, JPOST_CONFIG: `${test.info().outputDir}/absent.json` })
+
+  expect(viaCli.code, viaCli.stderr).toBe(0)
+
+  const cliResults = Schema.decodeUnknownSync(BatchResult)(JSON.parse(viaCli.stdout)).results
+
+  expect(cliResults).toEqual(results)
+  expect(cliResults.map((r) => r.error?.code ?? "stored")).toEqual(["stored", "stored", "Invalid", "Invalid", "stored"])
 
   // More than ten is refused whole; none is empty.
   expect((await call({ urls: Array.from({ length: 11 }, () => remote("jpeg")) })).isError).toBe(true)

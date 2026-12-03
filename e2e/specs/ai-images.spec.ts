@@ -19,6 +19,8 @@
  * - a MCP tool description tells the model to call another tool; a signed-out call is answered
  * - a generated image on a TikTok post goes out with is_aigc false, an explicit "not AI" is overridden, or an uploaded photo is flagged
  * - three generated images of different prompts collapse into one asset (a slideshow of three needs three)
+ * - the CLI's `media models` or `media generate` answers another list, shape, size or model than REST and MCP, or ignores --channel
+ * - a failed `media generate` (a paid model on a free workspace, a day past the cap) exits 0, prints to stdout, or leaves the problem off stderr
  */
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Media, Post } from "@postjr/domain/api"
@@ -28,7 +30,7 @@ import { fileURLToPath } from "node:url"
 import { SQUARE_JPG, uploadImage } from "../fixtures.ts"
 import { instance } from "../instance.ts"
 import { connectVia } from "../oauth.ts"
-import { connectFake, CreatedKey, expect, FAKE, json, jsonLine, newAccount, Receipt, receiptsFile, SIGNED_OUT, signUp, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { connectFake, CreatedKey, expect, FAKE, json, jsonLine, newAccount, Receipt, receiptsFile, runCli, SIGNED_OUT, signUp, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const PROOF = fileURLToPath(new URL("../results/ai-images/", import.meta.url))
 
@@ -36,6 +38,11 @@ const Generated = Schema.Struct({ ...Media.fields, generated: Schema.Struct({ mo
 const Models = Schema.Struct({ models: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })), used: Schema.Finite, limit: Schema.Finite })
 const Made = Schema.Struct({ ...Receipt.fields, model: Schema.optional(Schema.String), prompt: Schema.optional(Schema.String), width: Schema.optional(Schema.Finite), height: Schema.optional(Schema.Finite) })
 const Init = Schema.Struct({ ...Receipt.fields, isAigc: Schema.optional(Schema.Boolean), photoUrls: Schema.optional(Schema.Array(Schema.String)) })
+
+const Problem = Schema.Struct({ kind: Schema.String, status: Schema.Finite, message: Schema.String, retryAfter: Schema.optional(Schema.Finite) })
+
+/** `postjr` against one instance with a key of its own: a script's view, config from the environment only. */
+const cliFor = (base: string, key: string) => (...args: Array<string>) => runCli(args, { JPOST_URL: base, JPOST_API_KEY: key, JPOST_CONFIG: `${PROOF}absent.json` })
 
 const save = <A>(name: string, value: A) => {
   mkdirSync(PROOF, { recursive: true })
@@ -148,6 +155,41 @@ test("MCP generate_image on a post with a TikTok account stores a 9:16 JPEG that
   }
 })
 
+test("the CLI lists the models and makes an image like REST and MCP do, with the shape the post's accounts choose", async ({ request, baseURL }) => {
+  const tiktok = await connectVia(request, "tiktok", unique("ai-cli-tt"))
+  const key = await json(await request.post("/v1/api-keys", { data: { name: unique("ai images cli") } }), CreatedKey)
+  const cli = cliFor(baseURL!, key.key)
+  const mcp = await connectMcp(request, baseURL!)
+
+  try {
+    const listed = await cli("media", "models")
+    expect(listed.code, listed.stderr).toBe(0)
+    const models = JSON.parse(listed.stdout)
+    expect(models).toEqual(await json(await request.get("/v1/media/models"), Models))
+    expect(models).toEqual((await mcp.call("list_image_models", {})).value)
+
+    const prompt = "A harbour at dawn from the CLI"
+    const made = await cli("media", "generate", prompt, "--model", "flux-schnell", "--channel", tiktok)
+    expect(made.code, made.stderr).toBe(0)
+    const media = Schema.decodeUnknownSync(Generated)(JSON.parse(made.stdout))
+    const viaMcp = Schema.decodeUnknownSync(Generated)((await mcp.call("generate_image", { prompt, model: "flux-schnell", channelIds: [tiktok] })).value)
+
+    expect(media).toMatchObject({ kind: "image", mime: "image/jpeg", width: 720, height: 1280, generated: { model: "flux-schnell", prompt } })
+    expect([media.kind, media.mime, media.width, media.height, media.generated]).toEqual([viaMcp.kind, viaMcp.mime, viaMcp.width, viaMcp.height, viaMcp.generated])
+    expect(await json(await request.get(`/v1/media/${media.id}`), Generated)).toEqual(media)
+
+    // Without --channel or --post the shape is 4:5, as through REST.
+    const plain = await cli("media", "generate", "No accounts from the CLI", "--model", "flux-schnell")
+    expect(plain.code, plain.stderr).toBe(0)
+    expect(ratio(Schema.decodeUnknownSync(Generated)(JSON.parse(plain.stdout)))).toBeCloseTo(FOUR_FIFTH, 2)
+
+    save("cli-generate-image", { models, made: media })
+  } finally {
+    await mcp.close()
+    await request.delete(`/v1/api-keys/${key.id}`)
+  }
+})
+
 test("the model list carries Gemini with the key and a paid workspace, without it when the install has no key; a Gemini image counts 5", async ({ playwright, request }) => {
   const withKey = await json(await request.get("/v1/media/models"), Models)
   expect(withKey.models.map((m) => [m.id, m.label])).toEqual([["flux-schnell", "Fast"], ["flux-klein", "Better"], ["gemini", "Gemini"]])
@@ -219,6 +261,24 @@ test("a free workspace gets 10 images a day with the time it frees up, no Gemini
     expect(refusal.message).toMatch(/10 images/)
     expect(refusal.message).toMatch(/Try again in \d+ hours?/)
     expect((await json(await api.get("/v1/media/models"), Models)).used).toBe(10)
+
+    // The CLI carries both refusals on stderr only, with a non-zero exit.
+    const key = await json(await api.post("/v1/api-keys", { data: { name: unique("ai images free") } }), CreatedKey)
+    const cli = cliFor(inst.base, key.key)
+    const capped = await cli("media", "generate", "Picture 12", "--model", "flux-schnell")
+    const paid = await cli("media", "generate", "Gemini from the CLI", "--model", "gemini")
+
+    for (const run of [capped, paid]) {
+      expect(run.code).toBe(1)
+      expect(run.stdout).toBe("")
+    }
+
+    const cappedProblem = jsonLine(Problem)(capped.stderr)
+    expect(cappedProblem).toMatchObject({ kind: "api", status: 429 })
+    expect(cappedProblem.retryAfter).toBeGreaterThan(23 * 3600)
+    expect(cappedProblem.message).toMatch(/10 images/)
+    expect(jsonLine(Problem)(paid.stderr)).toMatchObject({ kind: "api", status: 422 })
+    expect(paid.stderr).toContain("paid plan")
 
     // Another workspace is not held back by this one.
     const second = await tenant("free-two")

@@ -19,7 +19,7 @@ interface Key {
 }
 
 const importKey = async (base64: string, name: string): Promise<Key> => {
-  const raw = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+  const raw = fromBase64(base64)
 
   if (raw.length !== 32) throw new Error(`${name} must be 32 bytes, base64-encoded.`)
   const digest = await crypto.subtle.digest("SHA-256", raw)
@@ -104,6 +104,8 @@ export const hmacSha256Hex = async (secret: string, message: string) => {
 
 export const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 
-export const fromBase64url = (text: string) => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0))
+export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+
+export const fromBase64url = (text: string) => fromBase64(text.replaceAll("-", "+").replaceAll("_", "/"))
 
 export const randomToken = (bytes: number) => base64url(crypto.getRandomValues(new Uint8Array(bytes)))

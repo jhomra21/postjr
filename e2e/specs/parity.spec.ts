@@ -28,11 +28,10 @@ import { Api, type CanvasItem, Media, Post, PostBrief } from "@postjr/domain/api
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect, Predicate, Schema } from "effect"
 import { HttpApi } from "effect/http-api"
-import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { entries, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
-import { clientId, connectFake, createPost, CreatedKey, expect, FAKE, fakePosts, json, jsonLine, schedule, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { clientId, connectFake, createPost, CreatedKey, expect, FAKE, fakePosts, json, jsonLine, runCli, schedule, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 type PostInput = {
@@ -123,18 +122,6 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
     close: () => client.close(),
   }
 }
-
-const CLI = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
-
-/** Runs `postjr` as a script would; failures come back as `{ error: tag }` from the JSON on stderr, with a non-zero exit. */
-const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?: string) =>
-  new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-    const child = execFile("bun", [CLI, ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) =>
-      resolve({ code: error ? (Predicate.isNumber(error.code) ? error.code : 1) : 0, stdout, stderr }),
-    )
-
-    child.stdin?.end(input ?? "")
-  })
 
 const cli = async (baseURL: string, key: string, configDir: string): Promise<Surface> => {
   mkdirSync(configDir, { recursive: true })
@@ -443,7 +430,7 @@ const SURFACES = {
   "webhooks.delete": ["web", "mcp", "cli"],
   "media.upload": ["web", "cli"],
   "media.fromUrl": ["mcp", "cli"],
-  "media.fromUrls": ["mcp"],
+  "media.fromUrls": ["mcp", "cli"],
   // An agent's own shell takes the file to the link; the web and the CLI send it with their own sign-in.
   "media.createUpload": ["mcp"],
   "media.get": ["web", "mcp", "cli"],

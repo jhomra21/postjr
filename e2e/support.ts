@@ -1,6 +1,6 @@
 import { type APIRequestContext, type APIResponse, type Browser, type BrowserContext, expect, type Locator, type Page, type PlaywrightWorkerArgs, type Route, test as playwrightTest, type TestInfo } from "@playwright/test"
-import { Schema } from "effect"
-import { spawn, type ChildProcess } from "node:child_process"
+import { Predicate, Schema } from "effect"
+import { execFile, spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { appendFile, mkdir, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
@@ -680,6 +680,18 @@ export const chooseNetwork = async (page: Page, label: string) => {
   await page.getByRole("button", { name: "Add account" }).click()
   await page.getByRole("button", { name: label, exact: true }).click()
 }
+
+const CLI = fileURLToPath(new URL("../apps/cli/src/main.ts", import.meta.url))
+
+/** Runs `postjr` as a script would, as a child process with its config from `env`; `input` goes to its stdin. */
+export const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?: string) =>
+  new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+    const child = execFile("bun", [CLI, ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) =>
+      resolve({ code: error ? (Predicate.isNumber(error.code) ? error.code : 1) : 0, stdout, stderr }),
+    )
+
+    child.stdin?.end(input ?? "")
+  })
 
 /** A post id chosen by the client, as PostJr's create endpoints accept: 26 ULID characters. */
 export const clientId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`

@@ -19,15 +19,13 @@
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
-import { execFile } from "node:child_process"
 import { mkdir, writeFile } from "node:fs/promises"
-import { fileURLToPath } from "node:url"
 import { Health, Invalid, Me, Post } from "../../packages/domain/src/api.ts"
 import { LANDSCAPE_PNG, LOCATION_GIF, LOCATION_JPG, LOCATION_PNG, SQUARE_JPG } from "../fixtures.ts"
 import { type Instance, instance } from "../instance.ts"
 import { connectVia } from "../oauth.ts"
 import { change, setupStripe, startsTrial } from "../stripe.ts"
-import { addAccounts, type APIRequestContext, type APIResponse, type Browser, clientId, connectFake, CreatedKey, expect, FAKE, json, jsonLine, later, OWNER, parallelIndex, passwordAccount, type Playwright, scheduleAt, SIGNED_OUT, test, unique } from "../support.ts"
+import { addAccounts, type APIRequestContext, type APIResponse, type Browser, clientId, connectFake, CreatedKey, expect, FAKE, json, jsonLine, later, OWNER, parallelIndex, passwordAccount, type Playwright, runCli, scheduleAt, SIGNED_OUT, test, unique } from "../support.ts"
 
 const DAY = 86_400_000
 
@@ -39,8 +37,6 @@ const TURNSTILE = { secret: "1x0000000000000000000000000000000AA", siteKey: "1x0
 const LIMITS = { fake: 2, postsPerDay: 6, postsPerDayNoPlan: 2, postsWaiting: 5, uploadsPerDay: 3, uploadBytesPerDay: 200_000, uploadBytesPerDayNoPlan: 50_000, apiKeys: 2, signUpsPerHour: 2, mailsPerHour: 2, xPerDay: 4, xPerDayTrial: 2 }
 
 const RATE_LIMITS = { requestsPerMinute: 20, writesPerMinute: 5 }
-
-const CLI = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
 
 const SHOTS = "results/abuse-limits"
 
@@ -177,10 +173,7 @@ test.describe.serial("abuse limits on instances with lowered numbers", () => {
     expect(mcpBody.retryAfter).toBeGreaterThan(0)
     expect(mcpBody.message).toContain("6 posts in the last 24 hours")
 
-    const cli = await new Promise<{ code: number; stderr: string }>((resolve) => {
-      const child = execFile("bun", [CLI, "posts", "create", "From the CLI"], { env: { ...process.env, JPOST_URL: abuse.base, JPOST_API_KEY: key.key, JPOST_CONFIG: `${SHOTS}/absent.json` } }, (error, _out, stderr) => resolve({ code: error ? 1 : 0, stderr }))
-      child.stdin?.end("")
-    })
+    const cli = await runCli(["posts", "create", "From the CLI"], { JPOST_URL: abuse.base, JPOST_API_KEY: key.key, JPOST_CONFIG: `${SHOTS}/absent.json` })
 
     expect(cli.code).not.toBe(0)
     const cliBody = JSON.parse(cli.stderr)

@@ -6,14 +6,14 @@ import { Effect, Schema } from "effect"
 import { ulid } from "ulid"
 import { isEntitled } from "./billing.ts"
 import { all, first, run } from "./db.ts"
+import { fromBase64 } from "./crypto.ts"
 import { env } from "./env.ts"
 import { DAY_MS, secondsUntil, waitWords } from "./limits.ts"
 import { type AssetRow, streamOf } from "./media.ts"
 import { storeUpload } from "./media-upload.ts"
 
-/** The models this install can run for the workspace: Gemini needs the install's key and a paid workspace. */
-const modelsFor = (workspaceId: string) =>
-  Effect.map(isEntitled(workspaceId), (paid) => IMAGE_MODELS.filter((m) => m.provider !== "gemini" || (Boolean(env.GEMINI_API_KEY) && paid)))
+/** The models this install can run for a workspace: Gemini needs the install's key and a paid workspace. */
+const modelsFor = (paid: boolean) => IMAGE_MODELS.filter((m) => m.provider !== "gemini" || (Boolean(env.GEMINI_API_KEY) && paid))
 
 const limitFor = (paid: boolean) => (paid ? IMAGES_PER_DAY.paid : IMAGES_PER_DAY.free)
 
@@ -26,9 +26,9 @@ const usedIn = (workspaceId: string) =>
 /** GET /media/models: what this workspace may ask for, and the day's count against its limit. */
 export const imageModels = (workspaceId: string) =>
   Effect.gen(function* () {
-    const models = yield* modelsFor(workspaceId)
+    const paid = yield* isEntitled(workspaceId)
 
-    return { models: models.map(({ id, label }) => ({ id, label })), used: (yield* usedIn(workspaceId)).used, limit: limitFor(yield* isEntitled(workspaceId)) }
+    return { models: modelsFor(paid).map(({ id, label }) => ({ id, label })), used: (yield* usedIn(workspaceId)).used, limit: limitFor(paid) }
   })
 
 const ChannelIds = Schema.fromJsonString(Schema.Array(Schema.String))
@@ -72,8 +72,6 @@ const reserve = (workspaceId: string, model: ImageModel, paid: boolean) =>
 
 const release = (id: string) => run("DELETE FROM image_generation WHERE id = ?1", id)
 
-const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
-
 const Base64Image = Schema.Struct({ image: Schema.String })
 
 type ImageInput = { readonly prompt: string; readonly steps: number } | { readonly multipart: { readonly body: ReadableStream | null; readonly contentType: string | null } }
@@ -114,7 +112,7 @@ const callModel = async (model: ImageModel, prompt: string, aspect: ImageAspect,
 
     if (!data) throw new Error("Gemini made no image.")
 
-    return bytesOf(data)
+    return fromBase64(data)
   }
 
   if (model.id === "flux-klein") {
@@ -127,13 +125,13 @@ const callModel = async (model: ImageModel, prompt: string, aspect: ImageAspect,
     const encoded = new Response(form)
     const answer = await runImage(model.model, { multipart: { body: encoded.body, contentType: encoded.headers.get("content-type") } })
 
-    return bytesOf((await Schema.decodePromise(Base64Image)(answer)).image)
+    return fromBase64((await Schema.decodePromise(Base64Image)(answer)).image)
   }
 
   // FLUX.1 schnell has no size input: it makes a square, which is cropped to the shape afterwards.
   const answer = await runImage(model.model, { prompt, steps: 4 })
 
-  return bytesOf((await Schema.decodePromise(Base64Image)(answer)).image)
+  return fromBase64((await Schema.decodePromise(Base64Image)(answer)).image)
 }
 
 /** Every model's image becomes a JPEG of the aspect's exact size, cropped from the middle, so one stored shape fits every network. */
@@ -157,7 +155,7 @@ export const generateImage = (workspaceId: string, input: typeof GenerateImageIn
 
     if (model.provider === "gemini" && !env.GEMINI_API_KEY) return yield* new Invalid({ message: "Gemini images are not available on this install." })
 
-    if (!(yield* modelsFor(workspaceId)).includes(model)) return yield* new Invalid({ message: "Gemini images are for workspaces on a paid plan." })
+    if (!modelsFor(paid).includes(model)) return yield* new Invalid({ message: "Gemini images are for workspaces on a paid plan." })
     const aspect = aspectFor(yield* networksOf(workspaceId, input))
     const reserved = yield* reserve(workspaceId, model, paid)
 

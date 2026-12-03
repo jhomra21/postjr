@@ -2,7 +2,7 @@ import { Effect, Option, Schema } from "effect"
 import { ulid } from "ulid"
 import { type ChannelState, channelStep } from "@postjr/domain/channel"
 import { credentialsScope, disconnectStatements } from "./channels.ts"
-import { encrypt } from "./crypto.ts"
+import { encrypt, fromBase64url } from "./crypto.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
 
@@ -38,8 +38,6 @@ const MATCH_COLUMN = { threads: "external_id", instagram: "meta_user_id" } as co
 
 const Payload = Schema.Struct({ algorithm: Schema.String })
 
-const bytesOfBase64Url = (text: string) => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0))
-
 /**
  * The payload's JSON text when the signature holds, else null. `subtle.verify` compares in constant time. Meta
  * does not sign an expiry that matters here: a replayed deauthorize or deletion only repeats what the person asked for.
@@ -53,9 +51,9 @@ const verified = async (signedRequest: string, secret: string) => {
     const encoder = new TextEncoder()
     const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"])
 
-    if (!(await crypto.subtle.verify("HMAC", key, bytesOfBase64Url(signature), encoder.encode(payload)))) return null
+    if (!(await crypto.subtle.verify("HMAC", key, fromBase64url(signature), encoder.encode(payload)))) return null
 
-    return new TextDecoder().decode(bytesOfBase64Url(payload))
+    return new TextDecoder().decode(fromBase64url(payload))
   } catch {
     return null
   }
