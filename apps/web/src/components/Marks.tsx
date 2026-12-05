@@ -65,7 +65,7 @@ export const AccountMark = (props: { network: Network | "facebook"; size?: numbe
   const disc = () => size() >= 24
   // The YouTube icon is wider than tall, so it needs a little more room to stay readable.
   const glyph = () => (disc() ? Math.max(MIN_DISC_GLYPH, Math.round(size() * 0.6)) : Math.max(props.network === "youtube" ? MIN_YOUTUBE_ICON : MIN_GLYPH, size()))
-  // Facebook only appears as "Coming soon", so it is always the quiet colour.
+  // Facebook only appears as an awaiting-approval row, so it is always the quiet colour.
   const off = () => props.off || props.network === "facebook"
   const colour = () => (props.network === "facebook" || off() ? "var(--color-muted-foreground)" : NETWORK_COLORS[props.network])
   const label = () => (props.network === "facebook" ? "Facebook" : NETWORK_LABELS[props.network])

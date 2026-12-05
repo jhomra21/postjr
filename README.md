@@ -4,7 +4,7 @@ PostJr is a social publishing app for people who manage multiple accounts.
 
 Write once, customize per network, attach images or a video (cropped, trimmed and compressed in your browser), and schedule delivery. PostJr publishes from Cloudflare without a browser open, each network on its own, and the queue page shows every result the moment it lands. You can drive it from the web app, the REST API, or an MCP client.
 
-Status: first version in progress, with a private workspace per account. At launch Bluesky, Mastodon, X (on the instance owner's prepaid X API credits), TikTok (video, private until TikTok audits the app) and LinkedIn (personal profiles; text, images and video, with sign-in renewed every 60 days) are live. Threads, Instagram and Facebook show as "Coming soon" until Meta approves the app; Threads and Instagram are built against a fake network, and `META_APPS_LIVE=true` turns them on. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
+Status: first version in progress, with a private workspace per account. At launch Bluesky, Mastodon, X (on the instance owner's prepaid X API credits), TikTok (video, private until TikTok audits the app) and LinkedIn (personal profiles; text, images and video, with sign-in renewed every 60 days) are live. Threads, Instagram and Facebook show as "Awaiting approval" until Meta approves the app; Threads and Instagram are built against a fake network, and `META_APPS_LIVE=true` turns them on. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
 
 ## Stack
 

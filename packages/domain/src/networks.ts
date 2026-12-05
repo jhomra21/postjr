@@ -172,20 +172,24 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
 export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
 
 /**
- * Networks that wait on Meta's app review and show as "Coming soon" until the instance sets META_APPS_LIVE
- * (local end-to-end runs set it). Facebook has no adapter yet; it is listed so the launch promise is visible.
+ * Networks that wait on Meta's app review and show as "Awaiting approval" until the instance sets META_APPS_LIVE
+ * (local end-to-end runs set it). Facebook has no adapter yet, so it is not awaiting anyone's approval: `built: false`
+ * shows it as "Coming soon", listed so the launch promise is visible.
  */
 export const META_NETWORKS = [
-  { id: "threads", label: "Threads" },
-  { id: "instagram", label: "Instagram" },
-  { id: "facebook", label: "Facebook" },
+  { id: "threads", label: "Threads", built: true },
+  { id: "instagram", label: "Instagram", built: true },
+  { id: "facebook", label: "Facebook", built: false },
 ] as const
+
+/** The word an unconnectable network's row shows: built and waiting on the network, or not built yet. */
+export const unavailableLabel = (network: { readonly built: boolean }) => (network.built ? "Awaiting approval" : "Coming soon")
 
 export const isMetaNetwork = (network: string): boolean => META_NETWORKS.some((n) => n.id === network)
 
-export const comingSoonMessage = (label: string) => `${label} is coming soon. It is waiting on Meta's app review, so it cannot be connected yet.`
+export const metaApprovalMessage = (label: string) => `${label} is awaiting approval. PostJr's ${label} support is built, and you can connect an account once Meta approves PostJr's app.`
 
-export const inReviewMessage = (label: string) => `${label} is coming soon. It is waiting on ${label}'s approval of PostJr's app, so it cannot be connected yet.`
+export const inReviewMessage = (label: string) => `${label} is awaiting approval. PostJr's ${label} support is built, and you can connect an account once ${label} approves PostJr's app.`
 
 /** Who can see a TikTok post. TikTok offers each account a subset (creator_info's privacy_level_options). */
 export const TikTokPrivacyLevels = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const

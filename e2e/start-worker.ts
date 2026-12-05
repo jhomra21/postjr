@@ -91,7 +91,7 @@ const child = spawn("bun", [
     STRIPE_PRICE_AGENCY_MONTHLY: process.env.E2E_STRIPE_PRICE_AGENCY_MONTHLY ?? "",
     STRIPE_PRICE_AGENCY_YEARLY: process.env.E2E_STRIPE_PRICE_AGENCY_YEARLY ?? "",
     BILLING_EXEMPT_WORKSPACES: process.env.E2E_BILLING_EXEMPT_WORKSPACES ?? "",
-    // Meta's networks are live here; networks.spec.ts starts an instance with "false" to see "Coming soon".
+    // Meta's networks are live here; networks.spec.ts starts an instance with "false" to see "Awaiting approval".
     META_APPS_LIVE: process.env.META_APPS_LIVE ?? "true",
     // Every network is approved here unless networks-in-review.spec.ts starts an instance with these.
     NETWORKS_IN_REVIEW: process.env.E2E_NETWORKS_IN_REVIEW ?? "",

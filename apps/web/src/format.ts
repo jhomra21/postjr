@@ -252,12 +252,12 @@ export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "t
   ...(health.testNetwork ? (["fake"] as const) : []),
 ]
 
-/** Networks shown as "Coming soon": Meta's until the instance says they are live, and the ones this workspace may not connect while the network reviews the app. */
-export const comingSoonNetworks = (health: Pick<typeof Health.Type, "metaLive" | "networks">, me: Pick<Me, "inReview">) => {
+/** Networks shown as "Awaiting approval": Meta's until the instance says they are live, and the ones this workspace may not connect while the network reviews the app. */
+export const awaitingApprovalNetworks = (health: Pick<typeof Health.Type, "metaLive" | "networks">, me: Pick<Me, "inReview">) => {
   const meta = health.metaLive ? [] : META_NETWORKS
   const held = KEYED_NETWORKS.filter((n) => health.networks[n] && me.inReview.includes(n) && !meta.some((m) => m.id === n))
 
-  return [...meta, ...held.map((id) => ({ id, label: NETWORK_LABELS[id] }))]
+  return [...meta, ...held.map((id) => ({ id, label: NETWORK_LABELS[id], built: true }))]
 }
 
 /** Whether PostJr reads this network's numbers on this instance: TikTok only where the owner set TIKTOK_READS. */

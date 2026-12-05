@@ -1,5 +1,5 @@
 import { ConnectFailed, NotFound, type OAuthNetwork, type PendingChoice } from "@postjr/domain/api"
-import { accountHint, comingSoonMessage, inReviewMessage, isMetaNetwork, type Network, rulesFor } from "@postjr/domain/networks"
+import { accountHint, metaApprovalMessage, inReviewMessage, isMetaNetwork, type Network, rulesFor } from "@postjr/domain/networks"
 import type { Credentials, Destination, OAuthConnect, Profile } from "@postjr/providers/adapter"
 import { authorizeUrl, exchangeCode, fetchInstanceLimits, registerApp } from "@postjr/providers/mastodon"
 import { Effect, Result } from "effect"
@@ -66,9 +66,9 @@ export const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.
     const oauth = adapter?.server ?? adapter?.oauth
     const label = rulesFor(network).label
 
-    if (!metaLive && isMetaNetwork(network)) return yield* new ConnectFailed({ message: comingSoonMessage(label) })
+    if (!metaLive && isMetaNetwork(network)) return yield* new ConnectFailed({ message: metaApprovalMessage(label) })
 
-    if (networksInReviewFor(workspaceId).includes(network)) return yield* new ConnectFailed({ message: isMetaNetwork(network) ? comingSoonMessage(label) : inReviewMessage(label) })
+    if (networksInReviewFor(workspaceId).includes(network)) return yield* new ConnectFailed({ message: isMetaNetwork(network) ? metaApprovalMessage(label) : inReviewMessage(label) })
 
     if (!oauth) return yield* new ConnectFailed({ message: `This PostJr is not set up for ${label}.` })
 

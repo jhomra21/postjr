@@ -70,7 +70,7 @@ export const Me = Schema.Struct({
   name: Schema.String,
   workspaceId: Schema.String,
   workspaceName: Schema.String,
-  /** Networks this workspace cannot connect yet because the network has not approved PostJr's app (NETWORKS_IN_REVIEW); shown as "Coming soon". Empty for a review workspace. */
+  /** Networks this workspace cannot connect yet because the network has not approved PostJr's app (NETWORKS_IN_REVIEW); shown as "Awaiting approval". Empty for a review workspace. */
   inReview: Schema.Array(Schema.String),
 })
 
@@ -1074,7 +1074,7 @@ export const Health = Schema.Struct({
   mail: Schema.Boolean,
   /** Networks that need the owner's developer app, and whether this instance has it. */
   networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean, youtube: Schema.Boolean, discord: Schema.Boolean, telegram: Schema.Boolean, pinterest: Schema.Boolean, slack: Schema.Boolean }),
-  /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Coming soon". */
+  /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Awaiting approval". */
   metaLive: Schema.Boolean,
   /** PostJr reads TikTok's numbers on this instance (TIKTOK_READS). False keeps TikTok among the networks it reads none from. */
   tiktokReads: Schema.Boolean,

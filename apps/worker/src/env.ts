@@ -27,7 +27,7 @@ export interface Env {
   readonly GOOGLE_CLIENT_SECRET?: string
   /** "true" once Meta has approved the app: Threads and Instagram then connect (if their keys below are set). Local end-to-end runs set it too (e2e/start-worker.ts). */
   readonly META_APPS_LIVE?: string
-  /** Network ids, comma-separated (`tiktok,youtube`), whose app the network has not approved yet: shown as "Coming soon" and refused for a new connect, except in REVIEW_WORKSPACES. Connected channels keep working. */
+  /** Network ids, comma-separated (`tiktok,youtube`), whose app the network has not approved yet: shown as "Awaiting approval" and refused for a new connect, except in REVIEW_WORKSPACES. Connected channels keep working. */
   readonly NETWORKS_IN_REVIEW?: string
   /** Workspace ids, comma-separated, that may still connect the networks in NETWORKS_IN_REVIEW: the operator's own, to record the network's review demo. */
   readonly REVIEW_WORKSPACES?: string

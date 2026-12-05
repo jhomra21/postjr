@@ -311,6 +311,12 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     await expect(privacy.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
     await expect(privacy).not.toContainText("whoever runs this PostJr")
 
+    // TikTok's app review reads the policy for what is stored from TikTok, how to revoke, and that nothing is shared or used for ads.
+    await expect(privacy.getByRole("heading", { level: 2, name: "TikTok" })).toBeVisible()
+    await expect(privacy.getByRole("link", { name: "TikTok's Privacy Policy" })).toHaveAttribute("href", "https://www.tiktok.com/legal/page/global/privacy-policy/en")
+
+    for (const said of ["user.info.basic", "video.publish", "video.upload", "id, username and display name", "does not keep your TikTok picture", "Disconnect", "does not share TikTok data with anyone", "Gemini API", "Cloudflare Workers AI", "Last updated: 4 December 2026"]) await expect(privacy).toContainText(said)
+
     // Anthropic's and OpenAI's directory reviews read the policy for what a connected AI app can reach and how to revoke it.
     await expect(privacy.getByRole("heading", { level: 2, name: "AI apps you connect" })).toBeVisible()
 
@@ -319,6 +325,10 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     await page.goto(`${origin}/terms`)
     await expect(page.locator("main").getByRole("link", { name: "YouTube Terms of Service" })).toHaveAttribute("href", "https://www.youtube.com/t/terms")
     await expect(page.locator("main")).toContainText("When you use PostJr's YouTube features you agree to be bound by the")
+    await expect(page.locator("main").getByRole("link", { name: "TikTok's Terms of Service" })).toHaveAttribute("href", "https://www.tiktok.com/legal/page/global/terms-of-service/en")
+    await expect(page.locator("main").getByRole("link", { name: "Music Usage Confirmation" })).toHaveAttribute("href", "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en")
+    await expect(page.locator("main").getByRole("link", { name: "Branded Content Policy" })).toHaveAttribute("href", "https://www.tiktok.com/legal/page/global/bc-policy/en")
+    await expect(page.locator("main")).toContainText("Last updated: 4 December 2026")
 
     await page.goto(`${origin}/data-deletion`)
     await expect(page.locator("main")).toContainText("revokes PostJr's access at Google")

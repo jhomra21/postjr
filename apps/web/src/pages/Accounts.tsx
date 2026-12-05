@@ -1,6 +1,6 @@
 import type { Channel, Group } from "@postjr/domain/api"
 import { trialReadsMessage } from "@postjr/domain/billing"
-import { accountHint, RECONNECT_NOTICE_MS, TIKTOK_DRAFTS_HINT, TIKTOK_READS_UNAVAILABLE } from "@postjr/domain/networks"
+import { accountHint, RECONNECT_NOTICE_MS, TIKTOK_DRAFTS_HINT, TIKTOK_READS_UNAVAILABLE, unavailableLabel } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getAnalytics, getBilling, getChannels, getGroups, getHealth, getMe, getPublications, getUpcoming } from "../api.ts"
@@ -14,7 +14,7 @@ import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { TelegramConnect } from "../components/TelegramConnect.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, excerpt, followersText, formatAgo, formatDateTime, formatDayMonth, isScheduled, comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks, waitsForPlan } from "../format.ts"
+import { channelName, excerpt, followersText, formatAgo, formatDateTime, formatDayMonth, isScheduled, awaitingApprovalNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks, waitsForPlan } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -652,12 +652,12 @@ export const Accounts = () => {
                     </li>
                   )}
                 </For>
-                <For each={comingSoonNetworks(health(), me())}>
+                <For each={awaitingApprovalNetworks(health(), me())}>
                   {(n) => (
-                    <li class={[ROW, "flex flex-wrap"]} data-testid="coming-soon">
+                    <li class={[ROW, "flex flex-wrap"]} data-testid="awaiting-approval">
                       <span aria-hidden="true"><AccountMark network={n.id} size={32} off /></span>
                       <span class="t-task min-w-0 flex-1 truncate">{n.label}</span>
-                      <span class="t-meta text-muted-foreground">Coming soon</span>
+                      <span class="t-meta text-muted-foreground">{unavailableLabel(n)}</span>
                     </li>
                   )}
                 </For>

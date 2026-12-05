@@ -5,11 +5,11 @@
  *
  * Failure modes guarded against:
  * - the list is empty on the main stack's defaults, or leaks into another network (LinkedIn stays connectable)
- * - a listed network is still drawn as a Connect button (Accounts list or Add account sheet), or has no "Coming soon" row
+ * - a listed network is still drawn as a Connect button (Accounts list or Add account sheet), or has no "Awaiting approval" row
  * - starting a connect or a reconnect for a listed network answers a consent URL, or a refusal that does not say why
- * - the review workspace is refused or shown "Coming soon", or the list is read from /health, which is the same for everyone
+ * - the review workspace is refused or shown "Awaiting approval", or the list is read from /health, which is the same for everyone
  * - a channel connected before the listing stops publishing, or drops out of Accounts
- * - "Coming soon" overflows at 390px, or is drawn as a pill
+ * - "Awaiting approval" overflows at 390px, or is drawn as a pill
  */
 import { mkdir } from "node:fs/promises"
 import type { ChildProcess } from "node:child_process"
@@ -39,7 +39,7 @@ test.describe.serial("networks in review", () => {
     if (worker) await inst.stop(worker)
   })
 
-  test("a channel connected before the listing, and a review workspace, keep working while everyone else sees the listed networks as Coming soon", async ({ browser }) => {
+  test("a channel connected before the listing, and a review workspace, keep working while everyone else sees the listed networks as Awaiting approval", async ({ browser }) => {
     const owner = await freshUser(browser, inst.base)
     const reviewer = await freshUser(browser, inst.base, { width: 390, height: 844 })
     const xChannel = await connectVia(owner.request, "x", "in-review-x")
@@ -56,12 +56,12 @@ test.describe.serial("networks in review", () => {
     for (const network of ["tiktok", "x"]) {
       const refused = await owner.request.post(`/v1/channels/oauth/${network}/connect`)
       expect(refused.status()).toBe(400)
-      expect((await json(refused, Refusal)).message).toMatch(/coming soon.*approval of PostJr's app/)
+      expect((await json(refused, Refusal)).message).toMatch(/awaiting approval.*once \w+ approves PostJr's app/)
     }
 
     const reconnect = await owner.request.post(`/v1/channels/${xChannel}/reconnect`)
     expect(reconnect.status()).toBe(400)
-    expect((await json(reconnect, Refusal)).message).toMatch(/approval of PostJr's app/)
+    expect((await json(reconnect, Refusal)).message).toMatch(/awaiting approval.*approves PostJr's app/)
     expect((await owner.request.post("/v1/channels/oauth/linkedin/connect")).ok()).toBe(true)
 
     // The review workspace connects as before.
@@ -69,7 +69,7 @@ test.describe.serial("networks in review", () => {
 
     await owner.page.goto("/accounts")
     const list = owner.page.getByRole("region", { name: "Add an account" })
-    await expect(list.getByTestId("coming-soon")).toHaveText([/TikTok\s*Coming soon/, /X\s*Coming soon/])
+    await expect(list.getByTestId("awaiting-approval")).toHaveText([/TikTok\s*Awaiting approval/, /X\s*Awaiting approval/])
     await expect(list.getByRole("button", { name: /Connect (TikTok|X)$/ })).toHaveCount(0)
     await expect(list.getByRole("button", { name: "Connect LinkedIn" })).toBeVisible()
     // The account connected before the listing is still in Accounts.
@@ -81,7 +81,7 @@ test.describe.serial("networks in review", () => {
     const sheet = reviewer.page.getByRole("dialog", { name: "Add account" })
     await expect(sheet.getByRole("button", { name: "TikTok" })).toBeVisible()
     await expect(sheet.getByRole("button", { name: "X", exact: true })).toBeVisible()
-    await expect(sheet.getByTestId("coming-soon")).toHaveCount(0)
+    await expect(sheet.getByTestId("awaiting-approval")).toHaveCount(0)
     expect(await reviewer.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await reviewer.page.screenshot({ path: `${SHOTS}/accounts-reviewer-390.png`, fullPage: true })
 

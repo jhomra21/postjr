@@ -1,8 +1,8 @@
 import type { OAuthNetwork } from "@postjr/domain/api"
-import { accountHint, type Network } from "@postjr/domain/networks"
+import { accountHint, type Network, unavailableLabel } from "@postjr/domain/networks"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { api, getHealth, getMe } from "../api.ts"
-import { comingSoonNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks } from "../format.ts"
+import { awaitingApprovalNetworks, NETWORK_LABELS, networkShortLabel, offeredNetworks } from "../format.ts"
 import { field, useAction, useLeaving } from "../form.ts"
 import { Button, type ButtonVariant, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
@@ -199,12 +199,12 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network; cl
                         </li>
                       )}
                     </For>
-                    <For each={comingSoonNetworks(health(), me())}>
+                    <For each={awaitingApprovalNetworks(health(), me())}>
                       {(n) => (
-                        <li class="col-span-2 flex h-12 items-center gap-2.5 rounded-field border border-rule px-3 t-meta text-muted-foreground" data-testid="coming-soon">
+                        <li class="col-span-2 flex h-12 items-center gap-2.5 rounded-field border border-rule px-3 t-meta text-muted-foreground" data-testid="awaiting-approval">
                           <span aria-hidden="true"><AccountMark network={n.id} size={24} off /></span>
                           <span class="min-w-0 flex-1 truncate font-medium">{n.label}</span>
-                          <span>Coming soon</span>
+                          <span>{unavailableLabel(n)}</span>
                         </li>
                       )}
                     </For>

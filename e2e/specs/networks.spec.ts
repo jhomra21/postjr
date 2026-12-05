@@ -1,12 +1,12 @@
 /**
  * Which networks are live. A second instance runs with META_APPS_LIVE=false (the main stack has it on, so the Meta
- * specs connect against the fake network); there Threads, Instagram and Facebook show "Coming soon" and the API
+ * specs connect against the fake network); there Threads and Instagram show "Awaiting approval" and Facebook, which has no adapter, "Coming soon" and the API
  * refuses to start a connect for them. X and TikTok connect as normal.
  *
  * Failure modes guarded against:
  * - /v1/health says Meta is live when the switch is off, or offers Threads or Instagram as connectable
  * - Add account (Accounts page list, or its sheet) shows a Meta network as a button, or leaves one out, or shows Facebook nowhere
- * - "Coming soon" is drawn as a pill, or in the failure colour, or a row overlaps or overflows at 390px
+ * - "Awaiting approval" is drawn as a pill, or in the failure colour, or a row overlaps or overflows at 390px
  * - starting a connect for Threads or Instagram (also by CLI or agent, which use the same endpoint) is answered with a consent URL, or with a refusal that does not say why
  * - the refusal leaks into X or TikTok, which stay connectable
  * - the main stack stops offering Meta networks, which the Meta specs need
@@ -47,20 +47,20 @@ test.describe.serial("networks that are not live yet", () => {
   })
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-    test(`Add an account shows Coming soon for the Meta networks at ${viewport.width}px`, async ({ browser }) => {
+    test(`Add an account shows Awaiting approval for the Meta networks at ${viewport.width}px`, async ({ browser }) => {
       const { context, request, page } = await freshUser(browser, inst.base, viewport)
       await connectFake(request, "networks-fixture")
       await page.goto("/accounts")
 
       const list = page.getByRole("region", { name: "Add an account" })
-      const soon = list.getByTestId("coming-soon")
-      await expect(soon).toHaveText([/Threads\s*Coming soon/, /Instagram\s*Coming soon/, /Facebook\s*Coming soon/])
+      const soon = list.getByTestId("awaiting-approval")
+      await expect(soon).toHaveText([/Threads\s*Awaiting approval/, /Instagram\s*Awaiting approval/, /Facebook\s*Coming soon/])
       // Live networks keep their buttons; the Meta ones have none.
       await expect(list.getByRole("button", { name: "Connect X" })).toBeVisible()
       await expect(list.getByRole("button", { name: "Connect TikTok" })).toBeVisible()
       await expect(list.getByRole("button", { name: /Connect (Threads|Instagram|Facebook)/ })).toHaveCount(0)
       // Quiet text, not a pill: no background, border or failure colour.
-      const label = soon.first().getByText("Coming soon")
+      const label = soon.first().getByText("Awaiting approval")
 
       const look = await label.evaluate((el) => {
         const s = getComputedStyle(el)
@@ -75,7 +75,7 @@ test.describe.serial("networks that are not live yet", () => {
 
       await page.getByRole("button", { name: "Add account" }).first().click()
       const sheet = page.getByRole("dialog", { name: "Add account" })
-      await expect(sheet.getByTestId("coming-soon")).toHaveCount(3)
+      await expect(sheet.getByTestId("awaiting-approval")).toHaveCount(3)
       await expect(sheet.getByRole("button", { name: "X" })).toBeVisible()
       await expect(sheet.getByRole("button", { name: /Threads|Instagram|Facebook/ })).toHaveCount(0)
       // The sheet slides in; a fixed wait lets it settle before the picture.
@@ -91,7 +91,7 @@ test.describe.serial("networks that are not live yet", () => {
     for (const network of ["threads", "instagram"]) {
       const response = await request.post(`/v1/channels/oauth/${network}/connect`)
       expect(response.status()).toBe(400)
-      expect((await json(response, Refusal)).message).toMatch(/coming soon.*Meta's app review/)
+      expect((await json(response, Refusal)).message).toMatch(/awaiting approval.*once Meta approves PostJr's app/)
     }
 
     for (const network of ["x", "tiktok", "linkedin", "youtube", "discord", "pinterest", "slack"]) {
