@@ -1,6 +1,6 @@
 /**
  * Client review links: a link anyone can open, comments, approval, and the approval gate on publishing.
- * Docs: docs/design/round-3/review-links.md. Screenshots: docs/design/round-2/built/review/.
+ * Docs: docs/design/round-3/review-links.md. Screenshots: e2e/results/design/review/.
  *
  * Failure modes, listed before the checks were written:
  *  F1  A guessed, altered, overlong or malformed token opens something, or answers differently from a revoked or expired one (existence leaks).

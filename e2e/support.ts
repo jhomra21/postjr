@@ -4,7 +4,7 @@ import { execFile, spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { appendFile, mkdir, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
-import { relative, resolve } from "node:path"
+import { join, relative, resolve } from "node:path"
 import { stopProcessTree } from "./process-tree.ts"
 import { localState } from "./local-state.ts"
 import { workerPorts, workerTag } from "./ports.ts"
@@ -576,11 +576,19 @@ export const holdRequests = async (page: Page, accepts: (method: string, path: s
   return { seen, release }
 }
 
-const DESIGN_SHOTS = new URL("../docs/design/round-2/built/", import.meta.url)
+const DESIGN_DIR = fileURLToPath(new URL("results/design/", import.meta.url))
 
-/** Saves a design-review screenshot under docs/design/round-2/built/<folder>/. */
-export const designShot = (page: Page, folder: string, name: string, fullPage = false) =>
-  page.screenshot({ path: fileURLToPath(new URL(`${folder}/${name}`, DESIGN_SHOTS)), fullPage })
+/** The path of a design-review screenshot under e2e/results/design/<folder>/ (gitignored; the suite never writes into docs/). Creates the folder. */
+export const designPath = async (folder: string, name: string) => {
+  const dir = join(DESIGN_DIR, folder)
+  await mkdir(dir, { recursive: true })
+
+  return join(dir, name)
+}
+
+/** Saves a design-review screenshot under e2e/results/design/<folder>/. */
+export const designShot = async (page: Page, folder: string, name: string, fullPage = false) =>
+  page.screenshot({ path: await designPath(folder, name), fullPage })
 
 /** Resolves once no dialog or popover is open: keys.ts drops a key pressed while one is (selector from apps/web/src/keys.ts:16). */
 export const keysFree = (page: Page) => expect(page.locator("dialog[open]:not([data-state=closed]), [data-slot=popover-content][data-state=open]")).toHaveCount(0)

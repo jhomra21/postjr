@@ -1,6 +1,6 @@
 # Local verification and first deploy
 
-Instructions for a Claude Code session on the owner's machine. Everything here builds on the current branch (`claude/keen-noether-1lmham`, also pushed as `docs/initial-product-architecture` for PR #1). Read AGENTS.md and docs/implementation-plan.md first.
+Instructions for a Claude Code session on the owner's machine. Everything here builds on the current branch (`claude/keen-noether-1lmham`, also pushed as `main`). Read AGENTS.md and docs/implementation-plan.md first.
 
 ## First production backup (2026-11-07)
 

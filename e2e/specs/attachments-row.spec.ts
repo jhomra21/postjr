@@ -10,13 +10,10 @@
  * - a description that failed leaves the same plain "ALT" as an empty one, with no way to ask again
  * - four images attached switch Attach off, so a note cannot be added either
  */
-import { mkdir } from "node:fs/promises"
 import { addAccounts, connectFake, describeArrived, designShot, expect, holdDescribe, json, releaseDescribe, test, unique } from "../support.ts"
 import { SQUARE_JPG, LANDSCAPE_PNG, LOCATION_JPG, TALL_JPG, uploadImage } from "../fixtures.ts"
 import { createPost } from "../support.ts"
 import { Post } from "../../packages/domain/src/api.ts"
-
-test.beforeEach(async () => mkdir("../docs/design/round-2/built/attachments", { recursive: true }))
 
 test("attachment badges, keyboard reorder, removal, and note editing", async ({ page, request }) => {
   await page.setViewportSize({ width: 1024, height: 576 })

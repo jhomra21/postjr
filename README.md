@@ -1,14 +1,43 @@
-# PostJr
+<div align="center">
 
-PostJr is a social publishing app for people who manage multiple accounts.
+<a href="https://postjr.com">
+  <img src="apps/site/public/og.png" alt="PostJr: the week calendar with scheduled posts for X, Bluesky, Threads and Instagram." width="100%" />
+</a>
 
-Write once, customize per network, attach images or a video (cropped, trimmed and compressed in your browser), and schedule delivery. PostJr publishes from Cloudflare without a browser open, each network on its own, and the queue page shows every result the moment it lands. You can drive it from the web app, the REST API, or an MCP client.
+<p><strong>Your social posts, handled. By you or your AI agent.</strong><br />
+Write a post once, pick the accounts and choose a time.<br />
+PostJr publishes it from Cloudflare, so nothing has to stay open.</p>
 
-Status: live at [postjr.com](https://postjr.com), with a private workspace per account. There, Bluesky, Mastodon, X, LinkedIn personal profiles (sign-in renewed every 60 days), YouTube Shorts, Discord, Telegram and Slack publish today. TikTok, Threads, Instagram and Pinterest are built and show as "Awaiting approval" until each network approves PostJr's app. Facebook shows as "Coming soon". On your own instance, X runs on your prepaid X API credits, `META_APPS_LIVE=true` turns on Threads and Instagram, and `NETWORKS_IN_REVIEW` lists the networks still waiting. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
+<p>
+  <a href="https://www.solidjs.com"><img src="https://shieldcn.dev/badge/Solid-2.svg?logo=solid&amp;variant=secondary&amp;mode=dark" alt="Solid 2" /></a>
+  <a href="https://effect.website"><img src="https://shieldcn.dev/badge/Effect-4.svg?variant=secondary&amp;mode=dark" alt="Effect 4" /></a>
+  <a href="https://developers.cloudflare.com/workers/"><img src="https://shieldcn.dev/badge/Cloudflare-Workers.svg?logo=cloudflare&amp;variant=secondary&amp;mode=dark" alt="Cloudflare Workers" /></a>
+  <a href="https://postjr.com/agents"><img src="https://shieldcn.dev/badge/MCP-server.svg?logo=lu:Bot&amp;variant=secondary&amp;mode=dark" alt="MCP server" /></a>
+</p>
 
+<p>
+  <a href="https://postjr.com"><strong>Website</strong></a> ·
+  <a href="https://app.postjr.com"><strong>App</strong></a> ·
+  <a href="https://postjr.com/features"><strong>Features</strong></a> ·
+  <a href="https://postjr.com/agents"><strong>Agents</strong></a> ·
+  <a href="https://postjr.com/pricing"><strong>Pricing</strong></a>
+</p>
+
+</div>
+
+## What it does
+
+- **Publishes on its own.** A Cloudflare Worker sends each post at its time, one network at a time, with your laptop closed.
+- **Many networks.** X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack publish today. TikTok, Threads, Instagram and Pinterest are built and show "Awaiting approval" until each network approves PostJr's app.
+- **One API for every client.** The web app, the REST API, the `postjr` CLI and the MCP server all call the same endpoints.
+- **Built for agents.** Claude, ChatGPT and Codex can draft, schedule and check posts through the MCP server at `https://app.postjr.com/mcp`.
+- **Threads, replies and repeats.** Replies can wait for time, likes or replies. Posts can repeat daily, weekly or monthly.
+- **Review and results.** Clients approve posts through a review link. Analytics read likes, replies and views from X, Bluesky, Mastodon and YouTube.
+
+On your own instance, X runs on your prepaid X API credits, `META_APPS_LIVE=true` turns on Threads and Instagram, and `NETWORKS_IN_REVIEW` lists the networks still waiting. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
 ## Stack
 
-- Solid 2 single-page app (release candidate), served as static assets by the Worker.
+- Solid 2 single-page app, served as static assets by the Worker.
 - One Cloudflare Worker for the API, Better Auth, the MCP server, the publish scheduler (a Durable Object alarm per workspace, with a cron backstop) and the queue consumer.
 - Effect 4 for the API and typed errors; Cloudflare D1, R2, Queues and Images.
 - Alchemy 2 (beta) declares the resources and runs them locally with `alchemy dev`.

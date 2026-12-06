@@ -6,7 +6,7 @@
  * - a canvas note is not editable, persisted, or marked as attached when added to the post
  * - an unsupported document is uploaded as an image instead of refused clearly
  */
-import { addAccounts, connectFake, designShot, expect, fakePosts, json, test, unique, untilState } from "../support.ts"
+import { addAccounts, connectFake, designPath, designShot, expect, fakePosts, json, test, unique, untilState } from "../support.ts"
 import { LANDSCAPE_PNG, SQUARE_JPG } from "../fixtures.ts"
 import { Post } from "@postjr/domain/api"
 
@@ -21,7 +21,7 @@ test("markdown attachments persist and appear beneath the account copy", async (
   await expect(page.getByText("From notes.md")).toBeVisible()
   await expect(page.getByTestId(`preview-${channel.id}`)).toBeVisible()
   await designShot(page, "notes", "composer-tile.png")
-  await page.getByTestId(`preview-${channel.id}`).screenshot({ path: "../docs/design/round-2/built/notes/preview-appended-text.png" })
+  await page.getByTestId(`preview-${channel.id}`).screenshot({ path: await designPath("notes", "preview-appended-text.png") })
   await page.getByRole("button", { name: "Save draft" }).click()
   await expect(page.getByText("Draft saved")).toBeVisible()
   const url = new URL(page.url())

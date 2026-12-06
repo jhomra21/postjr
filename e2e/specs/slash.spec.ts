@@ -15,11 +15,8 @@
  * - a reply is offered /note, which would attach a post-level note from a card that cannot hold one
  * - a command run from a reply leaves the typed command in the reply, jumps the cursor to the post's card, or saves it
  */
-import { mkdir } from "node:fs/promises"
 import { addAccounts, customizeFor, connectFake, designShot, expect, json, workspaceState, settled, test, unique } from "../support.ts"
 import { Post, Group } from "../../packages/domain/src/api.ts"
-
-test.beforeEach(async () => mkdir("../docs/design/round-2/built/slash", { recursive: true }))
 
 test("slash commands search and add accounts, then keep command text out of the post", async ({ page, request }) => {
   const handle = unique("slash-account")

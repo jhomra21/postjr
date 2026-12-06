@@ -13,21 +13,17 @@
  * Screenshots (every width, empty and filled) go to e2e/results/composer-v2/ for a person to open.
  */
 import { mkdirSync } from "node:fs"
-import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Locator, Page } from "@playwright/test"
 import { Schema } from "effect"
 import { Invalid, Post } from "../../packages/domain/src/api.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
-import { addAccounts, connectFake, expect, fakePosts, json, workspaceState, postNowButton, test, unique } from "../support.ts"
+import { addAccounts, connectFake, designPath, expect, fakePosts, json, workspaceState, postNowButton, test, unique } from "../support.ts"
 
 const RESULTS = new URL("../results/composer-v2/", import.meta.url)
-const RECIPIENT_SHOTS = fileURLToPath(new URL("../../docs/design/hill-climb/one-button/", import.meta.url))
 
 mkdirSync(fileURLToPath(RESULTS), { recursive: true })
-
-mkdirSync(RECIPIENT_SHOTS, { recursive: true })
 
 const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(name, RESULTS)) })
 
@@ -209,7 +205,7 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, hei
 
     await page.keyboard.press("Escape")
     await expect(picker).toBeHidden()
-    await page.getByTestId("to-row").screenshot({ path: join(RECIPIENT_SHOTS, `to-${width}-1.png`) })
+    await page.getByTestId("to-row").screenshot({ path: await designPath("hill-climb/one-button", `to-${width}-1.png`) })
 
     await add.click()
     // The screenshot above may have scrolled the page: measure this second edit from where it opened.
@@ -224,7 +220,7 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, hei
 
     else await page.keyboard.press("Escape")
     await expect(picker).toBeHidden()
-    await page.getByTestId("to-row").screenshot({ path: join(RECIPIENT_SHOTS, `to-${width}-6.png`) })
+    await page.getByTestId("to-row").screenshot({ path: await designPath("hill-climb/one-button", `to-${width}-6.png`) })
     await context.close()
   })
 }
