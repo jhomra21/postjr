@@ -1,18 +1,28 @@
 # Profile text and sign-up routes
 
+## Status on 2026-12-06
+
+| Site | Account | Listing |
+|---|---|---|
+| AlternativeTo | Created with postjrdev@gmail.com through Google, email verified, username PostJr | Submitted at https://alternativeto.net/software/postjr/ with Postiz, Buffer, Typefully, Publer and Metricool as alternatives. It waits in the free review queue, which AlternativeTo says can take a very long time. Priority review costs $25 and was declined. Post Bridge is not on AlternativeTo, so it could not be added |
+| G2 and Capterra | Not created. G2's seller sign-in needs LinkedIn or a business email and refuses Gmail. G2 now runs Capterra, Software Advice and GetApp listings from the same seller account | None |
+| Crunchbase | Created with postjrdev@gmail.com and a password, email verified. The password is in ~/.postjr/crunchbase.txt | None yet. Crunchbase lets an account add a company only after it connects Google or LinkedIn under Account settings, Social Authentication. That button opens a popup the automated browser cannot show, so one click in a normal browser finishes it. No PostJr profile exists yet |
+| Product Hunt | Not created. It signs up only with LinkedIn, GitHub or X, not Google or email | None |
+
+
 Drafts only. I created no accounts. Checked 2026-12-06. Every fact comes from https://postjr.com/pricing, /features, /agents and /llms.txt.
 
-## One line (use everywhere)
+## One line, the same everywhere
 
 PostJr is a social media scheduler for creators and small businesses. It publishes from Cloudflare, so no laptop has to be open, and your AI agent can use it through MCP.
 
-A shorter tagline for a field with a small limit (check the limit when you open the form):
+A shorter tagline for a field with a small limit. Check the limit when you open the form.
 
 Schedule social posts by hand or from your AI agent.
 
-## One paragraph (use everywhere)
+## One paragraph, the same everywhere
 
-PostJr is a social media scheduler for creators and small businesses. You write a post once, pick the accounts and choose a time. PostJr publishes it at that time from Cloudflare, so posts go out with your laptop closed. It publishes to X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack. TikTok, Threads, Instagram and Pinterest are built and wait for each network's approval. An AI agent can do the same work through the MCP server at https://app.postjr.com/mcp (Claude, Claude Code, ChatGPT and Codex). A REST API, a command line (npm package postjr), webhooks, recurring posts and client review links come with every plan. Analytics cover X, Bluesky and Mastodon. Starter is $29 a month for 6 accounts, Pro $49 for 30 and Agency $99 for 100. Yearly is $279, $470 and $950. The trial lasts 7 days, needs a card and is charged on day 7. There is no free plan, no team seats and no Facebook.
+PostJr is a social media scheduler for creators and small businesses. You write a post once, pick the accounts and choose a time. PostJr publishes it at that time from Cloudflare, so posts go out with your laptop closed. It publishes to X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack. TikTok, Threads, Instagram and Pinterest are built and wait for each network's approval. An AI agent can do the same work through the MCP server at https://app.postjr.com/mcp from Claude, Claude Code, ChatGPT and Codex. A REST API, the `postjr` command line on npm, webhooks, recurring posts and client review links come with every plan. Analytics cover X, Bluesky and Mastodon. Starter is $29 a month for 6 accounts, Pro $49 for 30 and Agency $99 for 100. Yearly is $279, $470 and $950. The trial lasts 7 days, needs a card and is charged on day 7. There is no free plan, no team seats and no Facebook.
 
 ## Per site
 
@@ -29,6 +39,6 @@ You supply: the logo, 2 to 4 screenshots, the founding date and your own name. I
 ## Order
 
 1. AlternativeTo. Its Postiz page names six rivals and no PostJr, and the site takes outside submissions.
-2. G2 and Capterra. They give you a profile that other sites cite.
+2. G2 and Capterra. Other sites cite these profiles.
 3. Crunchbase, for the company record.
 4. Product Hunt last. A launch needs a date and a plan. Do not post it only to fill a profile.

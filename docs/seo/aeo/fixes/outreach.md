@@ -8,10 +8,10 @@ Every PostJr fact in the emails is on https://postjr.com/pricing, /features, /ag
 
 | # | Owner | Page | Contact route | Confirmed how |
 |---|---|---|---|---|
-| 1 | Smart Post Studio | https://smartpoststudio.com/blog/social-media-schedulers-with-mcp-2026 | support@smartpoststudio.com | Named on the page ("tell us") and on the home page, which says the founder answers every email |
-| 2 | Typeshare | https://typeshare.co/compare/best-social-media-schedulers | help@typeshare.co | Named on the page ("tell us at help@typeshare.co if something here is out of date") |
+| 1 | Smart Post Studio | https://smartpoststudio.com/blog/social-media-schedulers-with-mcp-2026 | support@smartpoststudio.com | The page names it and asks readers to tell them. The home page says the founder answers every email |
+| 2 | Typeshare | https://typeshare.co/compare/best-social-media-schedulers | help@typeshare.co | The page asks readers to write to help@typeshare.co when something is out of date |
 | 3 | Pallyy | https://pallyy.com/blog/social-media-mcp-servers | hey@pallyy.com | From Pallyy's About page as a search excerpt. I fetched /about but did not see the line in the text I searched, so re-check before sending |
-| 4 | il.ly (Ilias Ism) | https://il.ly/blog/social-media-scheduling-tools | Not found. No email or form on the page or the home page. Search results show X @illyism and linkedin.com/in/illyism | Search excerpts only |
+| 4 | il.ly, run by Ilias Ism | https://il.ly/blog/social-media-scheduling-tools | Not found. No email or form on the page or the home page. Search results show X @illyism and linkedin.com/in/illyism | Search excerpts only |
 | 5 | Nuelink | https://blog.nuelink.com/buffer-alternatives/ | contact@nuelink.com, or the form and live chat at https://nuelink.com/contact | Read on the contact page |
 | 6 | Ryan Doser | https://ryandoser.com/postiz-alternatives/ | ryan@ryandoser.com | Read on https://ryandoser.com/contact |
 | 7 | AlternativeTo | https://alternativeto.net/software/postiz | Listing flow, see below. Email support@alternativeto.net for questions | Read in AlternativeTo's FAQ |
@@ -27,7 +27,7 @@ Hi Olver,
 
 Your post "Which Social Media Schedulers Support MCP? Every Tool Compared (2026)" compares Buffer, Postiz, Publer, Metricool and others. It does not list PostJr.
 
-PostJr is a hosted scheduler with an MCP server at https://app.postjr.com/mcp. The REST API and CLI come with every plan. Starter is $29 a month for 6 accounts, with a 7-day trial that needs a card. It has no free plan and no team seats, so it does not fit a free-tier or agency pick. Tool list: https://postjr.com/llms.txt
+PostJr is a hosted scheduler with an MCP server at https://app.postjr.com/mcp. The REST API and CLI come with every plan. Starter is $29 a month for 6 accounts, with a 7-day trial that needs a card. It has no free plan and no team seats, so it does not fit a free-tier or agency pick. The full tool list is at https://postjr.com/llms.txt.
 
 Would you consider adding it?
 
@@ -99,7 +99,7 @@ Subject: PostJr for "6 Best Postiz Alternatives"
 
 Hi Ryan,
 
-Your page "6 Best Postiz Alternatives: Free, Open-Source and Self-Hosted" (updated November 28) lists six tools and not PostJr.
+Your page "6 Best Postiz Alternatives: Free, Open-Source and Self-Hosted", updated November 28, lists six tools and not PostJr.
 
 PostJr is hosted only, has no free plan and cannot be self-hosted. It does not fit your free and open-source picks. It fits a reader who wants to leave the server behind and wants an MCP server, REST API and CLI. Starter is $29 a month for 6 accounts, with a 7-day trial that needs a card. I ask only that you test it and consider it.
 
@@ -115,18 +115,18 @@ AlternativeTo takes submissions through its site, so there is no email. The flow
 
 1. Sign in and verify your email. A new app cannot be submitted before that.
 2. User menu, top right: "Suggest new application". Fill Platforms, License, Descriptions, Tags and the other fields. Submit. Moderators review it.
-3. Then open each app page below, choose "Contribute to this page", then "Suggest Alternatives", and search for PostJr. Start with https://alternativeto.net/software/postiz (it lists six rivals and no PostJr). Do the same on the Buffer and Post Bridge pages.
+3. Then open each app page below, choose "Contribute to this page", then "Suggest Alternatives", and search for PostJr. Start with https://alternativeto.net/software/postiz, which lists six rivals and no PostJr. Do the same on the Buffer and Post Bridge pages.
 
-I could not open the submit form myself (it needs sign-in), so the field names come from the FAQ and may differ slightly. Listing text:
+The submit form needs sign-in, so the field names below come from the FAQ and may differ. Listing text:
 
 - Name: PostJr
 - Website: https://postjr.com
 - Platforms: Online
 - License: Commercial, with a 7-day trial
 - Short description: A social media scheduler that publishes from Cloudflare and works with Claude, Claude Code, ChatGPT and Codex through MCP.
-- Description: PostJr schedules posts to X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack from one calendar. You write once, pick the accounts and choose a time. PostJr publishes at that time, so no laptop has to be open. An AI agent can do the same work through the MCP server at https://app.postjr.com/mcp. The REST API, command line (npm package postjr), webhooks, recurring posts and client review links come with every plan. Starter is $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100. The trial lasts 7 days and needs a card. PostJr has no free plan, no team seats and no Facebook. TikTok, Threads, Instagram and Pinterest are built and wait for each network's approval.
+- Description: PostJr schedules posts to X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack from one calendar. You write once, pick the accounts and choose a time. PostJr publishes at that time, so no laptop has to be open. An AI agent can do the same work through the MCP server at https://app.postjr.com/mcp. The REST API, the `postjr` command line on npm, webhooks, recurring posts and client review links come with every plan. Starter is $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100. The trial lasts 7 days and needs a card. PostJr has no free plan, no team seats and no Facebook. TikTok, Threads, Instagram and Pinterest are built and wait for each network's approval.
 - Tags: social media scheduler, MCP, API, command line, Bluesky, Mastodon, X
-- Alternative to (suggest on each page): Postiz, Buffer, Post Bridge
+- Alternative to: Postiz, Buffer and Post Bridge. Suggest PostJr on each of their pages
 
 ## Pages I did not draft for
 
