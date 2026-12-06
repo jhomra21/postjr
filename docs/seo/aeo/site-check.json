@@ -1,0 +1,407 @@
+{
+  "domain": "postjr.com",
+  "homepage": {
+    "status": 200,
+    "final_url": "https://postjr.com/",
+    "raw_html_text_chars": 2663,
+    "schema_types": [
+      "Answer",
+      "FAQPage",
+      "Offer",
+      "Organization",
+      "Question",
+      "SoftwareApplication",
+      "UnitPriceSpecification",
+      "WebPage",
+      "WebSite"
+    ],
+    "canonical": "https://postjr.com/"
+  },
+  "robots_txt": {
+    "status": 200,
+    "paths_checked": [
+      "/",
+      "/blog/",
+      "/docs/",
+      "/pricing"
+    ],
+    "blocked_paths": {}
+  },
+  "crawler_fetch": {
+    "OAI-SearchBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "ChatGPT-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "GPTBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "PerplexityBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Perplexity-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "ClaudeBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Claude-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "Googlebot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Bingbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Meta-ExternalAgent": {
+      "status": 200,
+      "challenged": false
+    },
+    "Amazonbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "DuckAssistBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "MistralAI-User": {
+      "status": 200,
+      "challenged": false
+    }
+  },
+  "crawler_fetch_caveat": "The CDN test sends each crawler's user agent from your own IP address. Cloudflare and other CDNs verify real bots by their IP addresses, so this can be wrong both ways: a CDN may block the fake bot while letting the real one in (common for Googlebot and Bingbot), or let the fake one in while blocking the real one. Confirm a block in the CDN's bot settings or server logs before fixing it.",
+  "llms_txt": {
+    "status": 200,
+    "present": true,
+    "lines": 135
+  },
+  "pricing_page": {
+    "url": "https://postjr.com/pricing",
+    "status": 200,
+    "raw_html_text_chars": 3987,
+    "prices_in_raw_html": [
+      "$29",
+      "$0",
+      "$29",
+      "$29",
+      "$279",
+      "$69",
+      "$0",
+      "$49",
+      "$470",
+      "$118",
+      "$0",
+      "$99"
+    ]
+  },
+  "sitemap": {
+    "sitemaps_found": [
+      "https://postjr.com/sitemap.xml"
+    ],
+    "fetch_errors": [],
+    "urls_counted": 42,
+    "urls_with_lastmod": 42,
+    "newest_lastmod": "2026-12-03",
+    "distinct_lastmod_dates": 1,
+    "note": ""
+  },
+  "subdomain_robots_txt": {},
+  "crawl": [
+    {
+      "url": "https://postjr.com/",
+      "status": 200,
+      "text_chars": 2663,
+      "canonical": "https://postjr.com/",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/pricing",
+      "status": 200,
+      "text_chars": 3987,
+      "canonical": "https://postjr.com/pricing",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/guides",
+      "status": 200,
+      "text_chars": 956,
+      "canonical": "https://postjr.com/guides",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/features",
+      "status": 200,
+      "text_chars": 3705,
+      "canonical": "https://postjr.com/features",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/alternatives",
+      "status": 200,
+      "text_chars": 2784,
+      "canonical": "https://postjr.com/alternatives",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/vs/buffer",
+      "status": 200,
+      "text_chars": 5745,
+      "canonical": "https://postjr.com/vs/buffer",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/compare/mcp-schedulers",
+      "status": 200,
+      "text_chars": 6160,
+      "canonical": "https://postjr.com/compare/mcp-schedulers",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/guides/schedule-x-thread",
+      "status": 200,
+      "text_chars": 5430,
+      "canonical": "https://postjr.com/guides/schedule-x-thread",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/vs/postiz",
+      "status": 200,
+      "text_chars": 5446,
+      "canonical": "https://postjr.com/vs/postiz",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/compare/postiz-vs-post-bridge",
+      "status": 200,
+      "text_chars": 4132,
+      "canonical": "https://postjr.com/compare/postiz-vs-post-bridge",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/guides/auto-reply-after-likes",
+      "status": 200,
+      "text_chars": 2607,
+      "canonical": "https://postjr.com/guides/auto-reply-after-likes",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/vs/post-bridge",
+      "status": 200,
+      "text_chars": 4634,
+      "canonical": "https://postjr.com/vs/post-bridge",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/guides/announce-github-releases",
+      "status": 200,
+      "text_chars": 3446,
+      "canonical": "https://postjr.com/guides/announce-github-releases",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/api",
+      "status": 200,
+      "text_chars": 56549,
+      "canonical": "https://postjr.com/api",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/cli",
+      "status": 200,
+      "text_chars": 3412,
+      "canonical": "https://postjr.com/cli",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/agents",
+      "status": 200,
+      "text_chars": 11945,
+      "canonical": "https://postjr.com/agents",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/playbooks",
+      "status": 200,
+      "text_chars": 1730,
+      "canonical": "https://postjr.com/playbooks",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/data-deletion",
+      "status": 200,
+      "text_chars": 1498,
+      "canonical": "https://postjr.com/data-deletion",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-x-posts",
+      "status": 200,
+      "text_chars": 3420,
+      "canonical": "https://postjr.com/schedule-x-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-slack-posts",
+      "status": 200,
+      "text_chars": 3099,
+      "canonical": "https://postjr.com/schedule-slack-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-tiktok-posts",
+      "status": 200,
+      "text_chars": 3881,
+      "canonical": "https://postjr.com/schedule-tiktok-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-bluesky-posts",
+      "status": 200,
+      "text_chars": 3135,
+      "canonical": "https://postjr.com/schedule-bluesky-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-threads-posts",
+      "status": 200,
+      "text_chars": 2657,
+      "canonical": "https://postjr.com/schedule-threads-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-discord-posts",
+      "status": 200,
+      "text_chars": 3097,
+      "canonical": "https://postjr.com/schedule-discord-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-mastodon-posts",
+      "status": 200,
+      "text_chars": 3468,
+      "canonical": "https://postjr.com/schedule-mastodon-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-linkedin-posts",
+      "status": 200,
+      "text_chars": 2959,
+      "canonical": "https://postjr.com/schedule-linkedin-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-youtube-shorts",
+      "status": 200,
+      "text_chars": 3005,
+      "canonical": "https://postjr.com/schedule-youtube-shorts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-telegram-posts",
+      "status": 200,
+      "text_chars": 3239,
+      "canonical": "https://postjr.com/schedule-telegram-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-pinterest-pins",
+      "status": 200,
+      "text_chars": 3068,
+      "canonical": "https://postjr.com/schedule-pinterest-pins",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/schedule-instagram-posts",
+      "status": 200,
+      "text_chars": 3294,
+      "canonical": "https://postjr.com/schedule-instagram-posts",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/mcp/bluesky",
+      "status": 200,
+      "text_chars": 3529,
+      "canonical": "https://postjr.com/mcp/bluesky",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/tools/character-counter",
+      "status": 200,
+      "text_chars": 2111,
+      "canonical": "https://postjr.com/tools/character-counter",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/playbooks/how-often-to-post",
+      "status": 200,
+      "text_chars": 6141,
+      "canonical": "https://postjr.com/playbooks/how-often-to-post",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/mcp/mastodon",
+      "status": 200,
+      "text_chars": 3886,
+      "canonical": "https://postjr.com/mcp/mastodon",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/tools/mastodon-server-limits",
+      "status": 200,
+      "text_chars": 2924,
+      "canonical": "https://postjr.com/tools/mastodon-server-limits",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/playbooks/daily-linkedin-habit",
+      "status": 200,
+      "text_chars": 5955,
+      "canonical": "https://postjr.com/playbooks/daily-linkedin-habit",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/mcp/telegram",
+      "status": 200,
+      "text_chars": 3649,
+      "canonical": "https://postjr.com/mcp/telegram",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/playbooks/cross-posting-by-format",
+      "status": 200,
+      "text_chars": 6141,
+      "canonical": "https://postjr.com/playbooks/cross-posting-by-format",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/playbooks/small-business-tiktok-video",
+      "status": 200,
+      "text_chars": 6262,
+      "canonical": "https://postjr.com/playbooks/small-business-tiktok-video",
+      "noindex": false
+    },
+    {
+      "url": "https://postjr.com/playbooks/newsletter-first-15000-subscribers",
+      "status": 200,
+      "text_chars": 6242,
+      "canonical": "https://postjr.com/playbooks/newsletter-first-15000-subscribers",
+      "noindex": false
+    }
+  ],
+  "problems": [
+    "Every sitemap URL has the same last-modified date, so the dates carry no information."
+  ],
+  "could_not_fetch": []
+}

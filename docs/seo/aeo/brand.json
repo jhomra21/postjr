@@ -1,0 +1,55 @@
+{
+  "brand": "PostJr",
+  "aliases": [
+    "Post Jr",
+    "postjr.com"
+  ],
+  "domain": "postjr.com",
+  "sells": "social media scheduler with an API, CLI and MCP server so AI agents can schedule and publish posts",
+  "description": "PostJr is a social media scheduler for creators and small businesses. You write once, pick accounts and a time, and it publishes to X, Bluesky, Mastodon, LinkedIn, YouTube Shorts, Discord, Telegram and Slack. Claude, ChatGPT and Codex can schedule posts through its MCP server, and scripts can use its API and CLI.",
+  "buyers": "solo creators, indie developers and small businesses who post to several networks, often with an AI agent",
+  "market": "US",
+  "devtool": true,
+  "docs": "https://postjr.com/agents",
+  "package": "",
+  "audiences": [
+    {
+      "title": "Developers and indie hackers",
+      "blurb": "people who post launches and releases to X, Bluesky, Mastodon and Discord, and use Claude Code or Codex"
+    },
+    {
+      "title": "Creators and small businesses",
+      "blurb": "people who post to several networks and want one calendar"
+    },
+    {
+      "title": "Small agencies",
+      "blurb": "teams managing up to 100 client accounts"
+    }
+  ],
+  "not_confused_with": [],
+  "competitors": {
+    "Buffer": "buffer.com",
+    "Postiz": "postiz.com",
+    "Post Bridge": {
+      "domain": "post-bridge.com",
+      "aliases": [
+        "PostBridge"
+      ]
+    },
+    "Typefully": "typefully.com",
+    "Blotato": "blotato.com",
+    "Hootsuite": "hootsuite.com",
+    "Publer": "publer.com",
+    "Metricool": "metricool.com",
+    "Fedica": "fedica.com",
+    "Zernio": {
+      "domain": "zernio.com",
+      "aliases": [
+        "Late",
+        "getlate.dev"
+      ]
+    },
+    "Ayrshare": "ayrshare.com",
+    "OneUp": "oneupapp.io"
+  }
+}

@@ -1,0 +1,2692 @@
+{
+  "brand": "PostJr",
+  "summary": {
+    "answers": 48,
+    "brand_named": "0/48",
+    "own_site_cited": "0/48",
+    "named_first": "0/48",
+    "by_engine": {
+      "chatgpt": {
+        "named": "0/24",
+        "own_site_cited": "0/24",
+        "recommended": "0/24"
+      },
+      "claude": {
+        "named": "0/24",
+        "own_site_cited": "0/24",
+        "recommended": "0/24"
+      }
+    },
+    "by_type": {
+      "alternatives": {
+        "named": "0/8",
+        "own_site_cited": "0/8",
+        "recommended": "0/8"
+      },
+      "best": {
+        "named": "0/12",
+        "own_site_cited": "0/12",
+        "recommended": "0/12"
+      },
+      "howto": {
+        "named": "0/8",
+        "own_site_cited": "0/8",
+        "recommended": "0/8"
+      },
+      "persona": {
+        "named": "0/8",
+        "own_site_cited": "0/8",
+        "recommended": "0/8"
+      },
+      "price": {
+        "named": "0/6",
+        "own_site_cited": "0/6",
+        "recommended": "0/6"
+      },
+      "vs": {
+        "named": "0/6",
+        "own_site_cited": "0/6",
+        "recommended": "0/6"
+      }
+    },
+    "by_words": {
+      "buyer": {
+        "named": "0/26",
+        "own_site_cited": "0/26",
+        "recommended": "0/26"
+      },
+      "category": {
+        "named": "0/22",
+        "own_site_cited": "0/22",
+        "recommended": "0/22"
+      }
+    },
+    "times_named_per_brand": {
+      "Buffer": 39,
+      "Postiz": 25,
+      "Publer": 18,
+      "Metricool": 16,
+      "Typefully": 16,
+      "Zernio": 11,
+      "Ayrshare": 7,
+      "OneUp": 7,
+      "Fedica": 6,
+      "Hootsuite": 5,
+      "Post Bridge": 4,
+      "Blotato": 4
+    },
+    "top_cited_third_party_domains": [
+      [
+        "github.com",
+        18
+      ],
+      [
+        "socialpilot.co",
+        3
+      ],
+      [
+        "mixpost.app",
+        2
+      ],
+      [
+        "upload-post.com",
+        2
+      ],
+      [
+        "pallyy.com",
+        2
+      ],
+      [
+        "socialbee.com",
+        2
+      ],
+      [
+        "postdaily.app",
+        2
+      ],
+      [
+        "later.com",
+        2
+      ],
+      [
+        "bsky.app",
+        2
+      ],
+      [
+        "railway.com",
+        2
+      ],
+      [
+        "help.nuelink.com",
+        2
+      ],
+      [
+        "typeshare.co",
+        2
+      ],
+      [
+        "il.ly",
+        2
+      ],
+      [
+        "skedsocial.com",
+        2
+      ],
+      [
+        "claude.com",
+        1
+      ]
+    ],
+    "answers_naming_no_tracked_brand": [
+      "chatgpt/p07",
+      "chatgpt/p09",
+      "chatgpt/p23",
+      "chatgpt/p24",
+      "claude/p09",
+      "claude/p23"
+    ],
+    "recommended_names_matching_no_tracked_brand": {
+      "Upload-Post": 3,
+      "SocialPilot": 2,
+      "Later": 2,
+      "Sendible": 1,
+      "Vista Social": 1,
+      "Outstand": 1,
+      "Mixpost": 1,
+      "Croissant": 1,
+      "Openvibe": 1,
+      "Zoho Social": 1,
+      "AdaptlyPost": 1,
+      "Pallyy": 1,
+      "Phanpy": 1,
+      "mcp-bsky": 1,
+      "Planable": 1,
+      "Zapier": 1,
+      "Shoutrrr": 1,
+      "PulsePost": 1,
+      "ContentStudio": 1,
+      "Nuelink": 1,
+      "Meta Business Suite": 1,
+      "bundle.social": 1,
+      "Schedulin": 1,
+      "Postpone": 1,
+      "SocialBu": 1,
+      "Social Champ": 1
+    },
+    "recommended_lists_filled": "48/48",
+    "brand_recommended": "0/48",
+    "brand_mentioned_not_recommended": "0/48",
+    "brand_recommended_first": "0/48",
+    "brand_positions_when_recommended": [],
+    "share_of_voice": {
+      "Buffer": "22.4%",
+      "Postiz": "13.5%",
+      "Publer": "9.0%",
+      "Typefully": "9.0%",
+      "Metricool": "7.7%",
+      "Zernio": "5.1%",
+      "Ayrshare": "3.8%",
+      "Fedica": "3.8%",
+      "Post Bridge": "2.6%",
+      "Upload-Post": "1.9%",
+      "OneUp": "1.9%",
+      "SocialPilot": "1.3%",
+      "Blotato": "1.3%",
+      "Later": "1.3%",
+      "Sendible": "0.6%",
+      "Vista Social": "0.6%",
+      "Outstand": "0.6%",
+      "Mixpost": "0.6%",
+      "Croissant": "0.6%",
+      "Openvibe": "0.6%",
+      "Zoho Social": "0.6%",
+      "AdaptlyPost": "0.6%",
+      "Pallyy": "0.6%",
+      "Phanpy": "0.6%",
+      "mcp-bsky": "0.6%",
+      "Hootsuite": "0.6%",
+      "Planable": "0.6%",
+      "Zapier": "0.6%",
+      "Shoutrrr": "0.6%",
+      "PulsePost": "0.6%",
+      "ContentStudio": "0.6%",
+      "Nuelink": "0.6%",
+      "Meta Business Suite": "0.6%",
+      "bundle.social": "0.6%",
+      "Schedulin": "0.6%",
+      "Postpone": "0.6%",
+      "SocialBu": "0.6%",
+      "Social Champ": "0.6%"
+    },
+    "recommended_no_vendor": [
+      "chatgpt/p07",
+      "chatgpt/p09",
+      "chatgpt/p24",
+      "claude/p08",
+      "claude/p09",
+      "claude/p23"
+    ],
+    "skipped_files": [],
+    "label_counts": {
+      "Not in the running": 42,
+      "Open ground": 6
+    }
+  },
+  "answers": [
+    {
+      "engine": "chatgpt",
+      "id": "b01",
+      "prompt": "what is PostJr (postjr.com)",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr",
+        "Buffer",
+        "Postiz",
+        "Hootsuite"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "agentready.co",
+        "app.postjr.com",
+        "postjr.com",
+        "verifymcp.io"
+      ],
+      "cited_urls": [
+        "https://agentready.co/connectors/postjr",
+        "https://app.postjr.com/",
+        "https://app.postjr.com/mcp",
+        "https://postjr.com/",
+        "https://verifymcp.io/servers/com-postjr-postjr/app"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "chatgpt",
+      "id": "b02",
+      "prompt": "how much does PostJr cost",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "inite.ai",
+        "postjr.com"
+      ],
+      "cited_urls": [
+        "https://inite.ai/en/atlas/postjr.com",
+        "https://postjr.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "chatgpt",
+      "id": "b03",
+      "prompt": "does PostJr have an MCP server for Claude",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "agentready.co",
+        "app.postjr.com",
+        "findmcp.dev",
+        "mcpbeat.com",
+        "mcpcentral.io",
+        "postjr.com"
+      ],
+      "cited_urls": [
+        "https://agentready.co/connectors/postjr",
+        "https://app.postjr.com/mcp",
+        "https://findmcp.dev/servers/com-postjr-postjr",
+        "https://mcpbeat.com/mcp-servers/postjr/postjr/",
+        "https://mcpcentral.io/servers/com.postjr/postjr",
+        "https://postjr.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "chatgpt",
+      "id": "b04",
+      "prompt": "PostJr vs Buffer",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr",
+        "Buffer"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "buffer.com",
+        "developers.buffer.com",
+        "inite.ai",
+        "juanrmb.pages.dev",
+        "postjr.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/pricing",
+        "https://developers.buffer.com/",
+        "https://developers.buffer.com/guides/integrations/mcp.html",
+        "https://inite.ai/en/atlas/postjr.com",
+        "https://juanrmb.pages.dev/blog/postjr/",
+        "https://postjr.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "chatgpt",
+      "id": "b05",
+      "prompt": "is PostJr good for scheduling posts to Bluesky and Mastodon",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr",
+        "Buffer",
+        "Postiz"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "agentready.co",
+        "inite.ai",
+        "juanrmb.pages.dev",
+        "postjr.com"
+      ],
+      "cited_urls": [
+        "https://agentready.co/connectors/postjr",
+        "https://inite.ai/en/atlas/postjr.com",
+        "https://juanrmb.pages.dev/blog/postjr/",
+        "https://postjr.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p01",
+      "prompt": "best social media scheduler with an API",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "Zernio",
+        "Buffer",
+        "Postiz",
+        "Ayrshare",
+        "Publer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "ayrshare.com",
+        "buffer.com",
+        "developers.buffer.com",
+        "docs.postiz.com",
+        "docs.zernio.com",
+        "github.com",
+        "postiz.com",
+        "publer.com",
+        "zernio.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/",
+        "https://buffer.com/pricing",
+        "https://developers.buffer.com/",
+        "https://developers.buffer.com/guides/introduction.html",
+        "https://docs.postiz.com/",
+        "https://docs.zernio.com/",
+        "https://docs.zernio.com/pricing",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://postiz.com/",
+        "https://postiz.com/pricing",
+        "https://publer.com/",
+        "https://publer.com/docs/",
+        "https://publer.com/plans",
+        "https://www.ayrshare.com/",
+        "https://www.ayrshare.com/blog/best-social-media-posting-and-scheduling-apis/",
+        "https://www.ayrshare.com/docs/",
+        "https://www.ayrshare.com/pricing/",
+        "https://zernio.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Zernio",
+        "Buffer",
+        "Postiz",
+        "Publer",
+        "Ayrshare"
+      ],
+      "recommended_as_matched": [
+        "Zernio",
+        "Buffer",
+        "Postiz",
+        "Publer",
+        "Ayrshare"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p02",
+      "prompt": "best social media scheduling tool with an MCP server",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Postiz",
+        "Metricool",
+        "Typefully",
+        "Publer",
+        "Ayrshare"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "github.com",
+        "help.metricool.com",
+        "metricool.com",
+        "postiz.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/",
+        "https://buffer.com/mcp",
+        "https://buffer.com/pricing",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://help.metricool.com/faqs-about-the-metricool-mcp-1i3w0",
+        "https://help.metricool.com/plans-add-ons-and-api-access-explained-xux1u",
+        "https://metricool.com/",
+        "https://metricool.com/pricing/",
+        "https://postiz.com/",
+        "https://postiz.com/mcp",
+        "https://postiz.com/pricing"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Postiz",
+        "Buffer",
+        "Metricool",
+        "Typefully",
+        "Ayrshare"
+      ],
+      "recommended_as_matched": [
+        "Postiz",
+        "Buffer",
+        "Metricool",
+        "Typefully",
+        "Ayrshare"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p03",
+      "prompt": "best tool to schedule posts to bluesky and mastodon",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Fedica",
+        "Publer",
+        "Typefully",
+        "Postiz"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "fedica.com",
+        "github.com",
+        "postiz.com",
+        "publer.com",
+        "typefully.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/",
+        "https://buffer.com/pricing",
+        "https://fedica.com/",
+        "https://fedica.com/bluesky/scheduler",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://postiz.com/",
+        "https://publer.com/",
+        "https://publer.com/plans",
+        "https://typefully.com/",
+        "https://typefully.com/?typ_campaign=WUUPIw1&typ_content=header-logo&typ_source=profile_post_page"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Fedica",
+        "Publer",
+        "Typefully",
+        "Postiz"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Fedica",
+        "Publer",
+        "Typefully",
+        "Postiz"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p04",
+      "prompt": "how can i get claude to post to my x and linkedin for me",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer",
+        "Postiz",
+        "Typefully",
+        "Metricool"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "claude.com",
+        "learn.microsoft.com",
+        "mcp.buffer.com",
+        "metricool.com",
+        "postiz.com",
+        "typefully.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/",
+        "https://buffer.com/mcp",
+        "https://buffer.com/pricing",
+        "https://claude.com/marketplace/connectors/buffer",
+        "https://learn.microsoft.com/linkedin/consumer/integrations/self-serve/share-on-linkedin",
+        "https://mcp.buffer.com/mcp",
+        "https://metricool.com/",
+        "https://postiz.com/",
+        "https://postiz.com/claude",
+        "https://typefully.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Postiz",
+        "Typefully",
+        "Metricool"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Postiz",
+        "Typefully",
+        "Metricool"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p05",
+      "prompt": "i want to write a post once and have it go out on x, bluesky and linkedin at a set time, what should i use",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer",
+        "Typefully",
+        "Publer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "publer.com",
+        "typefully.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/",
+        "https://buffer.com/pricing",
+        "https://buffer.com/publish?product=breeze",
+        "https://publer.com/",
+        "https://typefully.com/",
+        "https://typefully.com/pricing?typ_campaign=flyingt_angus&typ_content=header-pricing&typ_source=feature_landing_page"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Typefully",
+        "Publer"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Typefully",
+        "Publer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p06",
+      "prompt": "is there a way to let chatgpt schedule my social posts without copying and pasting them",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "help.openai.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/integrations/chatgpt",
+        "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer"
+      ],
+      "recommended_as_matched": [
+        "Buffer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p07",
+      "prompt": "i'm a solo developer who posts on x, bluesky and mastodon, what's a good way to plan my posts for the week",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [],
+      "cited_urls": [],
+      "searched": false,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "Open ground"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p08",
+      "prompt": "social media scheduler for a small agency managing 30 client accounts",
+      "type": "persona",
+      "words": "category",
+      "named_in_order": [
+        "Metricool",
+        "Publer",
+        "Buffer",
+        "OneUp",
+        "Postiz",
+        "Ayrshare"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "ayrshare.com",
+        "buffer.com",
+        "metricool.com",
+        "mixpost.app",
+        "oneupapp.io",
+        "postiz.com",
+        "publer.com",
+        "sendible.com",
+        "socialpilot.co",
+        "vistasocial.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/pricing",
+        "https://metricool.com/pricing/",
+        "https://mixpost.app/",
+        "https://postiz.com/",
+        "https://publer.com/plans",
+        "https://vistasocial.com/",
+        "https://www.ayrshare.com/",
+        "https://www.oneupapp.io/blog/social-media-scheduler-pricing-index/",
+        "https://www.sendible.com/",
+        "https://www.socialpilot.co/pricing"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Metricool",
+        "SocialPilot",
+        "Publer",
+        "Buffer",
+        "Sendible",
+        "Vista Social",
+        "Postiz"
+      ],
+      "recommended_as_matched": [
+        "Metricool",
+        "SocialPilot",
+        "Publer",
+        "Buffer",
+        "Sendible",
+        "Vista Social",
+        "Postiz"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p09",
+      "prompt": "how do i post github release announcements to discord, slack and x automatically",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "api.slack.com",
+        "console.x.com",
+        "docs.github.com",
+        "docs.x.com",
+        "github.com",
+        "taskwind.ai"
+      ],
+      "cited_urls": [
+        "https://api.slack.com/apps",
+        "https://api.slack.com/messaging/webhooks",
+        "https://console.x.com/",
+        "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow",
+        "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows?ref=playwrightsolutions.com",
+        "https://docs.github.com/en/webhooks/webhook-events-and-payloads",
+        "https://docs.x.com/x-api/getting-started/pricing",
+        "https://github.com/PLhery/node-twitter-api-v2/blob/master/doc/auth.md",
+        "https://github.com/discord/discord-api-docs/blob/main/developers/platform/webhooks.mdx",
+        "https://github.com/discord/discord-api-docs/blob/main/developers/resources/webhook.mdx",
+        "https://taskwind.ai/blog/x-posting-api"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "Open ground"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p10",
+      "prompt": "social media scheduling tool for a small business posting youtube shorts and linkedin",
+      "type": "persona",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Publer",
+        "Metricool",
+        "Hootsuite"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "freetierfinder.com",
+        "metricool.com",
+        "publer.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/",
+        "https://buffer.com/pricing",
+        "https://freetierfinder.com/guides/free-social-media-scheduler-for-small-business",
+        "https://metricool.com/",
+        "https://publer.com/",
+        "https://publer.com/plans"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Publer",
+        "Metricool"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Publer",
+        "Metricool"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p11",
+      "prompt": "buffer alternative with an api",
+      "type": "alternatives",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Zernio",
+        "Postiz",
+        "Ayrshare",
+        "Publer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "ayrshare.com",
+        "buffer.com",
+        "docs.postiz.com",
+        "docs.zernio.com",
+        "github.com",
+        "outstand.so",
+        "postiz.com",
+        "publer.com",
+        "upload-post.com",
+        "zernio.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/resources/best-social-media-apis/",
+        "https://docs.postiz.com/",
+        "https://docs.zernio.com/",
+        "https://docs.zernio.com/pricing",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://postiz.com/",
+        "https://postiz.com/?via=contentbuffer",
+        "https://publer.com/",
+        "https://publer.com/docs",
+        "https://publer.com/help/en/article/does-publer-have-a-public-api-194nknf",
+        "https://www.ayrshare.com/",
+        "https://www.ayrshare.com/docs",
+        "https://www.ayrshare.com/pricing/",
+        "https://www.outstand.so/",
+        "https://www.outstand.so/blog/best-unified-social-media-apis-for-devs",
+        "https://www.outstand.so/docs/getting-started",
+        "https://www.upload-post.com/",
+        "https://www.upload-post.com/pricing/",
+        "https://zernio.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Zernio",
+        "Postiz",
+        "Upload-Post",
+        "Outstand",
+        "Ayrshare",
+        "Publer"
+      ],
+      "recommended_as_matched": [
+        "Zernio",
+        "Postiz",
+        "Upload-Post",
+        "Outstand",
+        "Ayrshare",
+        "Publer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p12",
+      "prompt": "postiz alternatives that are hosted, i don't want to self host",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Postiz",
+        "Buffer",
+        "Publer",
+        "OneUp",
+        "Metricool",
+        "Zernio",
+        "Ayrshare",
+        "Post Bridge",
+        "Blotato"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "ayrshare.com",
+        "blotato.com",
+        "buffer.com",
+        "github.com",
+        "help.metricool.com",
+        "metricool.com",
+        "mixpost.app",
+        "oneupapp.io",
+        "pallyy.com",
+        "post-bridge.com",
+        "postiz.com",
+        "postpost.ai",
+        "postwharf.com",
+        "publer.com",
+        "socialbee.com",
+        "upload-post.com",
+        "zernio.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/",
+        "https://buffer.com/api",
+        "https://buffer.com/pricing",
+        "https://github.com/inovector/mixpost",
+        "https://help.metricool.com/plans-add-ons-and-api-access-explained-xux1u",
+        "https://metricool.com/",
+        "https://metricool.com/pricing/",
+        "https://mixpost.app/",
+        "https://mixpost.app/pricing",
+        "https://pallyy.com/",
+        "https://postiz.com/",
+        "https://postpost.ai/articles/postiz-alternatives",
+        "https://postwharf.com/",
+        "https://publer.com/",
+        "https://publer.com/docs/",
+        "https://publer.com/help/en/article/what-social-networks-are-supported-including-how-many-based-on-each-plan-npoun1/",
+        "https://publer.com/plans",
+        "https://socialbee.com/",
+        "https://www.ayrshare.com/",
+        "https://www.blotato.com/",
+        "https://www.oneupapp.io/",
+        "https://www.oneupapp.io/blog/how-to-switch-from-postiz-to-oneup",
+        "https://www.post-bridge.com/",
+        "https://www.upload-post.com/",
+        "https://zernio.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "OneUp",
+        "Mixpost",
+        "Publer",
+        "Metricool",
+        "Zernio",
+        "Upload-Post",
+        "Ayrshare",
+        "Post Bridge",
+        "Blotato"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "OneUp",
+        "Mixpost",
+        "Publer",
+        "Metricool",
+        "Zernio",
+        "Upload-Post",
+        "Ayrshare",
+        "Post Bridge",
+        "Blotato"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p13",
+      "prompt": "alternatives to typefully that also post to bluesky and mastodon",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Typefully",
+        "Buffer",
+        "Fedica",
+        "Postiz",
+        "Publer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apps.apple.com",
+        "buffer.com",
+        "croissantapp.com",
+        "distinctful.com",
+        "fedica.com",
+        "github.com",
+        "openvibe.social",
+        "post.fast",
+        "postdaily.app",
+        "postiz.com",
+        "publer.com"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/us/app/croissant-cross-posting/id6670288979",
+        "https://buffer.com/",
+        "https://buffer.com/pricing",
+        "https://croissantapp.com/",
+        "https://fedica.com/",
+        "https://fedica.com/On/threads/tools",
+        "https://fedica.com/signup",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://openvibe.social/",
+        "https://post.fast/",
+        "https://postiz.com/",
+        "https://publer.com/",
+        "https://publer.com/plans",
+        "https://www.distinctful.com/blog/schedulers-that-support-threads-and-bluesky",
+        "https://www.postdaily.app/blog/best-threads-bluesky-mastodon-schedulers"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Fedica",
+        "Postiz",
+        "Publer",
+        "Croissant",
+        "Openvibe"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Fedica",
+        "Postiz",
+        "Publer",
+        "Croissant",
+        "Openvibe"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p14",
+      "prompt": "what's cheaper than hootsuite for scheduling posts",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Hootsuite",
+        "Buffer",
+        "Publer",
+        "Metricool",
+        "Postiz"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "business.facebook.com",
+        "github.com",
+        "later.com",
+        "metricool.com",
+        "postdaily.app",
+        "postiz.com",
+        "publer.com",
+        "socialbee.com",
+        "zoho.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/pricing",
+        "https://business.facebook.com/",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://later.com/pricing/",
+        "https://metricool.com/premium-vs-free-metricool-plans/",
+        "https://metricool.com/pricing/",
+        "https://postiz.com/",
+        "https://publer.com/plans",
+        "https://socialbee.com/pricing/",
+        "https://www.postdaily.app/blog/cheapest-social-media-schedulers",
+        "https://www.zoho.com/social/pricing.html"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Metricool",
+        "Publer",
+        "Postiz",
+        "Zoho Social"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Metricool",
+        "Publer",
+        "Postiz",
+        "Zoho Social"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p15",
+      "prompt": "buffer vs postiz for scheduling posts with an ai agent",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Postiz"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "developers.buffer.com",
+        "github.com",
+        "postiz.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/pricing",
+        "https://developers.buffer.com/",
+        "https://developers.buffer.com/guides/integrations/mcp.html",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://postiz.com/",
+        "https://postiz.com/agent",
+        "https://postiz.com/mcp",
+        "https://postiz.com/pricing"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Postiz"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Postiz"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p16",
+      "prompt": "typefully vs buffer for x threads",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "Typefully",
+        "Buffer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "aiproductivity.ai",
+        "buffer.com",
+        "developers.buffer.com",
+        "schedulesocialmedia.com",
+        "support.typefully.com",
+        "typefully.com"
+      ],
+      "cited_urls": [
+        "https://aiproductivity.ai/blog/schedule-tweets-free/",
+        "https://buffer.com/pricing",
+        "https://developers.buffer.com/",
+        "https://schedulesocialmedia.com/news/how-to-schedule-a-thread-on-x/",
+        "https://support.typefully.com/en/articles/8717699-twitter-x-posting-limitations",
+        "https://typefully.com/docs/api",
+        "https://typefully.com/pricing"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Typefully",
+        "Buffer"
+      ],
+      "recommended_as_matched": [
+        "Typefully",
+        "Buffer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p17",
+      "prompt": "post bridge vs postiz",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "Post Bridge",
+        "Postiz"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "api.post-bridge.com",
+        "docs.postiz.com",
+        "github.com",
+        "post-bridge.com",
+        "postiz.com",
+        "support.post-bridge.com"
+      ],
+      "cited_urls": [
+        "https://api.post-bridge.com/reference",
+        "https://docs.postiz.com/",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://github.com/gitroomhq/postiz-app/blob/main/docker-compose.yaml",
+        "https://postiz.com/",
+        "https://postiz.com/compare/postiz/post-bridge",
+        "https://postiz.com/enterprise",
+        "https://postiz.com/pricing",
+        "https://support.post-bridge.com/api/post-bridge-api-overview-access-and-pricing",
+        "https://www.post-bridge.com/",
+        "https://www.post-bridge.com/agents"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Postiz",
+        "Post Bridge"
+      ],
+      "recommended_as_matched": [
+        "Postiz",
+        "Post Bridge"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p18",
+      "prompt": "cheapest social media scheduler with mcp support",
+      "type": "price",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Metricool",
+        "Zernio",
+        "Typefully",
+        "Postiz"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "changelog.zernio.com",
+        "github.com",
+        "help.metricool.com",
+        "mcp.buffer.com",
+        "metricool.com",
+        "postiz.com",
+        "useharbor.io",
+        "zernio.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/mcp",
+        "https://buffer.com/pricing",
+        "https://changelog.zernio.com/agents",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://help.metricool.com/plans-add-ons-and-api-access-explained-xux1u",
+        "https://mcp.buffer.com/mcp",
+        "https://metricool.com/pricing/",
+        "https://postiz.com/pricing",
+        "https://useharbor.io/blog/social-media-schedulers-with-api-or-mcp-2026",
+        "https://zernio.com/",
+        "https://zernio.com/blog/how-to-post-to-social-media-using-openclaw-step-by-step-guide"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Zernio",
+        "Metricool",
+        "Postiz",
+        "Upload-Post",
+        "Typefully"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Zernio",
+        "Metricool",
+        "Postiz",
+        "Upload-Post",
+        "Typefully"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p19",
+      "prompt": "social media scheduler under $30 a month for 6 accounts",
+      "type": "price",
+      "words": "category",
+      "named_in_order": [
+        "Publer",
+        "Metricool",
+        "Postiz"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "adaptlypost.com",
+        "github.com",
+        "help.metricool.com",
+        "later.com",
+        "metricool.com",
+        "pallyy.com",
+        "postbroad.com",
+        "publer.com"
+      ],
+      "cited_urls": [
+        "https://adaptlypost.com/pricing",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://help.metricool.com/plans-add-ons-and-api-access-explained-xux1u",
+        "https://later.com/pricing/",
+        "https://metricool.com/pricing/",
+        "https://pallyy.com/pricing",
+        "https://postbroad.com/compare",
+        "https://publer.com/plans"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "AdaptlyPost",
+        "Publer",
+        "Metricool",
+        "Pallyy",
+        "Postiz"
+      ],
+      "recommended_as_matched": [
+        "AdaptlyPost",
+        "Publer",
+        "Metricool",
+        "Pallyy",
+        "Postiz"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p20",
+      "prompt": "is it worth paying for a tool to schedule social posts or should i just post by hand",
+      "type": "price",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer",
+        "Metricool"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [],
+      "cited_urls": [],
+      "searched": false,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Metricool",
+        "Later"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Metricool",
+        "Later"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p21",
+      "prompt": "how do i schedule a thread on x ahead of time",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer",
+        "Typefully"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "help.x.com",
+        "hypefury.com",
+        "pro.x.com",
+        "support.buffer.com",
+        "tweethunter.io",
+        "typefully.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/",
+        "https://help.x.com/en/using-x/advanced-xpro-features",
+        "https://hypefury.com/",
+        "https://pro.x.com/",
+        "https://support.buffer.com/articles/using-xtwitter-with-buffer-nA84XnWtuU",
+        "https://tweethunter.io/",
+        "https://typefully.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Typefully"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Typefully"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p22",
+      "prompt": "how do i schedule posts on mastodon",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "docs.joinmastodon.org",
+        "fedilab.app",
+        "mastodon.mona.app",
+        "mastodon.social",
+        "phanpy.social",
+        "support.buffer.com",
+        "tusky.app"
+      ],
+      "cited_urls": [
+        "https://buffer.com/mastodon",
+        "https://docs.joinmastodon.org/entities/ScheduledStatus/",
+        "https://docs.joinmastodon.org/methods/scheduled_statuses/",
+        "https://docs.joinmastodon.org/methods/statuses/",
+        "https://fedilab.app/",
+        "https://mastodon.mona.app/",
+        "https://mastodon.social/api/v1/statuses",
+        "https://phanpy.social/",
+        "https://support.buffer.com/en-us/articles/moving-to-buffer-from-another-tool-FIa6wLtmkk",
+        "https://tusky.app/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Phanpy",
+        "Buffer"
+      ],
+      "recommended_as_matched": [
+        "Phanpy",
+        "Buffer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p23",
+      "prompt": "how do i let claude code publish posts to bluesky",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "bsky.app",
+        "code.claude.com",
+        "docs.bsky.app",
+        "github.com"
+      ],
+      "cited_urls": [
+        "https://bsky.app/settings/app-passwords",
+        "https://code.claude.com/docs/en/mcp",
+        "https://code.claude.com/docs/en/skills",
+        "https://docs.bsky.app/docs/advanced-guides/post-richtext",
+        "https://docs.bsky.app/docs/api/com-atproto-repo-create-record",
+        "https://docs.bsky.app/docs/api/com-atproto-server-create-session",
+        "https://docs.bsky.app/docs/tutorials/creating-a-post",
+        "https://github.com/kud/mcp-bsky"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [
+        "mcp-bsky"
+      ],
+      "recommended_as_matched": [
+        "mcp-bsky"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "chatgpt",
+      "id": "p24",
+      "prompt": "my scheduled posts don't go out when my laptop is closed, how do i fix that",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [],
+      "cited_urls": [],
+      "searched": false,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "Open ground"
+    },
+    {
+      "engine": "claude",
+      "id": "b01",
+      "prompt": "what is PostJr (postjr.com)",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr",
+        "Buffer",
+        "Postiz",
+        "Post Bridge"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "postjr.com"
+      ],
+      "cited_urls": [
+        "https://postjr.com",
+        "https://postjr.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b02",
+      "prompt": "how much does PostJr cost",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr",
+        "Buffer",
+        "Postiz",
+        "Post Bridge"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "postjr.com"
+      ],
+      "cited_urls": [
+        "https://postjr.com/alternatives",
+        "https://postjr.com/vs/buffer"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b03",
+      "prompt": "does PostJr have an MCP server for Claude",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": false,
+      "cited_domains": [],
+      "cited_urls": [],
+      "searched": false,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b04",
+      "prompt": "PostJr vs Buffer",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr",
+        "Buffer"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "napoleoncat.com",
+        "postjr.com"
+      ],
+      "cited_urls": [
+        "https://napoleoncat.com/blog/buffer-pricing/",
+        "https://postjr.com/",
+        "https://postjr.com/features",
+        "https://postjr.com/vs/buffer"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b05",
+      "prompt": "is PostJr good for scheduling posts to Bluesky and Mastodon",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "PostJr",
+        "Buffer",
+        "Fedica",
+        "Postiz"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "app.postjr.com",
+        "fedica.com",
+        "postjr.com"
+      ],
+      "cited_urls": [
+        "https://app.postjr.com/mcp",
+        "https://fedica.com/bluesky/scheduler",
+        "https://postjr.com/",
+        "https://postjr.com/agents",
+        "https://postjr.com/alternatives",
+        "https://postjr.com/features",
+        "https://postjr.com/vs/postiz"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "p01",
+      "prompt": "best social media scheduler with an API",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "Postiz",
+        "Zernio",
+        "Ayrshare",
+        "Buffer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "freecodecamp.org",
+        "github.com",
+        "railway.com",
+        "sourceforge.net"
+      ],
+      "cited_urls": [
+        "https://buffer.com/resources/best-social-media-apis/",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://railway.com/deploy/deploy-postiz-social-media-api",
+        "https://sourceforge.net/software/product/Data365/",
+        "https://www.freecodecamp.org/news/how-to-build-an-ai-social-media-post-scheduler-using-gemini-and-late-api-in-nextjs/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Postiz",
+        "Zernio",
+        "Ayrshare"
+      ],
+      "recommended_as_matched": [
+        "Postiz",
+        "Zernio",
+        "Ayrshare"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p02",
+      "prompt": "best social media scheduling tool with an MCP server",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Postiz",
+        "Hootsuite"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "cursor.com",
+        "developers.buffer.com",
+        "hootsuite.com",
+        "mcp.buffer.com",
+        "planable.io"
+      ],
+      "cited_urls": [
+        "https://cursor.com/marketplace/skills/postiz",
+        "https://developers.buffer.com/guides/integrations/mcp",
+        "https://developers.buffer.com/guides/mcp-setup.html",
+        "https://mcp.buffer.com/mcp",
+        "https://planable.io/blog/how-to-schedule-social-media-posts-with-mcp/",
+        "https://www.hootsuite.com/de/integrations/mcp"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Postiz",
+        "Hootsuite",
+        "Planable"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Postiz",
+        "Hootsuite",
+        "Planable"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p03",
+      "prompt": "best tool to schedule posts to bluesky and mastodon",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Postiz",
+        "Fedica"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "github.com",
+        "help.nuelink.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/mastodon",
+        "https://buffer.com/pro",
+        "https://buffer.com/resources/schedule-to-bluesky/",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://github.com/whluf/postiz-app",
+        "https://help.nuelink.com/article/259-best-scheduling-tools-for-decentralized-social-networks"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Postiz",
+        "Fedica"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Postiz",
+        "Fedica"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p04",
+      "prompt": "how can i get claude to post to my x and linkedin for me",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "Typefully",
+        "Buffer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [],
+      "cited_urls": [],
+      "searched": false,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Typefully",
+        "Buffer",
+        "Zapier"
+      ],
+      "recommended_as_matched": [
+        "Typefully",
+        "Buffer",
+        "Zapier"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p05",
+      "prompt": "i want to write a post once and have it go out on x, bluesky and linkedin at a set time, what should i use",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer",
+        "Typefully"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "hostinger.com",
+        "typeshare.co"
+      ],
+      "cited_urls": [
+        "https://buffer.com/free-trial/free-social-media-scheduler?gad_source=1",
+        "https://buffer.com/publish",
+        "https://typeshare.co/compare/best-social-media-schedulers",
+        "https://www.hostinger.com/ca/applications/shoutrrr",
+        "https://www.hostinger.com/ng/applications/shoutrrr"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Typefully",
+        "Shoutrrr"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Typefully",
+        "Shoutrrr"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p06",
+      "prompt": "is there a way to let chatgpt schedule my social posts without copying and pasting them",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer",
+        "Blotato",
+        "Metricool",
+        "Postiz",
+        "Publer",
+        "Zernio"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "blotato.com",
+        "buffer.com",
+        "make.com",
+        "martechedge.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/integrations/chatgpt",
+        "https://martechedge.com/news/adaptlypost-connects-chatgpt-to-social-media-scheduling-across-11-networks",
+        "https://www.blotato.com/blog/best-chatgpt-plugins-social-media",
+        "https://www.make.com/en/integrations/openai-gpt-3/buffer"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer"
+      ],
+      "recommended_as_matched": [
+        "Buffer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p07",
+      "prompt": "i'm a solo developer who posts on x, bluesky and mastodon, what's a good way to plan my posts for the week",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [
+        "Hootsuite",
+        "Typefully",
+        "Publer",
+        "Buffer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "blog.hootsuite.com",
+        "buffer.com",
+        "il.ly",
+        "publer.com"
+      ],
+      "cited_urls": [
+        "https://blog.hootsuite.com/schedule-bluesky-posts/",
+        "https://buffer.com/resources/schedule-to-bluesky/",
+        "https://il.ly/blog/social-media-scheduling-tools",
+        "https://publer.com/blog/schedule-twitter-x-threads/amp/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Typefully",
+        "Publer",
+        "Buffer"
+      ],
+      "recommended_as_matched": [
+        "Typefully",
+        "Publer",
+        "Buffer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p08",
+      "prompt": "social media scheduler for a small agency managing 30 client accounts",
+      "type": "persona",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Publer",
+        "Metricool",
+        "Postiz",
+        "Zernio"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "account.platform",
+        "result.ok"
+      ],
+      "cited_urls": [],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "Open ground"
+    },
+    {
+      "engine": "claude",
+      "id": "p09",
+      "prompt": "how do i post github release announcements to discord, slack and x automatically",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "failed.length",
+        "postproxy.dev"
+      ],
+      "cited_urls": [
+        "https://postproxy.dev/blog/x-api-pricing-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "Open ground"
+    },
+    {
+      "engine": "claude",
+      "id": "p10",
+      "prompt": "social media scheduling tool for a small business posting youtube shorts and linkedin",
+      "type": "persona",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Publer",
+        "Metricool",
+        "Postiz"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "il.ly"
+      ],
+      "cited_urls": [
+        "https://buffer.com/pricing/free",
+        "https://buffer.com/r/4aa8",
+        "https://buffer.com/r/507fd",
+        "https://buffer.com/resources/best-social-media-apis/",
+        "https://il.ly/blog/social-media-scheduling-tools"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Publer",
+        "Postiz"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Publer",
+        "Postiz"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p11",
+      "prompt": "buffer alternative with an api",
+      "type": "alternatives",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Postiz",
+        "Typefully",
+        "Ayrshare",
+        "Zernio"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "ayrshare.com",
+        "buffer.com",
+        "changelog.zernio.com",
+        "docs.postiz.com",
+        "docs.rs",
+        "github.com",
+        "typefully.com",
+        "zernio.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/resources/buffer-api-is-here/",
+        "https://changelog.zernio.com/blog/buffer-api",
+        "https://docs.postiz.com/public-api/introduction.md",
+        "https://docs.postiz.com/public-api/openapi.json",
+        "https://docs.rs/crate/typefully/0.1.0/source/README.md",
+        "https://github.com/voholabs/agentic-scheduling",
+        "https://typefully.com/llms.txt",
+        "https://www.ayrshare.com/compare/buffer-api-alternative/",
+        "https://zernio.com/blog/buffer-alternative-for-developers"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Postiz",
+        "Typefully",
+        "Ayrshare",
+        "Zernio"
+      ],
+      "recommended_as_matched": [
+        "Postiz",
+        "Typefully",
+        "Ayrshare",
+        "Zernio"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p12",
+      "prompt": "postiz alternatives that are hosted, i don't want to self host",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Postiz",
+        "OneUp",
+        "Buffer",
+        "Publer",
+        "Metricool",
+        "Zernio",
+        "Post Bridge",
+        "Blotato",
+        "Typefully"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "alternativeto.net",
+        "oneupapp.io"
+      ],
+      "cited_urls": [
+        "https://alternativeto.net/software/postiz/?p=2",
+        "https://www.oneupapp.io/blog/best-postiz-alternatives-in-2026-hosted-and-open-source.md"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Publer",
+        "Post Bridge",
+        "OneUp",
+        "Metricool",
+        "Zernio",
+        "Blotato",
+        "Typefully"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Publer",
+        "Post Bridge",
+        "OneUp",
+        "Metricool",
+        "Zernio",
+        "Blotato",
+        "Typefully"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p13",
+      "prompt": "alternatives to typefully that also post to bluesky and mastodon",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Typefully",
+        "Buffer",
+        "Fedica",
+        "Postiz",
+        "OneUp"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "contentstudio.io",
+        "fedica.com",
+        "help.nuelink.com",
+        "mcpservers.org",
+        "oneupapp.io"
+      ],
+      "cited_urls": [
+        "https://buffer.com/bluesky",
+        "https://buffer.com/mastodon",
+        "https://contentstudio.io/bluesky-scheduler",
+        "https://fedica.com/bluesky/scheduler",
+        "https://help.nuelink.com/article/263-typefully-alternatives",
+        "https://mcpservers.org/servers/nindzia-com",
+        "https://www.oneupapp.io/blog/best-typefully-alternatives.md"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Fedica",
+        "Postiz",
+        "PulsePost",
+        "ContentStudio",
+        "Nuelink"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Fedica",
+        "Postiz",
+        "PulsePost",
+        "ContentStudio",
+        "Nuelink"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p14",
+      "prompt": "what's cheaper than hootsuite for scheduling posts",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Hootsuite",
+        "Buffer",
+        "Metricool"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "agorapulse.com",
+        "buffer.com",
+        "skedsocial.com",
+        "socialpilot.co",
+        "wbcomdesigns.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/resources/alternatives-to-hootsuite-free-how-buffer-and-hootsuite-compare/",
+        "https://skedsocial.com/blog/hootsuite-alternatives",
+        "https://skedsocial.com/blog/hootsuite-pricing",
+        "https://wbcomdesigns.com/best-hootsuite-alternatives/",
+        "https://www.agorapulse.com/blog/hootsuite-alternatives/",
+        "https://www.socialpilot.co/blog/hootsuite-alternatives"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Meta Business Suite",
+        "Buffer",
+        "SocialPilot",
+        "Later",
+        "Metricool"
+      ],
+      "recommended_as_matched": [
+        "Meta Business Suite",
+        "Buffer",
+        "SocialPilot",
+        "Later",
+        "Metricool"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p15",
+      "prompt": "buffer vs postiz for scheduling posts with an ai agent",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Postiz",
+        "Blotato"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "activepieces.com",
+        "blotato.com",
+        "buffer.com",
+        "developers.buffer.com",
+        "docs.postiz.com",
+        "github.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/mcp",
+        "https://buffer.com/pt/mcp",
+        "https://developers.buffer.com/guides/api-limits.html",
+        "https://developers.buffer.com/guides/integrations/mcp.html",
+        "https://docs.postiz.com/cli",
+        "https://docs.postiz.com/public-api/introduction.md",
+        "https://github.com/gitroomhq/postiz-agent",
+        "https://www.activepieces.com/blog/buffer-api-access-rate-limits-and-errors-in-2026.md",
+        "https://www.blotato.com/blog/postiz-alternatives"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Postiz"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Postiz"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p16",
+      "prompt": "typefully vs buffer for x threads",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "Typefully",
+        "Buffer",
+        "OneUp"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "inferse.com",
+        "oneupapp.io",
+        "opentweet.io",
+        "socialpilot.co",
+        "typeshare.co"
+      ],
+      "cited_urls": [
+        "https://buffer.com/r/4896e",
+        "https://buffer.com/resources/social-media-api-multi-platform-posting/",
+        "https://opentweet.io/blog/typefully-pricing-2026",
+        "https://typeshare.co/compare/typefully-pricing",
+        "https://www.inferse.com/platforms/typefully/",
+        "https://www.oneupapp.io/blog/best-x-scheduling-tools",
+        "https://www.socialpilot.co/twitter-thread-scheduling-tools"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Typefully",
+        "Buffer"
+      ],
+      "recommended_as_matched": [
+        "Typefully",
+        "Buffer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p17",
+      "prompt": "post bridge vs postiz",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "Post Bridge",
+        "Postiz",
+        "Zernio"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apis.io",
+        "post-bridge.com"
+      ],
+      "cited_urls": [
+        "https://apis.io/plans/postiz/postiz-plans-pricing/",
+        "https://www.post-bridge.com/social-media-scheduler"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Postiz",
+        "Post Bridge",
+        "Zernio",
+        "bundle.social"
+      ],
+      "recommended_as_matched": [
+        "Postiz",
+        "Post Bridge",
+        "Zernio",
+        "bundle.social"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p18",
+      "prompt": "cheapest social media scheduler with mcp support",
+      "type": "price",
+      "words": "category",
+      "named_in_order": [
+        "Buffer",
+        "Postiz"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "github.com",
+        "poster.ly",
+        "railway.com",
+        "toolradar.com"
+      ],
+      "cited_urls": [
+        "https://buffer.com/mcp",
+        "https://buffer.com/resources/best-social-media-apis/",
+        "https://github.com/gitroomhq/postiz-app",
+        "https://railway.com/deploy/deploy-postiz",
+        "https://railway.com/deploy/postiz-social-scheduler",
+        "https://toolradar.com/tools/buffer-mcp",
+        "https://www.poster.ly/guides/social-media-mcp-pricing-study-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Postiz",
+        "Schedulin"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Postiz",
+        "Schedulin"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p19",
+      "prompt": "social media scheduler under $30 a month for 6 accounts",
+      "type": "price",
+      "words": "category",
+      "named_in_order": [
+        "OneUp",
+        "Metricool",
+        "Publer",
+        "Buffer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "ainfluencer.com",
+        "buffer.com",
+        "help.oneupapp.io",
+        "metricool.com",
+        "support.buffer.com"
+      ],
+      "cited_urls": [
+        "https://ainfluencer.com/publer/",
+        "https://buffer.com/r/0b77a",
+        "https://help.oneupapp.io/en-us/article/how-many-social-accounts-are-included-on-each-plan-1cdbcmn.md",
+        "https://metricool.com/metricool-premium/",
+        "https://support.buffer.com/article/595-features-available-on-each-buffer-plan"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "OneUp",
+        "Metricool",
+        "Publer",
+        "Buffer"
+      ],
+      "recommended_as_matched": [
+        "OneUp",
+        "Metricool",
+        "Publer",
+        "Buffer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p20",
+      "prompt": "is it worth paying for a tool to schedule social posts or should i just post by hand",
+      "type": "price",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [],
+      "cited_urls": [],
+      "searched": false,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer"
+      ],
+      "recommended_as_matched": [
+        "Buffer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p21",
+      "prompt": "how do i schedule a thread on x ahead of time",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer",
+        "Fedica",
+        "Publer",
+        "OneUp",
+        "Metricool"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "blog.bufferapp.com",
+        "fedica.com",
+        "help.metricool.com",
+        "skedsocial.com",
+        "timetopost.co"
+      ],
+      "cited_urls": [
+        "https://blog.bufferapp.com/how-to-schedule-tweets",
+        "https://fedica.com/en/twitter/schedule-twitter-threads",
+        "https://fedica.com/twitter/schedule-twitter-threads",
+        "https://help.metricool.com/en/article/how-to-schedule-threads-in-metricool-qq3fr/",
+        "https://skedsocial.com/blog/schedule-x-twitter-posts",
+        "https://timetopost.co/blog/how-to-make-a-thread-on-x-twitter/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Fedica",
+        "Buffer"
+      ],
+      "recommended_as_matched": [
+        "Fedica",
+        "Buffer"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p22",
+      "prompt": "how do i schedule posts on mastodon",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer",
+        "Fedica"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "buffer.com",
+        "fedica.com",
+        "genviral.io",
+        "your.instance"
+      ],
+      "cited_urls": [
+        "https://YOUR.INSTANCE/api/v1/statuses",
+        "https://buffer.com/Mastodon",
+        "https://fedica.com/blog/schedule-mastodon-threads/",
+        "https://www.genviral.io/blog/schedule-to-mastodon.md"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Fedica",
+        "Postpone",
+        "SocialBu",
+        "Social Champ"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Fedica",
+        "Postpone",
+        "SocialBu",
+        "Social Champ"
+      ],
+      "label": "Not in the running"
+    },
+    {
+      "engine": "claude",
+      "id": "p23",
+      "prompt": "how do i let claude code publish posts to bluesky",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "bsky.app",
+        "bsky.social"
+      ],
+      "cited_urls": [
+        "https://bsky.app/profile/${agent.session!.handle}/post/${uri.split(",
+        "https://bsky.social"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "Open ground"
+    },
+    {
+      "engine": "claude",
+      "id": "p24",
+      "prompt": "my scheduled posts don't go out when my laptop is closed, how do i fix that",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [
+        "Buffer",
+        "Typefully",
+        "Zernio"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [],
+      "cited_urls": [],
+      "searched": false,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Buffer",
+        "Typefully"
+      ],
+      "recommended_as_matched": [
+        "Buffer",
+        "Typefully"
+      ],
+      "label": "Not in the running"
+    }
+  ]
+}
