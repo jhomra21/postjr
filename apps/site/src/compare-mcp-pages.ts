@@ -2,12 +2,11 @@ import { esc } from "./layout.ts"
 import { BUFFER_SOURCES, cta, link, POST_BRIDGE_SOURCES, POSTIZ_SOURCES, sources } from "./compare-pages.ts"
 import { requireTools } from "./mcp-tools.ts"
 import { liveNetworkNames } from "./network-pages.ts"
-import { CHECKED_LONG, MCP_CHECKED_LONG, SUPPORT, type Faq, type Page } from "./page.ts"
+import { CHECKED, CHECKED_LONG, SUPPORT, type Faq, type Page } from "./page.ts"
 import { PLAN_PRICES, PRICE } from "./plans.ts"
 import { TRIAL_DAYS } from "@postjr/domain/billing"
 
-const disclosure = (read: string) =>
-  `<p class="note">We make PostJr, so read this with that in mind. Every statement about another product comes from the public page linked under Sources, read on ${read}. "Not listed" means the page did not mention it, not that the product cannot do it. If something here is wrong, write to <a href="mailto:${SUPPORT}">${SUPPORT}</a> and we will fix it.</p>`
+const disclosure = `<p class="note">We make PostJr, so read this with that in mind. Every statement about another product comes from the public page linked under Sources, read on ${CHECKED_LONG}. "Not listed" means the page did not mention it, not that the product cannot do it. If something here is wrong, write to <a href="mailto:${SUPPORT}">${SUPPORT}</a> and we will fix it.</p>`
 
 const grid = (caption: string, heads: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>) =>
   `<div class="table-wrap"><table><caption class="sr-only">${esc(caption)}</caption><thead><tr><th scope="col">&nbsp;</th>${heads.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows
@@ -22,12 +21,12 @@ const MCP_ROWS: ReadonlyArray<ReadonlyArray<string>> = [
     "Write, check, schedule, edit, cancel and delete posts. List accounts, groups, feeds, webhooks, media, review links and analytics. The list is on the AI agents page",
     "Draft posts, schedule them, check what is in the queue, save ideas, see connected channels, review recent posts",
     "List channels, schedule or publish posts (threads, comments, per-platform settings), list and manage scheduled posts, read platform settings, analytics, upload media from a URL, generate images and videos, clip long videos",
-    "Schedule posts, check analytics, manage accounts",
+    "Schedule posts, check analytics, list accounts, see whether each post succeeded, upload media from a URL, edit scheduled posts and delete drafts. Its page lists 16 tools",
   ],
   [
     "Sign-in",
     "OAuth in the browser, or an API key sent as a bearer token",
-    "Connect from Settings, then Integrations, in Buffer. Tools that need an API key are walked through it",
+    "Connect from Settings, then Integrations, in Buffer. Buffer says a connection uses your API key or OAuth sign-in, and walks you through the key where a tool needs one",
     "OAuth with your Postiz account. No API key needed",
     "OAuth. An API key goes in the URL for clients that take only a URL",
   ],
@@ -40,15 +39,15 @@ const MCP_ROWS: ReadonlyArray<ReadonlyArray<string>> = [
   ["Generate images or video", "No", NOT_LISTED, "Yes in the custom MCP link and the ChatGPT connector. Not in Claude's directory connector", NOT_LISTED],
 ]
 
-/** The rows of the other tables on this page that come from the pricing pages read on CHECKED_LONG. */
+/** The rows of the other tables on this page that come from the pricing pages. */
 const PRICING_ROWS: ReadonlyArray<ReadonlyArray<string>> = [
-  ["Networks", `${liveNetworkNames()}`, "Bluesky, Facebook, Google Business Profile, Instagram, LinkedIn, Mastodon, Pinterest, Threads, TikTok, X, YouTube", "More than 30 channels, by Postiz's count", "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest, Google Business Profile"],
-  ["MCP access in the price", `In every plan. ${PLAN_PRICES}`, "Not stated on the MCP page", "On every plan", "On every plan"],
+  ["Networks", `${liveNetworkNames()}`, "Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Mastodon, TikTok, YouTube, Pinterest, Google Business Profile, Substack", "30+ platforms, by Postiz's count", "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest, Google Business Profile"],
+  ["MCP access in the price", `In every plan. ${PLAN_PRICES}`, "On every plan, Free included", "On every plan", "On every plan"],
 ]
 
 const MCP_FAQ: Faq = [
-  ["Which social media schedulers have an MCP server?", `Buffer, Postiz, Post Bridge and PostJr each have one, as their own pages say (read ${MCP_CHECKED_LONG}). This page does not cover other schedulers.`],
-  ["Can an AI agent check a post against a network's limits before it is saved?", `PostJr's agent can: check_post validates a post without saving it. The pages of Buffer, Postiz and Post Bridge do not list it, as of ${MCP_CHECKED_LONG}.`],
+  ["Which social media schedulers have an MCP server?", `Buffer, Postiz, Post Bridge and PostJr each have one, as their own pages say (read ${CHECKED_LONG}). Typefully, Hootsuite, Publer, Metricool and Zernio also list one, on their own pricing, help or docs pages. The table covers the first four.`],
+  ["Can an AI agent check a post against a network's limits before it is saved?", `PostJr's agent can: check_post validates a post without saving it. The pages of Buffer, Postiz and Post Bridge do not list it, as of ${CHECKED_LONG}.`],
   ["Do I need an API key to connect an agent?", "Not for PostJr, Postiz or Post Bridge: each signs you in with OAuth. Post Bridge also accepts a key in the URL for clients that take only a URL. Buffer's page walks you through an API key for tools that need one."],
   ["Does the MCP server cost extra?", `Not at PostJr: it is in every plan, from ${PRICE.starter} a month, with ${TRIAL_DAYS} days free and a card required. See each product's pricing page for the others.`],
 ]
@@ -59,35 +58,36 @@ export const mcpSchedulersPage = (): Page => {
   return {
     path: "/compare/mcp-schedulers",
     title: "Social Media Schedulers With MCP Compared (2026)",
-    description: `Which social media schedulers have an MCP server, and what an agent can do in each: check, schedule, wait, delete. Four tools, with sources, read ${MCP_CHECKED_LONG}.`,
+    description: `Which scheduler's MCP server to pick: PostJr checks, waits and deletes, Postiz generates media. Four tools, with sources, read ${CHECKED_LONG}.`,
     main: "doc doc-wide",
     crumbs: [["Alternatives", "/alternatives"]],
-    card: ["MCP schedulers, compared", `What an agent can do in each. Read ${MCP_CHECKED_LONG}.`],
+    card: ["MCP schedulers, compared", `What an agent can do in each. Read ${CHECKED_LONG}.`],
+    updated: CHECKED,
     faq: MCP_FAQ,
     imageAlt: "A comparison of the MCP servers of four social media schedulers",
     body: `<h1>Social media schedulers with MCP, compared</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">Buffer, Postiz, Post Bridge and PostJr all have an MCP server that can schedule posts. They differ in what the agent can do around the post. On the pages we read, only PostJr lists checking limits before saving, waiting for the result and deleting from the network.</p>
-      ${disclosure(MCP_CHECKED_LONG)}
+      <p class="lede">Buffer, Postiz, Post Bridge and PostJr all have an MCP server that can schedule posts. Pick PostJr if your agent publishes while you are not watching, because only PostJr lists checking limits before saving, waiting for the result and deleting from the network. Pick Postiz if you want the agent to generate images and videos.</p>
+      ${disclosure}
       <section aria-labelledby="table">
-        <h2 id="table">What an agent can do, as of ${MCP_CHECKED_LONG}</h2>
+        <h2 id="table">What an agent can do, as of ${CHECKED_LONG}</h2>
         ${grid("MCP servers of four social media schedulers", ["PostJr", "Buffer", "Postiz", "Post Bridge"], MCP_ROWS)}
       </section>
       <section aria-labelledby="price">
         <h2 id="price">Networks and price</h2>
-        <p>These two rows come from the pricing pages, read on ${CHECKED_LONG}.</p>
+        <p>These two rows come from the pricing pages.</p>
         ${grid("Networks and price of four social media schedulers", ["PostJr", "Buffer", "Postiz", "Post Bridge"], PRICING_ROWS)}
       </section>
       <section aria-labelledby="reading">
         <h2 id="reading">How to read this</h2>
         <p>Postiz and Post Bridge reach many more networks, and Postiz can generate images and video through its MCP server, which PostJr cannot. PostJr's list of tools is on the ${link("/agents", "AI agents page")}. If you only need an agent to queue posts, any of the four does that. The rows above matter when you let an agent publish without watching it.</p>
-        <p>Other schedulers with MCP servers are not on this page, because we have not read their pages. Read each comparison in full: ${link("/vs/buffer", "PostJr vs Buffer")}, ${link("/vs/postiz", "PostJr vs Postiz")}, ${link("/vs/post-bridge", "PostJr vs Post Bridge")} and ${link("/compare/postiz-vs-post-bridge", "Postiz vs Post Bridge")}. Network pages for agents: ${link("/mcp/mastodon", "Mastodon")}, ${link("/mcp/bluesky", "Bluesky")} and ${link("/mcp/telegram", "Telegram")}.</p>
+        <p>Typefully, Hootsuite, Publer, Metricool and Zernio list MCP servers too, but we did not read their tool lists, so they are not in the table. Read each comparison in full: ${link("/vs/buffer", "PostJr vs Buffer")}, ${link("/vs/postiz", "PostJr vs Postiz")}, ${link("/vs/post-bridge", "PostJr vs Post Bridge")}, ${link("/vs/typefully", "Typefully")}, ${link("/vs/hootsuite", "Hootsuite")}, ${link("/vs/publer", "Publer")}, ${link("/vs/metricool", "Metricool")}, ${link("/vs/zernio", "Zernio")} and ${link("/compare/postiz-vs-post-bridge", "Postiz vs Post Bridge")}. Network pages for agents: ${link("/mcp/mastodon", "Mastodon")}, ${link("/mcp/bluesky", "Bluesky")} and ${link("/mcp/telegram", "Telegram")}.</p>
       </section>
       ${cta}
       <section aria-labelledby="sources">
         <h2 id="sources">Sources</h2>
         ${sources([...BUFFER_SOURCES, ...POSTIZ_SOURCES, ...POST_BRIDGE_SOURCES])}
-        <p>The MCP pages were read on ${MCP_CHECKED_LONG}. The pricing pages were read on ${CHECKED_LONG}.</p>
+        <p>All read on ${CHECKED_LONG}.</p>
       </section>`,
   }
 }
@@ -95,16 +95,16 @@ export const mcpSchedulersPage = (): Page => {
 type Row = readonly [feature: string, postiz: string, postBridge: string]
 
 const POSTIZ_BRIDGE_ROWS: ReadonlyArray<Row> = [
-  ["Price", "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30, Ultimate $99 for 100. About 20% less on yearly billing", "Marketer $39 a month for 15 accounts. Operator $99 a month for 99 accounts, then $1 for each account beyond that"],
+  ["Price", "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30, Ultimate $99 for 100. Yearly billing is $23, $31, $39 and $79 a month, about 20% less", "Marketer $39 a month for 15 accounts. Operator $99 a month for 99 accounts, then $1 for each account beyond that. Yearly billing gives 2 months free"],
   ["Trial", "7 days on every plan", "7 days, $0 due today"],
-  ["Networks", "More than 30 channels, including Facebook, YouTube, Pinterest, Reddit, Discord and Telegram, by Postiz's count", "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest, Google Business Profile"],
+  ["Networks", "30+ platforms by Postiz's count, including X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord, Bluesky and Mastodon", "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest, Google Business Profile"],
   ["Open source", "Yes, AGPL-3.0. You can self-host it", "No"],
-  ["Posts per month", "Unlimited on every plan", "Unlimited on paid plans, 5 on the free tier"],
+  ["Posts per month", "Unlimited on every plan", "Unlimited on paid plans. Its FAQ says 5 for free users"],
   ["Team members", "Not on Standard. Unlimited on Team and above", "Operator plan only"],
   ["Analytics", "Yes, on every plan", "In beta"],
-  ["AI tools", "A writing copilot on every plan, plus monthly allowances of AI images, AI videos and video clipping", "Not stated on the pages we read"],
+  ["AI tools", "A writing copilot on every plan, and monthly allowances of AI videos and video clipping on every plan. AI images from Team up", "Not stated on the pages we read"],
   ["API, webhooks and MCP", "API, webhooks, MCP server and a command-line tool on every plan", "API and MCP server on every plan"],
-  ["MCP sign-in (read 18 November 2026)", "OAuth with your Postiz account. No API key needed", "OAuth. An API key goes in the URL for clients that take only a URL"],
+  ["MCP sign-in", "OAuth with your Postiz account. No API key needed", "OAuth. An API key goes in the URL for clients that take only a URL"],
 ]
 
 const POSTIZ_BRIDGE_FAQ: Faq = [
@@ -117,16 +117,17 @@ const POSTIZ_BRIDGE_FAQ: Faq = [
 export const postizVsPostBridgePage = (): Page => ({
   path: "/compare/postiz-vs-post-bridge",
   title: "Postiz vs Post Bridge: Prices, Networks and MCP (2026)",
-  description: `Postiz vs Post Bridge side by side: plans, networks, open source, posts a month, analytics and MCP, read from each product's own pages in November 2026.`,
+  description: `Postiz vs Post Bridge side by side: plans, networks, open source, posts a month, analytics and MCP, read from each product's own pages on ${CHECKED_LONG}.`,
   main: "doc doc-wide",
   crumbs: [["Alternatives", "/alternatives"]],
   card: ["Postiz vs Post Bridge", `Prices and features. Read ${CHECKED_LONG}.`],
+  updated: CHECKED,
   faq: POSTIZ_BRIDGE_FAQ,
   imageAlt: "Postiz compared with Post Bridge",
   body: `<h1>Postiz vs Post Bridge</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">Postiz is open source and lists more than 30 channels, with AI tools on every plan. Post Bridge is closed, lists ten networks and prices by account count. This page puts the facts from their own pages next to each other.</p>
-      ${disclosure(`${CHECKED_LONG}, and ${MCP_CHECKED_LONG} for the MCP sign-in row`)}
+      <p class="lede">Pick Postiz if you want 30+ platforms, AI tools, team members on a mid-priced plan or to self-host: it starts at $29 for 5 channels. Pick Post Bridge if you want 15 accounts for $39 with unlimited posts, or bulk video scheduling.</p>
+      ${disclosure}
       <section aria-labelledby="table">
         <h2 id="table">Side by side, as of ${CHECKED_LONG}</h2>
         ${grid("Postiz compared with Post Bridge", ["Postiz", "Post Bridge"], POSTIZ_BRIDGE_ROWS)}
@@ -144,6 +145,6 @@ export const postizVsPostBridgePage = (): Page => ({
       <section aria-labelledby="sources">
         <h2 id="sources">Sources</h2>
         ${sources([...POSTIZ_SOURCES, ...POST_BRIDGE_SOURCES])}
-        <p>Everything but the MCP sign-in row was read on ${CHECKED_LONG}. That row was read on ${MCP_CHECKED_LONG}.</p>
+        <p>All read on ${CHECKED_LONG}.</p>
       </section>`,
 })

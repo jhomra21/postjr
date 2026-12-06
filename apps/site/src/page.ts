@@ -2,13 +2,9 @@ export const ORIGIN = "https://postjr.com"
 export const APP = "https://app.postjr.com"
 export const SUPPORT = "support@postjr.com"
 
-/** The day the pages' facts were last checked. Competitor figures carry it too, so a reader can judge how old they are. */
-export const CHECKED = "2026-11-14"
-export const CHECKED_LONG = "14 November 2026"
-
-/** The day the MCP pages of the other products were read for /compare/mcp-schedulers and /compare/postiz-vs-post-bridge. */
-export const MCP_CHECKED = "2026-11-18"
-export const MCP_CHECKED_LONG = "18 November 2026"
+/** The day every competitor page was last read. Each comparison page carries it, so a reader can judge how old a figure is. Change it only after reading the sources again. */
+export const CHECKED = "2026-12-06"
+export const CHECKED_LONG = "6 December 2026"
 
 export type Faq = ReadonlyArray<readonly [question: string, answer: string]>
 
@@ -17,6 +13,8 @@ export interface Page {
   readonly path: string
   readonly title: string
   readonly description: string
+  /** The day the page's content last changed, for the sitemap and dateModified. Set it where the content is checked by hand; the build falls back to the last commit of the page's source file. */
+  readonly updated?: string
   /** Everything inside <main>, starting with the <h1>. */
   readonly body: string
   /** The class of <main>: "doc" for a reading column. */

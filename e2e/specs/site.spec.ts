@@ -21,6 +21,8 @@
  * - resizing the window changes the header other than by showing or hiding parts: a part scales, parts touch, a link leaves out of order, or a link or Sign in is hidden while it would fit
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
  * - a font, site.css, site.js or a tool script loses its year-long cache, or a missing file under /fonts or /tools answers a 404 a browser keeps for a year
+ * - a comparison page (/vs/*, /alternatives, /compare/*) opens without telling a buyer who should pick which product, or one of the five newest (Typefully, Hootsuite, Publer, Metricool, Zernio) is missing its H1, its sources, its footer link, its link from /alternatives, its sitemap entry, or scrolls sideways at 390
+ * - every sitemap lastmod is the same day, which tells crawlers nothing about which page changed
  */
 import { mkdir, readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -415,6 +417,66 @@ test("the pricing page shows each plan's price and account count and fits a phon
 
 
 
+
+const NEW_VS = [
+  ["/vs/typefully", "PostJr vs Typefully for X threads", "PostJr vs Typefully"],
+  ["/vs/hootsuite", "A Hootsuite alternative that costs less: PostJr vs Hootsuite", "PostJr vs Hootsuite"],
+  ["/vs/publer", "A Publer alternative with an API: PostJr vs Publer", "PostJr vs Publer"],
+  ["/vs/metricool", "A Metricool alternative: PostJr vs Metricool", "PostJr vs Metricool"],
+  ["/vs/zernio", "A Zernio (Late) alternative: PostJr vs Zernio", "PostJr vs Zernio"],
+] as const
+
+const OLD_COMPARISONS = ["/vs/buffer", "/vs/postiz", "/vs/post-bridge", "/alternatives", "/compare/mcp-schedulers", "/compare/postiz-vs-post-bridge"]
+
+test("the comparison pages answer who should pick what, the new ones are linked and listed, and the sitemap dates pages apart", async ({ browser, request }) => {
+  await mkdir(OUT, { recursive: true })
+  const server = await serve()
+  // SAFETY: a server listening on a port reports an AddressInfo, not a pipe path or null.
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  try {
+    const sitemap = await (await request.get(`${origin}/sitemap.xml`)).text()
+    const lastmods = new Map([...sitemap.matchAll(/<loc>https:\/\/postjr\.com([^<]*)<\/loc><lastmod>([^<]+)<\/lastmod>/g)].map((m) => [m[1] ?? "", m[2] ?? ""] as const))
+    expect(new Set(lastmods.values()).size, "every sitemap lastmod is the same day").toBeGreaterThan(1)
+
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
+
+    for (const path of [...OLD_COMPARISONS, ...NEW_VS.map(([p]) => p)]) {
+      const response = await page.goto(`${origin}${path}`)
+      expect(response?.status(), path).toBe(200)
+      expect(lastmods.has(path), `${path} is in the sitemap`).toBe(true)
+      // The first paragraph under the title tells a buyer who should pick which product.
+      await expect(page.locator("main .lede"), `${path} opens without saying who should pick what`).toContainText(/\bPick\b/)
+
+      if (path !== "/compare/postiz-vs-post-bridge") await expect(page.locator("main .lede"), path).toContainText(/Pick PostJr/)
+    }
+
+    for (const [path, heading, footer] of NEW_VS) {
+      for (const [name, width, height] of [["1440", 1440, 900], ["390", 390, 844]] as const) {
+        await page.setViewportSize({ width, height })
+        await page.goto(`${origin}${path}`)
+        await page.evaluate(() => document.fonts.ready)
+        await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(heading)
+        await expect(page.locator("main"), path).toContainText("Side by side")
+        expect(await page.locator("section[aria-labelledby=sources] a[rel=noopener]").count(), `${path} has no source links`).toBeGreaterThanOrEqual(1)
+
+        for (const href of await page.locator("section[aria-labelledby=sources] a[rel=noopener]").evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""))) expect(href, `${path} source`).toMatch(/^https:\/\//)
+
+        await expect(page.locator("footer").getByRole("link", { name: footer, exact: true }), `${path} footer link`).toHaveAttribute("href", path)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path} scrolls sideways at ${name}`).toBeLessThanOrEqual(0)
+        await page.screenshot({ path: join(OUT, `vs${path.slice(3)}-${name}.png`), fullPage: true, animations: "disabled" })
+      }
+
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(`${origin}/alternatives`)
+      await expect(page.locator("main").getByRole("link", { name: footer, exact: true }), `/alternatives links to ${path}`).toHaveAttribute("href", path)
+    }
+
+    await page.close()
+  } finally {
+    await close(server)
+  }
+})
 
 /** The header's visible parts, left to right: the brand, then at the right the links that show, Sign in and the start button. */
 type Part = { readonly name: string; readonly x: number; readonly w: number; readonly h: number }

@@ -1,0 +1,34 @@
+# Profile text and sign-up routes
+
+Drafts only. I created no accounts. Checked 2026-12-06. Every fact comes from https://postjr.com/pricing, /features, /agents and /llms.txt.
+
+## One line (use everywhere)
+
+PostJr is a social media scheduler for creators and small businesses. It publishes from Cloudflare, so no laptop has to be open, and your AI agent can use it through MCP.
+
+A shorter tagline for a field with a small limit (check the limit when you open the form):
+
+Schedule social posts by hand or from your AI agent.
+
+## One paragraph (use everywhere)
+
+PostJr is a social media scheduler for creators and small businesses. You write a post once, pick the accounts and choose a time. PostJr publishes it at that time from Cloudflare, so posts go out with your laptop closed. It publishes to X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack. TikTok, Threads, Instagram and Pinterest are built and wait for each network's approval. An AI agent can do the same work through the MCP server at https://app.postjr.com/mcp (Claude, Claude Code, ChatGPT and Codex). A REST API, a command line (npm package postjr), webhooks, recurring posts and client review links come with every plan. Analytics cover X, Bluesky and Mastodon. Starter is $29 a month for 6 accounts, Pro $49 for 30 and Agency $99 for 100. Yearly is $279, $470 and $950. The trial lasts 7 days, needs a card and is charged on day 7. There is no free plan, no team seats and no Facebook.
+
+## Per site
+
+You supply: the logo, 2 to 4 screenshots, the founding date and your own name. I did not invent any of them. Use the same one line and paragraph on every site, word for word.
+
+| Site | Sign-up route | What the listing needs | Source |
+|---|---|---|---|
+| G2 | https://sell.g2.com/create-a-profile. Free to claim. Submit the request form with a work email. The profile goes live ready to be claimed, then G2 reviews the claim in 1 to 3 business days | Product name, website, category, description, logo, screenshots. Reviews are what move the rank, and replying to reviews needs a paid plan | Read on sell.g2.com today |
+| Capterra | The vendor portal. A free listing exists. Search for PostJr first and claim a page if one exists, so you do not make a duplicate | A claimed profile verified with a work email, a precise category, the same description as the home page | Third-party guides only. I did not open Capterra's own vendor page, so confirm the route there |
+| Product Hunt | Sign in with a personal account, then Submit at the top right. Company accounts cannot post products. New accounts may need access to post first. You can save a launch as a draft | Link, name, tagline, description, images, launch date | Read on help.producthunt.com today |
+| Crunchbase | Register and connect a social login. Resources, then Create Profile, then pick the type. Search first. The audit found a different company named "Postjer", so make sure you do not claim it | Logo, founded date, website and social links, short and long description | Read on support.crunchbase.com today |
+| AlternativeTo | Sign in and verify your email. User menu, then "Suggest new application". Then add PostJr as an alternative to Postiz, Buffer and Post Bridge from each app page. Moderators review | Platforms, License, Description, Tags. The ready text is at the end of outreach.md | Read in alternativeto.net/faq today. The form itself needs sign-in, so I did not open it |
+
+## Order
+
+1. AlternativeTo. Its Postiz page names six rivals and no PostJr, and the site takes outside submissions.
+2. G2 and Capterra. They give you a profile that other sites cite.
+3. Crunchbase, for the company record.
+4. Product Hunt last. A launch needs a date and a plan. Do not post it only to fill a profile.

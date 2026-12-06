@@ -1,5 +1,6 @@
 import { PLANS, TRIAL_DAYS, TRIAL_POSTS_PER_DAY } from "@postjr/domain/billing"
 import { CHATGPT_PLUGIN, NOT_YET, PRODUCT_DESCRIPTION } from "./facts.ts"
+import { vsLinks } from "./compare-list.ts"
 import { logo } from "./layout.ts"
 import { approvalSentence, awaitsApproval, liveNetworkCount, liveNetworkNames, NO_FACEBOOK } from "./network-pages.ts"
 import { NETWORK_PAGES } from "./networks.ts"
@@ -104,7 +105,7 @@ const homePlaybooks = () => `
             .join("\n          ")}
         </ul>
         <p class="pricing"><a href="/playbooks">All playbooks</a></p>
-        <p class="pricing">See how PostJr compares with <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
+        <p class="pricing">See how PostJr compares with ${vsLinks()}.</p>
       </section>`
 
 export const homePage = (): Page => ({
@@ -160,7 +161,7 @@ export const pricingPage = (): Page => ({
       <section aria-labelledby="not">
         <h2 id="not">What no plan includes</h2>
         <p>PostJr is a scheduler. It reads post numbers only where a network reports them (X, Bluesky and Mastodon today), and it has no inbox for comments, no AI post writing or image generation, and no team seats: one person owns a workspace. ${NO_FACEBOOK}</p>
-        <p>If you need those, <a href="/alternatives">compare the alternatives</a>, or read PostJr against <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>. We list what each one costs, as of ${CHECKED}.</p>
+        <p>If you need those, <a href="/alternatives">compare the alternatives</a>, or read PostJr against ${vsLinks()}. We list what each one costs, as of ${CHECKED}.</p>
       </section>
 
       <section aria-labelledby="where">
@@ -225,7 +226,7 @@ export const featuresPage = (): Page => ({
       <section aria-labelledby="not">
         <h2 id="not">What PostJr does not do yet</h2>
         <ul>${NOT_YET.map((line) => `<li>${line}</li>`).join("")}</ul>
-        <p>See how that compares with <a href="/vs/buffer">Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
+        <p>See how that compares with ${vsLinks()}.</p>
       </section>
       ${START}`,
 })

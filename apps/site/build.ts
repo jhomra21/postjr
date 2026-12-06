@@ -15,7 +15,7 @@ import { AGENT_CANNOT, CHATGPT_PLUGIN, NOT_YET, PRODUCT_DESCRIPTION } from "./sr
 import { mcpTools } from "./src/mcp-tools.ts"
 import { approvalSentence, liveNetworkNames } from "./src/network-pages.ts"
 import { APP, CHECKED, ORIGIN, url, type Page } from "./src/page.ts"
-import { pages } from "./src/pages.ts"
+import { pages, sourceFiles } from "./src/pages.ts"
 import { PRICE } from "./src/plans.ts"
 import { PLANS, TRIAL_DAYS } from "@postjr/domain/billing"
 
@@ -55,16 +55,34 @@ const lasting = [...hashes.keys(), ...(await readdir(join(dist, "fonts"))).map((
 
 await appendFile(join(dist, "_headers"), lasting.map((file) => `/${file}\n  Cache-Control: public, max-age=31536000, immutable\n`).join(""))
 
-/** The day of the last commit that touched the site or the limits it prints; today when git cannot say. */
-const git = Bun.spawnSync(["git", "log", "-1", "--format=%cs", "--", ":(top)apps/site", ":(top)packages/domain/src/networks.ts"], { cwd: root })
-const updated = git.stdout.toString().trim() || CHECKED
+const files = sourceFiles()
+const commitDays = new Map<string, string>()
+
+/**
+ * The day a page's content last changed: the `updated` its page sets where the content is read by hand (the comparison pages),
+ * else the day of the last commit to the file that defines it, so a change to one page's file leaves the other files' pages alone.
+ * A change to a shared input (plans, facts, the layout) is not counted. CHECKED when git cannot say.
+ */
+const updatedOf = (page: Page) => {
+  if (page.updated) return page.updated
+
+  const file = files.get(page.path) ?? ""
+  const known = commitDays.get(file)
+
+  if (known) return known
+
+  const day = Bun.spawnSync(["git", "log", "-1", "--format=%cs", "--", `:(top)apps/site/src/${file}`], { cwd: root }).stdout.toString().trim() || CHECKED
+  commitDays.set(file, day)
+
+  return day
+}
 
 const write = async (path: string, text: string) => {
   await mkdir(dirname(join(dist, path)), { recursive: true })
   await writeFile(join(dist, path), text)
 }
 
-for (const page of all) await write(page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`, render(page, updated, assetVersion))
+for (const page of all) await write(page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`, render(page, updatedOf(page), assetVersion))
 
 const missing: Page = {
   path: "/404",
@@ -83,7 +101,7 @@ const missing: Page = {
 // A page that does not exist is kept out of the index and names no canonical address.
 await write(
   "404.html",
-  render(missing, updated, assetVersion)
+  render(missing, CHECKED, assetVersion)
     .replace('content="index, follow, max-image-preview:large"', 'content="noindex"')
     .replace(/\s*<link rel="canonical"[^>]*>/, "")
     .replace(/\s*<meta property="og:url"[^>]*>/, "")
@@ -93,7 +111,7 @@ await write(
 
 await write(
   "sitemap.xml",
-  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${all.map((page) => `  <url><loc>${url(page.path)}</loc><lastmod>${updated}</lastmod></url>`).join("\n")}\n</urlset>\n`,
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${all.map((page) => `  <url><loc>${url(page.path)}</loc><lastmod>${updatedOf(page)}</lastmod></url>`).join("\n")}\n</urlset>\n`,
 )
 
 await write("openapi.json", `${JSON.stringify(openApi())}\n`)
