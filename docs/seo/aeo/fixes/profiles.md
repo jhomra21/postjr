@@ -5,9 +5,9 @@
 | Site | Account | Listing |
 |---|---|---|
 | AlternativeTo | Created with postjrdev@gmail.com through Google, email verified, username PostJr | Submitted at https://alternativeto.net/software/postjr/ with Postiz, Buffer, Typefully, Publer and Metricool as alternatives. It waits in the free review queue, which AlternativeTo says can take a very long time. Priority review costs $25 and was declined. Post Bridge is not on AlternativeTo, so it could not be added |
-| G2 and Capterra | Not created. G2's seller sign-in needs LinkedIn or a business email and refuses Gmail. G2 now runs Capterra, Software Advice and GetApp listings from the same seller account | None |
-| Crunchbase | Created with postjrdev@gmail.com and a password, email verified. The password is in ~/.postjr/crunchbase.txt | None yet. Crunchbase lets an account add a company only after it connects Google or LinkedIn under Account settings, Social Authentication. That button opens a popup the automated browser cannot show, so one click in a normal browser finishes it. No PostJr profile exists yet |
-| Product Hunt | Not created. It signs up only with LinkedIn, GitHub or X, not Google or email | None |
+| G2, Capterra, GetApp, Software Advice | Created with support@postjr.com, which forwards to postjrdev@gmail.com. G2 made the account an admin of the PostJr profile | G2 approved the listing and is assigning its categories; the public page was not live yet when checked. Capterra, GetApp and Software Advice were selected and wait for G2's verification. Admin access normally asks for a business phone number, which was left empty |
+| Crunchbase | Created with postjrdev@gmail.com and a password, email verified. The password is in ~/.postjr/crunchbase.txt | None yet. Crunchbase lets an account add a company only after it connects Google or LinkedIn under Account settings, Social Authentication. After the owner's click, the account page still showed Google as not connected. No PostJr profile exists yet |
+| Product Hunt | Created with GitHub jhomra21, as maker | A draft launch for postjr.com with tagline, description, tags Social Media, Marketing and Artificial Intelligence, and pricing Free Options. Not scheduled. It needs a launch date, more images and a first comment |
 
 
 Drafts only. I created no accounts. Checked 2026-12-06. Every fact comes from https://postjr.com/pricing, /features, /agents and /llms.txt.
