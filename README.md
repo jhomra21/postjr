@@ -13,6 +13,7 @@ PostJr publishes it from Cloudflare, so nothing has to stay open.</p>
   <a href="https://effect.website"><img src="https://shieldcn.dev/badge/Effect-4.svg?variant=secondary&amp;mode=dark" alt="Effect 4" /></a>
   <a href="https://developers.cloudflare.com/workers/"><img src="https://shieldcn.dev/badge/Cloudflare-Workers.svg?logo=cloudflare&amp;variant=secondary&amp;mode=dark" alt="Cloudflare Workers" /></a>
   <a href="https://postjr.com/agents"><img src="https://shieldcn.dev/badge/MCP-server.svg?logo=lu:Bot&amp;variant=secondary&amp;mode=dark" alt="MCP server" /></a>
+  <a href="./LICENSE"><img src="https://shieldcn.dev/badge/license-AGPL--3.0.svg?logo=lu:Scale&amp;variant=secondary&amp;mode=dark" alt="AGPL-3.0 license" /></a>
 </p>
 
 <p>
@@ -131,4 +132,8 @@ API keys still work unchanged for MCP, REST, and the CLI. Make one in Settings a
 - [Product and business](docs/product-and-business.md)
 - [Engineering instructions](AGENTS.md)
 
-No license has been selected yet. Postiz is AGPL-3.0; PostJr is an independent implementation. Do not copy Postiz source code or UI assets into this repository.
+## License
+
+PostJr is licensed under the [GNU Affero General Public License v3.0](LICENSE). You may run, change and host your own copy; if you offer a changed copy to others over a network, you must share your changes under the same license. The `postjr` command line on npm stays MIT, as published.
+
+Postiz is also AGPL-3.0, but PostJr is an independent implementation. Do not copy Postiz source code or UI assets into this repository.
