@@ -81,19 +81,31 @@ const DropTime = (props: { at: number }) => (
   </span>
 )
 
+/**
+ * A day cell's ground as one opaque colour: the frame's card colour or the weekend's, then today's tint and the drop target's mixed in.
+ * The cell paints it and hands it down as --day-ground, so a card with no fill of its own still hides the hour lines under it.
+ */
+const dayGround = (kind: "month" | "week", day: { weekend: boolean; today: boolean; over: boolean }) => {
+  const tint = kind === "month" ? { today: 5, over: 50 } : { today: 4, over: 100 }
+  const base = day.weekend ? "var(--color-weekend)" : "var(--color-card)"
+  const today = day.today ? `color-mix(in srgb, var(--color-primary) ${tint.today}%, ${base})` : base
+
+  return day.over ? `color-mix(in srgb, var(--color-sea-soft) ${tint.over}%, ${today})` : today
+}
+
 const FILL: Record<ShownState, string> = {
   scheduled: "bg-white",
   claimed: "bg-sea-soft",
   publishing: "bg-sea-soft",
   processing: "bg-sea-soft",
-  // Done reads as past: no fill and muted words, where Scheduled is a white card.
-  published: "bg-transparent",
+  // Done reads as past: the day's own ground and muted words, where Scheduled is a white card. Never transparent: the hour lines would run through it.
+  published: "bg-(--day-ground)",
   failed: "bg-rust-soft text-rust-ink",
   unconfirmed: "bg-rust-soft text-rust-ink",
-  cancelled: "text-muted-foreground",
-  deleted: "text-muted-foreground",
-  deleting: "text-muted-foreground",
-  replaced: "text-muted-foreground",
+  cancelled: "bg-(--day-ground) text-muted-foreground",
+  deleted: "bg-(--day-ground) text-muted-foreground",
+  deleting: "bg-(--day-ground) text-muted-foreground",
+  replaced: "bg-(--day-ground) text-muted-foreground",
 }
 
 /** A block waiting on a reviewer is a plain white card, not a hue: it will not go out until a reviewer approves, and rust is only for failures. */
@@ -892,13 +904,18 @@ const CalendarPage = () => {
                     class={[
                       "flex min-w-0 flex-col gap-0.5 border-r border-rule p-1.5 pb-0.5 last:border-r-0",
                       // The tint stays, lighter: the dashed box shows where, the tint shows which day when the cell is crowded. No scrollbar while dragging, so the box never narrows the cards.
-                      { "bg-weekend": isWeekend(day), "bg-primary/[.05]": sameDay(day, now()), "bg-sea-soft/50": over() === isoDay(day), "overflow-y-auto": dragging() === null, "overflow-y-hidden": dragging() !== null },
+                      "bg-(--day-ground)",
+                      { "overflow-y-auto": dragging() === null, "overflow-y-hidden": dragging() !== null },
                     ]}
                     data-row
                     data-today={sameDay(day, now()) ? "" : undefined}
+                    data-over={over() === isoDay(day) ? "" : undefined}
                     data-testid="calendar-day"
                     data-date={isoDay(day)}
-                    style={transitionDay(day) ? { "view-transition-name": `calendar-date-${isoDay(day)}` } : undefined}
+                    style={{
+                      "--day-ground": dayGround("month", { weekend: isWeekend(day), today: sameDay(day, now()), over: over() === isoDay(day) }),
+                      "view-transition-name": transitionDay(day) ? `calendar-date-${isoDay(day)}` : undefined,
+                    }}
                     onDragEnter={enter}
                     onDragLeave={(e) => leave(e, day)}
                     onDragOver={(e) => {
@@ -1211,11 +1228,15 @@ const CalendarPage = () => {
             <For each={cells()}>
               {(day, i) => (
                 <div
-                  class={["relative border-l border-rule", { "bg-weekend": isWeekend(day), "bg-primary/[.04]": sameDay(day, now()), "bg-sea-soft": over() === isoDay(day) }]}
+                  class="relative border-l border-rule bg-(--day-ground)"
                   data-today={sameDay(day, now()) ? "" : undefined}
+                  data-over={over() === isoDay(day) ? "" : undefined}
                   data-testid="calendar-column"
                   data-date={isoDay(day)}
-                  style={{ "view-transition-name": `calendar-date-${isoDay(day)}` }}
+                  style={{
+                    "--day-ground": dayGround("week", { weekend: isWeekend(day), today: sameDay(day, now()), over: over() === isoDay(day) }),
+                    "view-transition-name": `calendar-date-${isoDay(day)}`,
+                  }}
                   onDragEnter={enter}
                   onDragLeave={(e) => leave(e, day)}
                   onDragOver={(e) => accept(e, day, timeAt(day, e.clientY - e.currentTarget.getBoundingClientRect().top))}

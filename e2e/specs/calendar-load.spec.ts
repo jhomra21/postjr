@@ -169,13 +169,13 @@ test("Month: a real mouse drag moves the card at once, keeps its clock time, and
   const over = await centre(day(page, target))
   await dragTo(page, card, over.x, over.y)
   // Only the cell under the pointer is tinted, and the card says it is being dragged.
-  await expect(day(page, target)).toHaveClass(/bg-sea-soft/)
-  await expect(page.locator("[data-testid=calendar-day].bg-sea-soft\\/40, [data-testid=calendar-day][class*='bg-sea-soft']")).toHaveCount(1)
+  await expect(day(page, target)).toHaveAttribute("data-over", "")
+  await expect(page.locator("[data-testid=calendar-day][data-over]")).toHaveCount(1)
   await expect(card).toHaveClass(/opacity-40/)
   await page.screenshot({ path: test.info().outputPath("calendar-month-dragging.png") })
   await page.mouse.up()
   await expect(day(page, target).filter({ has: block(page, post.id) })).toHaveCount(1)
-  await expect(day(page, target)).not.toHaveClass(/bg-sea-soft/)
+  await expect(day(page, target)).not.toHaveAttribute("data-over")
   await expect(block(page, post.id)).toHaveAttribute("data-pending", "")
   await page.screenshot({ path: test.info().outputPath("calendar-month-dropped.png") })
 
@@ -214,7 +214,7 @@ test("Week: a real mouse drag onto another day's column moves the card", async (
   const columnBox = (await column(page, target).boundingBox())!
   const label = (await page.getByTestId("calendar-week").getByText("11:00", { exact: true }).first().boundingBox())!
   await dragTo(page, card, columnBox.x + columnBox.width / 2, label.y + label.height / 2 + 2)
-  await expect(column(page, target)).toHaveClass(/bg-sea-soft/)
+  await expect(column(page, target)).toHaveAttribute("data-over", "")
   await page.mouse.up()
   await expect(column(page, target).filter({ has: block(page, post.id) })).toHaveCount(1)
   await expect(block(page, post.id)).not.toHaveAttribute("data-pending", "")
@@ -277,7 +277,7 @@ test("Month: a day before today is not tinted and takes no drop", async ({ page,
 
   const yesterday = day(page, dayStart(-1))
   await dragTo(page, block(page, post.id), (await centre(yesterday)).x, (await centre(yesterday)).y)
-  await expect(page.locator("[data-testid=calendar-day][class*='bg-sea-soft']")).toHaveCount(0)
+  await expect(page.locator("[data-testid=calendar-day][data-over]")).toHaveCount(0)
   await expect(page.getByTestId("drop-marker")).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath("calendar-drag-before-today.png") })
   await page.mouse.up()
@@ -422,7 +422,7 @@ test("a published card dropped on a future day opens Post again, and Post as is 
   await expect(block(page, post.id)).toHaveCSS("cursor", "grab")
 
   await dragTo(page, block(page, post.id), (await centre(day(page, target))).x, (await centre(day(page, target))).y)
-  await expect(day(page, target)).toHaveClass(/bg-sea-soft/)
+  await expect(day(page, target)).toHaveAttribute("data-over", "")
   await page.mouse.up()
 
   const dialog = page.getByRole("dialog", { name: "Post again" })

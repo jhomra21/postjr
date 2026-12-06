@@ -14,6 +14,7 @@
  * - the week header drifts from its columns (tracks sized by content, a scrollbar gutter only the body has) or clips Sunday
  * - a filtered block still draws and counts the copies the filter left out
  * - the month or week is lost on reload and Back, or a refused move leaves a line over other months and pushes the grid down
+ * - a published card has no fill, so the week's hour lines run through it
  */
 import { Conflict, Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
@@ -133,6 +134,45 @@ test("a Month cell shows the posts that fit, counts the rest, and the count open
   const extra = (await column.getByTestId("calendar-lane-more").allTextContents()).reduce((sum, text) => sum + Number(/\d+/.exec(text)![0]), 0)
   expect(cards + extra).toBe(total)
   await page.screenshot({ path: test.info().outputPath("calendar-more-week.png") })
+})
+
+test("a published card is opaque in its day's own ground, so no hour line runs through it, in Week and Month", async ({ page, request }) => {
+  const handle = unique("ground")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `Already out ${handle}`)
+  const due = Date.now() + 60_000
+  const { publications } = await schedule(request, post.id, [channel.id], due)
+  await tick(request, due)
+  await untilState(request, publications[0]!.id, ["published"])
+
+  // The card's background, beside the cell it sits in: the same opaque colour, never transparent.
+  const grounds = async (cell: Locator) => {
+    const card = cell.locator(`[data-testid=calendar-post][data-post="${post.id}"]`)
+    await expect(card).toHaveAttribute("data-state", "published")
+    const [cardBg, cellBg] = await Promise.all([card.evaluate((el) => getComputedStyle(el).backgroundColor), cell.evaluate((el) => getComputedStyle(el).backgroundColor)])
+
+    return { cardBg, cellBg }
+  }
+
+  const transparent = /^(transparent|rgba\(0, 0, 0, 0\))$|\/ 0\)$/
+
+  await page.goto("/calendar/week")
+  await onlyAccount(page, handle)
+
+  if (due >= weekStart(Date.now()) + 7 * DAY) await page.getByRole("button", { name: "Next" }).click()
+  const week = await grounds(page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`))
+  expect(week.cardBg, JSON.stringify(week)).not.toMatch(transparent)
+  expect(week.cardBg, JSON.stringify(week)).toBe(week.cellBg)
+  await page.mouse.click(1, 1)
+  await page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`).screenshot({ path: test.info().outputPath("calendar-published-week.png") })
+
+  await page.goto("/calendar")
+  await expect(page.getByTestId("calendar-month")).toBeVisible()
+
+  if ((await day(page, due).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
+  const month = await grounds(day(page, due))
+  expect(month.cardBg, JSON.stringify(month)).not.toMatch(transparent)
+  expect(month.cardBg, JSON.stringify(month)).toBe(month.cellBg)
 })
 
 test("dragging a post to another day reschedules it through the API, and the fake network publishes at the new time", async ({ page, request }) => {

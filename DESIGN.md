@@ -136,6 +136,9 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
   Why: icons that re-centred, a header that stacked into two rows and an account menu that rose to the middle made the sidebar jump on every toggle.
   <!-- 2026-11-25: owner: "save draft and drafts ... don't line up with new post or our logo ... I like where new post is, so let's move the logo on the sidebar up to line up with the top of new post"; all page titles moved up with it -->
   <!-- 2026-11-14: "it moves the user info button up instead of leaving it at the bottom ... Check how shadcn original is ... the animation looks weird ... things pop in" -->
+- **A calendar card is always opaque. A post that is done (Published, Cancelled, Deleted) reads as past by drawing in its day's own ground (`--day-ground`, set by the day cell: card or weekend colour with today's and the drop target's tint mixed in) with muted words, never by transparency or lowered opacity.**
+  Why: a transparent card let the week's hour lines run through its words, and a faded card read as broken rather than finished.
+  <!-- 2026-12-06: owner: "we lower their opacity, quite a bit, and it makes it so the calendar lines go through them, this looks bad" -->
 - **A calendar card is outlined on hover (1px sea at 45%, a mouse only, not while a drag is on). While a post is dragged, our own copy of the card follows the pointer (the browser's drag image is blank), and Month and Week both mark the landing with a dashed card-sized outline holding the time.**
   Why: some browsers draw nothing for a drag image, and Month's thin line did not read as a place for a card; without a hover mark it was unclear which post a press would pick.
   <!-- 2026-11-14: owner video: no ghost and no landing outline in Month; hovered card not marked -->
