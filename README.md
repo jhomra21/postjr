@@ -4,7 +4,7 @@
   <img src="apps/site/public/og.png" alt="PostJr: the week calendar with scheduled posts for X, Bluesky, Threads and Instagram." width="100%" />
 </a>
 
-<p><strong>Your social posts, handled. By you or your AI agent.</strong><br />
+<p><strong>A social media scheduler for creators and small businesses.</strong><br />
 Write a post once, pick the accounts and choose a time.<br />
 PostJr publishes it from Cloudflare, so nothing has to stay open.</p>
 
