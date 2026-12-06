@@ -1,8 +1,9 @@
 name: publish-cli
 
-# Stages apps/cli/npm as the npm package `postjr` through npm trusted publishing (OIDC): no token is stored
-# anywhere, and a version goes live only after a maintainer approves it on npmjs.com with 2FA. It runs when
-# apps/cli/npm/package.json changes and stages only a version npm does not have yet.
+# Publishes apps/cli/npm as the npm package `postjr` through npm trusted publishing (OIDC): no token is stored
+# anywhere, and npm attaches provenance naming this workflow run. The trusted publisher on npmjs.com allows
+# `npm publish`, so a version goes live without a manual approval. It runs when apps/cli/npm/package.json
+# changes and publishes only a version npm does not have yet.
 
 on:
   push:
@@ -74,15 +75,15 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Stage with trusted publishing
+      - name: Publish with trusted publishing
         if: steps.release.outputs.needs_publish == 'true'
         working-directory: apps/cli/npm
-        run: npm stage publish --access public
+        run: npm publish --access public
 
-      - name: Ask for approval
+      - name: Confirm the release
         if: steps.release.outputs.needs_publish == 'true'
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          echo "postjr@$VERSION is staged. A maintainer approves it under Staged Packages on npmjs.com (2FA) before it goes live." >> "$GITHUB_STEP_SUMMARY"
-          echo "postjr@$VERSION is staged; approve it on npmjs.com to publish."
+          echo "postjr@$VERSION is published: https://www.npmjs.com/package/postjr/v/$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "postjr@$VERSION is published."
