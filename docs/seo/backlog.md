@@ -4,6 +4,7 @@ Each item names the number behind it. Items without one wait until a number show
 
 ## Waiting on data
 
+- **Five new /vs pages unknown to Google (Dec 7).** /vs/typefully, /vs/hootsuite, /vs/publer, /vs/metricool and /vs/zernio shipped Dec 6; Google read the sitemap last on Dec 4. Indexing requested Dec 7. Check on Dec 10 that they are at least discovered.
 - **/schedule-telegram-posts, /mcp/telegram, /compare/postiz-vs-post-bridge: crawled, not indexed (Nov 27).** The two Telegram pages share 38% of their 5-word runs with each other (`crawl`), but /mcp/bluesky and /mcp/mastodon share 40% and are indexed, so overlap alone does not explain it. Dec 4: still out, last crawled Nov 19 to 21; robots, canonical, schema, headings and size match the indexed /schedule-slack-posts, /mcp/bluesky and /compare/mcp-schedulers, so the pages lack nothing a crawl can see. Wait for a recrawl.
 - **/schedule-x-posts unknown to Google** although it is in the sitemap, has 20 links into its main content and was requested on Nov 24 and Nov 27. Dec 4: now discovered, not crawled (from the sitemap), so Google knows it; wait for the crawl.
 - **Query filters** in daily.md: wait for 200 impressions in 28 days.
