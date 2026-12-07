@@ -42,7 +42,7 @@ const buildRegistry = (fakeTimeoutMs: number | undefined) => adapters({
   instagram: metaLive && env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
     ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET, configId: env.INSTAGRAM_CONFIG_ID }
     : undefined,
-  tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET, webhooks: env.TIKTOK_WEBHOOKS === "true", inbox: env.TIKTOK_INBOX === "true", reads: env.TIKTOK_READS === "true" } : undefined,
+  tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET, webhooks: env.TIKTOK_WEBHOOKS === "true", inbox: env.TIKTOK_INBOX === "true", reads: env.TIKTOK_READS === "true", audited: env.TIKTOK_AUDITED === "true" } : undefined,
   x: env.X_CLIENT_ID && env.X_CLIENT_SECRET ? { id: env.X_CLIENT_ID, secret: env.X_CLIENT_SECRET } : undefined,
   linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? { id: env.LINKEDIN_CLIENT_ID, secret: env.LINKEDIN_CLIENT_SECRET } : undefined,
   youtube: env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET ? { id: env.YOUTUBE_CLIENT_ID, secret: env.YOUTUBE_CLIENT_SECRET } : undefined,
@@ -53,6 +53,7 @@ const buildRegistry = (fakeTimeoutMs: number | undefined) => adapters({
 })
 
 export const registry = buildRegistry(env.FAKE_PROVIDER_TIMEOUT_MS ? Number(env.FAKE_PROVIDER_TIMEOUT_MS) : undefined)
+export const tiktokAppAudited = env.TIKTOK_AUDITED === "true"
 
 /** Local end-to-end runs only: the registries a workspace's own provider timeout asks for, built once per value. */
 const timeoutRegistries = new Map<number, typeof registry>()
@@ -380,16 +381,25 @@ const optionsCredentials = (row: ChannelRow, adapter: Adapter) =>
     return credentials.success.credentials
   })
 
+/** A TikTok channel's current creator info, sharing credential refresh with the options endpoint. */
+export const tiktokCreatorFor = (row: ChannelRow) =>
+  Effect.gen(function* () {
+    const adapter = row.network === "tiktok" ? registry.get("tiktok") : undefined
+    const creatorInfo = adapter?.creatorInfo
+
+    if (!adapter || !creatorInfo) return yield* new NotFound({ message: "TikTok channel not found." })
+
+    return yield* creatorInfo(yield* optionsCredentials(row, adapter))
+  })
+
 /** A TikTok channel's posting options, read from TikTok now (a TikTok token lasts 2 hours). */
 export const tiktokCreator = (workspaceId: string, channelId: string) =>
   Effect.gen(function* () {
     const row = yield* getChannel(workspaceId, channelId)
-    const adapter = row ? registry.get(row.network) : undefined
-    const creatorInfo = row?.network === "tiktok" ? adapter?.creatorInfo : undefined
 
-    if (!row || !adapter || !creatorInfo) return yield* new NotFound({ message: "TikTok channel not found." })
+    if (!row || row.network !== "tiktok") return yield* new NotFound({ message: "TikTok channel not found." })
 
-    return yield* creatorInfo(yield* optionsCredentials(row, adapter)).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
+    return yield* tiktokCreatorFor(row).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
   })
 
 /** A Pinterest account's boards, and the sections of one of them, read from Pinterest now: its guidelines forbid keeping them. */

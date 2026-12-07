@@ -1,5 +1,5 @@
 import type { Channel } from "@postjr/domain/api"
-import { TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PRIVACY_LABELS, TIKTOK_TITLE_MAX, type TikTokMode, type TikTokPrivacy, TikTokPrivacyLevels, tiktokProblems, type TikTokSettings } from "@postjr/domain/networks"
+import { TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PRIVACY_LABELS, TIKTOK_PUBLIC_UNAUDITED, TIKTOK_TITLE_MAX, type TikTokMode, type TikTokPrivacy, TikTokPrivacyLevels, tiktokProblems, type TikTokSettings } from "@postjr/domain/networks"
 import { createMemo, For, Loading, Show } from "solid-js"
 import { getTikTokCreator, messageOf } from "../api.ts"
 import { inputClass } from "../ui/input.tsx"
@@ -117,7 +117,7 @@ export const TikTokPrivacyInline = (props: { channel: Channel; draft: TikTokDraf
 }
 
 /** Where the post goes: the profile, or the creator's TikTok inbox as a draft. The inbox needs a permission an older connection may lack, so it is offered greyed with the reason. */
-const ModeChoice = (props: { mode: TikTokMode; canInbox: boolean; onChange: (mode: TikTokMode) => void }) => (
+const ModeChoice = (props: { mode: TikTokMode; canInbox: boolean; canPostDirect: boolean; onChange: (mode: TikTokMode) => void }) => (
   <fieldset class="space-y-1.5">
     <legend class="label">Where this goes</legend>
     <label class="flex items-center gap-2">
@@ -128,6 +128,7 @@ const ModeChoice = (props: { mode: TikTokMode; canInbox: boolean; onChange: (mod
       <input type="radio" name="tiktok-mode" checked={props.mode === "inbox"} disabled={!props.canInbox} onChange={() => props.onChange("inbox")} />
       Send to your TikTok inbox as a draft
     </label>
+    <Show when={!props.canPostDirect && props.mode === "direct"}><p class="text-muted-foreground" data-testid="tiktok-direct-unavailable">{TIKTOK_PUBLIC_UNAUDITED}</p></Show>
     <Show when={!props.canInbox}><p class="text-muted-foreground" data-testid="tiktok-inbox-unavailable">{TIKTOK_INBOX_UNAVAILABLE}</p></Show>
   </fieldset>
 )
@@ -152,7 +153,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
             return (
               <>
                 <p>Posting to <span class="font-medium">{c.nickname || c.username}</span> on TikTok.</p>
-                <ModeChoice mode={d().mode} canInbox={c.canInbox} onChange={(mode) => props.onChange({ mode })} />
+                <ModeChoice mode={d().mode} canInbox={c.canInbox} canPostDirect={c.canPostDirect} onChange={(mode) => props.onChange({ mode })} />
                 <Show when={props.photo}>
                   <div class="space-y-1.5" data-testid="tiktok-photo-fields">
                     <label class="block">

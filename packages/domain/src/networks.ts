@@ -247,6 +247,8 @@ export interface TikTokCreator {
   readonly nickname: string
   readonly username: string
   readonly privacyOptions: ReadonlyArray<TikTokPrivacy>
+  /** False when PostJr's TikTok app is not audited yet and the account is public, so TikTok refuses every direct post; use mode "inbox" or make the account private. */
+  readonly canPostDirect: boolean
   /** The account turned these interactions off in TikTok, so a post cannot allow them. */
   readonly commentDisabled: boolean
   readonly duetDisabled: boolean
@@ -261,6 +263,10 @@ export const TIKTOK_INBOX_UNAVAILABLE =
 
 /** `TIKTOK_INBOX_UNAVAILABLE` where there is room for one line only. */
 export const TIKTOK_INBOX_UNAVAILABLE_SHORT = "Reconnect TikTok and allow uploads (video.upload) first."
+
+/** A public account cannot receive direct posts until TikTok approves PostJr's app. */
+export const TIKTOK_PUBLIC_UNAUDITED =
+  "Until TikTok approves PostJr, it can post directly only to a private TikTok account. Make the account private in TikTok, or send the post to your TikTok inbox as a draft."
 
 /** What an account says when it was connected before PostJr asked TikTok for the permissions to read numbers (video.list, user.info.stats). */
 export const TIKTOK_READS_UNAVAILABLE = "Reconnect TikTok to let PostJr read its numbers."

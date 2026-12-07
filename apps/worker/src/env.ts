@@ -50,6 +50,8 @@ export interface Env {
   readonly TIKTOK_INBOX?: string
   /** "true" once the TikTok app's portal settings carry video.list and user.info.stats: PostJr then asks for them and reads each public video's numbers and the account's followers. */
   readonly TIKTOK_READS?: string
+  /** "true" once TikTok has audited the app, allowing direct posts to public accounts. */
+  readonly TIKTOK_AUDITED?: string
   /** The token OpenAI's apps portal shows for domain verification; served as text/plain at /.well-known/openai-apps-challenge. 404 when empty. */
   readonly OPENAI_APPS_CHALLENGE?: string
   /**

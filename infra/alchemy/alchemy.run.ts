@@ -134,6 +134,7 @@ export default Alchemy.Stack(
           "TIKTOK_CLIENT_SECRET",
           "TIKTOK_WEBHOOKS",
           "TIKTOK_INBOX",
+          "TIKTOK_AUDITED",
           "TIKTOK_READS",
           "OPENAI_APPS_CHALLENGE",
           "X_CLIENT_ID",

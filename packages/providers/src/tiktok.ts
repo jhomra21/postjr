@@ -1,4 +1,4 @@
-import { cannotDeleteMessage, TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PHOTO_FIT, TIKTOK_READS_UNAVAILABLE, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@postjr/domain/networks"
+import { cannotDeleteMessage, TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PHOTO_FIT, TIKTOK_PUBLIC_UNAUDITED, TIKTOK_READS_UNAVAILABLE, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@postjr/domain/networks"
 import { Effect, Predicate, Result, Schema } from "effect"
 import {
   ABSENT,
@@ -65,6 +65,8 @@ export interface TikTokConfig {
   readonly inbox?: boolean
   /** Ask for video.list and user.info.stats too, so views, likes, comments, shares and followers can be read. Off until the TikTok app's portal settings carry both scopes: TikTok refuses a consent that asks for one the app lacks. */
   readonly reads?: boolean
+  /** TikTok has audited the app. Until then it refuses every direct post to a public account. */
+  readonly audited?: boolean
 }
 
 const SCOPES = "user.info.basic,video.publish"
@@ -177,7 +179,7 @@ const UserStatsAnswer = Schema.Struct({ data: Schema.Struct({ user: Schema.Struc
 
 /** Codes whose own message is less helpful than this one. */
 const MESSAGES = new Map([
-  ["unaudited_client_can_only_post_to_private_accounts", "Until TikTok approves PostJr, your TikTok account must be private. Make it private in TikTok, then publish again."],
+  ["unaudited_client_can_only_post_to_private_accounts", TIKTOK_PUBLIC_UNAUDITED],
   ["privacy_level_option_mismatch", "TikTok does not offer this privacy setting for the account now. Edit the post and choose again."],
   ["spam_risk_user_banned_from_posting", "TikTok has blocked this account from posting."],
   ["spam_risk_too_many_posts", "This TikTok account has posted as much as TikTok allows for today; trying again tomorrow."],
@@ -246,7 +248,7 @@ const PRIVACIES: ReadonlySet<string> = new Set(TikTokPrivacyLevels)
 const isPrivacy = (value: string): value is TikTokPrivacy => PRIVACIES.has(value)
 
 /** What creator_info says; the channel's own permissions (canInbox) are added from its stored scopes. */
-type Account = Omit<TikTokCreator, "canInbox">
+type Account = Omit<TikTokCreator, "canInbox" | "canPostDirect">
 
 const toCreator = (d: typeof CreatorAnswer.Type): Account => ({
   nickname: d.creator_nickname ?? "",
@@ -644,7 +646,7 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
     creatorInfo: (credentials) => {
       const c = credentialsOf(credentials)
 
-      return Effect.map(creator(c.accessToken), (account) => ({ ...account, canInbox: scopesOf(c).includes("video.upload") }))
+      return Effect.map(creator(c.accessToken), (account) => ({ ...account, canInbox: scopesOf(c).includes("video.upload"), canPostDirect: config.audited === true || !account.privacyOptions.includes("PUBLIC_TO_EVERYONE") }))
     },
   }
 }

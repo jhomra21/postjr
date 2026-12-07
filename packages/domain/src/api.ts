@@ -234,6 +234,8 @@ export const TikTokCreator = Schema.Struct({
   nickname: Schema.String,
   username: Schema.String,
   privacyOptions: Schema.Array(TikTokPrivacy),
+  /** False when PostJr's TikTok app is not audited yet and the account is public, so TikTok refuses every direct post; use mode "inbox" or make the account private. */
+  canPostDirect: Schema.Boolean,
   commentDisabled: Schema.Boolean,
   duetDisabled: Schema.Boolean,
   stitchDisabled: Schema.Boolean,
@@ -310,7 +312,7 @@ export const Publication = Schema.Struct({
   partsNote: Nullable(Schema.String),
   dueAt: Millis,
   state: PublicationState,
-  /** True on a published TikTok copy that was sent to the creator's inbox as a draft: TikTok has it, but nothing is posted until the creator finishes it in the TikTok app. Read it with `state`; never call such a copy posted. */
+  /** True on a published TikTok copy that was sent to the creator's inbox as a draft: TikTok has it, but nothing is posted until the creator finishes it in the TikTok app. False until the copy is published; before then `sendsAsDraft` says whether it will go as a draft. Read it with `state`; never call such a copy posted. */
   inbox: Schema.Boolean,
   /** A thread with some parts on the network that waits to send the next one (its delay, or a retry): `dueAt` is when that part goes, and the post is not published until the last is out. State stays "scheduled". */
   betweenParts: Schema.Boolean,
@@ -393,7 +395,7 @@ export const WaitPublication = Schema.Struct({
   postId: Schema.String,
   channelId: Schema.String,
   state: PublicationState,
-  /** A published TikTok copy sent to the creator's inbox as a draft: not posted until they finish it in TikTok. */
+  /** True on a published TikTok copy sent to the creator's inbox as a draft: not posted until they finish it in TikTok. False until the copy is published. */
   inbox: Schema.Boolean,
   externalUrl: Nullable(Schema.String),
   error: Nullable(Schema.String),
@@ -412,7 +414,7 @@ export const PublicationBrief = Schema.Struct({
   postId: Schema.String,
   channelId: Schema.String,
   state: PublicationState,
-  /** A published TikTok copy sent to the creator's inbox as a draft: not posted until they finish it in TikTok. */
+  /** True on a published TikTok copy sent to the creator's inbox as a draft: not posted until they finish it in TikTok. False until the copy is published. */
   inbox: Schema.Boolean,
   deletion: Nullable(DeletionState),
   dueAt: Millis,
@@ -1265,7 +1267,7 @@ export class Channels extends HttpApiGroup.make("channels")
   .add(
     HttpApiEndpoint.get("tiktok", "/channels/:id/tiktok", { params: Id, success: TikTokCreator, error: [NotFound, ConnectFailed] }).annotateMerge(doc(
       "Read a TikTok channel's posting options",
-      "Read from TikTok now: the account's nickname, the privacy levels it offers, interactions it turned off, its longest video in seconds, and `canInbox` (whether PostJr holds the video.upload permission that sending a draft to its TikTok inbox needs; false for a channel connected before PostJr asked for it, which must reconnect). Show them to the person and let them choose before scheduling a TikTok post, as TikTok requires.",
+      "Read from TikTok now: the account's nickname, the privacy levels it offers, interactions it turned off, its longest video in seconds, `canInbox` (whether PostJr holds the video.upload permission that sending a draft to its TikTok inbox needs; false for a channel connected before PostJr asked for it, which must reconnect), and `canPostDirect` (false when PostJr's TikTok app is not audited yet and the account is public, so TikTok refuses every direct post; use mode \"inbox\" or make the account private). Show them to the person and let them choose before scheduling a TikTok post, as TikTok requires.",
     )),
   )
   .add(

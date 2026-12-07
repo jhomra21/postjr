@@ -26,6 +26,8 @@ TikTok cannot rename an organization ("You cannot change the organization name a
 
 ## Fixed in the product
 
+Once TikTok approves the app, set `TIKTOK_AUDITED=true` in production and redeploy. Until then PostJr refuses to schedule a direct post to a public TikTok account.
+
 - A workspace is named after its person ("Juan's workspace"), and the sidebar shows that name instead of a hard-coded "Personal".
 - postjr.com describes PostJr as a social media scheduler for creators and small businesses, from one constant in `apps/site/src/facts.ts`.
 

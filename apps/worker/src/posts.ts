@@ -1,5 +1,5 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type PatchPostInput, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
-import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, pinterestProblems, type PostSettings, rulesFor, sendsParts, tiktokProblems, type TikTokSettings, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf, youtubeProblems } from "@postjr/domain/networks"
+import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, pinterestProblems, type PostSettings, rulesFor, sendsParts, TIKTOK_PUBLIC_UNAUDITED, tiktokProblems, type TikTokSettings, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf, youtubeProblems } from "@postjr/domain/networks"
 import { TRIAL_UNREAD_NETWORKS } from "@postjr/domain/billing"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
@@ -7,7 +7,7 @@ import { InFlightStates, partDelayMs } from "@postjr/domain/publication"
 import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
 import { requireEntitled, requirePostAccounts } from "./billing.ts"
-import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
+import { channelsByIds, type ChannelRow, limitsOf, tiktokAppAudited, tiktokCreatorFor } from "./channels.ts"
 import { sha256Hex } from "./crypto.ts"
 import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, batch, first, stmt } from "./db.ts"
@@ -517,6 +517,21 @@ const inboxTargets = (targets: ReadonlyArray<Pick<ChannelRow, "id" | "network">>
   return targets.flatMap((t) => (t.network === "tiktok" && variants.get(t.id)?.tiktok?.mode === "inbox" ? [t.id] : []))
 }
 
+/**
+ * Until TikTok audits the app it refuses every direct post to a public account, so scheduling one is refused now rather than failing at publish time.
+ * A TikTok read that fails adds no problem: the publish-time check still decides.
+ */
+const tiktokDirectProblems = (targets: ReadonlyArray<ChannelRow>, content: PostContent) => {
+  const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
+  const direct = tiktokAppAudited ? [] : targets.filter((t) => t.network === "tiktok" && variants.get(t.id)?.tiktok?.mode !== "inbox")
+
+  return Effect.forEach(direct, (target) =>
+    tiktokCreatorFor(target).pipe(
+      Effect.map((creator) => (creator.canPostDirect ? [] : [[target.id, [TIKTOK_PUBLIC_UNAUDITED]] as const])),
+      Effect.catchCause(() => Effect.succeed([])),
+    ), { concurrency: "unbounded" }).pipe(Effect.map((found) => Object.fromEntries(found.flat())))
+}
+
 /** The one per-target validation used by both dry runs and publication planning. */
 const validateTarget = (
   target: Pick<ChannelRow, "id" | "network" | "handle" | "status" | "config_json">,
@@ -689,6 +704,10 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
 
     for (const [id, messages] of Object.entries(limited?.channels ?? {})) add(id, messages)
 
+    if (publishing && input.schedule && !invalidTime) {
+      for (const [id, messages] of Object.entries(yield* tiktokDirectProblems(targets, channelContent))) add(id, messages)
+    }
+
     if (limited?.schedule) add("schedule", [limited.schedule])
 
     return { channels: channelResults.map((c) => ({ ...c, notes: [...c.notes, ...(limited?.notes[c.channelId] ?? [])] })), problems }
@@ -758,7 +777,9 @@ const planPublications = (o: {
 
     if (limited.schedule) return yield* new Invalid({ message: limited.schedule, problems: { schedule: [limited.schedule] } })
 
-    for (const [id, messages] of Object.entries(limited.channels)) problems[id] = [...(problems[id] ?? []), ...messages]
+    const tiktok = yield* tiktokDirectProblems(o.targets, o.content)
+
+    for (const [id, messages] of [...Object.entries(limited.channels), ...Object.entries(tiktok)]) problems[id] = [...(problems[id] ?? []), ...messages]
 
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
     const now = Date.now()

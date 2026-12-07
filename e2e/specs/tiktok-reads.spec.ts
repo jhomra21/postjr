@@ -29,7 +29,7 @@ import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { CLIP_MP4, uploadVideo } from "../fixtures.ts"
 import { type Instance, instance } from "../instance.ts"
 import { connectVia, startUrl } from "../oauth.ts"
-import { expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, MINUTE, parallelIndex, pause, publication, readArrived, Receipt, receiptsFile, releaseRead, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { expect, FAKE, fakeFor, fakePostsOf, freshUser, json, jsonLine, MINUTE, parallelIndex, pause, publication, readArrived, Receipt, receiptsFile, releaseRead, test, tick, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const HOUR = 60 * MINUTE
 const SHOTS = "results/tiktok-reads"
@@ -108,7 +108,7 @@ test.describe.serial("with TIKTOK_READS on", () => {
 
   test.beforeAll(async ({ browser }) => {
     inst = instance("ttreads", 8)
-    worker = await inst.start({ stage: `e2e-ttreads-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), E2E_TIKTOK_READS: "true" } })
+    worker = await inst.start({ stage: `e2e-ttreads-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE(), E2E_TIKTOK_READS: "true", E2E_TIKTOK_AUDITED: "true" } })
     const user = await freshUser(browser, inst.base)
     api = user.request
     page = user.page
@@ -331,12 +331,18 @@ test("with TIKTOK_READS off (the main stack) nothing about TikTok changes: no re
   expect((await startUrl(request, "tiktok")).searchParams.get("scope")).toBe(BASE_SCOPES)
 
   const handle = unique("tt-off")
-  await fakeFor(request, handle, { scopes: READ_SCOPES, ...PUBLIC })
+  await fakeFor(request, handle, { scopes: READ_SCOPES })
   const channelId = await connectVia(request, "tiktok", handle)
   const asset = (await uploadVideo(request, CLIP_MP4, { width: 640, height: 360, durationMs: 3000 })).id
   const text = `Off ${handle}`
-  const created = await request.post("/v1/posts", { data: { body: text, media: [{ assetId: asset, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok: PUBLIC_VIDEO }], schedule: { channelIds: [channelId] } } })
+  const due = Date.now() + HOUR
+
+  // This stack's app is unaudited, so it refuses to schedule a post to a public account; TikTok audits it before the post is due.
+  const created = await request.post("/v1/posts", { data: { body: text, media: [{ assetId: asset, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok: PUBLIC_VIDEO }], schedule: { channelIds: [channelId], dueAt: due } } })
+
   expect(created.ok(), await created.text()).toBe(true)
+  await fakeFor(request, handle, { scopes: READ_SCOPES, ...PUBLIC })
+  await tick(request, due + 1000)
   const id = (await json(created, Post)).publications[0]!.id
   await untilState(request, id, ["published"], 30_000)
   await give(request, (await videoIdOf(request, handle, text))!, { views: 5, likes: 1 })

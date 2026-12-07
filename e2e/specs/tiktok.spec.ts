@@ -32,7 +32,7 @@ import { addAccounts, attachReceipts, expect, test, type APIRequestContext, FAKE
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { Channel, DeleteFromNetworksResult, DeletePostsResult, Health, Media, Post } from "../../packages/domain/src/api.ts"
+import { Channel, DeleteFromNetworksResult, DeletePostsResult, Health, Invalid, Media, Post } from "../../packages/domain/src/api.ts"
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { armedAlarm, chooseNetwork, connectFake, createPost, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, SQUARE_JPG, uploadVideo as uploadVideoMedia } from "../fixtures.ts"
@@ -105,6 +105,58 @@ const untilRetried = async (request: APIRequestContext, id: string) => {
 
 const channelOf = async (request: APIRequestContext, id: string) =>
   (await json(await request.get("/v1/channels"), Schema.Array(Channel))).find((c) => c.id === id)!
+
+test("an unaudited app refuses direct posts to public accounts when scheduling", async ({ page, request }) => {
+  const handle = unique("tt-unaudited-schedule")
+  await fakeFor(request, handle, { account: "public" })
+  const channelId = await connectVia(request, "tiktok", handle)
+  const options = await (await request.get(`/v1/channels/${channelId}/tiktok`)).json()
+  expect(options.canPostDirect).toBe(false)
+  const clip = await uploadVideo(request)
+
+  const schedulePost = (mode: "direct" | "inbox") => request.post("/v1/posts", {
+    data: {
+      body: `Unaudited ${mode} ${handle}`,
+      media: [{ assetId: clip, alt: "A test pattern" }],
+      variants: [{ channelId, body: null, tiktok: { mode, privacy: "SELF_ONLY" } }],
+      schedule: { channelIds: [channelId] },
+    },
+  })
+
+  const refused = await schedulePost("direct")
+  expect(refused.status()).toBe(422)
+  expect((await json(refused, Invalid)).problems?.[channelId]).toContain(
+    "Until TikTok approves PostJr, it can post directly only to a private TikTok account. Make the account private in TikTok, or send the post to your TikTok inbox as a draft.",
+  )
+  expect(receipts(handle).filter((receipt) => receipt.path === "/tiktok/init")).toHaveLength(0)
+
+  const inbox = await json(await schedulePost("inbox"), Post)
+  expect(inbox.publications).toHaveLength(1)
+
+  const privateHandle = unique("tt-private-schedule")
+  const privateId = await connectVia(request, "tiktok", privateHandle)
+  expect((await (await request.get(`/v1/channels/${privateId}/tiktok`)).json()).canPostDirect).toBe(true)
+
+  const direct = await json(await request.post("/v1/posts", {
+    data: {
+      body: `Private direct ${privateHandle}`,
+      media: [{ assetId: clip, alt: "A test pattern" }],
+      variants: [{ channelId: privateId, body: null, tiktok: PRIVATE }],
+      schedule: { channelIds: [privateId] },
+    },
+  }), Post)
+
+  expect(direct.publications).toHaveLength(1)
+
+  const draft = await createPost(request, `Public composer ${handle}`, [{ assetId: clip, alt: "A test pattern" }])
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/posts/${draft.id}`)
+  await addAccounts(page, handle)
+  await page.getByRole("tab", { name: new RegExp(handle) }).click()
+  const notice = page.getByTestId("tiktok-direct-unavailable")
+  await expect(notice).toContainText("Until TikTok approves PostJr")
+  await expect(page.getByTestId("tiktok-settings").getByRole("radio", { name: "Post to your profile" })).toBeEnabled()
+})
 
 const reconnectUrl = async (request: APIRequestContext, channelId: string) => {
   const start = await request.post(`/v1/channels/${channelId}/reconnect`)
@@ -283,15 +335,6 @@ test("one-chunk and two-chunk videos publish once each, intact, and a public pos
     [`bytes 0-${half - 1}/${LONG_CLIP.length}`, 206],
     [`bytes ${half}-${LONG_CLIP.length - 1}/${LONG_CLIP.length}`, 201],
   ])
-
-  // Once TikTok has audited the app, a public account's public post gets an id past 2^53.
-  const open = unique("tt-public")
-  await fakeFor(request, open, { account: "public", audited: true })
-  const publicId = await publishNow(request, await connectVia(request, "tiktok", open), "Public", await uploadVideo(request), { privacy: "PUBLIC_TO_EVERYONE" })
-  const published = await untilState(request, publicId, ["published"], 30_000)
-  const [publicPost] = await tiktokPosts(request, open)
-  expect(publicPost!.postId).toMatch(/^\d{19}$/)
-  expect(published.externalUrl).toBe(`https://www.tiktok.com/@${open}/video/${publicPost!.postId}`)
 })
 
 test("lost answers settle without posting twice: init, a chunk, the final chunk, an expired link and a status outage", async ({ request }) => {
@@ -364,10 +407,19 @@ test("TikTok's refusals: a privacy no longer offered, a video too long, a public
   expect(tooLong.errorCode).toBe("video_too_long")
   expect(receipts(handle).filter((r) => r.path === "/tiktok/init")).toHaveLength(0)
 
+  // Scheduling refuses a public account, so the account goes public after the post is scheduled.
+  const due = Date.now() + 60 * 60_000
+
+  const scheduled = await request.post("/v1/posts", {
+    data: { body: "Public account", media: [{ assetId: clip, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok: PRIVATE }], schedule: { channelIds: [channelId], dueAt: due } },
+  })
+
+  expect(scheduled.ok(), await scheduled.text()).toBe(true)
   await fakeFor(request, handle, { account: "public" })
-  const unaudited = await untilState(request, await publishNow(request, channelId, "Public account", clip), ["failed"])
+  await tick(request, due + 1000)
+  const unaudited = await untilState(request, (await json(scheduled, Post)).publications[0]!.id, ["failed"])
   expect(unaudited.errorCode).toBe("unaudited_client_can_only_post_to_private_accounts")
-  expect(unaudited.errorMessage).toContain("must be private")
+  expect(unaudited.errorMessage).toContain("TikTok inbox as a draft")
   expect(unaudited.attemptCount).toBe(1)
 
   // The daily caps wait a day, whether init or creator_info (with HTTP 200) reports them.

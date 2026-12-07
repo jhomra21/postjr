@@ -209,7 +209,7 @@ const channelsCommand = Command.make("channels").pipe(
   Command.withSubcommands([
     Command.make("list", {}, () => out((c) => c.channels.list())),
     Command.make("check", { id }, ({ id }) => out((c) => c.channels.check({ params: { id } }))),
-    Command.make("tiktok", { id }, ({ id }) => out((c) => c.channels.tiktok({ params: { id } }))).pipe(Command.withDescription("A TikTok channel's posting options: privacy levels, limits, and canInbox (whether a draft can be sent to its TikTok inbox; false means reconnect the channel)")),
+    Command.make("tiktok", { id }, ({ id }) => out((c) => c.channels.tiktok({ params: { id } }))).pipe(Command.withDescription("A TikTok channel's posting options: privacy levels, limits, and canInbox (whether a draft can be sent to its TikTok inbox; false means reconnect the channel), and canPostDirect (false means a public account that cannot take direct posts until TikTok audits PostJr; use the inbox)")),
     Command.make(
       "pinterest-boards",
       { id, board: Flag.String("board").pipe(Flag.optional, Flag.withDescription("Also list this board's sections")) },

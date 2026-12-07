@@ -29,7 +29,7 @@ export interface AdapterConfig {
   /** The Meta app's id and secret, and its Instagram API with Unified Login configuration. */
   readonly instagram?: (AppCredentials & { readonly configId: string }) | undefined
   /** The TikTok app's client key and client secret; `webhooks` once its callback URL is set, which lets status checks wait longer. */
-  readonly tiktok?: (AppCredentials & { readonly webhooks: boolean; readonly inbox: boolean; readonly reads: boolean }) | undefined
+  readonly tiktok?: (AppCredentials & { readonly webhooks: boolean; readonly inbox: boolean; readonly reads: boolean; readonly audited: boolean }) | undefined
   /** The X app's OAuth 2.0 client id and client secret. */
   readonly x?: AppCredentials | undefined
   /** The LinkedIn app's client id and primary client secret. */
@@ -88,6 +88,7 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       webhooks: config.tiktok.webhooks,
       inbox: config.tiktok.inbox,
       reads: config.tiktok.reads,
+      audited: config.tiktok.audited,
       webhookCheckMs: fake ? 8000 : undefined,
       // The fake network scales TikTok's MB down to 6,250 bytes (e2e/fake/tiktok.ts), so its 64 MB is 400,000 bytes.
       singleChunkMaxBytes: fake ? 400_000 : undefined,

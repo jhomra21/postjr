@@ -107,6 +107,8 @@ const child = spawn("bun", [
     // Only tiktok-webhook.spec.ts starts an instance that expects TikTok's events; the others poll fast.
     TIKTOK_WEBHOOKS: process.env.E2E_TIKTOK_WEBHOOKS ?? "",
     TIKTOK_INBOX: "true",
+    // Off on the main stack, like the real app before TikTok audits it; tiktok-reads.spec.ts starts an instance with it on.
+    TIKTOK_AUDITED: process.env.E2E_TIKTOK_AUDITED ?? "",
     // Off on the main stack, like a deployment that has not added the scopes; tiktok-reads.spec.ts starts an instance with it on.
     TIKTOK_READS: process.env.E2E_TIKTOK_READS ?? "",
     OPENAI_APPS_CHALLENGE: "e2e-openai-challenge-token",
