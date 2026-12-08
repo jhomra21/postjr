@@ -15,7 +15,13 @@ All of it from the preview browser's default profile, which is signed in to Sear
 - **Bing Webmaster Tools** (same Google sign-in) once a week.
 - Once a week, `https://www.google.com/search?q=postjr` signed out of nothing in particular: which pages show, and what the AI Overview says PostJr is.
 - Once a week, Bing Webmaster Tools > AI Performance: citations and grounding queries, which show when Copilot and Bing's AI answers cite a page.
-- Once a week, ask ChatGPT (chatgpt.com, signed in) the buyer questions below and record who it cites: "best social media scheduler with an API", "Buffer alternative with MCP", "schedule posts from Claude", "schedule Bluesky and Mastodon posts", "Mastodon instance limits".
+- **AI answers, every run** (the method is the openaeo audit in `aeo/report.md`, 2026-12-06 baseline: PostJr named in 0 of 88 answers). Ask 4 questions from `aeo/prompts.md`, in order, taking up where the last run stopped (the last line of `aeo/daily.csv` names the last id; after p24 start again at p01), so the 24 come round every 6 runs. Ask each on two engines, in the preview browser's default profile:
+  - Open each question in a new address (add `&q=<id>`), because navigating to the same address does not start a new chat.
+  - ChatGPT: `https://chatgpt.com/?temporary-chat=true`, model 6.2 Medium. Type into `.ProseMirror`, press Enter, wait until the stop button is gone and the answer stops growing. The answer is the text of `main` after "ChatGPT said:".
+  - Claude: `https://claude.ai/new?incognito`, Opus 5.5 Medium; it searches the web on its own. The owner's account has the PostJr connector on, and Claude then says "You already have PostJr connected": that is not a mention. Count PostJr only when the answer names it as an option it found. Type into `.ProseMirror`; the answer is the last `.font-claude-response`.
+  - For each answer add one row to `aeo/daily.csv`: `date,engine,id,named,cited,recommended,first_pick`, where named means "PostJr" is in the answer, cited means a postjr.com link is in it, and recommended means it tells the reader to use PostJr. Keep the answer and its links in `aeo/daily/<date>-<engine>.json`.
+  - Any answer that names or cites PostJr: read it for wrong facts against `aeo/accuracy.md` and the live site. A wrong fact is change 4 below. A first pick that is a brand not in `aeo/brand.json` goes in `backlog.md` for the next full audit.
+  - Every 4 weeks, and after a change meant to move AI answers (a new comparison page, a directory listing going live), run the full audit again with the openaeo skill on the same prompts and `brand.json`, and write the new numbers under the old ones in `aeo/report.md`.
 
 Record the numbers in `log.md` with the date, even on a day nothing ships.
 
@@ -35,6 +41,7 @@ In this order, taking the first that the data supports:
 2. A query in positions 4 to 20 with impressions: the page that ranks answers it in its first two sentences, and its title says it.
 3. A page with impressions and no clicks over 28 days, at position 10 or better: rewrite its title and description.
 4. What Google or an AI answer says about PostJr that is wrong: state the fact plainly on the page that owns it.
+5. A buyer question from `aeo/prompts.md` where AI recommended no product, or cited a page that answers it worse than a PostJr page could, two runs in a row: answer it in the first two sentences of the PostJr page that owns it.
 
 Never change a page because a change "usually helps". Write the number that led to it in the commit message and in `log.md`.
 

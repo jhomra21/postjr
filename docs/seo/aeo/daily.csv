@@ -1,0 +1,10 @@
+date,engine,id,named,cited,recommended,first_pick,note
+2026-12-06,both,p01-p24,0 of 88,0 of 88,0 of 88,Buffer,baseline openaeo audit (report.md)
+2026-12-07,chatgpt,p02,no,no,no,Buffer,
+2026-12-07,chatgpt,p04,no,no,no,Buffer,
+2026-12-07,chatgpt,p11,no,no,no,Zernio,
+2026-12-07,chatgpt,p18,no,no,no,Buffer,
+2026-12-07,claude,p02,no,no,no,Buffer,named PostJr only as "already connected in this chat": the connector was on; not counted
+2026-12-07,claude,p04,,,,,not measured: the tab did not reset between questions
+2026-12-07,claude,p11,,,,,not measured
+2026-12-07,claude,p18,,,,,not measured

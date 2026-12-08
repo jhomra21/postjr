@@ -1,0 +1,15 @@
+{
+ "p02": {
+  "text": "Claude responded: There's no single best one.\nSearched the web\n\nSearched the web\n\nThere’s no single best one. It depends on whether you already have a scheduler and how many platforms you need. Here’s how the main options compare as of now.\n\nBuffer is the safe default for most people. It runs a remote MCP server at mcp.buffer.com/mcp that lets an assistant read your channels, browse your queue and drafts, schedule and edit posts, capture ideas and pull post analytics. It’s first-party and hosted, with OAuth sign-in and no API key, so you add the URL to your AI client and sign in with your Buffer account. Most tools handle one specific job, and two generic tools reach the rest of the GraphQL API when nothing specific fits. It’s a good fit for solo work and small teams. \nMCP server\n +2\n\n\nOmniSocials is aimed at agencies and wants to be driven by AI. Its hosted MCP server has 48 tools for creating and scheduling posts, uploading media, reading analytics, and replying to comments and DMs, across 11 platforms. Agencies get a workspace per client brand, with approval workflows and client access. It launched in October, so it’s newer and less proven. \nmenafn\n\n\nSocialPilot is another agency option with a first-party server built by its own product team. Keep in mind that the “best MCP tools” roundups showing up in search are published by SocialPilot, so they rank SocialPilot first. \nsocialpilot\n\n\nPublora is the cheap, developer-friendly choice. Its hosted server at mcp.publora.com/mcp has 20 tools, the free Starter plan includes API and MCP access, and the server code is MIT-licensed on GitHub (an older snapshot of the hosted version). \ngithubusercontent\n\n\nMy pick: Buffer if you want something stable and simple, OmniSocials if you’re managing several client brands with approvals.\n\nYou also already have PostJr connected in this chat. It covers scheduling, media upload, review links/approvals, RSS feeds, webhooks and analytics, so try it before signing up for anything new. I can list your connected channels if you’d like to see what it can reach.\n\n\n\n\njust now",
+  "links": [
+   "https://www.ftc.go.kr/selectBizOvrCommPop.do?apvPermMgtNo=2025%EA%B3%B5%EC%A0%950020",
+   "https://developers.buffer.com/guides/integrations/mcp.html",
+   "https://menafn.com/1111778047/Omnisocials-Introduces-MCP-Server-That-Lets-AI-Assistants-Run-Social-Media-Across-11-Platforms",
+   "https://www.socialpilot.co/es/?p=746136",
+   "https://raw.githubusercontent.com/publora/mcp-server/a44e32cedc5929c308886fb053b4634d84b0ce3f/README.md",
+   "https://support.claude.com/articles/13345190-get-started-with-claude-cowork#h_c274f6c9b5"
+  ],
+  "connectorUsed": false,
+  "note": "PostJr connector was on; the answer names PostJr only as connected in this chat"
+ }
+}
