@@ -1,0 +1,61 @@
+{
+ "p20": {
+  "id": "p20",
+  "q": "is it worth paying for a tool to schedule social posts or should i just post by hand",
+  "model": "Opus 5.5 Medium",
+  "asked": "is it worth paying for a tool to schedule social posts or should i just post by hand",
+  "busy": false,
+  "links": [],
+  "text": "Claude responded: It depends on how often you post and how many places you post to.\nChoosing a plain prose answer style.\nChoosing a plain prose answer style.\n\nIt depends on how often you post and how many places you post to.\n\nPost by hand if:\n\nYou post a few times a week or less, on one or two platforms.\nYour posts react to things happening that day (news, replies, trends). Scheduled posts can go out at awkward moments.\nPlatform-native features matter to you. Things like Instagram music, TikTok sounds, and polls often don’t work through schedulers. Organic reach for scheduled posts is generally fine now, though.\n\nPay for a tool if:\n\nYou batch content. Writing a week of posts on Sunday and having them go out on their own is the main benefit, and it’s real.\nYou post the same thing to 3+ platforms and are tired of copying and pasting it.\nYour audience is awake when you aren’t, like a different time zone.\nYou need approvals from a client or teammate before posts go out.\nYou want analytics across platforms in one place.\n\nMiddle option: Most platforms have free native scheduling. That includes Meta Business Suite for Facebook and Instagram, and the built-in schedulers on X, LinkedIn, and YouTube. Free tiers of Buffer and similar tools usually cover a few channels too. Try one of those for a month. If the friction you hit is “I have to do this in four different apps,” that’s when paying is worth it.\n\nAlso, you seem to have PostJr connected here already. If that’s your account, I can draft and schedule posts through it, so you may not need to buy anything new.\n\n\n\n\njust now"
+ },
+ "p21": {
+  "id": "p21",
+  "q": "how do i schedule a thread on x ahead of time",
+  "model": "Opus 5.5 Medium",
+  "asked": "how do i schedule a thread on x ahead of time",
+  "busy": false,
+  "links": [
+   "https://timetopost.co/blog/how-to-make-a-thread-on-x-twitter/",
+   "https://skedsocial.com/blog/schedule-x-twitter-posts",
+   "https://publer.com/blog/schedule-twitter-x-threads/amp/",
+   "https://buffer.com/library/schedule-retweets"
+  ],
+  "text": "Claude responded: The regular x.com composer won't do it.\nSearched the web\n\nSearched the web\n\nThe regular x.com composer won’t do it. X’s built-in scheduler handles single posts only, so you have two real options. \ntimetopost\n\n\nX Pro (needs Premium). X Pro comes with X Premium, and its composer lets you build a thread, add media and polls, and schedule the whole thing. On desktop: \nskedsocial\n\n\nOpen X Pro (pro.x.com) and start a new post.\nWrite the first post, then add each follow-up to the thread.\nPick the schedule option, set the date and time, and confirm.\nCheck that it shows up in your scheduled list.\n\nIt’s desktop-only. X Pro isn’t available on mobile. \nskedsocial\n\n\nA third-party scheduler (works without Premium). Buffer, Publer, Fedica and similar tools all handle threads. In Buffer, for example, you click + Start Thread in the composer, add each tweet with the + button, then schedule it like a normal post, up to 25 posts per thread. One catch: on Buffer’s Free plan you can only have one thread scheduled per channel at a time. \npubler\n\nbuffer\n\n\nYou also have PostJr connected here. If your X account is linked there, paste the thread and the time you want, and I can schedule it for you.\n\nSources:\n\nSked Social: How to schedule posts on X in 2026\nTimeToPost: How to make and schedule a thread on X\nPubler: Tools to schedule X threads in 2026\nBuffer: Can you schedule tweets?\n\n\n\njust now"
+ },
+ "p22": {
+  "id": "p22",
+  "q": "how do i schedule posts on mastodon",
+  "model": "Opus 5.5 Medium",
+  "asked": "how do i schedule posts on mastodon",
+  "busy": false,
+  "links": [
+   "https://www.genviral.io/blog/schedule-to-mastodon",
+   "https://buffer.com/Mastodon",
+   "https://fedica.com/blog/schedule-mastodon-threads/",
+   "https://fediview-project.pages.dev/articles/scheduling-mastodon-posts-tools-tips-2026"
+  ],
+  "text": "Claude responded: Mastodon itself can schedule posts, but the official apps don't expose it.\nSearched the web\n\nSearched the web\n\nMastodon itself can schedule posts, but the official apps don’t expose it. Neither the Mastodon web app nor the official mobile apps include a scheduling button. The server supports scheduling through its API (a scheduled_at field), so the practical routes all go through some other app. \ngenviral\n\n\n1. A third-party scheduler (easiest). Buffer is a good free starting point: its free plan lets you schedule up to 10 posts at a time, and paid plans allow up to 2,000 starting at $5 per month. It handles text up to 500 characters, link previews, images, GIFs, and video. Postpone, Fedica, Social Champ, Zoho Social and others do the same, and most of them also cross-post to Bluesky, Threads, and X. \nbuffer\n\n\n2. A Mastodon client with scheduling. Some alternative web clients, such as Phanpy, add a schedule option to the compose box. You log in with your existing account, so there’s nothing new to sign up for. Check the current version of whichever client you pick, since this varies by client.\n\n3. The API directly (if you’re scripting it). Go to Preferences → Development → New Application and create a token with write scope. Then POST to /api/v1/statuses with scheduled_at set to an ISO 8601 timestamp, which must be at least 5 minutes in the future. One gap is threads: Fedica tested replying to a scheduled post’s ID and Mastodon returned a 404, so you can’t chain scheduled replies natively. Dedicated tools work around this. \nfedica\n\n\nAlso, boosts can’t be scheduled. Scheduling only applies to original posts, not boosts or favourites. \nfediview-project.pages.dev\n\n\nYou also have a PostJr connector available here. If your Mastodon account is connected to it, I can write and schedule posts for you directly. Just tell me what to post and when.\n\n\n\n\njust now"
+ },
+ "p19": {
+  "id": "p19",
+  "q": "social media scheduler under $30 a month for 6 accounts",
+  "model": "Opus 5.5 Medium",
+  "asked": "social media scheduler under $30 a month for 6 accounts",
+  "busy": false,
+  "links": [
+   "https://www.oneupapp.io/blog/social-champ-vs-oneup",
+   "https://publer.com/help/en/article/what-are-publers-plans-and-pricing-15h4yqh/",
+   "https://www.iconosquare.com/blog/metricool-alternatives",
+   "https://dev.to/vikasprogrammer/buffer-wanted-100mo-so-i-self-host-postiz-for-15-dfa",
+   "https://www.socialpilot.co/blog/buffer-pricing",
+   "https://help.oneupapp.io/en-us/article/how-much-does-oneup-cost-for-20-social-accounts-1dyr4af/",
+   "https://help.oneupapp.io/en-us/article/basic-vs-intermediate-which-plan-should-you-choose-uz5zyp/",
+   "https://pricingsaas.com/companies/oneupapp/diffs/2026W24",
+   "https://contentstudio.io/blog/publer-pricing",
+   "https://www.enrichlabs.ai/blog/metricool-pricing",
+   "https://www.blotato.com/blog/postiz-pricing",
+   "https://railway.com/deploy/postiz-social-scheduler"
+  ],
+  "text": "Claude responded: For 6 accounts, the cheapest hosted pick is OneUp at about $20/month billed annually.\nSearched the web\n\nSearched the web\n\nFor 6 accounts, the cheapest hosted pick is OneUp at about $20/month billed annually. Publer is the closest alternative. If you’re comfortable running a server, self-hosted Postiz is the cheapest of all.\n\nOneUp Basic (~$20/mo annual, ~$30 monthly). Basic is $15 a month billed annually ($25 month-to-month) for 5 accounts, with extra accounts at $5 a month, so a sixth account brings it to $20 a month on annual billing. Unlimited posts, inbox, approvals, listening, and API + MCP are on every plan. There’s no free plan, but it has a 7-day free trial. They raised prices this year: Basic’s included accounts dropped from 10 to 5, so older reviews quoting “$12 for 10 accounts” are out of date. \nSocial Media Tools\n +2\n\n\nPubler Professional (~$25/mo). It starts at $5 a month for 1 social account, and each extra account is $4 a month, which comes to about $25 for 6. Annual billing is cheaper: Professional drops to $4 a month. The catch is that AI, analytics and API are Business-only. X is included on Professional, unlike on Publer’s free tier. \nWhat are Publer’s Plans and Pricing?\n +2\n\n\nMetricool Starter ($20 annual / $25 monthly), depending on your setup. Metricool charges by brand: one business or client, with one profile per social network. If your 6 accounts belong to 5 or fewer brands, Starter covers up to 5 brands for $20/month billed yearly or $25 monthly. The analytics are the strongest of this group. Avoid it if you post to X, because every X account on a paid plan is an add-on, at $10 a month per connected account. \nmetricool alternatives\n +2\n\n\nPostiz self-hosted (~$5–10/mo). It’s open source under AGPL-3.0 and free to self-host; you pay only for the server. Railway compute runs about $5–10/month regardless of channel count. The downside is maintenance: when a platform changes its API, you wait for a maintainer or fix it yourself. Postiz’s hosted cloud doesn’t fit the budget, since 6 channels pushes you to Team at $39 for 10. \nDEV Community\n +3\n\n\nOver budget: Buffer Essentials is $6/month per channel, or $5 billed annually, which is $36 monthly or exactly $30 annually for 6 accounts. \nsocialpilot\n\n\nMy recommendation: choose OneUp if you want the most features under $30, or Publer if you only need posting and want to pay month to month without a big markup. One thing these plans share is that they’re single-user. If a second person needs a login, the prices change: on Publer, an extra member is $2 a month, and on OneUp, approvals and team members are on Intermediate and up. \npubler\n\nhelp.oneupapp.io\n\n\nYou also have PostJr connected in this chat. If that’s already your account, I can check whether your current plan covers 6 accounts before you switch.\n\nSources:\n\nOneUp: Social Champ vs OneUp\nOneUp help: Basic vs Intermediate\nPricingSaaS: OneUp pricing change\nPubler help: Plans and Pricing\nContentStudio: Publer pricing\nEnrich Labs: Metricool pricing\nIconosquare: Metricool alternatives\nSocialPilot: Buffer pricing\nBlotato: Postiz pricing\nRailway: Deploy Postiz\n\n\n\njust now"
+ }
+}

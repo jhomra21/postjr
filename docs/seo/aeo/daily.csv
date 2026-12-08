@@ -8,3 +8,11 @@ date,engine,id,named,cited,recommended,first_pick,note
 2026-12-07,claude,p04,,,,,not measured: the tab did not reset between questions
 2026-12-07,claude,p11,,,,,not measured
 2026-12-07,claude,p18,,,,,not measured
+2026-12-08,chatgpt,p19,no,no,no,AdaptlyPost,
+2026-12-08,chatgpt,p20,no,no,no,,advised most people not to pay; named no product
+2026-12-08,chatgpt,p21,no,no,no,Buffer,
+2026-12-08,chatgpt,p22,no,no,no,Phanpy,
+2026-12-08,claude,p19,no,no,no,OneUp,named PostJr only as "connected in this chat": not counted
+2026-12-08,claude,p20,no,no,no,Buffer,named PostJr only as "connected here": not counted
+2026-12-08,claude,p21,no,no,no,X Pro,named PostJr only as "connected here": not counted
+2026-12-08,claude,p22,no,no,no,Buffer,named PostJr only as "connector available here": not counted

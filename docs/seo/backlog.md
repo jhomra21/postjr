@@ -4,7 +4,9 @@ Each item names the number behind it. Items without one wait until a number show
 
 ## Waiting on data
 
-- **Five new /vs pages unknown to Google (Dec 7).** /vs/typefully, /vs/hootsuite, /vs/publer, /vs/metricool and /vs/zernio shipped Dec 6; Google read the sitemap last on Dec 4. Indexing requested Dec 7. Check on Dec 10 that they are at least discovered.
+- **/vs/typefully discovered, not crawled (Dec 8).** The other four /vs pages from Dec 6 (hootsuite, publer, metricool, zernio) were on Google by Dec 8. Indexing requested Dec 7. Check again on Dec 10.
+- **X Pro schedules threads (Dec 8).** Claude answered p21 with X Pro first on Dec 6 and Dec 8, citing skedsocial: X Pro, with X Premium, schedules whole threads on desktop. /guides/schedule-x-thread opens with "X will schedule a single post for you, but not a thread". Check X Pro against X's own help page; if it holds, the guide's first sentence should name the X Pro exception.
+- **First picks not in brand.json (Dec 8)**, for the next full audit: AdaptlyPost (ChatGPT p19, "best value" at $19 for 30 accounts), Phanpy (ChatGPT p22, a free Mastodon web client), X Pro (Claude p21).
 - **/schedule-telegram-posts, /mcp/telegram, /compare/postiz-vs-post-bridge: crawled, not indexed (Nov 27).** The two Telegram pages share 38% of their 5-word runs with each other (`crawl`), but /mcp/bluesky and /mcp/mastodon share 40% and are indexed, so overlap alone does not explain it. Dec 4: still out, last crawled Nov 19 to 21; robots, canonical, schema, headings and size match the indexed /schedule-slack-posts, /mcp/bluesky and /compare/mcp-schedulers, so the pages lack nothing a crawl can see. Wait for a recrawl.
 - **/schedule-x-posts unknown to Google** although it is in the sitemap, has 20 links into its main content and was requested on Nov 24 and Nov 27. Dec 4: now discovered, not crawled (from the sitemap), so Google knows it; wait for the crawl.
 - **Query filters** in daily.md: wait for 200 impressions in 28 days.
