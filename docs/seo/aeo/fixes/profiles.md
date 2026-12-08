@@ -1,12 +1,12 @@
 # Profile text and sign-up routes
 
-## Status on 2026-12-06
+## Status on 2026-12-07
 
 | Site | Account | Listing |
 |---|---|---|
 | AlternativeTo | Created with postjrdev@gmail.com through Google, email verified, username PostJr | Submitted at https://alternativeto.net/software/postjr/ with Postiz, Buffer, Typefully, Publer and Metricool as alternatives. It waits in the free review queue, which AlternativeTo says can take a very long time. Priority review costs $25 and was declined. Post Bridge is not on AlternativeTo, so it could not be added |
-| G2, Capterra, GetApp, Software Advice | Created with support@postjr.com, which forwards to postjrdev@gmail.com. G2 made the account an admin of the PostJr profile | G2 approved the listing and is assigning its categories; the public page was not live yet when checked. Capterra, GetApp and Software Advice were selected and wait for G2's verification. Admin access normally asks for a business phone number, which was left empty |
-| Crunchbase | Created with postjrdev@gmail.com and a password, email verified. The password is in ~/.postjr/crunchbase.txt | None yet. Crunchbase lets an account add a company only after it connects Google or LinkedIn under Account settings, Social Authentication. After the owner's click, the account page still showed Google as not connected. No PostJr profile exists yet |
+| G2, Capterra, GetApp, Software Advice | Created with support@postjr.com, which forwards to postjrdev@gmail.com. G2 made the account an admin of the PostJr profile | Live on 2026-12-07 at https://www.g2.com/products/postjr/reviews (0 reviews) and https://www.capterra.com/p/10305204/PostJr/. GetApp and Software Advice not checked. Admin access normally asks for a business phone number, which was left empty |
+| Crunchbase | Created with postjrdev@gmail.com and a password, email verified. The password is in ~/.postjr/crunchbase.txt | Live on 2026-12-07 at https://www.crunchbase.com/organization/postjr: the short tagline, the paragraph below, postjr.com, support@postjr.com, the boat icon, 1-10 employees, for-profit, industries SaaS, Social Media Management and Social Media Marketing. Google (postjrdev@gmail.com) is connected under Social Authentication; its sign-in popup does not open in an embedded browser, so it was finished in the same tab. Founded date, founder and headquarters are empty: add them from the account when you want |
 | Product Hunt | Created with GitHub jhomra21, as maker | A draft launch for postjr.com with tagline, description, tags Social Media, Marketing and Artificial Intelligence, and pricing Free Options. Not scheduled. It needs a launch date, more images and a first comment |
 
 
