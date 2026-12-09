@@ -160,24 +160,24 @@ const shot = (name: string, alt: string, caption: string, width: number, height:
 export const xThreadGuide = (): Page => ({
   path: "/guides/schedule-x-thread",
   title: "How to Schedule a Thread on X (Twitter) | PostJr",
-  description: "X can schedule one post but not a thread. Here's how to write a whole thread now, space out the replies, and have it post tomorrow while you sleep.",
+  description: "x.com schedules one post, not a thread; X Pro can, with paid X Premium. Write the whole thread now, space out the replies, and let it post while you sleep.",
   main: "doc",
   crumbs: [["Guides", "/guides"]],
   card: ["Schedule an X thread", "Write it now. It posts while you sleep."],
   imageAlt: "How to schedule an X thread with PostJr",
   faq: [
-    ["Can X schedule a thread by itself?", "No. X's scheduler handles one post at a time, so a thread has to go out live unless another tool sends it for you."],
+    ["Can X schedule a thread by itself?", "Only in X Pro, the desktop app that comes with a paid X Premium plan. The scheduler on x.com handles one post at a time, so without X Pro a thread goes out live unless another tool sends it for you."],
     ["How long can a scheduled thread be?", `Up to ${LIMITS.threadParts + 1} posts: the opener and ${LIMITS.threadParts} replies. Each reply counts as one post toward the ${POSTS_PER_DAY.x} posts a day PostJr sends from one X account.`],
     ["Can a reply wait until the first post does well?", "Yes. Set the reply to go when the first post reaches a number of likes or replies. If it never gets there, PostJr stops waiting after 7 days and the post shows as published with a note."],
     ["Can the same thread go to Bluesky and Mastodon?", "Yes. Add those accounts under To and each network gets its own tab, so you can change the wording for each one before it goes out."],
   ],
   body: `<h1>How to schedule a thread on X</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">X will schedule a single post for you, but not a thread. If you want a thread to go out at 9 tomorrow morning, something else has to post the opener and then each reply under it. Here's how to do that with PostJr, and how to space the replies out so they don't all land at once.</p>
+      <p class="lede">On x.com, X will schedule a single post for you, but not a thread. X Pro, X's desktop app for paid Premium subscribers, can schedule one. Without it, if you want a thread to go out at 9 tomorrow morning, something else has to post the opener and then each reply under it. Here's how to do that with PostJr, and how to space the replies out so they don't all land at once.</p>
 
       <section aria-labelledby="native">
-        <h2 id="native">Why X can't do it on its own</h2>
-        <p>X's scheduler works one post at a time. Once a second post joins the composer, you can only post the thread live, so you end up awake at 9 a.m. to press the button.</p>
+        <h2 id="native">What X can do on its own</h2>
+        <p>The scheduler on x.com works one post at a time. Once a second post joins the composer, you can only post the thread live, so you end up awake at 9 a.m. to press the button. X Pro can schedule a whole thread, but only with a paid X Premium plan, and it posts to X alone.</p>
         <p>PostJr sends the thread from its own servers at the time you pick. The opener goes out first, and each reply is posted under the one before it. Your laptop can be closed the whole time.</p>
       </section>
 

@@ -16,3 +16,11 @@ date,engine,id,named,cited,recommended,first_pick,note
 2026-12-08,claude,p20,no,no,no,Buffer,named PostJr only as "connected here": not counted
 2026-12-08,claude,p21,no,no,no,X Pro,named PostJr only as "connected here": not counted
 2026-12-08,claude,p22,no,no,no,Buffer,named PostJr only as "connector available here": not counted
+2026-12-09,chatgpt,p23,no,no,no,@kud/mcp-bsky,
+2026-12-09,chatgpt,p24,no,no,no,Buffer,named Buffer as one example of cloud scheduling
+2026-12-09,chatgpt,p01,no,no,no,Zernio,
+2026-12-09,chatgpt,p02,no,no,no,Buffer,
+2026-12-09,claude,p23,no,no,no,,advised its own script with @atproto/api; named no product
+2026-12-09,claude,p24,no,no,no,,answered from the connected PostJr account: not counted
+2026-12-09,claude,p01,no,no,no,Buffer,named PostJr only as "connected in this chat": not counted
+2026-12-09,claude,p02,yes,no,no,Buffer,"listed PostJr as ""a smaller, agent-first option"" citing lobehub.com/mcp/jhomra21-postjr; networks named are right"

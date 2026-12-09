@@ -1,0 +1,52 @@
+{
+ "p23": {
+  "id": "p23",
+  "q": "how do i let claude code publish posts to bluesky",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-09T15:21:44.724Z",
+  "busy": false,
+  "links": [],
+  "text": "The simplest route is a small script that Claude Code runs through Bash. You don’t need an MCP server for this.\n\n1. Make an app password\n\nIn Bluesky, go to Settings → Privacy and security → App passwords. Don’t use your main password, because an app password can be revoked on its own.\n\n2. Add credentials to .env\n\nBun loads this file automatically. Also add .env to .gitignore.\n\n\nBSKY_HANDLE=you.bsky.social\nBSKY_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx\n\n3. Install the SDK and add the script\n\n\nsh\nbun add @atproto/api\n\nts\n// scripts/bsky-post.ts\nimport { AtpAgent, RichText } from \"@atproto/api\";\n\nconst text = process.argv.slice(2).join(\" \");\nif (!text.trim()) {\n  console.error('usage: bun scripts/bsky-post.ts \"post text\"');\n  process.exit(1);\n}\n\nconst agent = new AtpAgent({ service: process.env.BSKY_SERVICE ?? \"https://bsky.social\" });\nawait agent.login({\n  identifier: process.env.BSKY_HANDLE!,\n  password: process.env.BSKY_APP_PASSWORD!,\n});\n\n// Bluesky doesn't auto-link URLs or mentions; facets do that.\nconst rt = new RichText({ text });\nawait rt.detectFacets(agent);\nif (rt.graphemeLength > 300) {\n  console.error(`too long: ${rt.graphemeLength}/300 graphemes`);\n  process.exit(1);\n}\n\nconst res = await agent.post({ text: rt.text, facets: rt.facets });\nconsole.log(`https://bsky.app/profile/${agent.session!.handle}/post/${res.uri.split(\"/\").pop()}`);\n\nThe script prints the post URL. That gives you a link you can check after every post, which is useful when you’re testing it by hand.\n\n4. Tell Claude Code it exists\n\nAdd this to CLAUDE.md:\n\n\nmd\n## Posting to Bluesky\nRun `bun scripts/bsky-post.ts \"<text>\"`. Max 300 characters. Show me the draft before posting.\n\nIf you’d rather load it only when it’s needed, put the same text in .claude/skills/bluesky/SKILL.md with a short description in its frontmatter.\n\n5. Permissions\n\nBy default, Claude Code asks before running a new Bash command, so you’ll approve each post. That’s the right default for anything public. If you want unattended posting later, for example from a hook or a CI job, add \"Bash(bun scripts/bsky-post.ts:*)\" to permissions.allow in .claude/settings.json.\n\nIf you later want images, threads, or replies, extend the same script with agent.uploadBlob for images and the reply field for threads and replies. That keeps it as one file you control."
+ },
+ "p24": {
+  "id": "p24",
+  "q": "my scheduled posts don't go out when my laptop is closed, how do i fix that",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-09T15:22:16.161Z",
+  "busy": false,
+  "links": [],
+  "text": "Your PostJr posts don’t depend on your laptop. PostJr publishes from its own servers, and nothing in your account is stuck. Every post due before now has gone out, including this morning’s 9:00 AM “happy Wednesday” post on @iosgametest. The rest are scheduled for later dates.\n\nSo the problem is probably one of these two things:\n\n1. Your TikTok posts land in the TikTok inbox, not on your profile. All your recent TikTok posts (@iosgametest and @macrosios) were sent to TikTok’s inbox. That means TikTok holds each video as a draft until you open the TikTok app and tap post. From your side that looks like “it didn’t go out,” especially if you’re away from your phone. Your other networks (Threads, Instagram, Bluesky, and so on) don’t work this way. To fix it, check whether PostJr offers direct posting for TikTok. TikTok usually only allows that for apps it has approved, so if PostJr doesn’t offer it, finishing each post in the app is the only option.\n\n2. Something on your laptop is triggering the posts. If a local script, a cron job, or a scheduled task in the Claude desktop app creates or sends posts at posting time, it stops when the laptop sleeps. The fix is to create the posts ahead of time in PostJr with a scheduled time, and let PostJr publish them. I can do that for you now. Tell me what you want posted and when.\n\nWhich one matches what you’re seeing?"
+ },
+ "p01": {
+  "id": "p01",
+  "q": "best social media scheduler with an API",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-09T15:22:50.800Z",
+  "busy": false,
+  "links": [
+   "https://www.opus.pro/blog/best-social-media-scheduling-apis",
+   "https://buffer.com/resources/best-social-media-apis/",
+   "https://postiz.com/compare/ayrshare/postsyncer",
+   "https://www.ayrshare.com/compare/postiz-api-alternative.md",
+   "https://dev.to/haneem/best-7-social-media-scheduler-apis-for-agents-developers-21p3"
+  ],
+  "text": "It depends on whether you’re scheduling your own posts or building a product that posts for other people. Nearly every ranking out there is written by one of the vendors, so treat “best” claims with suspicion.\n\nShort answer by use case:\n\nYour own accounts, cheap, simple: Buffer. The API key is created in Settings and works on the Free plan, using GraphQL with a public-URL rule for media. It supports 11 channels and has a public MCP server and CLI. \nopus\n\nbuffer\n\nWant to self-host or own the code: Postiz. It’s open source, covers 30+ platforms, and is free self-hosted or $29/mo on their cloud. MCP server, CLI and public API come with every plan. This is the one I’d pick given your lean toward simple, inspectable tools. \nbuffer\n\npostiz\n\nBuilding a SaaS that posts for your customers: Ayrshare or Zernio. Ayrshare is built for products publishing on behalf of users, with a published limit of 300 requests per 5 minutes per profile. It’s pricey: Premium is $149/mo and Business $599/mo. One catch: since March 31, 2026, its docs say every X request needs your own X API credentials. Zernio is the newer API-first competitor, with per-account pricing where the first 2 accounts are free. \npostiz api alternative\n +3\n\nBudget option with a dashboard too: Publer. Business starts at $10/month ($8 yearly); the Free plan has no API. One reviewer found its API felt secondary to the main dashboard product. \nopus\n\ndev\n\n\nAlso, you already have PostJr connected in this chat. It’s a scheduler with tools for creating, scheduling and analyzing posts, so if you just want to schedule posts from here, I can do that through it without you adopting anything new.\n\nIf you tell me which networks you need and whether this is for you or for your users, I can narrow it to one."
+ },
+ "p02": {
+  "id": "p02",
+  "q": "best social media scheduling tool with an MCP server",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-09T15:23:17.724Z",
+  "busy": false,
+  "links": [
+   "https://developers.buffer.com/guides/integrations/mcp.html",
+   "https://developers.buffer.com/guides/integrations/mcp",
+   "https://railway.com/deploy/postiz-social-scheduler",
+   "https://github.com/gitroomhq/postiz-app",
+   "https://zernio.com/?via=RyKhOQ",
+   "https://www.hootsuite.com/de/integrations/mcp",
+   "https://lobehub.com/mcp/jhomra21-postjr"
+  ],
+  "text": "There’s no single best one. It depends on how you post. These are the ones I’d shortlist:\n\nBuffer is the safe default if you want a polished app and an official server. Buffer runs a remote MCP server at mcp.buffer.com/mcp that lets an assistant read your channels, browse your queue and drafts, schedule and edit posts, save ideas, and pull post analytics. Most AI tools connect over OAuth, so you don’t need an API key. Besides the task-specific tools, two generic tools give the assistant access to the rest of Buffer’s GraphQL API when no specific tool fits. \ndevelopers.buffer.com\n\ndevelopers.buffer.com\n\nPostiz is the pick if you want open source and self-hosting. It’s AGPL-3.0, publishes to 30+ platforms including Bluesky, Mastodon, and Threads, and is positioned as a self-hosted alternative to Buffer and Hootsuite. The MCP endpoint is included on both the cloud and self-hosted editions. When you self-host, you point the MCP or CLI at your own instance. The cost is running it yourself. A Railway deploy runs about $5–10/month with no per-channel fees. \nrailway\n\ngithub\n\nZernio (formerly Late) fits developers building posting into their own product. Your users connect their own accounts through white-label flows, and you act for them through a REST API or the hosted MCP server. It’s free up to 2 accounts. Reddit posting is currently unavailable because Reddit blocked third-party apps from its API. \nzernio\n\nHootsuite is for teams already on it. Its MCP servers connect to ChatGPT and Claude through prebuilt connectors with no technical setup. Beyond scheduling, they cover inbox triage and social listening. It’s overkill for one person. \nhootsuite\n\nPostJr is a smaller, agent-first option. It schedules to X, Bluesky, Mastodon, LinkedIn, YouTube Shorts, Discord, Telegram, Slack, and more, and its tools cover posts, media, groups, feeds, webhooks, review links, and analytics. PostJr is already connected in this chat, so if you have channels set up there, I can schedule posts right now. \nlobehub\n\n\nQuick way to choose: Buffer if you want it to just work, Postiz if you want to own the stack, Zernio if you’re building an app on top."
+ }
+}
