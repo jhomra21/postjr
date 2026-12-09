@@ -248,7 +248,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
       <Show when={p().network === "youtube" && p().state === "published" && p().deletion !== "deleted" ? p().externalUrl : null}>
         {(url) => (
           <a class="t-meta relative z-10 mt-1 inline-flex items-center gap-1.5 text-primary underline underline-offset-[3px]" href={url()} target="_blank" rel="noopener noreferrer" data-testid="youtube-attribution">
-            <YouTubeIcon width={18} />
+            <YouTubeIcon />
             Watch on YouTube
           </a>
         )}

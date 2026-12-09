@@ -1,6 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import { blankOf, type Draft, followUpsOf, issuesOf, mediaOf, needsMedia, rulesOf, settled } from "../../compose/draft.ts"
+import { blankOf, type Draft, followUpsOf, issuesOf, mediaOf, needsMedia, roomOf, rulesOf, settled } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/Versions.tsx"
@@ -12,7 +12,7 @@ import { MediaGrid } from "./PreviewMedia.tsx"
 import { tiktokDraft, TikTokPrivacyInline, type TikTokDraft } from "../TikTokSettings.tsx"
 import { pinterestProblems, tiktokProblems, youtubeChoiceProblems, youtubeTitle, youtubeTitleProblems } from "@postjr/domain/networks"
 import { pinterestDraft, PinterestBoardsInline, type PinterestDraft } from "../PinterestSettings.tsx"
-import { youtubeDraft, YouTubeKidsInline, YouTubePrivacyInline, YouTubeTitleInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
+import { youtubeDraft, YouTubeDescriptionInline, YouTubeKidsInline, YouTubePrivacyInline, YouTubeTitleInline, type YouTubeDraft } from "../YouTubeSettings.tsx"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 
 /**
@@ -269,6 +269,7 @@ export const Preview = (props: {
                 </button>
               </Show>
             </label>
+            <YouTubeDescriptionInline value={shown()} shared={props.draft.body} edited={edited()} room={roomOf(props.draft, props.channel)} onChange={(text) => props.onText?.(text)} />
             <label class="inline-flex items-center gap-1.5">
               Who can see it
               <YouTubePrivacyInline draft={youtubeSettingsOf()} onChange={(patch) => props.onYouTube?.(patch)} />

@@ -302,22 +302,31 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     await expect(privacy).toContainText("YouTube API Services")
     await expect(privacy.getByRole("link", { name: "Google Privacy Policy" })).toHaveAttribute("href", "https://policies.google.com/privacy")
     await expect(privacy.getByRole("link", { name: "YouTube Terms of Service" })).toHaveAttribute("href", "https://www.youtube.com/t/terms")
-    await expect(privacy.getByRole("link", { name: "your Google Account's permissions page" })).toHaveAttribute("href", "https://security.google.com/settings/security/permissions")
+    // Revoking: Google's own page, by its exact address, in place of the old security.google.com link.
+    await expect(privacy.getByRole("link", { name: "https://myaccount.google.com/connections?filters=3,4&hl=en" })).toHaveAttribute("href", "https://myaccount.google.com/connections?filters=3,4&hl=en")
+    await expect(privacy.locator('a[href*="security.google.com"]')).toHaveCount(0)
+    await expect(privacy.getByRole("link", { name: "Deleting your data" }).first()).toHaveAttribute("href", "/data-deletion")
 
-    for (const stored of ["channel's id, handle, name and picture", "ids of the videos PostJr uploaded", "Disconnect", "revokes PostJr's access at Google", "within 30 days", "checks each video every 30 days"]) await expect(privacy).toContainText(stored)
+    for (const stored of ["PostJr accesses, collects, stores and uses the following YouTube API Data", "channel's id, handle, name and picture", "ids of the videos PostJr uploaded", "subscriber count", "view, like and comment counts", "OAuth tokens", "revokes PostJr's access at Google", "within 30 days"]) await expect(privacy).toContainText(stored)
+    // The read schedule and the 30-day limit on YouTube numbers (III.E.4), and the three ways to delete (III.A.2h).
+    await expect(privacy).toContainText("six times in its first 30 days, then every 7 days")
+    await expect(privacy).toContainText("It deletes any YouTube number, a video's counts or your subscriber count, once it is more than 30 days old, so it never keeps or shows one for longer than 30 days.")
+    await expect(privacy.getByRole("list").filter({ hasText: "Disconnect the channel in PostJr" }).getByRole("listitem")).toHaveCount(3)
+    await expect(privacy.getByRole("link", { name: "support@postjr.com" }).first()).toHaveAttribute("href", "mailto:support@postjr.com")
+    await expect(privacy).toContainText("You can also remove PostJr's access at any time on Google's security settings page:")
     // Google's OAuth verification requires the policy to name how sensitive data is protected.
     await expect(privacy.getByRole("heading", { name: "How PostJr protects your data" })).toBeVisible()
     await expect(privacy).toContainText("encrypted with AES-256-GCM")
       await expect(privacy).toContainText("If you sign in with Google or GitHub: your name and email")
       await expect(privacy).toContainText("no access to your Gmail, Drive or contacts")
-    await expect(privacy.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
+    await expect(privacy.getByRole("link", { name: "support@postjr.com" }).last()).toHaveAttribute("href", "mailto:support@postjr.com")
     await expect(privacy).not.toContainText("whoever runs this PostJr")
 
     // TikTok's app review reads the policy for what is stored from TikTok, how to revoke, and that nothing is shared or used for ads.
     await expect(privacy.getByRole("heading", { level: 2, name: "TikTok" })).toBeVisible()
     await expect(privacy.getByRole("link", { name: "TikTok's Privacy Policy" })).toHaveAttribute("href", "https://www.tiktok.com/legal/page/global/privacy-policy/en")
 
-    for (const said of ["user.info.basic", "video.publish", "video.upload", "id, username and display name", "does not keep your TikTok picture", "Disconnect", "does not share TikTok data with anyone", "Gemini API", "Cloudflare Workers AI", "Last updated: 4 December 2026"]) await expect(privacy).toContainText(said)
+    for (const said of ["user.info.basic", "video.publish", "video.upload", "id, username and display name", "does not keep your TikTok picture", "Disconnect", "does not share TikTok data with anyone", "Gemini API", "Cloudflare Workers AI", "Last updated: 9 December 2026"]) await expect(privacy).toContainText(said)
 
     // Anthropic's and OpenAI's directory reviews read the policy for what a connected AI app can reach and how to revoke it.
     await expect(privacy.getByRole("heading", { level: 2, name: "AI apps you connect" })).toBeVisible()
@@ -334,6 +343,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
 
     await page.goto(`${origin}/data-deletion`)
     await expect(page.locator("main")).toContainText("revokes PostJr's access at Google")
+    await expect(page.locator("main").getByRole("link", { name: "https://myaccount.google.com/connections?filters=3,4&hl=en" })).toHaveAttribute("href", "https://myaccount.google.com/connections?filters=3,4&hl=en")
 
     await page.close()
   } finally {

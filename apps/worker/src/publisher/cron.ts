@@ -1,3 +1,4 @@
+import { YOUTUBE_STATS_KEEP_MS } from "@postjr/domain/networks"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { reconcileBilling } from "../billing-reconcile.ts"
@@ -113,6 +114,21 @@ const maintenance = (now: number) =>
 
     // YouTube's developer policies give 30 days to erase a channel's data once Google refuses its grant; posts stay.
     yield* step("erase YouTube accounts not reconnected in 30 days", Effect.flatMap(purgeStaleChannels(now), (ended) => announce(ended)))
+    // YouTube's developer policies allow a YouTube statistic to be kept 30 days; both deletes walk the primary keys of YouTube's rows only.
+    yield* step(
+      "delete YouTube numbers older than 30 days",
+      Effect.gen(function* () {
+        yield* run(
+          "DELETE FROM publication_metric WHERE read_at < ?1 AND publication_id IN (SELECT p.id FROM publication p JOIN channel c ON c.id = p.channel_id WHERE c.network = 'youtube')",
+          now - YOUTUBE_STATS_KEEP_MS,
+        )
+
+        yield* run(
+          "DELETE FROM channel_daily WHERE day < ?1 AND channel_id IN (SELECT id FROM channel WHERE network = 'youtube')",
+          new Date(now - YOUTUBE_STATS_KEEP_MS).toISOString().slice(0, 10),
+        )
+      }),
+    )
     yield* step("delete expired OAuth states", run("DELETE FROM oauth_state WHERE expires_at < ?1", now))
     yield* step("delete old review rate-limit slots", run("DELETE FROM review_hit WHERE slot < ?1", now - HOUR))
     // A delivery's last answer is shown on its endpoint; the row itself is only kept long enough to dedupe a repeated announcement.

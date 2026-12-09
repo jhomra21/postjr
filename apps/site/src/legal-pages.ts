@@ -22,7 +22,7 @@ export const privacyPage = (): Page =>
     },
     `<h1>Privacy</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p>Last updated: 4 December 2026</p>
+      <p>Last updated: 9 December 2026</p>
       <p>PostJr publishes posts you write to the social accounts you connect. This page says what this PostJr keeps and where it goes.</p>
       <h2>What PostJr keeps</h2>
       <ul>
@@ -43,16 +43,23 @@ export const privacyPage = (): Page =>
       <p>PostJr shows no ads, sells nothing about you, and does not track you.</p>
       <h2 id="youtube">YouTube</h2>
       <p>PostJr uses YouTube API Services to upload the videos you choose to your own YouTube channel. By connecting a YouTube channel you agree to be bound by the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and Google's use of your data is covered by the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
-      <p>What PostJr stores from YouTube, and why:</p>
+      <p>PostJr accesses, collects, stores and uses the following YouTube API Data, each for the reason given:</p>
       <ul>
-        <li>Your channel's id, handle, name and picture, so PostJr can show which channel is connected and tell two channels apart.</li>
-        <li>The ids of the videos PostJr uploaded for you, so it can link to them, show their state and delete one when you ask.</li>
-        <li>Your channel's subscriber count, read with the channel once a day, and the view, like and comment counts of videos PostJr uploaded. PostJr reads each video six times in its first 30 days, then every 30 days to confirm it still exists, so it can show how your posts did.</li>
-        <li>The tokens Google gives PostJr to act for you, encrypted, so it can upload at the time you scheduled. PostJr asks for the one YouTube permission (manage your YouTube account) that covers uploading, reading your channel and its subscriber count, reading the numbers for videos PostJr uploaded, and deleting a video you ask it to delete. PostJr uses it for nothing else.</li>
+        <li><strong>Your channel's id, handle, name and picture.</strong> To show which channel is connected, tell two channels apart, and send each upload to the right one.</li>
+        <li><strong>The ids of the videos PostJr uploaded for you.</strong> To link to them, show their state, find their numbers, and delete one when you ask.</li>
+        <li><strong>Your channel's subscriber count.</strong> Read with the channel once a day, to show your follower count and its 7-day change on Accounts and Analytics.</li>
+        <li><strong>The view, like and comment counts of videos PostJr uploaded.</strong> To show how your posts did on History and Analytics.</li>
+        <li><strong>The OAuth tokens Google gives PostJr to act for you.</strong> Stored encrypted, to upload at the time you scheduled. PostJr asks for the one YouTube permission (manage your YouTube account) that covers uploading, reading your channel and its subscriber count, reading the numbers for videos PostJr uploaded, and deleting a video you ask it to delete. PostJr uses it for nothing else.</li>
       </ul>
       <p>PostJr does not read your other videos, who your viewers or subscribers are, or what comments say, and does not use the YouTube Analytics API. It does not share YouTube data with anyone, and does not use it for advertising.</p>
-      <p><strong>Revoking access.</strong> Choose Disconnect on the account in PostJr, which revokes PostJr's access at Google and erases the channel's name, handle, picture, subscriber history, video numbers and tokens at once. You can also remove PostJr yourself at <a href="https://security.google.com/settings/security/permissions">your Google Account's permissions page</a>.</p>
-      <p><strong>How long.</strong> Disconnect erases all of it at once. If Google ends the access first (you removed PostJr there, or the grant expired), PostJr erases the channel's name, handle, picture, tokens, subscriber history and video numbers within 30 days unless you reconnect. While the channel is connected, PostJr refreshes it every day and checks each video every 30 days; if YouTube no longer returns a video, PostJr erases its numbers. Your own posts stay, with the ids of their videos, until you delete them or your PostJr account.</p>
+      <p><strong>How long.</strong> PostJr reads each video's numbers six times in its first 30 days, then every 7 days. It deletes any YouTube number, a video's counts or your subscriber count, once it is more than 30 days old, so it never keeps or shows one for longer than 30 days. If YouTube no longer returns a video, PostJr erases its numbers. Your own posts stay, with the ids of their videos, until you delete them or your PostJr account.</p>
+      <p><strong>Deleting your YouTube data and revoking access.</strong> Any one of these works:</p>
+      <ol>
+        <li>Disconnect the channel in PostJr (Accounts, the account's menu, Disconnect). This revokes PostJr's access at Google and erases the channel's name, handle, picture, subscriber history, video numbers and tokens at once.</li>
+        <li>Delete your PostJr account; see <a href="/data-deletion">Deleting your data</a>.</li>
+        <li>Email <a href="mailto:support@postjr.com">support@postjr.com</a> and ask PostJr to erase it.</li>
+      </ol>
+      <p>You can also remove PostJr's access at any time on Google's security settings page: <a href="https://myaccount.google.com/connections?filters=3,4&amp;hl=en">https://myaccount.google.com/connections?filters=3,4&amp;hl=en</a>. If Google ends the access first (you removed PostJr there, or the grant expired), PostJr erases the channel's name, handle, picture, tokens, subscriber history and video numbers within 30 days unless you reconnect.</p>
       <h2 id="tiktok">TikTok</h2>
       <p>PostJr uses TikTok's Login Kit and Content Posting API to publish the videos and photos you choose to your own TikTok account. By connecting TikTok and posting to it you agree to <a href="https://www.tiktok.com/legal/page/global/terms-of-service/en">TikTok's Terms of Service</a>, and TikTok's use of your data is covered by <a href="https://www.tiktok.com/legal/page/global/privacy-policy/en">TikTok's Privacy Policy</a>.</p>
       <p>What PostJr stores from TikTok, and why:</p>
@@ -159,7 +166,7 @@ export const dataDeletionPage = (): Page =>
       <div class="wave" aria-hidden="true"></div>
       <ul>
         <li><strong>Everything:</strong> sign in, open Settings, and use Delete account. It removes your account, connected accounts and their tokens, posts, media and API keys at once.</li>
-        <li><strong>One connected account:</strong> on Accounts, disconnect it. PostJr deletes its tokens. For a YouTube channel it also revokes PostJr's access at Google and erases the channel's name, handle and picture at once.</li>
+        <li><strong>One connected account:</strong> on Accounts, disconnect it. PostJr deletes its tokens. For a YouTube channel it also revokes PostJr's access at Google and erases the channel's name, handle and picture at once. You can also remove PostJr's access on Google's security settings page: <a href="https://myaccount.google.com/connections?filters=3,4&amp;hl=en">https://myaccount.google.com/connections?filters=3,4&amp;hl=en</a>.</li>
         <li><strong>Posts on a network:</strong> delete them from PostJr before deleting your account, or on the network itself. Some networks do not let apps delete posts; PostJr says so where that applies.</li>
         <li><strong>PostJr's access on the network:</strong> you can also remove it there, in the network's settings for connected apps. Removing PostJr from Threads, Facebook or Instagram tells PostJr to ask for a reconnect and drop the tokens; asking the network to delete your data there makes PostJr erase the account's tokens, name and picture, and gives you a code that opens a status page.</li>
       </ul>`,

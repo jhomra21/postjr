@@ -1,5 +1,6 @@
 import { YOUTUBE_PRIVACY_LABELS, type YouTubePrivacy, YouTubePrivacyLevels, youtubeChoiceProblems, youtubeProblems, type YouTubeSettings } from "@postjr/domain/networks"
-import { For } from "solid-js"
+import { createUniqueId, For, Show } from "solid-js"
+import { buttonVariants } from "../ui/button.tsx"
 
 /**
  * What YouTube asks of every upload: who can see it and whether it is made for kids. Neither has a default, because
@@ -43,6 +44,37 @@ export const YouTubePrivacyInline = (props: { draft: YouTubeDraft; onChange: (pa
     <For each={YouTubePrivacyLevels}>{(level) => <option value={level}>{YOUTUBE_PRIVACY_LABELS[level]}</option>}</For>
   </select>
 )
+
+/**
+ * The video's description: the copy's text, which the person may change for YouTube alone. Typing the shared text again, or "Use shared text",
+ * returns it to following the shared text (`onChange(null)`). `room` is the characters left under YouTube's limit, as the counter says it.
+ */
+export const YouTubeDescriptionInline = (props: { value: string; shared: string; edited: boolean; room: number; onChange: (text: string | null) => void }) => {
+  const id = createUniqueId()
+
+  return (
+    <div class="flex w-full flex-col gap-1">
+      <div class="flex items-center gap-1.5">
+        <label for={id}>Description</label>
+        <Show when={props.edited}>
+          <button class={buttonVariants({ variant: "ghost", size: "sm", class: "ml-auto px-1.5 font-medium text-foreground hover:bg-accent" })} type="button" onClick={() => props.onChange(null)}>
+            Use shared text
+          </button>
+        </Show>
+      </div>
+      <textarea
+        id={id}
+        class="t-control min-h-20 max-h-60 w-full resize-none rounded-field border border-control bg-card px-2 py-1.5 [field-sizing:content]"
+        aria-label="YouTube description"
+        value={props.value}
+        onInput={(e) => props.onChange(e.currentTarget.value === props.shared ? null : e.currentTarget.value)}
+      />
+      <span class={`tabular-nums ${props.room < 0 ? "font-semibold text-rust-ink" : ""}`} data-testid="youtube-description-room">
+        YouTube limit · {props.room < 0 ? `${-props.room} over` : `${props.room} left`}
+      </span>
+    </div>
+  )
+}
 
 const KIDS_ANSWERS = [["yes", true, "Yes"], ["no", false, "No"]] as const
 

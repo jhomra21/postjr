@@ -22,7 +22,7 @@ The adapter is `packages/providers/src/youtube.ts`; the fake network is `e2e/fak
 
 ### Owner checklist for verification and the audit
 
-- [x] Privacy policy at `https://postjr.com/privacy` names YouTube API Services, links `https://policies.google.com/privacy`, lists what is stored and why, how to revoke (`https://security.google.com/settings/security/permissions` or Disconnect), how long it is kept, and a real contact address (`support@postjr.com`). Written in `apps/site/src/legal-pages.ts`; `e2e/specs/site.spec.ts` checks it.
+- [x] Privacy policy at `https://postjr.com/privacy` names YouTube API Services, links `https://policies.google.com/privacy`, lists what is stored and why, how to revoke (Disconnect, deleting the account, an email to support, or `https://myaccount.google.com/connections?filters=3,4&hl=en`), how long it is kept, and a real contact address (`support@postjr.com`). Written in `apps/site/src/legal-pages.ts`; `e2e/specs/site.spec.ts` checks it.
 - [x] Terms at `https://postjr.com/terms` say users agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms).
 - [x] The composer shows the certification line (rights to the video; YouTube's Terms of Service and Community Guidelines, both linked) beside Post now and Schedule whenever a YouTube account is chosen.
 - [x] Disconnect revokes the grant at `https://oauth2.googleapis.com/revoke` and erases the channel's data at once; a grant Google refuses is erased after 30 days; active accounts are re-read daily.
@@ -65,7 +65,7 @@ YouTube's developer policies (III.E.4) ask PostJr to delete what the API told it
 - **Disconnect** calls `https://oauth2.googleapis.com/revoke` with the refresh token (a failure of that call changes nothing), then erases the channel's handle, name, picture and credentials at once. The channel's posts stay, and show "Deleted account". Deleting a PostJr account revokes every YouTube grant first.
 - **Google refuses the token** (`needs_reconnect`): the channel gets a deadline 30 days out (`channel.purge_after`). Reconnecting or a successful check clears it. The daily maintenance run (step "erase YouTube accounts not reconnected in 30 days") then does what Disconnect does, minus the revoke call.
 - **Active accounts**: the daily health check reads `channels.list` again, so the stored name, handle, picture and subscriber count are refreshed daily. This also rechecks authorization; no separate authorization check is added.
-- **Numbers PostJr reads**: the daily channel check also reads and stores the channel's subscriber count. For videos PostJr uploaded, `videos.list?part=statistics` reads and stores views, likes and comments, in batches of up to 50 videos per quota unit. The first six reads happen at 1 hour, 6 hours, 1 day, 3 days, 7 days and 30 days after publishing. While connected, each video is then checked every 30 days. A video YouTube no longer returns has its stored numbers erased and is not read again.
+- **Numbers PostJr reads**: the daily channel check also reads and stores the channel's subscriber count. For videos PostJr uploaded, `videos.list?part=statistics` reads and stores views, likes and comments, in batches of up to 50 videos per quota unit. The first six reads happen at 1 hour, 6 hours, 1 day, 3 days, 7 days and 30 days after publishing. While connected, each video is then read every 7 days. A video YouTube no longer returns has its stored numbers erased and is not read again. The daily maintenance run (step "delete YouTube numbers older than 30 days") deletes every YouTube read and subscriber count more than 30 days old, so nothing older is kept or shown.
 - **Erasing numbers**: Disconnect erases that channel's subscriber history and all stored numbers for its videos in the same database batch, while keeping the posts. If Google refuses access, those rows are erased with the channel when the 30-day reconnect period ends. The posts remain.
 
 ## What a post is
@@ -73,7 +73,7 @@ YouTube's developer policies (III.E.4) ask PostJr to delete what the API told it
 - One video, and only that. A thread's later parts are not sent: the composer says "YouTube Shorts posts part 1 only."
 - Title: the person's own (`youtube.title` on the copy, edited in the preview card beside "Who can see it" and "Made for kids"), or the text's first line until they edit it. Length counts UTF-16 units, as YouTube does (so `e` plus a combining accent is two; a cut never splits a surrogate pair). A title that is empty, over 100 or holds `<` or `>` is refused with the reason, never cut. Only the first-line fallback is cut, at 100.
 - Certification: beside the send control, whenever a YouTube account is chosen: "By posting to YouTube you confirm you have the rights to this video and it follows YouTube's Terms of Service and Community Guidelines."
-- Description: the whole text, at most 5,000 bytes, no `<` or `>`.
+- Description: the copy's text, at most 5,000 bytes, no `<` or `>`. The YouTube preview card has a labelled "Description" field that starts as the shared text; editing it makes the YouTube copy's own text (`variants[].body`), and "Use shared text" returns it.
 - Per copy, chosen by the person with no default: who can see it (public, unlisted, private) and "Made for kids" (yes or no). The first is chosen in the preview card, as TikTok's "Who can see it"; both are in the YouTube panel on the copy's tab. A Short cannot be scheduled until both are chosen. The category is always People & Blogs (`22`).
 - The video must be vertical or square, no longer than 3 minutes. Otherwise it is refused when scheduling with "YouTube Shorts needs a vertical or square video, up to 3 minutes; this one is 640×360." or "YouTube Shorts allows videos up to 3 minutes." and the fix leads: replace or trim the video.
 - Both choices are required by PostJr; the API itself treats them as optional.
@@ -99,7 +99,18 @@ If the session holds every byte but has not said it is done, or the probe itself
 
 ## Branding
 
-Per Google's branding guidelines (developers.google.com/youtube/terms/branding-guidelines): PostJr uses YouTube's own icon as supplied (`YouTubeIcon` in `apps/web/src/components/Marks.tsx`: red `#FF0000`, white triangle, never recoloured or tinted), on a plain ground. It never appears with PostJr's name. Where a published Short is shown (a copy in History or the Agenda), "Watch on YouTube" with the icon links to the video on YouTube. The Shorts glyph in the preview card is decorative and not a YouTube logo.
+Per Google's branding guidelines (developers.google.com/youtube/terms/branding-guidelines): PostJr uses YouTube's own icon as supplied (`YouTubeIcon` in `apps/web/src/components/Marks.tsx`: red `#FF0000`, white triangle, never recoloured or tinted), on a plain ground. It never appears with PostJr's name. Where a published Short is shown (a copy in History or the Agenda), "Watch on YouTube" with the icon links to the video on YouTube. The icon is never drawn under 20px tall (`YouTubeIcon` clamps it) and never as a badge on a photo; a YouTube account shows its photo, then the icon, then its name. The site draws the same icon (`logo("youtube")` in `apps/site/src/layout.ts`). The Shorts glyph in the preview card is decorative and not a YouTube logo.
+
+## Compliance review, December 2026
+
+YouTube's API Services compliance review of 2026-12-09 (project 95280034443) listed six items.
+
+1. **III.D.1c, one project.** PostJr has one YouTube OAuth client (one `YOUTUBE_CLIENT_ID` and secret pair), so every YouTube call goes through one project. The owner confirms in Google Cloud that this client belongs to project 95280034443 and that no other project calls YouTube for PostJr. Nothing in the code changed.
+2. **III.A.2d, what is collected.** The privacy page's YouTube section now says PostJr accesses, collects, stores and uses the listed YouTube API Data, and gives each item with what it is used for (channel id, handle, name and picture; video ids; subscriber count; view, like and comment counts; OAuth tokens).
+3. **III.A.2h, deleting and revoking.** The privacy page gives three ways to delete (Disconnect, delete the PostJr account, email support@postjr.com) and links `https://myaccount.google.com/connections?filters=3,4&hl=en` to remove access at Google. The data-deletion page links it too. "Last updated" is 9 December 2026.
+4. **III.C.1, title, description and privacy.** The YouTube card now has a labelled Description (the copy's text, editable for YouTube alone) beside Title, "Who can see it" (Public, Unlisted, Private, no default) and "Made for kids".
+5. **III.E.4, 30 days.** Confirmed and tightened: after day 30 a video is read every 7 days, and the daily run deletes YouTube numbers and subscriber counts older than 30 days. Nothing older is stored or shown.
+6. **III.F.2a, the icon.** `YouTubeIcon` is the official icon, never under 20px tall, drawn beside the account's photo or name and never as a badge, in the app and on the site.
 
 ## Not covered
 

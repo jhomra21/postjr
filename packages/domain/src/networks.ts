@@ -69,6 +69,12 @@ export type Metric = (typeof Metrics)[number]
 const HOUR_MS = 60 * 60 * 1000
 const DAY = 24 * HOUR_MS
 
+/** YouTube's developer policies (III.E.4) let PostJr keep and show a YouTube statistic for 30 days at most. */
+export const YOUTUBE_STATS_KEEP_MS = 30 * DAY
+
+/** After its first 30 days a YouTube copy is read every week, so the newest numbers PostJr holds are never older than the keep limit. */
+const YOUTUBE_REREAD_MS = 7 * DAY
+
 /**
  * The numbers PostJr keeps for a published post, and when it reads them: `reads` are the times after the post went out; any
  * repeat interval follows those steps. A network that is not listed is never read (Discord, Slack and Telegram
@@ -81,7 +87,7 @@ export const ANALYTICS: Partial<Record<Network, { readonly metrics: ReadonlyArra
   bluesky: { metrics: ["likes", "replies", "reposts", "quotes"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
   mastodon: { metrics: ["likes", "replies", "reposts"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
   threads: { metrics: ["views", "likes", "replies", "reposts", "quotes"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },
-  youtube: { metrics: ["views", "likes", "replies"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY], repeatMs: 30 * DAY },
+  youtube: { metrics: ["views", "likes", "replies"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY], repeatMs: YOUTUBE_REREAD_MS },
   x: { metrics: ["views", "likes", "replies", "reposts", "quotes", "saves"], reads: [DAY, 7 * DAY, 30 * DAY] },
   instagram: { metrics: ["likes", "replies"], reads: [2 * DAY, 7 * DAY, 30 * DAY] },
   tiktok: { metrics: ["views", "likes", "replies", "reposts"], reads: [HOUR_MS, 6 * HOUR_MS, DAY, 3 * DAY, 7 * DAY, 30 * DAY] },

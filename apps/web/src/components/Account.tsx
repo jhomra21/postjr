@@ -17,14 +17,11 @@ const SIZES = {
 
 export type AccountSize = keyof typeof SIZES
 
-/** The YouTube icon in a calendar card's 20px mark: the widest that fits the disc. */
-const YOUTUBE_ICON_PX = 16
-
 const initialOf = (c: AccountChannel) => (Array.from(c.displayName?.trim() || c.handle.replace(/^@/, ""))[0] ?? "?").toUpperCase()
 
 /**
  * An account as a person sees it: its picture (or, with none or one that fails to load, its initial on a disc tinted
- * with the network colour) and the network's logo as a badge at the bottom right. Say which network an account is on
+ * with the network colour) and the network's logo as a badge at the bottom right (YouTube's icon is no badge: it is drawn whole, 20px tall, after the picture). Say which network an account is on
  * with this; `AccountMark` is for a network that has no account in the picture. `decorative` hides it from assistive
  * tech when the account's name is written beside it.
  */
@@ -40,10 +37,10 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
   // `xs` has no photo and no badge: the logo is the whole mark, on a disc tinted with the network colour.
   const logoOnly = () => size().badge === 0
 
-  return (
+  const mark = () => (
     <span
       class="relative inline-flex shrink-0"
-      style={{ width: `${size().avatar}px`, height: `${size().avatar}px` }}
+      style={{ width: youtube() && logoOnly() ? undefined : `${size().avatar}px`, height: youtube() && logoOnly() ? undefined : `${size().avatar}px` }}
       role={props.decorative ? undefined : "img"}
       aria-label={props.decorative ? undefined : channelName(props.channel)}
       aria-hidden={props.decorative ? "true" : undefined}
@@ -52,11 +49,11 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
         when={!logoOnly()}
         fallback={
           <span
-            class="flex size-full items-center justify-center rounded-full ring-1 ring-foreground/10 ring-inset"
-            style={{ background: youtube() ? "var(--color-card)" : `color-mix(in srgb, ${colour()} 14%, var(--color-card))`, color: colour() }}
+            class={`flex size-full items-center justify-center ${youtube() ? "" : "rounded-full ring-1 ring-foreground/10 ring-inset"}`}
+            style={{ background: youtube() ? undefined : `color-mix(in srgb, ${colour()} 14%, var(--color-card))`, color: colour() }}
             aria-hidden="true"
           >
-            <Show when={!youtube()} fallback={<YouTubeIcon width={YOUTUBE_ICON_PX} />}>
+            <Show when={!youtube()} fallback={<YouTubeIcon />}>
               <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
                 <path d={NETWORK_LOGOS[props.channel.network]} />
               </svg>
@@ -69,8 +66,8 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
           fallback={
             <span
               class={`flex size-full items-center justify-center rounded-full font-semibold text-foreground ring-1 ring-foreground/10 ring-inset ${size().text}`}
-              // The badge takes the lower right; the initial is centred in what is left.
-              style={{ background: `color-mix(in srgb, ${colour()} 28%, var(--color-card))`, "padding-right": `${size().badge / 2}px`, "padding-bottom": `${size().badge / 2}px` }}
+              // The badge takes the lower right; the initial is centred in what is left (YouTube has no badge).
+              style={{ background: `color-mix(in srgb, ${colour()} 28%, var(--color-card))`, ...(!youtube() && { "padding-right": `${size().badge / 2}px`, "padding-bottom": `${size().badge / 2}px` }) }}
               aria-hidden="true"
             >
               {initialOf(props.channel)}
@@ -79,19 +76,29 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
         >
           {(url) => <img src={url()} alt="" loading="lazy" decoding="async" width={size().avatar} height={size().avatar} class="size-full rounded-full object-cover" onError={() => setFailed(url())} />}
         </Show>
-        <span
-          class="absolute right-0 bottom-0 flex items-center justify-center rounded-full text-white ring-2 ring-card"
-          style={{ width: `${size().badge}px`, height: `${size().badge}px`, background: youtube() ? "var(--color-card)" : colour() }}
-          aria-hidden="true"
-        >
-          <Show when={!youtube()} fallback={<YouTubeIcon width={size().badge - 2} />}>
+        <Show when={!youtube()}>
+          <span
+            class="absolute right-0 bottom-0 flex items-center justify-center rounded-full text-white ring-2 ring-card"
+            style={{ width: `${size().badge}px`, height: `${size().badge}px`, background: colour() }}
+            aria-hidden="true"
+          >
             <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
               <path d={NETWORK_LOGOS[props.channel.network]} />
             </svg>
-          </Show>
-        </span>
+          </span>
+        </Show>
       </Show>
     </span>
+  )
+
+  // YouTube's icon goes beside the picture, never on it, so the pair is one flex item.
+  return (
+    <Show when={youtube() && !logoOnly()} fallback={mark()}>
+      <span class="inline-flex shrink-0 items-center gap-1.5">
+        {mark()}
+        <YouTubeIcon />
+      </span>
+    </Show>
   )
 }
 

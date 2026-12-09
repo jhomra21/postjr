@@ -9,8 +9,11 @@ const SPRITE = `<svg class="sprite" aria-hidden="true" focusable="false">${Objec
   .map(([name, path]) => `<symbol id="logo-${name}" viewBox="0 0 24 24"><path d="${path}" /></symbol>`)
   .join("")}</svg>`
 
-/** A network's mark, drawn from the sprite. */
-export const logo = (network: string) => `<svg class="logo" aria-hidden="true"><use href="#logo-${network}" /></svg>`
+/** YouTube's own icon (youtube.com/yt/brand), unmodified; its branding rules ask for it at least 20px tall, and the sprite's one-colour glyph is never drawn for YouTube. */
+const YOUTUBE_ICON = `<svg class="logo logo-youtube" viewBox="0 0 28.57 20" aria-hidden="true"><path fill="#FF0000" d="M27.9727 3.12324C27.6435 1.89323 26.6768 0.926623 25.4468 0.597366C23.2197 2.24288e-07 14.285 0 14.285 0C14.285 0 5.35042 2.24288e-07 3.12323 0.597366C1.89323 0.926623 0.926623 1.89323 0.597366 3.12324C2.24288e-07 5.35042 0 10 0 10C0 10 2.24288e-07 14.6496 0.597366 16.8768C0.926623 18.1068 1.89323 19.0734 3.12323 19.4026C5.35042 20 14.285 20 14.285 20C14.285 20 23.2197 20 25.4468 19.4026C26.6768 19.0734 27.6435 18.1068 27.9727 16.8768C28.5701 14.6496 28.5701 10 28.5701 10C28.5701 10 28.5677 5.35042 27.9727 3.12324Z" /><path fill="#FFFFFF" d="M11.4253 14.2854L18.8477 10.0004L11.4253 5.71533V14.2854Z" /></svg>`
+
+/** A network's mark, drawn from the sprite (YouTube's is its own icon). */
+export const logo = (network: string) => (network === "youtube" ? YOUTUBE_ICON : `<svg class="logo" aria-hidden="true"><use href="#logo-${network}" /></svg>`)
 
 const BRAND = `<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><rect x="15" y="6" width="3.2" height="5" rx=".6" fill="#c7482c" /><rect x="7.5" y="10" width="13" height="5" rx="1" fill="#2b6c9c" /><path d="M4 16h20l-2.6 4.5H6.6z" fill="#1f2a37" /><path d="M1.5 24c2.1 0 2.1-2 4.2-2s2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2" fill="none" stroke="#2b6c9c" stroke-width="1.5" stroke-linecap="round" /></svg>`
 

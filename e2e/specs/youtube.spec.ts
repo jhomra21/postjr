@@ -28,7 +28,7 @@ import type { YouTubeKnobs } from "../fake/youtube.ts"
 import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
 import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 import {
-  addAccounts, armedAlarm, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, localDb, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
+  addAccounts, armedAlarm, designShot, attachReceipts, chooseNetwork, createPost, expect, FAKE, fakeFor, fakePostsOf, fireAlarm, json, jsonLine, localDb, postNowButton, publication, Receipt, receiptsFile, test, tick, unique, untilState, type APIRequestContext, setTimings } from "../support.ts"
 
 const SCOPE = "https://www.googleapis.com/auth/youtube"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -238,6 +238,48 @@ test("the composer asks who can see the Short and whether it is made for kids, w
   await expect.poll(async () => (await videosOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
   const [video] = await videosOf(request, handle)
   expect(video).toMatchObject({ title: `A title of my own ${handle}`, text: `Composed for ${handle}`, privacy: "unlisted", madeForKids: false })
+})
+
+test("the YouTube card has a labelled Description that follows the text until the person edits it; the video gets it and other accounts keep the shared text", async ({ page, request }) => {
+  const handle = unique("yt-desc")
+  const other = unique("x-desc")
+  const channelId = await connectVia(request, "youtube", handle)
+  await connectVia(request, "x", other)
+  const shared = `Shared words ${handle}`
+  const draft = await createPost(request, shared, [{ assetId: await vertical(request), alt: "A test pattern" }])
+  await page.goto(`/posts/${draft.id}`)
+  await addAccounts(page, handle, other)
+  const card = page.getByTestId(`preview-${channelId}`).first()
+
+  // Title, Description, Who can see it, Made for kids, in that order; privacy lists the three levels and picks none.
+  const description = card.getByRole("textbox", { name: "YouTube description" })
+  await expect(card.locator("label", { hasText: "Description" })).toBeVisible()
+  await expect(description).toHaveValue(shared)
+  const privacy = card.getByRole("combobox", { name: "Who can see this YouTube Short" })
+  await expect(privacy).toHaveValue("")
+  expect(await privacy.locator("option:not([disabled])").allTextContents()).toEqual(["Public", "Unlisted", "Private"])
+  const y = async (l: typeof description) => (await l.boundingBox())!.y
+  const order = [await y(card.getByRole("textbox", { name: "YouTube title" })), await y(description), await y(privacy), await y(card.getByRole("combobox", { name: "Is this YouTube Short made for kids?" }))]
+  expect(order).toEqual(order.toSorted((a, b) => a - b))
+  await expect(card.getByTestId("youtube-description-room")).toHaveText(`YouTube limit · ${5000 - shared.length} left`)
+
+  // An edit makes this account's own text; "Use shared text" gives it back.
+  await description.fill("Only for YouTube")
+  await expect(page.getByRole("button", { name: `Reset @${handle} to the shared text` })).toBeVisible()
+  await card.getByRole("button", { name: "Use shared text" }).click()
+  await expect(description).toHaveValue(shared)
+  await description.fill(`A description of my own ${handle}`)
+  await expect(card.getByRole("button", { name: "Use shared text" })).toBeVisible()
+  await designShot(page, "youtube-description", "composer.png", true)
+
+  await privacy.selectOption({ label: "Public" })
+  await card.getByRole("combobox", { name: "Is this YouTube Short made for kids?" }).selectOption({ label: "No" })
+  await postNowButton(page).click()
+
+  await expect.poll(async () => (await videosOf(request, handle)).length, { timeout: 30_000 }).toBe(1)
+  expect((await videosOf(request, handle))[0]).toMatchObject({ text: `A description of my own ${handle}`, privacy: "public" })
+  expect(calls(handle, "/youtube/upload/init").map((r) => r.description)).toEqual([`A description of my own ${handle}`])
+  await expect.poll(async () => (await fakePostsOf(request, other, Schema.Struct({ id: Schema.String, handle: Schema.String, text: Schema.String }))).map((p) => p.text), { timeout: 30_000 }).toEqual([shared])
 })
 
 test("the certification line shows only while a YouTube account is chosen", async ({ page, request }) => {
@@ -626,7 +668,7 @@ test("a channel Google stopped trusting is erased 30 days after, unless it recon
   expect(sql(`SELECT channel_id FROM channel_daily WHERE channel_id = '${channelId}'`)).toHaveLength(0)
 })
 
-test("YouTube numbers are reread every 30 days after day 30, and erased when a later check cannot find the video", async ({ request }) => {
+test("YouTube numbers are reread every 7 days after day 30, and erased when a later check cannot find the video", async ({ request }) => {
   const handle = unique("yt-metrics")
   const channelId = await connectVia(request, "youtube", handle)
   const id = await publishNow(request, channelId, `Numbers ${handle}`, await vertical(request))
@@ -647,12 +689,12 @@ test("YouTube numbers are reread every 30 days after day 30, and erased when a l
   await metricsSweep(request, publishedAt + 60 * DAY + 60_000)
   await expect.poll(() => calls(handle, readPath).length, { timeout: 20_000 }).toBe(afterDay30 + 1)
   const nextDue = Number(sql(`SELECT metrics_due_at FROM publication WHERE id = '${id}'`)[0]!.metrics_due_at)
-  expect(nextDue).toBe(publishedAt + 90 * DAY)
+  expect(nextDue).toBe(publishedAt + 65 * DAY)
   expect(sql(`SELECT publication_id FROM publication_metric WHERE publication_id = '${id}'`)).toHaveLength(7)
 
   await youtubeKnobs(request, handle, { missingVideoIds: [videoId] })
   const beforeMissing = calls(handle, readPath).length
-  await metricsSweep(request, publishedAt + 90 * DAY + 60_000)
+  await metricsSweep(request, publishedAt + 65 * DAY + 60_000)
   await expect.poll(() => calls(handle, readPath).length, { timeout: 20_000 }).toBe(beforeMissing + 1)
   expect(sql(`SELECT publication_id FROM publication_metric WHERE publication_id = '${id}'`)).toHaveLength(0)
   expect(sql(`SELECT metrics_due_at FROM publication WHERE id = '${id}'`)[0]!.metrics_due_at).toBeNull()
@@ -660,7 +702,7 @@ test("YouTube numbers are reread every 30 days after day 30, and erased when a l
   expect(calls(handle, readPath)).toHaveLength(beforeMissing + 1)
 })
 
-test("a late YouTube read schedules the next 30-day repeat after the current time", async ({ request }) => {
+test("a late YouTube read schedules the next 7-day repeat after the current time", async ({ request }) => {
   const handle = unique("yt-late-metrics")
   const channelId = await connectVia(request, "youtube", handle)
   const id = await publishNow(request, channelId, `Late metrics ${handle}`, await vertical(request))
@@ -671,8 +713,53 @@ test("a late YouTube read schedules the next 30-day repeat after the current tim
   await metricsSweep(request, publishedAt + 65 * DAY)
   await expect.poll(() => calls(handle, "/youtube/v3/videos/list").length, { timeout: 20_000 }).toBe(before + 1)
 
-  const nextAt = publishedAt + 90 * DAY
+  const nextAt = publishedAt + 72 * DAY
   await expect.poll(() => sql(`SELECT metrics_due_at FROM publication WHERE id = '${id}'`)[0]!.metrics_due_at, { timeout: 20_000 }).toBe(nextAt)
+})
+
+test("YouTube numbers older than 30 days are erased by the daily run; other networks keep theirs", async ({ request }) => {
+  const handle = unique("yt-keep30")
+  const channelId = await connectVia(request, "youtube", handle)
+  const id = await publishNow(request, channelId, `Thirty ${handle}`, await vertical(request))
+  await untilState(request, id, ["published"], 60_000)
+  const publishedAt = Number(sql(`SELECT published_at FROM publication WHERE id = '${id}'`)[0]!.published_at)
+
+  // A real read through the adapter, then the clock moves past 30 days of it.
+  await metricsSweep(request, publishedAt + 60 * 60_000 + 60_000)
+  await expect.poll(() => localDb().sql<{ read_at: number }>(`SELECT read_at FROM publication_metric WHERE publication_id = '${id}'`).length, { timeout: 20_000 }).toBe(1)
+
+  const other = unique("x-keep30")
+  const otherChannel = await connectVia(request, "x", other)
+  const otherId = (await json(await request.post("/v1/posts", { data: { body: `Kept ${other}`, schedule: { channelIds: [otherChannel] } } }), Post)).publications[0]!.id
+  await untilState(request, otherId, ["published"], 60_000)
+
+  const now = Date.now()
+  const day = (ago: number) => new Date(now - ago * DAY).toISOString().slice(0, 10)
+
+  for (const [publication, channel] of [[id, channelId], [otherId, otherChannel]] as const) {
+    sql(`INSERT INTO publication_metric (publication_id, read_at, views, likes, replies) VALUES ('${publication}', ${now - 40 * DAY}, 5, 1, 0), ('${publication}', ${now - 10 * DAY}, 9, 2, 1)`)
+    sql(`INSERT INTO channel_daily (channel_id, day, followers) VALUES ('${channel}', '${day(40)}', 90), ('${channel}', '${day(10)}', 100)`)
+  }
+
+  const reads = (publication: string) => localDb().sql<{ read_at: number }>(`SELECT read_at FROM publication_metric WHERE publication_id = '${publication}'`).map((r) => Number(r.read_at))
+  const days = (channel: string) => localDb().sql<{ day: string }>(`SELECT day FROM channel_daily WHERE channel_id = '${channel}'`).map((r) => r.day)
+
+  // Today: the 40-day-old rows go, the 10-day-old ones and the fresh read stay.
+  await maintain(request, now)
+  expect(reads(id)).toHaveLength(2)
+  expect(reads(id).every((t) => t >= now - 30 * DAY)).toBe(true)
+  expect(days(channelId)).not.toContain(day(40))
+  expect(days(channelId)).toContain(day(10))
+  expect(reads(otherId)).toHaveLength(2)
+  expect(days(otherChannel)).toContain(day(40))
+
+  // 31 days later everything YouTube read is older than 30 days, so none is left; the other network keeps all it had.
+  await maintain(request, now + 31 * DAY)
+  expect(reads(id)).toEqual([])
+  // (The health check that run queues may write a fresh count for the real today; nothing older stays.)
+  expect(days(channelId).filter((d) => d < day(0))).toEqual([])
+  expect(reads(otherId)).toHaveLength(2)
+  expect(days(otherChannel)).toEqual(expect.arrayContaining([day(40), day(10)]))
 })
 
 test("YouTube's own icon, unrecoloured, marks the account, and a published Short links to its video on YouTube", async ({ page, request }) => {

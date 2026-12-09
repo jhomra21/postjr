@@ -37,7 +37,8 @@ The engagement trigger for replies (`minLikes`, `minReplies`) already makes thes
 Each published copy gets `metrics_due_at`. After each read it moves to the next step. After the last step it becomes null, except for YouTube:
 
 - Free networks (Bluesky, Mastodon, Threads): 1 hour, 6 hours, 1 day, 3 days, 7 days, 30 days. That's 6 reads per post, ever.
-- YouTube: 1 hour, 6 hours, 1 day, 3 days, 7 days, 30 days, then every 30 days while the channel is connected. The later reads confirm the video still exists; if YouTube no longer returns it, PostJr erases its stored numbers and stops reading it.
+- YouTube: 1 hour, 6 hours, 1 day, 3 days, 7 days, 30 days, then every 7 days while the channel is connected (`YOUTUBE_REREAD_MS` in `packages/domain/src/networks.ts`), so a video's newest numbers are never older than 30 days. If YouTube no longer returns the video, PostJr erases its stored numbers and stops reading it.
+- YouTube numbers are kept 30 days at most (the API Services policy, III.E.4; `YOUTUBE_STATS_KEEP_MS`). The daily maintenance run deletes YouTube `publication_metric` rows whose `read_at` is older than 30 days and YouTube `channel_daily` rows whose day is older than 30 days. Other networks keep their history. A YouTube copy whose rows were all deleted has no numbers line; its subscriber history is whatever the last 30 days hold.
 - X: 1 day, 7 days, 30 days. X charges $0.005 for each post a read returns, and a second read of the same post on the same UTC day is free. So 3 reads cost about $0.015 per post, and 30 posts a month cost about $0.45 per X account.
 - Instagram: 2 days, 7 days, 30 days, because its insights can lag 48 hours.
 
@@ -60,6 +61,8 @@ The daily cron already reads each account's profile to check its health. On X th
 - `publication_metric(publication_id, read_at, views, likes, replies, reposts, quotes, saves)`: one row per read, about 3 to 6 per post. Columns are nullable, with fixed types, so totals and top posts are plain SQL.
 - `publication.metrics_due_at` and `publication.metrics_step`: the schedule, indexed on `metrics_due_at`.
 - `channel_daily(channel_id, day, followers)`: one row per account per day.
+
+YouTube's rows in both tables are deleted once 30 days old (see the schedule above).
 
 At 100 posts a day, that's about 600 row writes a day, far inside D1's free limits.
 

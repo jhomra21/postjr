@@ -33,13 +33,16 @@ export const ProviderMark = (props: { provider: "github" | "google" }) => (
   </svg>
 )
 
+/** YouTube's branding rule (III.F.2a): the icon is never drawn under 20px tall, so no caller can shrink it. */
+const MIN_YOUTUBE_ICON_HEIGHT = 20
+
 /**
  * The YouTube icon, as YouTube's brand site supplies it (youtube.com/yt/brand): the red (#FF0000) play button with its white
  * triangle, never recoloured, always on a solid ground. YouTube's branding guidelines allow only the logos they publish, and
  * ask that any logo in an app links to YouTube content; callers that show a video wrap it in a link to that video.
  */
-export const YouTubeIcon = (props: { readonly width: number }) => (
-  <svg viewBox="0 0 28.57 20" width={props.width} height={(props.width * 20) / 28.57} aria-hidden="true" class="shrink-0" data-testid="youtube-icon">
+export const YouTubeIcon = (props: { readonly height?: number }) => (
+  <svg viewBox="0 0 28.57 20" width={(Math.max(MIN_YOUTUBE_ICON_HEIGHT, props.height ?? 0) * 28.57) / 20} height={Math.max(MIN_YOUTUBE_ICON_HEIGHT, props.height ?? 0)} aria-hidden="true" class="shrink-0" data-testid="youtube-icon">
     <path
       fill="#FF0000"
       d="M27.9727 3.12324C27.6435 1.89323 26.6768 0.926623 25.4468 0.597366C23.2197 2.24288e-07 14.285 0 14.285 0C14.285 0 5.35042 2.24288e-07 3.12323 0.597366C1.89323 0.926623 0.926623 1.89323 0.597366 3.12324C2.24288e-07 5.35042 0 10 0 10C0 10 2.24288e-07 14.6496 0.597366 16.8768C0.926623 18.1068 1.89323 19.0734 3.12323 19.4026C5.35042 20 14.285 20 14.285 20C14.285 20 23.2197 20 25.4468 19.4026C26.6768 19.0734 27.6435 18.1068 27.9727 16.8768C28.5701 14.6496 28.5701 10 28.5701 10C28.5701 10 28.5677 5.35042 27.9727 3.12324Z"
@@ -54,7 +57,6 @@ export const YouTubeIcon = (props: { readonly width: number }) => (
  */
 const MIN_GLYPH = 14
 const MIN_DISC_GLYPH = 16
-const MIN_YOUTUBE_ICON = 18
 
 /**
  * The network's one-colour logo: identity, not status. Under 24px it is the bare logo (never under 14px);
@@ -62,9 +64,10 @@ const MIN_YOUTUBE_ICON = 18
  */
 export const AccountMark = (props: { network: Network | "facebook"; size?: number; off?: boolean }) => {
   const size = () => props.size ?? 20
-  const disc = () => size() >= 24
-  // The YouTube icon is wider than tall, so it needs a little more room to stay readable.
-  const glyph = () => (disc() ? Math.max(MIN_DISC_GLYPH, Math.round(size() * 0.6)) : Math.max(props.network === "youtube" ? MIN_YOUTUBE_ICON : MIN_GLYPH, size()))
+  const youtube = () => props.network === "youtube"
+  // YouTube's icon is never a disc or a glyph: it is drawn whole, 20px tall, whatever the size asked for.
+  const disc = () => size() >= 24 && !youtube()
+  const glyph = () => (disc() ? Math.max(MIN_DISC_GLYPH, Math.round(size() * 0.6)) : Math.max(MIN_GLYPH, size()))
   // Facebook only appears as an awaiting-approval row, so it is always the quiet colour.
   const off = () => props.off || props.network === "facebook"
   const colour = () => (props.network === "facebook" || off() ? "var(--color-muted-foreground)" : NETWORK_COLORS[props.network])
@@ -74,19 +77,19 @@ export const AccountMark = (props: { network: Network | "facebook"; size?: numbe
     <span
       role="img"
       aria-label={label()}
-      class="inline-flex shrink-0 items-center justify-center rounded-full"
+      class={`inline-flex shrink-0 items-center justify-center ${youtube() ? "" : "rounded-full"}`}
       style={{
-        width: `${disc() ? size() : glyph()}px`,
-        height: `${disc() ? size() : glyph()}px`,
+        // YouTube's icon sets its own size; it keeps its own colours on a plain ground, so it gets no tint and is not greyed when its network is not connected.
+        width: youtube() ? undefined : `${disc() ? size() : glyph()}px`,
+        height: youtube() ? undefined : `${disc() ? size() : glyph()}px`,
         color: colour(),
-        // YouTube's icon keeps its own colours on a plain ground, so it gets no tint and is not greyed when its network is not connected.
-        background: props.network === "youtube" ? "var(--color-card)" : disc() && !off() ? `color-mix(in srgb, ${colour()} 14%, var(--color-card))` : undefined,
+        background: youtube() ? "var(--color-card)" : disc() && !off() ? `color-mix(in srgb, ${colour()} 14%, var(--color-card))` : undefined,
       }}
       title={label()}
     >
       <Show
-        when={props.network !== "youtube"}
-        fallback={<YouTubeIcon width={disc() ? Math.round(size() * 0.7) : glyph()} />}
+        when={!youtube()}
+        fallback={<YouTubeIcon />}
       >
         <svg viewBox="0 0 24 24" width={glyph()} height={glyph()} fill="currentColor" aria-hidden="true">
           <path d={props.network === "facebook" ? FACEBOOK_LOGO : NETWORK_LOGOS[props.network]} />

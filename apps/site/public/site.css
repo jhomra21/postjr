@@ -385,6 +385,10 @@ h1 {
   height: 18px;
   fill: currentColor;
 }
+.logo-youtube {
+  width: 28.57px;
+  height: 20px;
+}
 .approval {
   color: var(--muted-foreground);
   font-weight: 400;
