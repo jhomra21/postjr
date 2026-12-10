@@ -374,8 +374,8 @@ const MCP_PAGES: Partial<Record<Id, string>> = { mastodon: "/mcp/mastodon", blue
 /** Worked guides worth a link from the networks they apply to. */
 const GUIDE_LINKS: Partial<Record<Id, string>> = {
   x: ` For <a href="/guides/schedule-x-thread">scheduling a thread</a>, see the step-by-step guide. To follow a post with a reply once it has the likes you set, see <a href="/guides/auto-reply-after-likes">replying after likes</a>.`,
-  bluesky: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a> and <a href="/guides/announce-github-releases">announcing a GitHub release</a>.`,
-  mastodon: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a> and <a href="/guides/announce-github-releases">announcing a GitHub release</a>.`,
+  bluesky: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a> and <a href="/guides/announce-github-releases">announcing a GitHub release</a>. To compare tools, read the <a href="/best/bluesky-mastodon-scheduler">best tools to schedule Bluesky and Mastodon posts</a>.`,
+  mastodon: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a> and <a href="/guides/announce-github-releases">announcing a GitHub release</a>. To compare tools, read the <a href="/best/bluesky-mastodon-scheduler">best tools to schedule Bluesky and Mastodon posts</a>.`,
   discord: ` See <a href="/guides/announce-github-releases">announcing a GitHub release</a>.`,
 }
 

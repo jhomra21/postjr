@@ -1,7 +1,7 @@
 import { esc } from "./layout.ts"
 import { approvalNetworkNames, approvalSentence, liveNetworkNames, NO_FACEBOOK } from "./network-pages.ts"
 import { APP, CHECKED, CHECKED_LONG, SUPPORT, type Faq, type Page } from "./page.ts"
-import { VS_RIVALS } from "./compare-list.ts"
+import { bestLinks, VS_RIVALS } from "./compare-list.ts"
 import { PLANS, TRIAL_DAYS } from "@postjr/domain/billing"
 import { PLAN_PRICES, PLANS_SENTENCE, PRICE, PRICE_TEXT } from "./plans.ts"
 
@@ -163,7 +163,7 @@ export const page = (c: Comparison): Page => ({
         <p><strong>Choose PostJr if</strong> ${esc(c.verdict[1])}</p>
         <p>What PostJr has today, in short:</p>
         <ul>${POSTJR_FACTS.map((fact) => `<li>${esc(fact)}</li>`).join("")}</ul>
-        <p>See the other comparisons on the ${link("/alternatives", "alternatives page")}${c.more ?? ""}, or read about ${link("/pricing", "PostJr's pricing")} and ${link("/features", "features")}.</p>
+        <p>See the other comparisons on the ${link("/alternatives", "alternatives page")}${c.more ?? ""}, or read about ${link("/pricing", "PostJr's pricing")} and ${link("/features", "features")}. Ranked lists: ${bestLinks()}.</p>
       </section>
       ${cta}
       <section aria-labelledby="sources">
@@ -276,6 +276,10 @@ export const alternativesPage = (): Page => ({
         <p>You post to many accounts and want a flat price for 15 of them. Read ${link("/vs/post-bridge", "PostJr vs Post Bridge")}.</p>
         <h3>PostJr</h3>
         <p>You want a price set by plan, one calendar, a preview of each network's version of a post, every post checked against each network's limits before it is saved, and one API for the app, the command line and your AI agent. PostJr reads post numbers only on X, Bluesky and Mastodon and has no team seats yet. Read the ${link("/features", "features")} and the ${link("/pricing", "pricing")}.</p>
+      </section>
+      <section aria-labelledby="best">
+        <h2 id="best">Ranked lists</h2>
+        <p>Each list ranks tools for one buyer, with PostJr first only where it fits. Read ${bestLinks()}.</p>
       </section>
       <section aria-labelledby="also">
         <h2 id="also">Also compared</h2>

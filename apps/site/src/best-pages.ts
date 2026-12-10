@@ -1,0 +1,430 @@
+import { esc } from "./layout.ts"
+import { cta, link, sources, type Source } from "./compare-pages.ts"
+import { liveNetworkNames, NO_FACEBOOK } from "./network-pages.ts"
+import { SUPPORT, type Faq, type Page } from "./page.ts"
+import { PLANS, TRIAL_DAYS } from "@postjr/domain/billing"
+import { PRICE } from "./plans.ts"
+
+/** The day the "best" pages' competitor facts were read, apart from CHECKED because these pages were read later than the /vs pages. */
+const READ = "2026-12-10"
+const READ_LONG = "10 December 2026"
+
+interface Tool {
+  readonly name: string
+  /** The /vs page for this tool, when there is one. */
+  readonly vs?: string
+  readonly verdict: string
+  readonly pickIf: string
+  readonly strengths: string
+  readonly tradeoffs: string
+  readonly price: string
+}
+
+interface Best {
+  readonly path: string
+  readonly title: string
+  readonly description: string
+  readonly heading: string
+  readonly lede: string
+  readonly cardHeadline: string
+  readonly cardLine: string
+  /** The question the ranked list answers, as its heading. */
+  readonly question: string
+  readonly criteria: ReadonlyArray<string>
+  readonly tableHeads: ReadonlyArray<string>
+  readonly tableRows: ReadonlyArray<ReadonlyArray<string>>
+  readonly tableNote: string
+  readonly tools: ReadonlyArray<Tool>
+  readonly faq: Faq
+  readonly sources: ReadonlyArray<Source>
+  /** Links to the other pages that answer the next question, as HTML. */
+  readonly next: string
+}
+
+const disclosure = `<p class="note">We make PostJr, so read this with that in mind. We rank it first for the buyer named in the opening, and its weak spots are in its own entry. Every fact about another product comes from the page linked under Sources, which we read on ${READ_LONG}. Prices change. If something here is out of date, write to <a href="mailto:${SUPPORT}">${SUPPORT}</a> and we will fix it.</p>`
+
+const grid = (caption: string, heads: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>) =>
+  `<div class="table-wrap"><table><caption class="sr-only">${esc(caption)}</caption><thead><tr>${heads.map((h, i) => `<th scope="col">${i === 0 ? "&nbsp;" : esc(h)}</th>`).join("")}</tr></thead><tbody>${rows
+    .map(([first, ...cells]) => `<tr><th scope="row">${esc(first!)}</th>${cells.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`)
+    .join("")}</tbody></table></div>`
+
+const toolBlock = (t: Tool, rank: number) => `<h3>${rank}. ${esc(t.name)}</h3>
+        <p><strong>Verdict.</strong> ${esc(t.verdict)}</p>
+        <ul>
+          <li><strong>Pick it if</strong> ${esc(t.pickIf)}</li>
+          <li><strong>Strengths.</strong> ${esc(t.strengths)}</li>
+          <li><strong>Trade-offs.</strong> ${esc(t.tradeoffs)}</li>
+          <li><strong>Price.</strong> ${esc(t.price)}</li>
+        </ul>${t.vs ? `\n        <p>${link(t.vs, `PostJr vs ${t.name}`)}, side by side.</p>` : ""}`
+
+const best = (b: Best): Page => ({
+  path: b.path,
+  title: b.title,
+  description: b.description,
+  main: "doc doc-wide",
+  crumbs: [["Alternatives", "/alternatives"]],
+  card: [b.cardHeadline, b.cardLine],
+  faq: b.faq,
+  updated: READ,
+  imageAlt: b.heading,
+  body: `<h1>${esc(b.heading)}</h1>
+      <div class="wave" aria-hidden="true"></div>
+      <p class="lede">${esc(b.lede).replace(/^PostJr/, `<a href="/pricing">PostJr</a>`)}</p>
+      ${disclosure}
+      <section aria-labelledby="picked">
+        <h2 id="picked">How we picked</h2>
+        <ul>${b.criteria.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+      </section>
+      <section aria-labelledby="table">
+        <h2 id="table">At a glance, as of ${READ_LONG}</h2>
+        ${grid(b.heading, b.tableHeads, b.tableRows)}
+        <p>${esc(b.tableNote)}</p>
+      </section>
+      <section aria-labelledby="ranked">
+        <h2 id="ranked">${esc(b.question)}</h2>
+        ${b.tools.map((t, i) => toolBlock(t, i + 1)).join("\n        ")}
+      </section>
+      <section aria-labelledby="next">
+        <h2 id="next">Keep comparing</h2>
+        <p>${b.next}</p>
+      </section>
+      ${cta}
+      <section aria-labelledby="sources">
+        <h2 id="sources">Sources</h2>
+        ${sources(b.sources)}
+        <p>All read on ${READ_LONG}.</p>
+      </section>`,
+})
+
+const NETWORKS = liveNetworkNames({ linkedin: "LinkedIn profiles" })
+const POSTJR_WEAK = `PostJr has no free plan. The ${TRIAL_DAYS}-day trial needs a card, and the card is charged on day ${TRIAL_DAYS}. It has no team seats, no comment inbox and no AI post writing. ${NO_FACEBOOK} Instagram, TikTok, Threads and Pinterest are built but connect only once each network approves PostJr's app.`
+const PLAN_LINE = `Starter ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts, Pro ${PRICE.pro} for ${PLANS.pro.accounts}, Agency ${PRICE.agency} for ${PLANS.agency.accounts}. Each costs less billed yearly.`
+
+const S = {
+  buffer: ["Buffer pricing and plan table", "https://buffer.com/pricing"],
+  bufferMd: ["Buffer pricing in plain text, with its API limits", "https://buffer.com/pricing.md"],
+  bufferMcp: ["Buffer MCP page", "https://buffer.com/mcp"],
+  bufferApi: ["Buffer developer portal", "https://developers.buffer.com/"],
+  postiz: ["Postiz pricing and FAQ", "https://postiz.com/pricing"],
+  postBridge: ["Post Bridge pricing and FAQ", "https://www.post-bridge.com/pricing"],
+  zernio: ["Zernio pricing", "https://zernio.com/pricing"],
+  zernioDocs: ["Zernio API documentation", "https://docs.zernio.com/"],
+  ayrshare: ["Ayrshare pricing", "https://www.ayrshare.com/pricing/"],
+  publer: ["Publer plans", "https://publer.com/plans"],
+  typefully: ["Typefully pricing and plan table", "https://typefully.com/pricing"],
+  typefullyMcp: ["Typefully MCP server help article", "https://support.typefully.com/en/articles/13128440-typefully-mcp-server"],
+  metricool: ["Metricool pricing", "https://metricool.com/pricing/"],
+  metricoolHome: ["Metricool home page and FAQ", "https://metricool.com/"],
+  hootsuite: ["Hootsuite plans", "https://www.hootsuite.com/plans"],
+  postdaily: ["PostDaily pricing", "https://postdaily.app/pricing"],
+  postjrPricing: ["PostJr pricing", "https://postjr.com/pricing"],
+  postjrFeatures: ["PostJr features", "https://postjr.com/features"],
+  postjrAgents: ["PostJr AI agents page", "https://postjr.com/agents"],
+} satisfies Record<string, Source>
+
+const API_FAQ: Faq = [
+  ["Which social media scheduler has the cheapest API?", `Buffer's Free plan lists API access for up to 3 channels, with 1,000 requests per channel a month. Zernio gives the first 2 accounts free. PostJr has no free plan, so its API starts at ${PRICE.starter} a month after a ${TRIAL_DAYS}-day trial. Publer keeps its API for the Business plan. Read ${READ_LONG}.`],
+  ["Do I need a paid plan to use a scheduler's API?", `Not always. Buffer includes the API on Free. PostJr, Postiz and Post Bridge include it on every paid plan, and Zernio on every account. Publer lists its API only on Business, and Ayrshare starts at $149 a month for one profile. Check each pricing page before you build.`],
+  ["Which scheduler's API suits building a product for my own customers?", "Zernio and Ayrshare. Zernio lists a way to give each customer a profile and post on their behalf. Ayrshare bills by social profile, so one customer with many networks counts once. PostJr is built for one workspace owner and has no team seats, so it fits your own accounts."],
+  ["Is there a Buffer alternative with an API?", `Yes. Postiz and PostJr both put the API in every plan, from $29 a month, and Post Bridge includes it at $39 for 15 accounts. Buffer charges per channel while PostJr charges by plan, so PostJr costs less from 5 channels on monthly billing. Read ${READ_LONG}.`],
+]
+
+export const apiBestPage = (): Page =>
+  best({
+    path: "/best/social-media-scheduler-api",
+    title: "Best Social Media Schedulers With an API (2026)",
+    description: `The best social media schedulers with an API, ranked: PostJr, Buffer, Postiz, Zernio, Post Bridge, Publer and Ayrshare. Prices and limits read ${READ_LONG}.`,
+    heading: "Best social media schedulers with an API (2026)",
+    lede: `PostJr is the best social media scheduler with an API if you post to X, Bluesky, Mastodon or LinkedIn and want the REST API, an MCP server and webhooks in every plan from ${PRICE.starter} a month. Pick Buffer for an API on a free plan, or Zernio or Ayrshare if you build a product that posts for your own customers.`,
+    cardHeadline: "Best schedulers with an API",
+    question: "Which social media scheduler with an API should you pick?",
+    cardLine: `7 schedulers with an API, ranked. Read ${READ}.`,
+    criteria: [
+      "Whether the API is in the plan you would pay for, or held back for a higher one.",
+      "The monthly price for 5 to 6 accounts, because that is where a solo developer or small business sits.",
+      "Whether an MCP server comes with it, so an agent can use the same account.",
+      "How many networks the API reaches, and which ones.",
+    ],
+    tableHeads: ["Tool", "Price to start", "API in", "Networks", "MCP server"],
+    tableRows: [
+      ["PostJr", `${PRICE.starter} a month for ${PLANS.starter.accounts} accounts`, "Every plan", NETWORKS, "Every plan"],
+      ["Buffer", "Free for 3 channels. Essentials from $6 a channel a month", "Every plan, Free included", "Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Mastodon, TikTok, YouTube, Pinterest, Google Business Profile and Substack", "Every plan, Free included"],
+      ["Postiz", "$29 a month for 5 channels", "Every plan", "X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord, Bluesky, Mastodon and more", "Every plan"],
+      ["Zernio", "First 2 accounts free, then $6 each for accounts 3 to 10", "Every account", "68 platforms by its docs", "Yes"],
+      ["Post Bridge", "$39 a month for 15 accounts", "Marketer and Operator", "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest and Google Business Profile", "Marketer and Operator"],
+      ["Publer", "Free for 3 accounts. Business $10 an account a month", "Business only", "Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Mastodon, Google Business Profile, YouTube, Telegram, Bluesky and WordPress", "Business only"],
+      ["Ayrshare", "$149 a month for 1 social profile", "Every plan", "14 or more networks", "Not listed on the page we read"],
+    ],
+    tableNote: "Prices are monthly billing unless the entry says otherwise. Buffer, Zernio and Publer price by channel or account, so their cost grows as you connect more.",
+    tools: [
+      {
+        name: "PostJr",
+        verdict: `A scheduler whose web app, command line and MCP server all call one REST API, so a script can do what you do in the calendar. It fits you if your accounts are on ${NETWORKS}.`,
+        pickIf: "you want one flat plan price, a REST API with an OpenAPI description, webhooks and an MCP server in every plan, and posts checked against each network's limits before they are saved.",
+        strengths: "The API can check a post against each network's limits without saving it, retry a create without making a second post, wait for a post to publish and report the result, and delete a published post from the network where the network allows it. Its agents page lists a limit of 600 requests a minute and 300 new posts a day per workspace.",
+        tradeoffs: POSTJR_WEAK,
+        price: PLAN_LINE,
+      },
+      {
+        name: "Buffer",
+        vs: "/vs/buffer",
+        verdict: "An API and an MCP server on a free plan, and a long list of networks.",
+        pickIf: "you connect 3 or fewer channels and want a free API, or you need Facebook, Instagram, TikTok or Pinterest today.",
+        strengths: "Every plan has 5 API keys. The request allowance is 1,000 a channel a month on Free, up to 3,000, then 3,000 a channel on Essentials, up to 30,000, and 10,000 a channel on Team, up to 100,000. MCP access is also free on every plan.",
+        tradeoffs: "It charges per channel, so the price climbs with every account. Free is 10 scheduled posts per channel and 1 thread. Approval workflows and extra users need the Team plan.",
+        price: "Free for 3 channels. Essentials is $6 a channel a month for the first 10 channels, or $5 billed yearly. Team is $12, or $10 billed yearly. 5 channels on Essentials cost $30 a month.",
+      },
+      {
+        name: "Postiz",
+        vs: "/vs/postiz",
+        verdict: "The closest match to PostJr on price and agent access, with more networks.",
+        pickIf: "you want a long list of networks, or you want to run the software yourself.",
+        strengths: "Every plan includes the API, webhooks, an MCP server and a command-line tool. It lists 30 channels on Pro and 100 on Ultimate, and a 7-day trial on every plan. Its FAQ says you can self-host it.",
+        tradeoffs: "Standard stops at 5 channels and has no team support. Its pricing page calls self-hosting a secondary option, and says the hosted platform gets the agent features first.",
+        price: "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30, Ultimate $99 for 100.",
+      },
+      {
+        name: "Zernio",
+        vs: "/vs/zernio",
+        verdict: "An API company first and a scheduler second, priced per connected account with no plans.",
+        pickIf: "you write code against the API all day, want SDKs in your language, or give each of your customers a profile.",
+        strengths: "Its docs list official SDKs for Node.js, Python, Go, Ruby, Java, PHP, .NET and Rust, an MCP server, a command-line tool, webhooks and a multi-tenant guide. Every feature is on every account.",
+        tradeoffs: "The pricing page also sells phone numbers, SMS, WhatsApp and ads, so it is wider than a scheduler. X API usage is passed through at X's rates. Billing is by usage with a card on file.",
+        price: "The first 2 accounts are free, accounts 3 to 10 cost $6 each, 11 to 100 cost $3 each and 101 and up cost $1 each. 6 accounts cost $24 a month.",
+      },
+      {
+        name: "Post Bridge",
+        vs: "/vs/post-bridge",
+        verdict: "A video-first scheduler for one person with many accounts, with the API and MCP on every plan.",
+        pickIf: "you post video to Instagram, TikTok and YouTube and connect 7 to 15 accounts.",
+        strengths: "Marketer includes 15 accounts, unlimited posts, the API, MCP agent connect and bulk video scheduling. Its trial is 7 days with $0 due today.",
+        tradeoffs: "Its FAQ lists no Mastodon, and it describes itself as built for one person, not a team. Analytics are in beta. Team invites need Operator.",
+        price: "Marketer $39 a month for 15 accounts. Operator $99 a month for 99 accounts, then $1 for each account after that.",
+      },
+      {
+        name: "Publer",
+        vs: "/vs/publer",
+        verdict: "Cheap per account, with the API held back for its top self-serve plan.",
+        pickIf: "you already need Publer's calendar and analytics and will pay for Business to get the API and MCP.",
+        strengths: "A free plan for 3 accounts, 13 networks including Mastodon and Bluesky, and a 14-day trial on Business.",
+        tradeoffs: "Professional has no API. Access to the API and MCP is listed on Business, at $10 an account a month, so 6 accounts cost $60. The free plan cannot connect X.",
+        price: "Professional $5 an account a month, or $4 billed yearly. Business $10 an account a month, or $8 billed yearly.",
+      },
+      {
+        name: "Ayrshare",
+        verdict: "A social API sold by profile, aimed at software products and agencies.",
+        pickIf: "you build a product that posts for your customers, and want one profile to cover every network that customer connects.",
+        strengths: "A profile can hold any number of networks. Every plan includes API access and documentation, and unlimited team members start at Launch. Launch has a 28-day free trial.",
+        tradeoffs: "The cheapest plan is $149 a month for 1 social profile, far above a creator's budget. Its MCP support is not listed on the pricing page.",
+        price: "Premium $149 a month for 1 profile. Launch $299 for up to 10 profiles. Business $599 for 30 profiles.",
+      },
+    ],
+    faq: API_FAQ,
+    sources: [S.postjrPricing, S.postjrFeatures, S.postjrAgents, S.buffer, S.bufferMd, S.bufferMcp, S.bufferApi, S.postiz, S.zernio, S.zernioDocs, S.postBridge, S.publer, S.ayrshare],
+    next: `Read ${link("/compare/mcp-schedulers", "MCP schedulers compared")} for what an agent can do in each, the ${link("/api", "PostJr API reference")}, or ${link("/vs/buffer", "PostJr vs Buffer")} and ${link("/vs/postiz", "PostJr vs Postiz")}. For Bluesky and Mastodon see ${link("/best/bluesky-mastodon-scheduler", "the best tools for Bluesky and Mastodon")}, and for price see ${link("/best/cheap-social-media-scheduler", "the best cheap schedulers")}.`,
+  })
+
+const BSKY_FAQ: Faq = [
+  ["Which tools schedule posts to both Bluesky and Mastodon?", "PostJr, Typefully, Buffer, Postiz, Publer and PostDaily all list both networks on their own pages. Post Bridge lists Bluesky but not Mastodon. Hootsuite's plans page does not name Mastodon. Check the network list of any tool before you pay. PostJr also posts to Discord, Telegram and Slack."],
+  ["What are the post limits on Bluesky and Mastodon?", "Bluesky allows 300 characters, counted as graphemes, and 3,000 bytes. Mastodon allows 500 characters on a default server, and each server can change that. PostJr counts both the way each network does, and reads your Mastodon server's own limit once you connect."],
+  ["Is there a free way to schedule Bluesky and Mastodon posts?", "Yes, within limits. Typefully Free has 10 posts a month. Buffer Free has 3 channels with 10 scheduled posts each. Publer Free has 3 accounts with 10 scheduled posts each. PostDaily Free has 1 channel and 5 scheduled posts a month. PostJr has no free plan."],
+  ["What is an alternative to Typefully that also posts to Bluesky and Mastodon?", "Typefully already posts to both, so the question is usually about price or networks. Buffer and Publer have free plans and more networks. Postiz and PostJr start at $29 a month and add an API and MCP in every plan. PostJr also posts to Discord, Telegram and Slack."],
+]
+
+export const blueskyMastodonBestPage = (): Page =>
+  best({
+    path: "/best/bluesky-mastodon-scheduler",
+    title: "Best Tools to Schedule Posts to Bluesky and Mastodon (2026)",
+    description: `Best tools to schedule posts to Bluesky and Mastodon, ranked: PostJr, Typefully, Buffer, Postiz, Publer, PostDaily. Prices and limits read ${READ_LONG}.`,
+    heading: "Best tools to schedule posts to Bluesky and Mastodon (2026)",
+    lede: `PostJr is the best tool to schedule posts to Bluesky and Mastodon if you also post to X or LinkedIn: it counts characters the way each network does, reads your Mastodon server's own limits, and costs ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts. Pick Typefully if writing threads is the hard part, or Buffer or Publer for a free plan.`,
+    cardHeadline: "Best for Bluesky and Mastodon",
+    question: "Which tool should you use to schedule Bluesky and Mastodon posts?",
+    cardLine: `6 schedulers that post to both, ranked. Read ${READ}.`,
+    criteria: [
+      "The tool lists both Bluesky and Mastodon on its own pages.",
+      "It checks a post against each network's limit before it goes out, and handles threads.",
+      "The monthly price for a developer or creator with 3 to 6 accounts, and whether a free plan exists.",
+      "Whether an agent can schedule posts through an MCP server.",
+    ],
+    tableHeads: ["Tool", "Price to start", "Free plan", "Also posts to", "MCP server"],
+    tableRows: [
+      ["PostJr", `${PRICE.starter} a month for ${PLANS.starter.accounts} accounts`, `No. ${TRIAL_DAYS}-day trial, card required`, "X, LinkedIn profiles, YouTube Shorts, Discord, Telegram and Slack", "Every plan"],
+      ["Typefully", "Free, then paid plans on its pricing page", "Yes. 10 posts a month, 1 social set", "X, LinkedIn, Threads and Substack", "Listed on Free"],
+      ["Buffer", "Free for 3 channels. Essentials from $6 a channel a month", "Yes. 3 channels, 10 scheduled posts each", "Instagram, Facebook, LinkedIn, X, Threads, TikTok, YouTube, Pinterest, Google Business Profile and Substack", "Every plan, Free included"],
+      ["Postiz", "$29 a month for 5 channels", "No. 7-day trial", "X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord and more", "Every plan"],
+      ["Publer", "Free for 3 accounts. Professional $5 an account a month", "Yes. 3 accounts, no X, 10 scheduled posts each", "Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Google Business Profile, YouTube, Telegram and WordPress", "Business only"],
+      ["PostDaily", "Free for 1 channel, then paid plans by channel allowance", "Yes. 1 channel, no X, 5 scheduled posts a month", "Instagram, TikTok, YouTube, Facebook, Threads, Pinterest, X and LinkedIn", "Every plan"],
+    ],
+    tableNote: "Every tool here lists both Bluesky and Mastodon. The columns show what else you get and what it costs.",
+    tools: [
+      {
+        name: "PostJr",
+        verdict: "Built around the limits of the networks it posts to, with a Mastodon connection that works on any server.",
+        pickIf: "you post to Bluesky and Mastodon and also to X, LinkedIn or Discord, want each post checked before it is saved, or want an agent to schedule for you.",
+        strengths: `You enter your Mastodon server and sign in on it, and PostJr reads that server's post length, image count and file size limits. Bluesky counts graphemes and bytes, and PostJr tells you which limit a post breaks. Threads work on both networks. It reads likes, replies and reposts on both.`,
+        tradeoffs: POSTJR_WEAK,
+        price: PLAN_LINE,
+      },
+      {
+        name: "Typefully",
+        vs: "/vs/typefully",
+        verdict: "A writing editor first, with scheduling to six networks including both.",
+        pickIf: "writing is the hard part, you want a free plan to start, and you do not need Discord, Telegram or Slack.",
+        strengths: "Free has 10 posts a month and 1 social set. Its MCP server creates, edits and schedules drafts and reads your queue across X, LinkedIn, Threads, Bluesky and Mastodon, including threads, and signs in with OAuth.",
+        tradeoffs: "The Free plan stops at 10 posts a month, and Creator is capped at 1,000. Its pricing page draws the paid amounts with an animation we could not read, so check it for the price.",
+        price: "Free is $0. Creator and Business are paid, with Business priced per social set and billed yearly.",
+      },
+      {
+        name: "Buffer",
+        vs: "/vs/buffer",
+        verdict: "The broadest network list with a free plan, and threads to Bluesky and Mastodon on paid plans.",
+        pickIf: "you connect 3 or fewer channels and want them free, or you also need Facebook, Instagram, TikTok or Pinterest.",
+        strengths: "Free covers 3 channels. Paid plans publish unlimited threads to X, Bluesky, Threads and Mastodon, and every plan has API access and MCP.",
+        tradeoffs: "Free allows 10 scheduled posts per channel and 1 thread. It charges per channel, so 6 channels on Essentials cost $36 a month billed monthly.",
+        price: "Free for 3 channels. Essentials is $6 a channel a month for the first 10 channels, or $5 billed yearly.",
+      },
+      {
+        name: "Postiz",
+        vs: "/vs/postiz",
+        verdict: "A hosted scheduler with a long network list, which you can also host yourself.",
+        pickIf: "you want many networks beside Bluesky and Mastodon, or want to self-host.",
+        strengths: "Its FAQ lists Bluesky and Mastodon among its platforms, with scheduled comments and threads, and every plan has a 7-day trial. The API, webhooks, MCP server and command-line tool are in every plan.",
+        tradeoffs: "Standard is capped at 5 channels with no team support. Its pricing page says self-hosting is a secondary option.",
+        price: "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30, Ultimate $99 for 100.",
+      },
+      {
+        name: "Publer",
+        vs: "/vs/publer",
+        verdict: "Low per-account pricing with both networks on a free plan.",
+        pickIf: "you want to pay per account, and you do not need the API on a low plan.",
+        strengths: "Free covers 3 accounts. Professional adds unlimited scheduling and drafts and scheduled first comments and threads, and has a 7-day trial.",
+        tradeoffs: "The free plan cannot connect X. Free keeps only 24 hours of post history. API and MCP access is listed on Business only.",
+        price: "Professional $5 an account a month, or $4 billed yearly. Business $10, or $8 billed yearly.",
+      },
+      {
+        name: "PostDaily",
+        verdict: "A newer scheduler that lists Bluesky and Mastodon and includes MCP on every plan.",
+        pickIf: "you want a free plan with one channel, and an MCP server on every plan.",
+        strengths: "Every plan lists posting from any MCP agent, a queue with time slots per channel, threads and scheduled first comments.",
+        tradeoffs: "Free covers 1 channel with 5 scheduled posts a month, and no X. Its page showed a launch discount that was due to end on 10 December, so read its pricing page for the current prices.",
+        price: "Free for 1 channel. Paid plans cover 3, 10 or 100 channels.",
+      },
+    ],
+    faq: BSKY_FAQ,
+    sources: [S.postjrPricing, S.postjrFeatures, S.postjrAgents, S.typefully, S.typefullyMcp, S.buffer, S.bufferMd, S.postiz, S.publer, S.postdaily, S.postBridge, S.hootsuite],
+    next: `PostJr has a page for each network: ${link("/schedule-bluesky-posts", "schedule Bluesky posts")} and ${link("/schedule-mastodon-posts", "schedule Mastodon posts")}. Look up any server with the ${link("/tools/mastodon-server-limits", "Mastodon server limits tool")}. For agents see ${link("/mcp/bluesky", "Bluesky MCP")} and ${link("/mcp/mastodon", "Mastodon MCP")}, and for a head-to-head read ${link("/vs/typefully", "PostJr vs Typefully")}.`,
+  })
+
+const CHEAP_FAQ: Faq = [
+  ["What is the cheapest social media scheduler for 6 accounts?", `Zernio and PostDaily cost $24 a month for 6 accounts. Publer Professional is $30 monthly or $24 billed yearly. PostJr Starter is ${PRICE.starter} flat. Buffer Essentials is $36 monthly or $30 billed yearly. Free plans cover 3 accounts at most. Read ${READ_LONG}.`],
+  ["Is there a free social media scheduler?", "Yes, with limits. Buffer Free covers 3 channels with 10 scheduled posts each. Publer Free covers 3 accounts without X. Typefully Free allows 10 posts a month. Metricool Free covers 1 brand with 20 posts a month. PostJr has no free plan, only a 7-day trial."],
+  ["What is cheaper than Hootsuite for scheduling posts?", `Every other tool in the table. Hootsuite Essentials is $69 a month for 5 accounts and 1 user, on annual billing. Five Buffer channels cost $30 monthly, and PostJr Starter is ${PRICE.starter} for ${PLANS.starter.accounts} accounts. Hootsuite adds an inbox from Standard and approvals on Advanced.`],
+  ["What is the cheapest social media scheduler with MCP?", `Buffer, Typefully, Metricool and PostDaily list MCP on their free plans, so they cost $0. PostJr includes it in every plan from ${PRICE.starter} a month. Postiz includes it from $29 and Zernio on every account. Publer lists MCP on Business only, at $10 an account.`],
+]
+
+export const cheapBestPage = (): Page =>
+  best({
+    path: "/best/cheap-social-media-scheduler",
+    title: "Best Cheap Social Media Schedulers for a Few Accounts (2026)",
+    description: `The best cheap social media schedulers for 3 to 6 accounts, ranked, with monthly cost at 3 and 6 accounts and free plans. Prices read ${READ_LONG}.`,
+    heading: "Best cheap social media schedulers for a few accounts (2026)",
+    lede: `PostJr is the best cheap social media scheduler for 6 accounts if you want a flat price with an API and MCP included: Starter is ${PRICE.starter} a month for up to ${PLANS.starter.accounts} accounts. Zernio and PostDaily cost $24 at 6 accounts and Publer $24 billed yearly, and Buffer, Publer, Typefully and Metricool have free plans.`,
+    cardHeadline: "Best cheap schedulers",
+    question: "Which cheap social media scheduler should you pick for a few accounts?",
+    cardLine: `Priced at 3 and 6 accounts. Read ${READ}.`,
+    criteria: [
+      "Monthly cost at 3 accounts and at 6 accounts, worked out from each pricing page.",
+      "Whether a free plan exists, and what it limits.",
+      "Whether the API or MCP server is in the price, or sold in a higher plan.",
+      "How the tool counts what you pay for, as accounts, channels or brands.",
+    ],
+    tableHeads: ["Tool", "3 accounts a month", "6 accounts a month", "Free plan", "MCP server"],
+    tableRows: [
+      ["PostJr", `${PRICE.starter}`, `${PRICE.starter}`, "No. 7-day trial, card required", "Every plan"],
+      ["Buffer", "$18, or $15 billed yearly", "$36, or $30 billed yearly", "Yes. 3 channels", "Every plan, Free included"],
+      ["Publer", "$15, or $12 billed yearly", "$30, or $24 billed yearly", "Yes. 3 accounts, no X", "Business only"],
+      ["PostDaily", "$9", "$24", "Yes. 1 channel, no X", "Every plan"],
+      ["Zernio", "$6", "$24", "First 2 accounts free", "Yes"],
+      ["Metricool", "Priced by brand, from $25 for up to 5 brands", "Priced by brand, from $25 for up to 5 brands", "Yes. 1 brand, 20 posts a month", "Listed on Free"],
+      ["Typefully", "Free, or a paid plan", "Free, or a paid plan", "Yes. 10 posts a month", "Listed on Free"],
+      ["Postiz", "$29, for up to 5 channels", "$39, for up to 10 channels", "No. 7-day trial", "Every plan"],
+      ["Hootsuite, for reference", "$69, for up to 5 accounts", "$99 per user, for up to 10 accounts", "No. 14-day trial", "MCP connectors on every plan"],
+    ],
+    tableNote: "Monthly billing unless the cell says billed yearly. Hootsuite lists its prices on annual billing. Publer's prices are for its Professional plan, which has no API.",
+    tools: [
+      {
+        name: "PostJr",
+        verdict: "A flat price for up to 6 accounts, with the API and the MCP server included.",
+        pickIf: `you have 4 to 6 accounts on ${NETWORKS}, and want a price that does not change as you add an account.`,
+        strengths: `Starter is ${PRICE.starter} a month, or $${PLANS.starter.yearlyCents / 100} a year, which is $${(PLANS.starter.yearlyCents / 1200).toFixed(2)} a month. Posts are not capped by the plan. The API, command line, MCP server and webhooks are in every plan.`,
+        tradeoffs: `At 3 accounts it costs more than Buffer, Publer or Zernio. ${POSTJR_WEAK}`,
+        price: PLAN_LINE,
+      },
+      {
+        name: "PostDaily",
+        verdict: "Lists the lowest flat prices here, with MCP on every plan, and a cap on X posts.",
+        pickIf: "you want the lowest monthly price and can live with a cap on X posts and no REST API on the pages we read.",
+        strengths: "List prices are $9 a month for 3 channels and $24 for 10, with a free plan for 1 channel. Every plan lists posting from any MCP agent, and paid plans list a queue with time slots, threads and scheduled first comments.",
+        tradeoffs: "Starter lists about 40 X posts a month and Pro about 170. Free has no X. Its page showed a 50% launch discount due to end on 10 December, so we use its list prices. It lists no REST API or command line.",
+        price: "Free for 1 channel. Starter $9, Pro $24 and Agency $59 a month at list price.",
+      },
+      {
+        name: "Buffer",
+        vs: "/vs/buffer",
+        verdict: "The cheapest at 3 channels because it is free, and the cheapest at 4 or 5 if you want paid features.",
+        pickIf: "you connect 3 or fewer channels, or need Facebook, Instagram, TikTok or Pinterest.",
+        strengths: "A free plan for 3 channels with an AI assistant, 30 days of insights and API access. Essentials is $6 a channel a month for the first 10, so 5 channels cost $30.",
+        tradeoffs: "Free allows 10 scheduled posts per channel. Per-channel pricing makes 6 channels $36 a month, above PostJr's flat price.",
+        price: "Free, then $6 a channel a month, or $5 billed yearly.",
+      },
+      {
+        name: "Publer",
+        vs: "/vs/publer",
+        verdict: "The lowest per-account price among the established tools, if you can do without the API.",
+        pickIf: "you want paid features at $4 to $5 an account and do not need the API.",
+        strengths: "Free covers 3 accounts. Professional adds unlimited scheduling and drafts and has a 7-day trial. Six accounts cost $30 a month, or $24 billed yearly.",
+        tradeoffs: "The free plan cannot connect X and keeps 24 hours of post history. API and MCP access is on Business, at $10 an account, so 6 accounts cost $60.",
+        price: "Professional $5 an account a month, or $4 billed yearly.",
+      },
+      {
+        name: "Zernio",
+        vs: "/vs/zernio",
+        verdict: "The lowest price at 6 accounts in this list, billed by usage with a card on file.",
+        pickIf: "you are comfortable with an API-first tool and want the first 2 accounts free.",
+        strengths: "Accounts 1 and 2 are free with no card, then $6 for accounts 3 to 10 and $3 for 11 to 100. It also includes comments, reviews and direct messages and an MCP server.",
+        tradeoffs: "It is a developer platform, with phone numbers, SMS and ads on the same pricing page. X API usage is passed through at X's rates. Billing is usage-based.",
+        price: "$6 a month at 3 accounts, $24 at 6 and $48 at 10.",
+      },
+      {
+        name: "Metricool",
+        vs: "/vs/metricool",
+        verdict: "Priced by brand, not by account, with a free plan that includes MCP.",
+        pickIf: "your accounts are one business on different networks, and you want analytics more than scheduling.",
+        strengths: "A brand holds one profile for each network, so one brand can hold 6 accounts on 6 networks. Free covers 1 brand with 20 posts a month and 30 days of analytics. Starter is up to 5 brands for $25 a month, or $20 billed yearly.",
+        tradeoffs: "Free leaves out LinkedIn and X. A second account on the same network needs a second brand. The API is on Advanced, from $67 a month.",
+        price: "Free. Starter from $25 a month for up to 5 brands. Advanced from $67 for 15 brands.",
+      },
+      {
+        name: "Typefully",
+        vs: "/vs/typefully",
+        verdict: "A free plan for writing and scheduling threads, with the API and MCP listed on it.",
+        pickIf: "you post a few times a week to X, Bluesky, LinkedIn, Threads, Mastodon or Substack and want to pay nothing.",
+        strengths: "Free allows 10 posts a month and 1 social set, and lists scheduling, the API and MCP. Creator allows 1,000 posts a month.",
+        tradeoffs: "Ten posts a month ends quickly. Its pricing page draws the paid amounts with an animation we could not read, so we cannot give a paid price.",
+        price: "Free is $0. Creator and Business are paid plans on its pricing page.",
+      },
+      {
+        name: "Postiz",
+        vs: "/vs/postiz",
+        verdict: "The same entry price as PostJr, with fewer accounts at the bottom and many more networks.",
+        pickIf: "you need networks PostJr does not have, such as Facebook, or want to self-host.",
+        strengths: "Standard is $29 a month for 5 channels with unlimited posts, and the API, MCP server and webhooks are in every plan. Team is $39 for 10 channels.",
+        tradeoffs: "The 6th channel moves you to a $39 plan. Standard has no team support, and there is no free plan, only a 7-day trial.",
+        price: "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30.",
+      },
+    ],
+    faq: CHEAP_FAQ,
+    sources: [S.postjrPricing, S.buffer, S.bufferMd, S.bufferMcp, S.publer, S.zernio, S.metricool, S.metricoolHome, S.typefully, S.postiz, S.postdaily, S.hootsuite],
+    next: `Read ${link("/pricing", "PostJr's pricing")}, then ${link("/vs/hootsuite", "PostJr vs Hootsuite")}, ${link("/vs/publer", "PostJr vs Publer")} and ${link("/vs/buffer", "PostJr vs Buffer")}. For an API see ${link("/best/social-media-scheduler-api", "the best schedulers with an API")}, and for Bluesky and Mastodon see ${link("/best/bluesky-mastodon-scheduler", "the best tools for both")}.`,
+  })

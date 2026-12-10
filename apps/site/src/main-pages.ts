@@ -161,7 +161,7 @@ export const pricingPage = (): Page => ({
       <section aria-labelledby="not">
         <h2 id="not">What no plan includes</h2>
         <p>PostJr is a scheduler. It reads post numbers only where a network reports them (X, Bluesky and Mastodon today), and it has no inbox for comments, no AI post writing or image generation, and no team seats: one person owns a workspace. ${NO_FACEBOOK}</p>
-        <p>If you need those, <a href="/alternatives">compare the alternatives</a>, or read PostJr against ${vsLinks()}. We list what each one costs, as of ${CHECKED}.</p>
+        <p>If you need those, <a href="/alternatives">compare the alternatives</a>, see the <a href="/best/cheap-social-media-scheduler">best cheap schedulers for a few accounts</a>, or read PostJr against ${vsLinks()}. We list what each one costs, as of ${CHECKED}.</p>
       </section>
 
       <section aria-labelledby="where">

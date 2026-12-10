@@ -44,7 +44,7 @@ const links = () => `<section aria-labelledby="more-agent">
   <p>PostJr's MCP server posts to ${esc(liveNetworkNames())}. Each network has a page with its limits: ${NETWORK_PAGES.filter((n) => !awaitsApproval(n.id))
     .map((n) => `<a href="${n.path}">${esc(n.name)}</a>`)
     .join(", ")}. ${esc(approvalSentence())}</p>
-  <p>Network pages for agents: <a href="/mcp/mastodon">Mastodon</a>, <a href="/mcp/bluesky">Bluesky</a> and <a href="/mcp/telegram">Telegram</a>. See <a href="/features">all features</a>, <a href="/pricing">pricing</a>, the <a href="/api">API reference</a>, the <a href="/cli">command line</a>, <a href="/compare/mcp-schedulers">how MCP schedulers compare</a>, and <a href="/vs/buffer">PostJr vs Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
+  <p>Network pages for agents: <a href="/mcp/mastodon">Mastodon</a>, <a href="/mcp/bluesky">Bluesky</a> and <a href="/mcp/telegram">Telegram</a>. See <a href="/features">all features</a>, <a href="/pricing">pricing</a>, the <a href="/api">API reference</a>, the <a href="/cli">command line</a>, <a href="/compare/mcp-schedulers">how MCP schedulers compare</a>, the <a href="/best/social-media-scheduler-api">best schedulers with an API</a>, and <a href="/vs/buffer">PostJr vs Buffer</a>, <a href="/vs/postiz">Postiz</a> and <a href="/vs/post-bridge">Post Bridge</a>.</p>
 </section>`
 
 const FAQ: Faq = [

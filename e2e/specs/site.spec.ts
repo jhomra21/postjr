@@ -488,6 +488,52 @@ test("the comparison pages answer who should pick what, the new ones are linked 
   }
 })
 
+const BEST = [
+  ["/best/social-media-scheduler-api", "Best social media schedulers with an API (2026)", "Best schedulers with an API"],
+  ["/best/bluesky-mastodon-scheduler", "Best tools to schedule posts to Bluesky and Mastodon (2026)", "Best for Bluesky and Mastodon"],
+  ["/best/cheap-social-media-scheduler", "Best cheap social media schedulers for a few accounts (2026)", "Best cheap schedulers"],
+] as const
+
+test("the ranked lists name their pick first, disclose who wrote them, date their sources, and are linked from the footer and /alternatives", async ({ browser, request }) => {
+  const server = await serve()
+  // SAFETY: a server listening on a port reports an AddressInfo, not a pipe path or null.
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  try {
+    const sitemap = await (await request.get(`${origin}/sitemap.xml`)).text()
+    const llms = await (await request.get(`${origin}/llms.txt`)).text()
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
+
+    for (const [path, heading, footer] of BEST) {
+      await page.goto(`${origin}${path}`)
+      await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(heading)
+      await expect(page.locator("main .lede a").first(), `${path} names PostJr and links it in the first sentence`).toHaveText("PostJr")
+      await expect(page.locator("main .note"), `${path} drops the disclosure`).toContainText("We make PostJr, so read this with that in mind")
+      await expect(page.locator("main"), `${path} drops its date`).toContainText("10 December 2026")
+      expect(await page.locator("main h3").count(), `${path} ranks fewer than 5 tools`).toBeGreaterThanOrEqual(5)
+      await expect(page.locator("main h3").first(), `${path} does not rank PostJr first`).toHaveText("1. PostJr")
+      expect(await page.locator(".faq details").count(), `${path} FAQ size`).toBeGreaterThanOrEqual(3)
+      expect(await page.locator("main").innerText(), `${path} has a dash that reads as a tell`).not.toMatch(/[\u2013\u2014]/)
+      expect(await page.locator("section[aria-labelledby=sources] a[rel=noopener]").count(), `${path} has no source links`).toBeGreaterThanOrEqual(8)
+      expect(sitemap, `${path} is in the sitemap`).toContain(`<loc>https://postjr.com${path}</loc>`)
+      expect(llms, `${path} is in llms.txt`).toContain(`(https://postjr.com${path})`)
+      await expect(page.locator("footer").getByRole("link", { name: footer, exact: true }), `${path} footer link`).toHaveAttribute("href", path)
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto(`${origin}${path}`)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path} scrolls sideways at 390`).toBeLessThanOrEqual(0)
+      await page.setViewportSize({ width: 1440, height: 900 })
+
+      await page.goto(`${origin}/alternatives`)
+      await expect(page.locator("main").getByRole("link", { name: footer.toLowerCase(), exact: true }), `/alternatives links to ${path}`).toHaveAttribute("href", path)
+    }
+
+    await page.close()
+  } finally {
+    await close(server)
+  }
+})
+
 /** The header's visible parts, left to right: the brand, then at the right the links that show, Sign in and the start button. */
 type Part = { readonly name: string; readonly x: number; readonly w: number; readonly h: number }
 
