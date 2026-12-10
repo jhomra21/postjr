@@ -1,0 +1,49 @@
+{
+ "p03": {
+  "id": "p03",
+  "q": "best tool to schedule posts to bluesky and mastodon",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-10",
+  "links": [
+   "https://buffer.com/bluesky",
+   "https://buffer.com/mastodon",
+   "https://help.nuelink.com/article/259-best-scheduling-tools-for-decentralized-social-networks",
+   "https://community.obsidian.md/plugins/typefully"
+  ],
+  "text": "You already have one set up: PostJr is connected here, and both your Bluesky (jhomra21.bsky.social) and Mastodon (@jhomra21@mastodon.social) accounts are active in it. I can draft and schedule posts to both from this chat right now. It also handles the different character limits for you: 300 on Bluesky, 500 on Mastodon.\n\nIf you’d rather use a standalone app, these are the usual picks:\n\nBuffer is the simplest option for one person. It can crosspost to X, Threads, Mastodon, LinkedIn, and more in one click, and it supports Bluesky threads. The free plan holds up to 10 scheduled posts at a time, and paid plans start at $5 per month. \nbuffer\n\nbuffer\n\nFedica is aimed at publishers and community managers, and it covers more networks: Mastodon, Bluesky, Threads, Pixelfed, and PeerTube. \nhelp.nuelink.com\n\nPubler is built for preparing large batches of posts, with bulk imports. \nhelp.nuelink.com\n\nTypefully works well if you write mostly text. It supports X, LinkedIn, Threads, Bluesky, and Mastodon, and it has an API and an Obsidian plugin. \ncommunity.obsidian.md\n\n\nFor just these two networks, Buffer’s free tier is enough. Since you already have PostJr connected, though, the fastest option is to tell me what to post and when."
+ },
+ "p04": {
+  "id": "p04",
+  "q": "how can i get claude to post to my x and linkedin for me",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-10T15:17:16.612Z",
+  "links": [],
+  "text": "I’ll check what’s already connected for social posting.\n\nYou’re most of the way there. You have PostJr connected, and it’s already linked to your LinkedIn (Juan Martinez). I can post there right now. Just tell me what to say, and whether to post it now or schedule it.\n\nX isn’t connected yet. Your PostJr workspace has Mastodon, Bluesky, Threads, Instagram, TikTok, Pinterest, YouTube, and LinkedIn, but no X account. To add it, connect your X account in PostJr’s dashboard. Once it shows up as a channel, you can ask me things like “post this to X and LinkedIn” and I’ll write a version for each one, fitting X’s character limit and LinkedIn’s longer format.\n\nOne more thing: LinkedIn’s connection expires around mid-January, so PostJr will ask you to reconnect it before then.\n\nWant to write your first LinkedIn post now?"
+ },
+ "p05": {
+  "id": "p05",
+  "q": "i want to write a post once and have it go out on x, bluesky and linkedin at a set time, what should i use",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-10T15:17:42.656Z",
+  "links": [
+   "https://typeshare.co/compare/best-social-media-schedulers",
+   "https://buffer.com/publish",
+   "https://www.hostinger.com/in/applications/shoutrrr",
+   "https://www.hostinger.com/pk/applications/shoutrrr",
+   "https://www.hostinger.com/applications/shoutrrr"
+  ],
+  "text": "You already have PostJr connected, and it has your Bluesky (jhomra21.bsky.social) and LinkedIn (Juan Martinez) accounts linked and active. X isn’t one of your connected channels, so that’s the missing piece. If PostJr lets you add X, connect it there and you’re set. I can write and schedule the post from this chat. One thing to know: LinkedIn shows a reconnect deadline around January 13, so you’ll need to re-authorize before then.\n\nIf PostJr can’t post to X, or you want something else:\n\nBuffer is the easy default. It schedules to 12+ networks, including X, LinkedIn and Bluesky, and is free for up to 3 channels, which covers exactly your three. You can schedule one post to several platforms and still change the caption and time for each one. On the free plan, you can have 10 scheduled posts per channel, 30 in total across three channels. \ntypeshare\n\nbuffer\n\nTypefully is good if your posts are mostly text and threads. It covers X, LinkedIn, Threads, Bluesky, Mastodon and Substack Notes. The free plan allows 10 posts a month, and Creator costs $99 a year. \ntypeshare\n\nShoutrrr is the option if you want to self-host. It’s an open-source scheduler you run yourself, as an alternative to Buffer, Typefully, and Hootsuite. X and LinkedIn connect through OAuth 2.0 and Bluesky through an app password, and your credentials and tokens stay in your own deployment. \nhostinger\n\nhostinger\n\n\nThe main problem with writing once and posting everywhere is length. Bluesky allows 300 characters and LinkedIn allows 3,000, so anything long needs a shorter Bluesky version. Pick a tool that lets you edit the text for each network, not one that posts the same text to all of them.\n\nIf you want, send me the post and the time and I’ll schedule it to Bluesky and LinkedIn through PostJr now.\n\nSources:\n\nBuffer: Publish\nTypeshare: Best Social Media Schedulers in 2026\nHostinger: Shoutrrr"
+ },
+ "p06": {
+  "id": "p06",
+  "q": "is there a way to let chatgpt schedule my social posts without copying and pasting them",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-10T15:18:16.855Z",
+  "links": [
+   "https://zapier.com/templates/details/a1210c166896932d92a79542e8b01012dadfde6793f152f1ff503ba6e4b1564d",
+   "https://zapier.com/apps/buffer/integrations/google-sheets/255566112/schedule-social-media-posts-via-buffer-with-chatgpt-captions-and-imagior-images-based-on-new-google-sheets-rows",
+   "https://www.make.com/en/integrations/openai-gpt-3/buffer"
+  ],
+  "text": "Yes, though ChatGPT can’t publish to social networks on its own. The usual route is to connect it to a scheduler through an automation tool:\n\nZapier + Buffer. Zapier has ready-made templates where ChatGPT writes social posts and Buffer schedules them. A useful variant: you add a row to a Google Sheet, and Zapier will schedule the post via Buffer with a ChatGPT-written caption. \nzapier\n\nzapier\n\nMake. Make offers a similar setup that connects OpenAI to Buffer so it can generate and schedule posts automatically. \nmake\n\n\nThe tradeoff is that this runs as a background workflow. You don’t chat with it; you configure the trigger and prompt once, and it posts on its own, which makes reviewing each post before it goes out harder.\n\nYou may not need ChatGPT for this. PostJr is connected to this conversation, so I can schedule posts directly from here. Tell me what you want posted, which accounts, and when, and I’ll put them on the schedule. You can review each post first, with no copying and pasting."
+ }
+}

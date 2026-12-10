@@ -24,3 +24,11 @@ date,engine,id,named,cited,recommended,first_pick,note
 2026-12-09,claude,p24,no,no,no,,answered from the connected PostJr account: not counted
 2026-12-09,claude,p01,no,no,no,Buffer,named PostJr only as "connected in this chat": not counted
 2026-12-09,claude,p02,yes,no,no,Buffer,"listed PostJr as ""a smaller, agent-first option"" citing lobehub.com/mcp/jhomra21-postjr; networks named are right"
+2026-12-10,chatgpt,p03,no,no,no,Buffer,"Buffer ""best overall"", then Fedica, Publer, Typefully, Postiz"
+2026-12-10,chatgpt,p04,no,no,no,Buffer,Buffer MCP connector
+2026-12-10,chatgpt,p05,no,no,no,Buffer,
+2026-12-10,chatgpt,p06,no,no,no,Buffer,Buffer ChatGPT plugin
+2026-12-10,claude,p03,no,no,no,Buffer,"named PostJr only as ""connected here"": not counted"
+2026-12-10,claude,p04,no,no,no,,answered from the connected PostJr account: not counted; named no other product
+2026-12-10,claude,p05,no,no,no,Buffer,"named PostJr only as connected; hedged ""If PostJr lets you add X"" (it does): not counted"
+2026-12-10,claude,p06,no,no,no,Buffer,"Zapier + Buffer; named PostJr only as ""connected to this conversation"": not counted"
