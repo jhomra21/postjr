@@ -15,6 +15,7 @@ import { Button, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import type { MenuAction } from "./ActionMenu.tsx"
 import { isLive, isMarkable } from "./DeletePost.tsx"
+import { captionCopies } from "../copyCaption.ts"
 import { PostActions } from "./PostActions.tsx"
 import { PostNumbers } from "./PostNumbers.tsx"
 import { PartCount } from "./PartCount.tsx"
@@ -201,6 +202,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
   const network = () => NETWORK_LABELS[p().network]
   const deletable = () => !busy() && isLive(p())
   const single = () => props.group.copies.length === 1
+  const below = () => p().state === "failed" || captionCopies([p()]).length > 0
   // The network refused an earlier delete the person already confirmed: trying again asks nothing more.
   const retrying = () => p().deletion === "failed"
 
@@ -319,11 +321,11 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
           numbers={<PostNumbers network={p().network} metrics={p().metrics} />}
           accounts={[props.accountOf(p())]}
           badge={<Badge variant={STATE_BADGES[shownState(p())]} data-testid="post-summary" data-essential>{stageLabel(p())}</Badge>}
-          actions={p().state === "failed" ? undefined : actions()}
+          actions={below() ? undefined : actions()}
         >
           <Show when={p().errorMessage}>{(message) => <p class="t-meta text-rust-ink wrap-anywhere" data-essential>{message()}</p>}</Show>
-          {/* A failed copy's next step (Fix image, Retry) is wider than the actions track, so it sits under the reason it answers. */}
-          <Show when={p().state === "failed"}><div class="mt-1.5">{actions()}</div></Show>
+          {/* A failed copy's next step (Fix image, Retry) and a video draft's Copy caption are wider than the actions track, so they sit under the words. */}
+          <Show when={below()}><div class="mt-1.5">{actions()}</div></Show>
         </PostEntry>
         {extras}
       </div>

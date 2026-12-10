@@ -1,6 +1,7 @@
-import { createSignal, Show } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
 import type { Composer } from "../../compose/session.ts"
+import { captionCopies, COPY_CAPTION, copyCaption } from "../../copyCaption.ts"
 import { Button } from "../../ui/button.tsx"
 import { createPresence } from "../../ui/presence.ts"
 import { ActionMenu } from "../ActionMenu.tsx"
@@ -42,8 +43,18 @@ export const PostActions = (props: { composer: Composer }) => {
   /** The "…" menu grows in once the post has a row and shrinks out when an emptied draft's row goes, so Save draft slides instead of jumping. */
   const menu = createPresence(() => session.revision() !== null)
 
+  /** The copies sent, or waiting, as a TikTok video draft: TikTok takes no text with one, so the caption is pasted there from here. */
+  const captions = () => captionCopies(copies())
+
   return (
     <div class="flex items-center">
+      <For each={captions()}>
+        {(c) => (
+          <Button variant="outline" class="mr-2" onClick={() => void copyCaption(c.captionToPaste!)}>
+            {captions().length > 1 ? `${COPY_CAPTION} · ${c.handle}` : COPY_CAPTION}
+          </Button>
+        )}
+      </For>
       <Button
         variant="outline"
         icon={<Icon name="save" />}

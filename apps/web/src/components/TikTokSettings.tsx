@@ -176,7 +176,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                       <p class="font-semibold">Finish this post in TikTok</p>
                       <p>PostJr sends a draft to the TikTok inbox of {c.nickname || c.username}. TikTok sends a notification: open it in the TikTok app and finish the post there. You choose who can see it, the caption and the sound in TikTok, and nothing is posted until you do.</p>
                       <p class="text-muted-foreground">PostJr shows it as "Sent as draft", not as published, and cannot tell whether you posted it.</p>
-                      <Show when={!props.photo}><p class="text-muted-foreground">TikTok takes no caption for a video sent this way. Write it in TikTok.</p></Show>
+                      <Show when={!props.photo}><p class="text-muted-foreground">TikTok takes no text with a video draft. Once it is sent, use Copy caption on the post and paste it in TikTok.</p></Show>
                       <p class="text-muted-foreground">Needs TikTok app 31.8 or newer. TikTok keeps at most 5 drafts from apps waiting in an inbox a day.</p>
                     </div>
                   }

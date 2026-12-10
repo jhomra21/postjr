@@ -10,6 +10,7 @@ import { Account, type AccountChannel } from "../components/Account.tsx"
 import { Facts } from "../components/Facts.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
+import { captionCopies } from "../copyCaption.ts"
 import { SelectToggle } from "../components/SelectToggle.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
@@ -171,6 +172,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
   const [open, setOpen] = createSignal(false)
   const copies = () => props.row.copies
   const multi = () => copies().length > 1
+  const captioned = () => captionCopies(copies()).length > 0
   const status = () => worstState(copies())
   const channelOf = (p: Publication) => props.channels.get(p.channelId)
   const folded = (p: Publication) => multi() && !open() && !urgent(p, channelOf(p))
@@ -202,8 +204,10 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
         accounts={multi() ? undefined : [props.accountOf(copies()[0]!)]}
         badge={<PostChip copies={copies()} />}
         toggle={<Show when={multi()}><AccountsToggle open={open()} accounts={copies().map(props.accountOf)} failed={copies().filter((p) => p.state === "failed").length} onToggle={() => setOpen(!open())} /></Show>}
-        actions={<PostActions copies={copies()} dueAt={props.row.dueAt} />}
+        actions={<Show when={!captioned()}><PostActions copies={copies()} dueAt={props.row.dueAt} /></Show>}
       >
+        {/* The caption button is wider than the actions track, so it sits under the words, with the menu. */}
+        <Show when={captioned()}><PostActions copies={copies()} dueAt={props.row.dueAt} inline primaryOnly class="mt-1.5 max-sm:justify-start" /></Show>
         <Show when={multi()}>
           {/* Hidden, not removed: a copy's state keeps updating in the page while its line is folded. */}
           <For each={copies()} keyed={byId}>{(p) => <div class="mt-0.5" hidden={folded(p())}>{chip(p())}</div>}</For>

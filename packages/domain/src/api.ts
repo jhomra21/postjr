@@ -202,7 +202,7 @@ export const TikTokSettings = Schema.Struct({
 }).annotate({
   description: "Required for a TikTok channel. What the post carries decides its kind: one video is a video post, images (JPEG, WebP or PNG, 20 MB each, up to 35 by API; the post holds up to 32) are a photo carousel. PostJr serves TikTok each photo scaled to fit 1080p, never enlarged, and a PNG as a JPEG, so larger images are accepted. "
     + "`mode` is \"direct\" (default: posts to the profile; needs the video.publish permission) or \"inbox\" (uploads a draft to the creator's TikTok inbox; needs video.upload; the creator must open TikTok and finish it, so nothing is posted by PostJr, "
-    + "the copy ends published with `inbox: true`, and a video's text is not sent because TikTok takes none for inbox videos). "
+    + "the copy ends published with `inbox: true`, and a video's text is not sent because TikTok takes none for inbox videos: the published copy carries `captionToPaste`, the words for the person to paste in TikTok). "
     + "For a direct post `privacy` is required and has no default: choose one of the account's privacyOptions (GET /v1/channels/:id/tiktok); an inbox draft takes none of the choices below, the creator makes them in TikTok. "
     + "Comments, Duet (video only), Stitch (video only), the brand disclosures (`yourBrand`: promotes yourself; `brandedContent`: promotes a third party, which cannot be SELF_ONLY) "
     + "and the AI-generated label are off unless true. `autoAddMusic` (photo posts in direct mode only, off unless true) has TikTok pick a track for the photos; in inbox mode the creator picks music in TikTok. For a photo post the text is the description (4000 characters) and `title` the title (up to 90, optional). "
@@ -331,6 +331,8 @@ export const Publication = Schema.Struct({
   review: ReviewState,
   /** The copy's saved settings send it as a draft: TikTok `mode: "inbox"` (the creator finishes it in TikTok) or YouTube `privacy: "private"` (the person finishes it in YouTube Studio). */
   sendsAsDraft: Schema.Boolean,
+  /** On a TikTok video copy sent as a draft: the caption to paste in TikTok, because TikTok takes no text with a video draft. The post's text for this account, with short links when the post shortens links. Null otherwise. */
+  captionToPaste: Nullable(Schema.String),
   /** Cancelling the copies due at this copy's time would leave the post with nothing sent, scheduled or repeating, so it returns to Drafts with its text and media. False while another time is still scheduled, anything went out, or the post repeats. */
   returnsToDrafts: Schema.Boolean,
   /** On a published TikTok draft: the id of a newer copy of the same post and account that is published or on its way. PostJr cannot see or delete the earlier draft in TikTok's inbox, so it stays there until the creator deletes it; this says only that a newer one was sent. Null otherwise, and again once the newer copy fails or is cancelled. */

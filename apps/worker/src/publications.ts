@@ -1,6 +1,7 @@
 import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE, type Series, type WaitForPublicationsInput } from "@postjr/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@postjr/domain/networks"
 import { type DeletionState, InFlightStates } from "@postjr/domain/publication"
+import { mapLinks, shortUrl } from "@postjr/domain/text"
 import { Effect } from "effect"
 import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, first, run } from "./db.ts"
@@ -70,6 +71,8 @@ export interface PublicationRow {
   /** The post's first media asset; NULL when it has none. */
   readonly media_id: string | null
   readonly media_kind: "image" | "video" | null
+  /** The post's short links as `[{url, code}]`, read only for a copy that shortens links and goes to TikTok's inbox (see PUBLICATION_SELECT); NULL for any other. */
+  readonly short_json: string | null
   /** Parts already on the network: the index of the part to send next. */
   readonly part: number
   /** The sent parts as JSON, in order: `[{index, externalId, externalUrl}]`, index from 1. */
@@ -129,12 +132,28 @@ export const PUBLICATION_SELECT =
         AND NOT (q.state IN ('failed', 'cancelled') AND q.deletion IS NULL) AND NOT (q.state = 'scheduled' AND q.due_at = p.due_at))) AS to_drafts,
      (SELECT n.id FROM publication n WHERE p.state = 'published' AND p.inbox = 1 AND n.post_id = p.post_id AND n.channel_id = p.channel_id
         AND (n.created_at, n.id) > (p.created_at, p.id) AND n.state IN ('published', ${IN_FLIGHT_SQL}) ORDER BY n.created_at, n.id LIMIT 1) AS replaced_by,
+     CASE WHEN json_extract(p.snapshot_json, '$.shorten') IS NOT NULL AND json_extract(p.snapshot_json, '$.settings.tiktok.mode') = 'inbox'
+       THEN (SELECT json_group_array(json_object('url', k.url, 'code', k.code)) FROM short_link k WHERE k.post_id = p.post_id) END AS short_json,
      (SELECT COUNT(*) FROM publication_part t WHERE t.publication_id = p.id) AS part,
      (SELECT json_group_array(json_object('index', n.idx + 1, 'externalId', n.external_id, 'externalUrl', n.external_url))
         FROM (SELECT idx, external_id, external_url FROM publication_part WHERE publication_id = p.id ORDER BY idx) n) AS parts_json,
      ${LATEST_METRIC_JSON} AS metrics_json
    FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id LEFT JOIN series s ON s.id = o.series_id
    LEFT JOIN media_asset m ON m.id = json_extract(o.media_json, '$[0].assetId') AND m.workspace_id = o.workspace_id`
+
+/**
+ * TikTok takes no text with a video sent to the inbox, so the person pastes it from here: the copy's words as the network would have received
+ * them, with the post's short links when it shortens links (a link not shortened yet stays as written). Null for any other copy.
+ */
+const captionToPaste = (r: PublicationRow, snapshot: Snapshot) => {
+  const video = snapshot.video !== undefined || snapshot.items?.some((item) => item.kind === "video") === true
+
+  if (r.network !== "tiktok" || snapshot.settings?.tiktok?.mode !== "inbox" || !video || snapshot.text.trim() === "") return null
+  // SAFETY: short_json is PUBLICATION_SELECT's json_group_array of the short_link columns.
+  const codes = new Map((JSON.parse(r.short_json ?? "[]") as ReadonlyArray<{ url: string; code: string }>).map((l) => [l.url, l.code]))
+
+  return mapLinks(snapshot.text, (url) => (codes.has(url) ? shortUrl(env.APP_URL, codes.get(url)!) : url))
+}
 
 export const toPublication = (r: PublicationRow): Publication => {
   const snapshot = snapshotOf(r)
@@ -169,6 +188,7 @@ export const toPublication = (r: PublicationRow): Publication => {
     held: r.state === "scheduled" && r.needs_approval === 1 && r.review_state !== "approved",
     review: r.review_state,
     sendsAsDraft: snapshot.settings?.tiktok?.mode === "inbox" || snapshot.settings?.youtube?.privacy === "private",
+    captionToPaste: captionToPaste(r, snapshot),
     returnsToDrafts: r.to_drafts === 1,
     replacedBy: r.replaced_by,
     media: r.media_id === null ? null : { id: r.media_id, kind: r.media_kind! },

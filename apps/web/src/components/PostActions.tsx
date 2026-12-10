@@ -3,9 +3,9 @@ import type { JSX } from "@solidjs/web"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { TIKTOK_INBOX_UNAVAILABLE_SHORT } from "@postjr/domain/networks"
-import { linksIn, mapLinks } from "@postjr/domain/text"
 import { api, ApiError, getHealth, getTikTokCreator, messageWithProblems } from "../api.ts"
 import { copyPost } from "../copyPost.ts"
+import { captionCopies, COPY_CAPTION, copyCaption } from "../copyCaption.ts"
 import { excerpt, fixLabel, formatDateTime, formatWait, NETWORK_LABELS, postName, readsNumbers, toLocalInput } from "../format.ts"
 import { canSendAsDraft, NeedsChoice, setSendAsDraft } from "../sendAsDraft.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -63,26 +63,6 @@ const waitForCopyRefresh = (id: string) =>
     const timer = setTimeout(done, RETRY_SWAP_MS)
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] })
   })
-
-/** The words a draft's network was sent: a post that shortens links sent its short links, so those are what the owner pastes into TikTok. */
-const sentCaption = async (c: Publication) => {
-  if (linksIn(c.text).length === 0) return c.text
-  const post = await api.post(c.postId)
-  const short = new Map(post.shortLinks.map((l) => [l.url, l.short]))
-
-  return post.shortenLinks ? mapLinks(c.text, (url) => short.get(url) ?? url) : c.text
-}
-
-/** Writes the caption inside the click, as browsers require; the clipboard waits on the short links when there are any. */
-const copyCaption = async (c: Publication) => {
-  try {
-    const blob = sentCaption(c).then((caption) => new Blob([caption], { type: "text/plain" }))
-    await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })])
-    toast({ title: "Caption copied" })
-  } catch (e) {
-    failedToast("Could not copy the caption")(e)
-  }
-}
 
 const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
   const [at, setAt] = createSignal(toLocalInput(props.dueAt))
@@ -145,7 +125,7 @@ export const PostActions = (props: {
   persist?: boolean
   /** Draws the primary action as a secondary button: another copy beside it fails the same way and already has the solid one. */
   quiet?: boolean
-  /** Shows only the primary action beside the "…"; the others wait in the menu. */
+  /** Shows only the primary action, and any that stay in view, beside the "…"; the others wait in the menu. */
   primaryOnly?: boolean
   /** "post" keeps the entries that concern the whole post (a multi-copy post's own row); "copy" keeps those of one copy and leaves out Delete. Both when omitted. */
   only?: "post" | "copy"
@@ -328,10 +308,12 @@ export const PostActions = (props: {
         label: all.length > 1 ? `Send again · ${c.handle}` : "Send again",
         onSelect: () => setAgain(c),
       })),
-      // TikTok drafts take their caption in the TikTok app, so the owner pastes it from here.
-      ...(ofCopy ? props.copies.filter((c) => c.network === "tiktok" && (c.inbox || c.sendsAsDraft) && c.text.trim() !== "") : []).map((c, _, all): MenuAction => ({
-        label: all.length > 1 ? `Copy caption · ${c.handle}` : "Copy caption",
-        onSelect: () => void copyCaption(c),
+      // TikTok takes no text with a video draft, so the person pastes the caption there from here; the button stays in view because it is the next step.
+      ...(ofCopy ? captionCopies(props.copies) : []).map((c, _, all): MenuAction => ({
+        label: all.length > 1 ? `${COPY_CAPTION} · ${c.handle}` : COPY_CAPTION,
+        quick: true,
+        persistent: true,
+        onSelect: () => void copyCaption(c.captionToPaste!),
       })),
       { label: "Duplicate", pending: duplicating(), onSelect: () => void duplicate() },
       ...(ofCopy && scheduled().length > 0
@@ -351,11 +333,14 @@ export const PostActions = (props: {
     ]
   }
 
+  /** The actions drawn beside the "…": the quick ones, or with `primaryOnly` the primary one and those that stay in view. */
+  const shown = () => actions().filter((a) => a.quick && (!props.primaryOnly || a.primary || a.persistent))
+
   return (
     <>
-      <div data-slot="row-actions" data-persist={props.persist || undefined} class={["flex flex-wrap items-center gap-1", props.class]}>
+      <div data-slot="row-actions" data-persist={props.persist || (props.inline && shown().some((a) => a.persistent)) || undefined} class={["flex flex-wrap items-center gap-1", props.class]}>
         <Show when={props.inline && !props.menuOnly}>
-          <For each={actions().filter((a) => a.quick && (!props.primaryOnly || a.primary))} keyed={byLabel}>
+          <For each={shown()} keyed={byLabel}>
             {(a) => {
               const variant = () => (a().primary ? (props.quiet ? "secondary" : "default") : "ghost")
 

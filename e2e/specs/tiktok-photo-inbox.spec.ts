@@ -230,7 +230,7 @@ test("a draft sent to the TikTok inbox ends sent to the inbox, never published, 
   await expect(note.getByText("Finish this post in TikTok")).toBeVisible()
   await expect(note.getByText(/open it in the TikTok app and finish the post there/)).toBeVisible()
   await expect(note.getByText('PostJr shows it as "Sent as draft", not as published')).toBeVisible()
-  await expect(note.getByText("TikTok takes no caption for a video sent this way")).toBeVisible()
+  await expect(note.getByText("TikTok takes no text with a video draft")).toBeVisible()
   // A draft takes none of the choices: the creator makes them in TikTok.
   await expect(panel.getByRole("group", { name: "TikTok choices" })).toHaveCount(0)
   await expect(panel.getByRole("combobox")).toHaveCount(0)

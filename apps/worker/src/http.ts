@@ -598,6 +598,7 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
       betweenParts: false,
       review: "none",
       sendsAsDraft: false,
+      captionToPaste: null,
       returnsToDrafts: false,
       replacedBy: null,
       media: { id: "startup", kind: "image" },

@@ -1,6 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
 import { NETWORK_LABELS } from "../format.ts"
-import type { Draft } from "./draft.ts"
+import { type Draft, isPhotoPost, mediaOf } from "./draft.ts"
 
 /** The per-copy choices that make a copy a draft: TikTok's inbox mode, YouTube's private upload. */
 type Settings = Pick<Draft, "tiktok" | "youtube">
@@ -13,10 +13,10 @@ const where = (channel: Channel) => (channel.network === "youtube" ? "on YouTube
 
 /**
  * What the chosen accounts get as drafts: `all` when every one does (the send control then says so), and the one sentence the
- * send zone shows. Empty `line` when none does.
+ * send zone shows. Empty `line` when none does. `videoNote` is true when a TikTok draft is a video: TikTok takes no text with one.
  */
-export const draftSummary = (channels: ReadonlyArray<Channel>, settings: Settings) => {
-  const drafts = channels.filter((c) => goesAsDraft(c, settings))
+export const draftSummary = (channels: ReadonlyArray<Channel>, draft: Draft) => {
+  const drafts = channels.filter((c) => goesAsDraft(c, draft))
   const all = drafts.length > 0 && drafts.length === channels.length
   const [only] = drafts
   const list = drafts.map((c) => `${c.handle} ${where(c)}`).join(", ")
@@ -27,5 +27,7 @@ export const draftSummary = (channels: ReadonlyArray<Channel>, settings: Setting
     all ? `${channels.length === 2 ? "Both" : `All ${channels.length}`} accounts get a draft: ${list}` :
     `${drafts.length} of ${channels.length} accounts get a draft: ${list}`
 
-  return { all, line }
+  const videoNote = drafts.some((c) => c.network === "tiktok" && !isPhotoPost(draft, c.id) && mediaOf(draft, c.id).some((m) => m.kind === "video"))
+
+  return { all, line, videoNote }
 }

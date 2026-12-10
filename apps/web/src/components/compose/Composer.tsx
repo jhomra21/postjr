@@ -80,6 +80,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
       <Show when={drafts().line}>
         {(line) => <p class="t-meta mb-2 text-foreground wrap-anywhere" role="status" data-testid="draft-line"><i class="mr-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-hidden="true" />{line()}</p>}
       </Show>
+      <Show when={drafts().videoNote}>
+        <p class="t-meta mb-2 text-muted-foreground" data-testid="draft-caption-note">TikTok takes no text with a video draft. Copy the caption from the post once it's sent.</p>
+      </Show>
       <SendControl
         asDraft={drafts().all}
         at={draft.at}
