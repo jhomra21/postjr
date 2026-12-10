@@ -42,7 +42,13 @@ In this order, taking the first that the data supports:
 2. A query in positions 4 to 20 with impressions: the page that ranks answers it in its first two sentences, and its title says it.
 3. A page with impressions and no clicks over 28 days, at position 10 or better: rewrite its title and description.
 4. What Google or an AI answer says about PostJr that is wrong: state the fact plainly on the page that owns it.
-5. A buyer question from `aeo/prompts.md` where AI recommended no product, or cited a page that answers it worse than a PostJr page could, two runs in a row: answer it in the first two sentences of the PostJr page that owns it.
+5. A buyer question from `aeo/prompts.md` that PostJr lost, including when the engine recommended another product. Losing is the normal case, not a reason to skip. Open the pages the answer cited and sort each one:
+   - **Own:** a page on postjr.com should answer the question and does not, or answers it worse than the cited page. That includes a "best X" or "X alternatives" list, the kind of page engines cite most (buffer.com, zernio.com, oneupapp.io). Write the missing page or fix the weak one.
+   - **Claim:** a directory or profile PostJr can list itself on (AlternativeTo, G2, Product Hunt). Draft the listing in `backlog.md`.
+   - **Earn:** a third-party list, review or Reddit thread that skips PostJr. Draft the request or the reply in `backlog.md`, naming the page and its contact.
+   - **Contest:** a page that says something wrong about PostJr. Draft the correction in `backlog.md`.
+   Ship the Own fix if there is one; otherwise the drafts are the day's change. A loss with no cited pages counts toward 6 below.
+6. Once a week, search Brave for `site:postjr.com` (Claude searches with Brave). Every sitemap URL Brave lacks goes in `backlog.md` for the owner to submit at `https://search.brave.com/submit-url`.
 
 Never change a page because a change "usually helps". Write the number that led to it in the commit message and in `log.md`.
 

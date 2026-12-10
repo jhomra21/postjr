@@ -1,6 +1,6 @@
 # List inclusion requests
 
-Drafts only. Nothing here was sent. Checked 2026-12-06.
+Checked 2026-12-06. Sent 2026-12-10 from postjrdev@gmail.com, after re-checking each page still skips PostJr: 1 Smart Post Studio (greeting changed to "Hi Sol", the post's author), 2 Typeshare, 3 Pallyy (hey@pallyy.com confirmed on /about), 5 Nuelink, 6 Ryan Doser. Not sent: 4 il.ly has no email, only X or LinkedIn; 7 AlternativeTo takes listings through its site. Watch postjrdev for replies; a request for payment is the owner's call.
 
 Expect most of these to be ignored. Rivals run some of the lists, and some authors earn affiliate money from the tools they rank, so a few may ask for payment. Do not pay for a place on a list without deciding that on purpose.
 
