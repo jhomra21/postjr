@@ -460,19 +460,17 @@ const AgendaPage = () => {
   return (
     <>
       {/* Posts per account is gone: nothing it listed opens a filtered view, and the header already counts the posts. */}
+      <PageHeader inline title="Agenda" finding={facts()} aside={<Show when={!empty() && !narrow()}>{draftsHeading()}</Show>}>
+        {/* A phone has no drafts column; the control sits on the title row and opens the list above the days. */}
+        <Show when={phoneDrafts()}>
+          <Button variant="secondary" aria-expanded={draftsOpen() ? "true" : "false"} aria-controls="phone-drafts" onClick={() => setDraftsOpen(!draftsOpen())}>
+            Drafts · {drafts().length}{posts.more() ? "+" : ""}
+          </Button>
+        </Show>
+      </PageHeader>
       <PageBody
         template="list"
-        header={
-          <PageHeader inline title="Agenda" finding={facts()}>
-            {/* A phone has no drafts column; the control sits on the title row and opens the list above the days. */}
-            <Show when={phoneDrafts()}>
-              <Button variant="secondary" aria-expanded={draftsOpen() ? "true" : "false"} aria-controls="phone-drafts" onClick={() => setDraftsOpen(!draftsOpen())}>
-                Drafts · {drafts().length}{posts.more() ? "+" : ""}
-              </Button>
-            </Show>
-          </PageHeader>
-        }
-        asideHeading={<Show when={!empty() && !narrow()}>{draftsHeading()}</Show>}
+        flush
         aside={<Show when={!empty() && !narrow()}><aside>{draftsCard()}</aside></Show>}
       >
         <FirstRun />

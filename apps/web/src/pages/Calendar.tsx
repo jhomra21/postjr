@@ -1383,7 +1383,7 @@ const CalendarPage = () => {
       {/* A phone reads "‹ Mar 10 – 16 ›" with the view menu and the filter on the same row; Today moves into the view menu. */}
       {/* A week over a new year is too long for the title row with the controls beside it: they take their own row under it. */}
       {/* From lg the controls stay on the title's row in both views, so a week too long for it there ("November 30 – December 6" at 1024px) is shortened instead. */}
-      <PageHeader inline={!(narrow() && view() !== "month" && cells()[0]!.getFullYear() !== cells()[6]!.getFullYear())} title={title()} shortTitle={wide() && view() !== "month" ? formatDayRangeShort(cells()[0]!, cells()[6]!) : undefined} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
+      <PageHeader still inline={!(narrow() && view() !== "month" && cells()[0]!.getFullYear() !== cells()[6]!.getFullYear())} title={title()} shortTitle={wide() && view() !== "month" ? formatDayRangeShort(cells()[0]!, cells()[6]!) : undefined} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
         <Show when={!narrow()}>
           {prev()}
           <Button variant="secondary" type="button" aria-keyshortcuts="T" title={view() === "week" ? "Today, at the current time (T)" : "Today (T)"} onClick={view() === "week" ? jumpToNow : today}>Today</Button>

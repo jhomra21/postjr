@@ -147,7 +147,7 @@ test("Retry plans a new copy now, cancels the replaced failure, and transitions 
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menu")).toHaveCount(0)
   await page.evaluate(async () => {
-    await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined)))
+    await Promise.all(document.getAnimations().filter((animation) => animation.timeline instanceof DocumentTimeline).map((animation) => animation.finished.catch(() => undefined)))
   })
   await page.screenshot({ path: `${retryDir}\\agenda-after.png`, fullPage: true })
   await expect(page.getByRole("region", { name: /Needs attention/ }).locator(`[data-testid=publication][data-handle="${a}"]`)).toHaveCount(0)

@@ -98,6 +98,7 @@ const HistoryPage = () => {
       {/* The tabs and the search run over both columns; from lg up the account rail then starts level with the list. */}
       <PageBody
         template="list"
+        pinLead
         lead={
         <div class={["flex flex-wrap items-center justify-between gap-3", hasAside() && "lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-6"]}>
           {/* A phone lists every state in one select, so no tab is cut off. A failure count rides in its option, so there is one control and no second shortcut. */}

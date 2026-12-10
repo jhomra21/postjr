@@ -314,10 +314,10 @@ export const Settings = () => {
 
   return (
     <>
-      <PageHeader title="Settings" narrow="rail" />
+      <PageHeader title="Settings" narrow="rail" bare />
       <PageBody template="rail" class="lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:items-start lg:gap-8">
         {/* The sections are a left rail from lg, tabs in one sticky row under the title from md (in the page, not a second sidebar); on a phone one full-width menu that lists them all. */}
-        <nav class="sticky top-0 z-20 -mx-5 mb-4 bg-background px-5 py-2 md:mx-0 md:mb-6 md:border-b md:border-border md:px-0 md:py-0 lg:top-4 lg:mb-0 lg:border-b-0" aria-label="Settings sections" data-own-current>
+        <nav data-rule="max-lg" class="sticky top-[calc(var(--head-pinned)-1px)] z-20 -mx-5 mb-4 bg-background px-5 py-2 [--rule-end:20px] [--rule-start:20px] md:mx-0 md:mb-6 md:px-0 md:py-0 md:[--rule-end:0px] md:[--rule-start:0px] lg:top-[calc(var(--head-pinned)+16px)] lg:mb-0" aria-label="Settings sections" data-own-current>
           <div class="relative md:hidden">
             <span class="t-input pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true">Section:</span>
             <select

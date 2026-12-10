@@ -283,7 +283,251 @@
   height: 10px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='10' viewBox='0 0 28 10'%3E%3Cpath d='M0 5c3.5 0 3.5-3 7-3s3.5 3 7 3 3.5-3 7-3 3.5 3 7 3' fill='none' stroke='%232b6c9c' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x;
 }
-/* A segmented control (Month | Week | Agenda): links on a sand track, the active one lifted on a cream tile. */
+/*
+ * The sticky page head (components/PageHeader.tsx). The head's box never changes size, so nothing under it moves: it is position: sticky
+ * with a negative top, so what scrolls away (its padding and the wave, --collapse) leaves through the top edge and the rest pins. The
+ * morph from the full look to the compact one is one scroll-driven animation per part, over the first --collapse px of scrolling, on
+ * transform, scale, translate and opacity only: the ground and a hairline come in, the wave goes, the row sinks to the pinned bar's
+ * middle, the title shrinks. Stop halfway and it stays halfway; scroll back and it reverses.
+ * On a phone the head pins under the top bar (--app-bar) and keeps only the page's controls; the title climbs into the bar, scaled to
+ * the size of "PostJr", which fades along the same scroll. --collapse, --pin-bottom, --morph, --morph-x and --morph-scale are measured
+ * by PageHeader for the page at hand; the lengths here are the desktop's and fallbacks.
+ * Without scroll-driven animations, and under reduced motion, the compact look is the same end state, switched by :root[data-scrolled]
+ * (set by an IntersectionObserver): with a short transition where animation is welcome, with none under reduced motion.
+ * A row that rides under the head (History's tabs and search, Settings' sections) sets data-rule for a hairline under it.
+ */
+:root {
+  --app-bar: 68px;
+  --head-collapse: 28px;
+  --head-pinned: 48px;
+  --head-fade: 28px;
+}
+@media (width < 48rem) {
+  :root {
+    --head-pinned: var(--app-bar);
+    --head-fade: 30px;
+  }
+}
+[data-head] {
+  --collapse: var(--head-collapse);
+  --morph: 61px;
+  --morph-x: 80px;
+  --morph-scale: 0.6667;
+  position: sticky;
+  top: calc(0px - var(--collapse));
+  z-index: 20;
+}
+[data-head]::before,
+[data-head]::after,
+[data-rule]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+}
+[data-head]::before {
+  z-index: -1;
+  inset-inline: 0;
+  top: var(--collapse);
+  height: var(--compact, auto);
+  bottom: 0;
+  background: var(--color-background);
+}
+[data-head]::after,
+[data-rule]::after {
+  bottom: 0;
+  inset-inline: var(--rule-start, var(--page-start)) var(--rule-end, 28px);
+  height: 1px;
+  background: var(--color-border);
+}
+[data-rule="md"]::after {
+  @media (width < 48rem) {
+    display: none;
+  }
+}
+[data-rule="max-lg"]::after {
+  @media (width >= 64rem) {
+    display: none;
+  }
+}
+[data-head] h1 {
+  --head-scale: 0.8;
+}
+@media (width < 48rem) {
+  [data-head] {
+    top: calc(var(--app-bar) - var(--collapse));
+    z-index: 40;
+    pointer-events: none;
+  }
+  [data-head] [data-header-controls] {
+    pointer-events: auto;
+  }
+  [data-head]::after {
+    inset-inline: 20px;
+    top: calc(var(--collapse) + var(--compact, 0px) - 1px);
+    bottom: auto;
+  }
+  [data-head-bare]::after {
+    display: none;
+  }
+  [data-head] h1 {
+    --head-scale: var(--morph-scale);
+  }
+}
+/* Every keyframe names its start: an implicit one is the element's own value, which is the compact end state while :root[data-scrolled] is set. */
+@keyframes head-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes head-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes head-wave {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes head-sink {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(var(--collapse) - 4px);
+  }
+}
+@keyframes head-shrink {
+  from {
+    scale: 1;
+  }
+  to {
+    scale: var(--head-scale);
+  }
+}
+@keyframes head-across {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--morph-x) 0;
+  }
+}
+@keyframes head-hold {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(var(--collapse) - var(--morph));
+  }
+}
+/* The end state: compact. Animations take over from it wherever they are supported. */
+:root[data-scrolled] [data-head]::before,
+:root[data-scrolled] [data-head]::after,
+:root[data-scrolled] [data-rule]::after {
+  opacity: 1;
+}
+:root[data-scrolled] [data-head-wave],
+:root[data-scrolled] [data-head-finding],
+:root[data-scrolled]:has([data-head]) [data-bar-name] {
+  opacity: 0;
+}
+:root[data-scrolled] [data-head] h1 {
+  scale: var(--head-scale);
+}
+@media (width >= 48rem) {
+  :root[data-scrolled] [data-head-row] {
+    translate: 0 calc(var(--collapse) - 4px);
+  }
+}
+@media (width < 48rem) {
+  :root[data-scrolled] [data-head] h1 {
+    translate: var(--morph-x) 0;
+  }
+  :root[data-scrolled] [data-head-title] {
+    translate: 0 calc(var(--collapse) - var(--morph));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports not (animation-timeline: scroll()) {
+    [data-head]::before,
+    [data-head]::after,
+    [data-rule]::after,
+    [data-head-wave],
+    [data-head-finding],
+    [data-bar-name] {
+      transition: opacity 200ms var(--ease-out);
+    }
+    [data-head-row],
+    [data-head] h1,
+    [data-head-title] {
+      transition:
+        translate 200ms var(--ease-drawer),
+        scale 200ms var(--ease-drawer);
+    }
+  }
+  @supports (animation-timeline: scroll()) {
+    [data-head]::before,
+    [data-head]::after {
+      animation: head-in linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 var(--collapse);
+    }
+    [data-rule]::after {
+      animation: head-in linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 var(--head-fade);
+    }
+    [data-head-wave] {
+      animation: head-wave linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 var(--head-fade);
+    }
+    [data-head-finding],
+    :root:has([data-head]) [data-bar-name] {
+      animation: head-out linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 var(--head-fade);
+    }
+    @media (width >= 48rem) {
+      [data-head-row] {
+        animation: head-sink linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 var(--collapse);
+      }
+      [data-head] h1 {
+        animation: head-shrink linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 var(--collapse);
+      }
+    }
+    @media (width < 48rem) {
+      [data-head] h1 {
+        animation:
+          head-shrink linear both,
+          head-across linear both;
+        animation-timeline: scroll(root), scroll(root);
+        animation-range: 0 var(--morph), 0 var(--morph);
+      }
+      /* The head stops scrolling at --collapse and the title is due at --morph: in between, the title either keeps rising or holds still. */
+      [data-head-title] {
+        animation: head-hold linear both;
+        animation-timeline: scroll(root);
+        animation-range: min(var(--collapse), var(--morph)) max(var(--collapse), var(--morph));
+      }
+    }
+  }
+}/* A segmented control (Month | Week | Agenda): links on a sand track, the active one lifted on a cream tile. */
 @utility seg {
   @apply inline-flex h-[34px] items-stretch gap-0.5 rounded-field border border-control bg-accent p-0.5 [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:gap-0 [@media(pointer:coarse)]:p-0;
 }

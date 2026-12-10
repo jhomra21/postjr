@@ -16,7 +16,7 @@ import { reviewToken, ReviewPage } from "./pages/Review.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
 import { AgentConsent } from "./pages/AgentConsent.tsx"
 import { useSession } from "./session.ts"
-import { createSidebarState, useShortcuts } from "./shell.ts"
+import { createSidebarState, useShortcuts, watchScrolled } from "./shell.ts"
 import { Button, buttonVariants } from "./ui/button.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet.tsx"
 import { Skeleton } from "./ui/skeleton.tsx"
@@ -63,6 +63,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
       class={["min-h-screen md:grid md:transition-[grid-template-columns,--page-start] md:duration-250 md:ease-(--ease-drawer) md:motion-reduce:transition-none", collapsed() ? "md:grid-cols-[3rem_minmax(0,1fr)] md:[--page-start:8px]" : "md:grid-cols-[220px_minmax(0,1fr)]"]}
       onTransitionEnd={(e) => e.target === e.currentTarget && e.propertyName === "grid-template-columns" && setRailed(collapsed())}
     >
+      <div ref={watchScrolled} class="pointer-events-none absolute top-0 h-px w-full" aria-hidden="true" />
       <Show
         when={narrow()}
         fallback={
@@ -72,7 +73,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
           </div>
         }
       >
-        <header class="flex items-center gap-2 px-4 py-3">
+        <header data-app-bar class="sticky top-0 z-30 flex h-17 items-center gap-2 bg-background px-4">
           <Sheet open={open()} onOpenChange={setOpen}>
             <SheetTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Menu">
               <Icon name="menu" />
@@ -83,9 +84,9 @@ const SignedIn = (props: { children?: JSX.Element }) => {
             </SheetContent>
           </Sheet>
           <FerryMark />
-          <span class="font-display t-head font-semibold">PostJr</span>
+          <span data-bar-name class="font-display t-head font-semibold">PostJr</span>
           {/* The phone's primary action lives in the bar, never over the content as a floating button. */}
-          <a class={buttonVariants({ class: "ml-auto size-11 px-0" })} href="/compose" aria-label="New post" title="New post">
+          <a data-bar-actions class={buttonVariants({ class: "ml-auto size-11 px-0" })} href="/compose" aria-label="New post" title="New post">
             <Icon name="compose" />
           </a>
           <Button variant="ghost" size="icon" aria-label="Search" onClick={() => setPaletteOpen(true)}>

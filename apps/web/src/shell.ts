@@ -20,6 +20,22 @@ export const createSidebarState = () => {
 }
 
 /**
+ * Whether the page has scrolled at all, as an attribute on the root element. A browser that cannot tie the sticky page head's morph to
+ * the scroll position (styles.css, "The sticky page head"), and reduced motion, draw the head full at the top and compact anywhere
+ * else. An IntersectionObserver on a sentinel at the top of the page reports it, so nothing listens to scroll events.
+ */
+export const watchScrolled = (sentinel: HTMLElement) => {
+  const root = document.documentElement
+  const observer = new IntersectionObserver(([entry]) => root.toggleAttribute("data-scrolled", !entry!.isIntersecting))
+
+  observer.observe(sentinel)
+  onCleanup(() => {
+    observer.disconnect()
+    root.removeAttribute("data-scrolled")
+  })
+}
+
+/**
  * Ctrl/Cmd+K and Ctrl/Cmd+B for the signed-in shell. A modal dialog that is
  * already open keeps both keys, except that Ctrl/Cmd+K closes the palette.
  */
