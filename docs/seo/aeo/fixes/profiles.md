@@ -10,6 +10,12 @@
 | Product Hunt | Created with GitHub jhomra21, as maker | A draft launch for postjr.com with tagline, description, tags Social Media, Marketing and Artificial Intelligence, and pricing Free Options. Not scheduled. It needs a launch date, more images and a first comment |
 
 
+2026-12-11, myG2 (sign in with a one-time link to support@postjr.com):
+- Competitors changed from HubSpot, Hootsuite, Sprout Social, Zoho Social and SOCi to Buffer, Postiz, Typefully, Publer and Post Bridge.
+- Seller Description was G2's own text calling PostJr a digital marketing agency with content creation and SEO. Replaced with what PostJr is; the text says it offers no marketing services, content writing or SEO.
+- Hosted Deployment ticked, so the shared required fields are 3 of 3.
+- Still open: Capterra and GetApp say at least 1 video (YouTube, Vimeo, Vidyard or Wistia link) is required to keep the listing published, and none is set. Year founded and HQ are empty. G2 banner, CTA, video, integrations and more screenshots need the paid Starter plan.
+
 Drafts only. I created no accounts. Checked 2026-12-06. Every fact comes from https://postjr.com/pricing, /features, /agents and /llms.txt.
 
 ## One line, the same everywhere
