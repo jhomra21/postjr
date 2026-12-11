@@ -39,7 +39,7 @@ jobs:
 
 const LIST_CHANNELS = `curl -sS https://app.postjr.com/v1/channels \\
   -H "authorization: Bearer $POSTJR_API_KEY" \\
-  | jq -c '[.[] | select(.network == "bluesky" or .network == "mastodon" or .network == "discord") | .id]'`
+  | jq -c '[.[] | select(.network == "discord" or .network == "slack" or .network == "x") | .id]'`
 
 export const releasesGuide = (): Page => {
   requireTools("check_post", "create_post", "list_channels")
@@ -50,22 +50,22 @@ export const releasesGuide = (): Page => {
 
   return {
     path: "/guides/announce-github-releases",
-    title: "Announce a GitHub Release on Bluesky, Mastodon, Discord | PostJr",
-    description: "A GitHub Actions workflow that posts each new release to Bluesky, Mastodon, Discord and your other PostJr accounts in one call, and the same job by asking an agent.",
+    title: "Post GitHub Releases to Discord, Slack and X | PostJr",
+    description: "A GitHub Actions workflow that posts each new release to Discord, Slack, X and your other PostJr accounts in one API call. No webhook or X developer app needed.",
     main: "doc",
     crumbs: [],
     card: ["Announce a GitHub release", "One workflow. Every account."],
     imageAlt: "Announce a GitHub release with PostJr",
-    body: `<h1>Announce a GitHub release on every network at once</h1>
+    body: `<h1>Post GitHub releases to Discord, Slack and X automatically</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">When you publish a release on GitHub, one workflow step can post it to every account you have connected to PostJr. This page has the workflow, a safe way to try it, and the same job done by an agent.</p>
+      <p class="lede">Add one GitHub Actions step that sends each published release to PostJr, and PostJr posts it to Discord, Slack, X and any other account you choose. You set up no Discord or Slack webhook and no X developer app. This page has the workflow, a safe way to try it, and the same job done by an agent.</p>
 
       <section aria-labelledby="need">
         <h2 id="need">What you need</h2>
         <ul>
           <li>A PostJr account with the accounts you want connected. PostJr publishes to ${liveNames}.</li>
           <li>An API key from Settings, saved in your repository as the secret <code>POSTJR_API_KEY</code>.</li>
-          <li>The ids of the accounts to post to, saved as the repository variable <code>POSTJR_CHANNEL_IDS</code>. This lists them for Bluesky, Mastodon and Discord:</li>
+          <li>The ids of the accounts to post to, saved as the repository variable <code>POSTJR_CHANNEL_IDS</code>. This lists them for Discord, Slack and X:</li>
         </ul>
         ${code(LIST_CHANNELS)}
       </section>
@@ -85,7 +85,7 @@ export const releasesGuide = (): Page => {
 
       <section aria-labelledby="agent">
         <h2 id="agent">Or ask an agent</h2>
-        <p>With PostJr connected to Claude or Codex, ask: <q>Post the notes of my latest GitHub release to Bluesky, Mastodon and Discord, and tell me if any of them is over a limit.</q> The agent uses <code>check_post</code> first, then schedules the post. Setup is on the <a href="/agents">AI agents page</a>; every endpoint is in the <a href="/api">API reference</a>.</p>
+        <p>With PostJr connected to Claude or Codex, ask: <q>Post the notes of my latest GitHub release to Discord, Slack and X, and tell me if any of them is over a limit.</q> The agent uses <code>check_post</code> first, then schedules the post. Setup is on the <a href="/agents">AI agents page</a>; every endpoint is in the <a href="/api">API reference</a>.</p>
       </section>
       ${cta}`,
   }

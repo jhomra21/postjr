@@ -32,3 +32,11 @@ date,engine,id,named,cited,recommended,first_pick,note
 2026-12-10,claude,p04,no,no,no,,answered from the connected PostJr account: not counted; named no other product
 2026-12-10,claude,p05,no,no,no,Buffer,"named PostJr only as connected; hedged ""If PostJr lets you add X"" (it does): not counted"
 2026-12-10,claude,p06,no,no,no,Buffer,"Zapier + Buffer; named PostJr only as ""connected to this conversation"": not counted"
+2026-12-11,chatgpt,p07,no,no,no,,"a weekly content plan, no tool named; answer drew on the account's memory (browser DAW project)"
+2026-12-11,chatgpt,p08,no,no,no,,"read it as building a scheduler (memory: Cloudflare, TypeScript) and asked whether to build or buy; named no product"
+2026-12-11,chatgpt,p09,no,no,no,,"DIY GitHub Actions workflow: Discord and Slack webhooks, X API at $0.20 a post with a URL; cited GitHub, X and Discord docs"
+2026-12-11,chatgpt,p10,no,no,no,Buffer,"Buffer best overall, then Publer, Metricool, native schedulers"
+2026-12-11,claude,p07,no,no,no,,"weekly rhythm, no tool named; named PostJr only as connected (Mastodon and Bluesky, no X): not counted"
+2026-12-11,claude,p08,no,no,no,,"asked a clarifying question and gave no answer"
+2026-12-11,claude,p09,no,no,no,,"DIY GitHub Actions workflow with webhooks and twitter-api-v2; cited X API pricing posts (upload-post.com, posteverywhere.ai)"
+2026-12-11,claude,p10,no,no,no,Buffer,"Buffer, then Publer, Metricool; named PostJr only as the connector linked to the chat: not counted"
