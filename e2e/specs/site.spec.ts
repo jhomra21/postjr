@@ -429,7 +429,7 @@ test("the pricing page shows each plan's price and account count and fits a phon
 
 
 const NEW_VS = [
-  ["/vs/typefully", "PostJr vs Typefully for X threads", "PostJr vs Typefully"],
+  ["/vs/typefully", "A Typefully alternative for Bluesky and Mastodon: PostJr vs Typefully", "PostJr vs Typefully"],
   ["/vs/hootsuite", "A Hootsuite alternative that costs less: PostJr vs Hootsuite", "PostJr vs Hootsuite"],
   ["/vs/publer", "A Publer alternative with an API: PostJr vs Publer", "PostJr vs Publer"],
   ["/vs/metricool", "A Metricool alternative: PostJr vs Metricool", "PostJr vs Metricool"],

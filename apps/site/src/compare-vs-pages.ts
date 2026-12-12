@@ -27,6 +27,7 @@ const TYPEFULLY_ROWS: ReadonlyArray<Row> = [
 ]
 
 const TYPEFULLY_FAQ: Faq = [
+  ["Is there a Typefully alternative that posts to Bluesky and Mastodon?", "Typefully already posts to both, so a switch is about price or other networks. PostJr schedules posts and threads to Bluesky and Mastodon, checks each Mastodon post against your own server's limits, and also posts to X, LinkedIn profiles, Discord, Telegram and Slack. Buffer and Publer list both networks and have free plans."],
   ["Is Typefully better than PostJr for X threads?", "Typefully is built around writing. Its pricing page lists a writing editor, auto-numbering, a thread finisher, X analytics and AI writing from Creator. PostJr schedules threads to X, Bluesky, Mastodon, Discord and Slack and checks each one against the network's limits before it is saved. If writing the thread is the hard part, pick Typefully. If scheduling to several networks or from an agent is, pick PostJr."],
   ["Does Typefully have a free plan?", `Yes. Free has 10 posts a month, 1 social set and 1 user, and lists scheduling, the API and MCP. PostJr has no free plan. It has a ${TRIAL_DAYS}-day trial with a card required.`],
   ["Does Typefully have an MCP server?", "Yes. Its help article says it signs you in with OAuth, and the server address is the same for everyone. PostJr has an MCP server too, on every plan."],
@@ -129,14 +130,14 @@ export const typefullyPage = () =>
   page({
     path: "/vs/typefully",
     other: "Typefully",
-    title: "PostJr vs Typefully: X Threads, Networks and Price (2026)",
-    description: `Typefully fits writing X threads with AI help and a free plan. PostJr fits Discord, Telegram and Slack and checks each post. Checked ${CHECKED_LONG}.`,
-    heading: "PostJr vs Typefully for X threads",
-    lede: "Pick Typefully if you mostly write X threads and want a writing editor, AI help, X analytics and a free plan. Pick PostJr if you also post to Discord, Telegram or Slack, want every post checked against each network's limits before it is saved, or have an agent do the scheduling.",
+    title: "Typefully Alternative for Bluesky and Mastodon (2026)",
+    description: `Both post to Bluesky and Mastodon. Typefully has a free plan. PostJr checks your Mastodon server's limits and adds Discord and Slack. Checked ${CHECKED_LONG}.`,
+    heading: "A Typefully alternative for Bluesky and Mastodon: PostJr vs Typefully",
+    lede: "Typefully already posts to Bluesky and Mastodon, and so does PostJr. Pick Typefully if you mostly write X threads and want a writing editor, AI help, X analytics and a free plan. Pick PostJr if you also post to Discord, Telegram or Slack, want each post checked against your Mastodon server's own limits before it is saved, or have an agent do the scheduling.",
     rows: TYPEFULLY_ROWS,
     verdict: [
       "writing is the hard part. It has a writing editor, AI writing from Creator, X analytics, a free plan, and it also posts to Threads and Substack.",
-      `you post to Discord, Telegram, Slack or YouTube Shorts as well, want a flat price for ${PLANS.starter.accounts} accounts at ${PRICE.starter} a month, or want a review link for a client. Read the ${link("/guides/schedule-x-thread", "guide to scheduling an X thread")}.`,
+      `you post to Discord, Telegram, Slack or YouTube Shorts as well, want a flat price for ${PLANS.starter.accounts} accounts at ${PRICE.starter} a month, or want a review link for a client. Read the ${link("/guides/schedule-x-thread", "guide to scheduling an X thread")} or the ${link("/best/bluesky-mastodon-scheduler", "tools ranked for Bluesky and Mastodon")}.`,
     ],
     sources: TYPEFULLY_SOURCES,
     faq: TYPEFULLY_FAQ,

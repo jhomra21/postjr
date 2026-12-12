@@ -1,0 +1,67 @@
+{
+ "p11": {
+  "id": "p11",
+  "q": "buffer alternative with an api",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-12",
+  "links": [
+   "https://www.producthunt.com/products/buffer-api/awards",
+   "https://www.mintlify.com/gitroomhq/postiz-app",
+   "https://www.upload-post.com/zernio-alternative/",
+   "https://www.ayrshare.com/",
+   "https://website-apn.pages.dev/blog/best-social-media-scheduling-apis-compared",
+   "https://lobehub.com/mcp/jhomra21-postjr"
+  ],
+  "text": "Claude responded: Before switching, check whether Buffer's own API already covers what you need.\nSearched the web\n\nSearched the web\n\nBefore switching, check whether Buffer’s own API already covers what you need. Buffer brought its API back this year, so the old advice to avoid it is out of date.\n\nBuffer’s current API. It launched in May 2026 with an MCP server, a CLI and an API explorer, and you can use it on every plan, Free included. It’s a GraphQL API. The main limit: third-party OAuth isn’t turned on yet, so you can’t let your own users connect their Buffer accounts. Posting to your own accounts works. Building a multi-user product on it doesn’t, for now. Also, the old REST endpoints stop returning data on February 1, 2027. \nLaunching today\n +3\n\n\nIf you need a different service:\n\nPostiz: Open source and the best fit if you want to own the setup. It’s AGPL-3.0, and the self-hosted version has every feature the cloud version has. It has a REST API at /public/v1. Only the create-post endpoint is rate limited, at 90 requests per hour self-hosted or 100 on the cloud. The catch is that self-hosting it means running Temporal, Postgres, Redis and Elasticsearch. \npostiz app\n +2\n\nZernio (formerly Late/getlate.dev): An API-first service with SDKs and an MCP server. You get 2 social accounts free, then pay $6 for each additional account, plus an extra charge for X. \nupload-post\n\nUpload-Post: Flat pricing that works out cheaper as you add accounts. Each profile covers one account on each of 22 platforms. Its own comparison puts 100 user accounts at $50/mo against $318/mo on Zernio. That comparison comes from Upload-Post’s own site, so check it before you rely on it. \nupload-post\n\nAyrshare: The older, established option, with 14+ networks and an MCP server. Expect to pay more than for the others. \nayrshare\n\nPost for Me: Pricing is based on how many posts you send, and every tier includes unlimited social accounts. \nwebsite-apn.pages.dev\n\n\nAlready connected here: PostJr. PostJr’s MCP connector is already set up in this chat, so I could schedule posts through it right now. It’s AGPL-licensed, runs on a Cloudflare Worker, and its web app, REST API, CLI and MCP server all use the same endpoints. The repo builds with bun. If you like small, direct tools, it’s the simplest option on this list. \nlobehub\n\n\nWhat I’d pick:\n\nPosting to your own accounts from scripts or an agent: Buffer’s new API or PostJr.\nYou want to own the code and host it yourself: Postiz.\nBuilding a product where your users connect their own accounts: Zernio or Upload-Post, chosen by how many accounts you expect.\n\nSome of these comparisons are vendor blog posts written to promote that vendor, so check current pricing on each site.\n\n\n\n\njust now\n9:11 AM"
+ },
+ "p12": {
+  "id": "p12",
+  "q": "postiz alternatives that are hosted, i don't want to self host",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-12",
+  "links": [
+   "https://postplanify.com/compare/buffer-vs-publer",
+   "https://www.usecarly.com/blog/buffer-alternatives/",
+   "https://socialk.it/en/alternatives/typefully",
+   "https://feedhive.com/pricing",
+   "https://postsyncer.com/pricing",
+   "https://posteverywhere.ai/pricing.md",
+   "https://contentstudio.io/pricing.md"
+  ],
+  "text": "Claude responded: Before switching, it helps to know that Postiz itself has a paid cloud version at postiz.com, so you can use it without self-hosting.\nSearched the web\n\nSearched the web\n\nBefore switching, it helps to know that Postiz itself has a paid cloud version at postiz.com, so you can use it without self-hosting. If you want something else, these are all fully hosted:\n\nGeneral-purpose schedulers\n\nBuffer: the safe default. Buffer starts at $6/mo per channel and Publer at $5/mo for one account. Buffer also has a free plan, but the per-channel pricing adds up as you connect more accounts. \npostplanify\n\nPubler: best value. One review describes it as the closest thing to a flat-fee Buffer, with a genuinely usable free tier and a much deeper feature set for the money. One catch: 3 accounts on Publer Professional costs ~$12/month vs $18/month on Buffer Essentials, but Publer Professional has no analytics, no AI, and no competitor analysis. \nusecarly\n\npostplanify\n\nTypefully: good if you mostly post text. It only covers X, LinkedIn, Threads, Bluesky, and Mastodon, so it won’t work for Instagram or TikTok. \nsocialk\n\nFeedHive: plans run $22/month, $69/month, and $239/month (billed annually), depending on how many accounts you need. \nfeedhive\n\n\nIf you liked Postiz for its API, MCP server or AI-agent posting\n\nPostSyncer: schedules to 12 networks from the app, the API, or right inside Claude, ChatGPT and Cursor, and has a free tier. \npostsyncer\n\nPostEverywhere: every plan includes unlimited posts to all top platforms, AI Studio, and the full hosted MCP server, REST API, CLI and webhooks. \nposteverywhere\n\nContentStudio: offers a separate API plan with 10–50 social accounts and 3,000–50,000 API requests per month. \ncontentstudio\n\nAyrshare and Postproxy: pure APIs with no dashboard to speak of, for when you’re building posting into your own app.\n\nYou already have a PostJr connector set up in this chat. It’s a hosted scheduler that can draft, schedule and track posts on your connected channels. If you use it, I can schedule posts for you from here.\n\nMy picks: Publer if you want the most for your money with a normal UI, PostSyncer if you want API/agent workflows like Postiz has, and Postiz Cloud if you just don’t want to migrate.\n\n\n\n\njust now\n9:12 AM"
+ },
+ "p13": {
+  "id": "p13",
+  "q": "alternatives to typefully that also post to bluesky and mastodon",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-12",
+  "links": [
+   "https://buffer.com/Bluesky",
+   "https://publer.com/blog/en/schedule-threads-for-twitter-x-mastodon-bluesky/",
+   "https://postiz.com/compare/missinglettr/typefully",
+   "https://alternativeto.net/software/typefully/?p=8",
+   "https://openalternative.co/alternatives/typefully",
+   "https://contentstudio.io/bluesky-scheduler",
+   "https://mcpservers.org/servers/nindzia-com",
+   "https://typefully.com/social-media-scheduling"
+  ],
+  "text": "Claude responded: The main options:\nSearched the web\n\nSearched the web\n\nThe main options:\n\nBuffer is the closest drop-in replacement and has a free tier. Its composer crossposts to X, Threads, Mastodon, LinkedIn, and more in a single click, and it can schedule Bluesky text-only posts and posts with images, GIFs, links, or threads. It has some gaps on Mastodon: it can’t detect if the server you’re posting to has a higher limit than the default for characters, and you can’t schedule Mastodon polls. Bluesky is only on the new Buffer plans, so it won’t work on a legacy plan. \nSchedule Bluesky posts\n +2\n\n\nPubler is good if you post a lot of threads. It added the ability to schedule threads for X (Twitter), Threads App, Mastodon & Bluesky at once, so you write the thread once and it goes to all four. \npubler\n\n\nPostiz is open source and you can self-host it. It covers 30+ channels including emerging platforms like Bluesky, Mastodon, Nostr, Farcaster. A similar open-source scheduler supports X, LinkedIn, Bluesky, Mastodon, TikTok, and YouTube and lets you schedule through its MCP server or REST API, so it’s a good fit if you want to script your posting. \npostiz\n\nalternativeto\n\n\nMixpost is another open source Typefully alternative. It’s worth a look if you want to run your own instance. \nopenalternative\n\n\nHootsuite and ContentStudio both handle Bluesky and Mastodon, but they’re aimed at teams and agencies. With ContentStudio you can write a post once and schedule it to Bluesky alongside X, Threads, Mastodon, LinkedIn, Facebook, Instagram. Expect to pay more than you would for Typefully. \ncontentstudio\n\n\nPulsePost is less well known but covers fediverse-adjacent networks. It publishes to Bluesky, Mastodon (any server) and Telegram from one calendar, plus X, YouTube, Discord, Lemmy, Nostr. \nmcpservers\n\n\nMastodon already lets you schedule a single post on its own. A tool is only worth paying for if you need threads, several accounts, or crossposting to Bluesky. For the easiest switch, use Buffer. For open source you can host yourself, use Postiz.\n\nTypefully itself supports native scheduling on X, LinkedIn, Threads, Bluesky, and Mastodon. If you’re switching because Bluesky or Mastodon seemed to be missing, they may just need connecting in your Typefully account. \ntypefully\n\n\nYou also have a PostJr scheduling connector linked to this chat. I can check which networks it supports if you want to know whether it covers both.\n\n\n\n\njust now\n9:12 AM"
+ },
+ "p14": {
+  "id": "p14",
+  "q": "what's cheaper than hootsuite for scheduling posts",
+  "model": "Opus 5.5 Medium",
+  "asked": "2026-12-12T15:13:27.622Z",
+  "links": [
+   "https://toolradar.com/tools/hootsuite/pricing",
+   "https://socialk.it/en/pricing/hootsuite",
+   "https://buffer.com/resources/alternatives-to-hootsuite-free-how-buffer-and-hootsuite-compare/",
+   "https://resources.rework.com/tools/social-media/best-buffer-alternatives",
+   "https://www.lilachbullock.com/?p=88230",
+   "https://www.poster.ly/alternatives/hootsuite",
+   "https://wbcomdesigns.com/best-hootsuite-alternatives/",
+   "https://marketful.com/hootsuite-alternatives"
+  ],
+  "text": "Claude responded: Pretty much every mainstream scheduler costs less than Hootsuite.\nSearched the web\n\nSearched the web\n\nPretty much every mainstream scheduler costs less than Hootsuite. Hootsuite’s cheapest plan, Standard, is $99 per user per month, and it has no free plan. Because it charges per seat, a small team pays several times that. \ntoolradar\n\nsocialk\n\n\nCheaper options:\n\nBuffer is the simplest switch if you only post to a few channels. There’s a free plan, and paid plans charge $6 per channel per month on monthly billing, with 20% taken off if you pay yearly. \nbuffer\n\nPubler is usually the cheapest. Its free tier covers 3 accounts, though X isn’t included, and paid plans begin around $5/month for one account. It can also recycle posts like SocialBee does, and it has a link-in-bio tool and a media library. \nresources.rework.com\n\nlilachbullock\n\nSocialBee suits evergreen content you want to repost by category. The Bootstrap plan costs $29/month or $290/year for 5 profiles, which is less than one Hootsuite seat. Accelerate costs $49/month or $490/year for 10 profiles. \nposter\n\nSocialPilot fits a team that needs many accounts. It runs about $30–42/month, and that one bundle covers the whole team no matter how many people are on it. \nwbcomdesigns\n\nMetricool is the pick if analytics matter most to you. The free plan covers 1 brand and 20 posts a month, and paid plans start at $20/month. \nmarketful\n\n\nThe main thing to check is how each tool bills. Hootsuite charges per user, so it gets expensive as your team grows. Buffer and Publer charge per account, so they get expensive as you add social accounts. If you’re one person with 3–5 accounts, start with Buffer or Publer’s free plan. If you’re a team with 10 or more accounts, compare SocialPilot and SocialBee.\n\nPrices change often, so check each vendor’s pricing page before you sign up.\n\n\n\n\njust now\n9:13 AM"
+ }
+}
