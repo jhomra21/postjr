@@ -63,7 +63,7 @@ const crumbs = (page: Page) =>
     : `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li>${page.crumbs.map(([name, path]) => `<li><a href="${path}">${esc(name)}</a></li>`).join("")}<li aria-current="page">${esc(page.title.split(/[:|]/)[0]!.trim())}</li></ol></nav>`
 
 const SITE = { "@type": "WebSite", "@id": `${ORIGIN}/#website`, url: `${ORIGIN}/`, name: "PostJr", publisher: { "@id": `${ORIGIN}/#org` } }
-const ORG = { "@type": "Organization", "@id": `${ORIGIN}/#org`, name: "PostJr", url: `${ORIGIN}/`, logo: `${ORIGIN}/apple-touch-icon.png`, email: SUPPORT }
+const ORG = { "@type": "Organization", "@id": `${ORIGIN}/#org`, name: "PostJr", url: `${ORIGIN}/`, logo: `${ORIGIN}/apple-touch-icon.png`, email: SUPPORT, sameAs: ["https://github.com/jhomra21/postjr"] }
 
 /** The structured data of a page: the site and organization, the page, its breadcrumb and FAQ, and any extra nodes. */
 const graph = (page: Page, updated: string) => {
