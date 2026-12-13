@@ -19,15 +19,15 @@ const MCP_ROWS: ReadonlyArray<ReadonlyArray<string>> = [
   [
     "What the page says an agent can do",
     "Write, check, schedule, edit, cancel and delete posts. List accounts, groups, feeds, webhooks, media, review links and analytics. The list is on the AI agents page",
-    "Draft posts, schedule them, check what is in the queue, save ideas, see connected channels, review recent posts",
+    "Schedule or publish posts (threads on X, Bluesky, Mastodon and Threads), edit and delete them, list channels, posts and drafts, add up post analytics, save ideas, manage post templates",
     "List channels, schedule or publish posts (threads, comments, per-platform settings), list and manage scheduled posts, read platform settings, analytics, upload media from a URL, generate images and videos, clip long videos",
     "Schedule posts, check analytics, list accounts, see whether each post succeeded, upload media from a URL, edit scheduled posts and delete drafts. Its page lists 16 tools",
   ],
   [
     "Sign-in",
     "OAuth in the browser, or an API key sent as a bearer token",
-    "Connect from Settings, then Integrations, in Buffer. Buffer says a connection uses your API key or OAuth sign-in, and walks you through the key where a tool needs one",
-    "OAuth with your Postiz account. No API key needed",
+    "OAuth in most AI tools, no API key. Its requests count against the same rate limits as Buffer's API keys",
+    "OAuth with your Postiz account, or an API key in the URL or as a bearer token",
     "OAuth. An API key goes in the URL for clients that take only a URL",
   ],
   ["Check a post against each network's limits before saving", "Yes (check_post)", NOT_LISTED, NOT_LISTED, NOT_LISTED],
@@ -48,7 +48,8 @@ const PRICING_ROWS: ReadonlyArray<ReadonlyArray<string>> = [
 const MCP_FAQ: Faq = [
   ["Which social media schedulers have an MCP server?", `Buffer, Postiz, Post Bridge and PostJr each have one, as their own pages say (read ${CHECKED_LONG}). Typefully, Hootsuite, Publer, Metricool and Zernio also list one, on their own pricing, help or docs pages. The table covers the first four.`],
   ["Can an AI agent check a post against a network's limits before it is saved?", `PostJr's agent can: check_post validates a post without saving it. The pages of Buffer, Postiz and Post Bridge do not list it, as of ${CHECKED_LONG}.`],
-  ["Do I need an API key to connect an agent?", "Not for PostJr, Postiz or Post Bridge: each signs you in with OAuth. Post Bridge also accepts a key in the URL for clients that take only a URL. Buffer's page walks you through an API key for tools that need one."],
+  ["Buffer or Postiz for scheduling posts with an AI agent?", `Buffer if you post to 3 channels or fewer: its free plan includes the MCP server, and most AI tools sign in with OAuth. Postiz if you want 30+ networks, images and video made by the agent, or to self-host: hosted plans start at $29 a month for 5 channels. Neither page lists checking a post against each network's limits before saving it or waiting for the publish result, which PostJr's agent does.`],
+  ["Do I need an API key to connect an agent?", "No. PostJr, Buffer, Postiz and Post Bridge all sign you in with OAuth. Postiz and Post Bridge also take an API key in the URL for clients that take only a URL."],
   ["Does the MCP server cost extra?", `Not at PostJr: it is in every plan, from ${PRICE.starter} a month, with ${TRIAL_DAYS} days free and a card required. See each product's pricing page for the others.`],
 ]
 
@@ -81,6 +82,7 @@ export const mcpSchedulersPage = (): Page => {
       <section aria-labelledby="reading">
         <h2 id="reading">How to read this</h2>
         <p>Postiz and Post Bridge reach many more networks, and Postiz can generate images and video through its MCP server, which PostJr cannot. PostJr's list of tools is on the ${link("/agents", "AI agents page")}. If you only need an agent to queue posts, any of the four does that. The rows above matter when you let an agent publish without watching it.</p>
+        <p>Buffer's tool list and sign-in, and Postiz's sign-in, were read again on 13 December 2026, from their MCP documentation.</p>
         <p>Typefully, Hootsuite, Publer, Metricool and Zernio list MCP servers too, but we did not read their tool lists, so they are not in the table. Read each comparison in full: ${link("/vs/buffer", "PostJr vs Buffer")}, ${link("/vs/postiz", "PostJr vs Postiz")}, ${link("/vs/post-bridge", "PostJr vs Post Bridge")}, ${link("/vs/typefully", "Typefully")}, ${link("/vs/hootsuite", "Hootsuite")}, ${link("/vs/publer", "Publer")}, ${link("/vs/metricool", "Metricool")}, ${link("/vs/zernio", "Zernio")} and ${link("/compare/postiz-vs-post-bridge", "Postiz vs Post Bridge")}. For schedulers with an API, read the ${link("/best/social-media-scheduler-api", "best social media schedulers with an API")}. Network pages for agents: ${link("/mcp/mastodon", "Mastodon")}, ${link("/mcp/bluesky", "Bluesky")} and ${link("/mcp/telegram", "Telegram")}.</p>
       </section>
       ${cta}

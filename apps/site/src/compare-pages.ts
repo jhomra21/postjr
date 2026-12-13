@@ -47,6 +47,7 @@ export const BUFFER_SOURCES: ReadonlyArray<Source> = [
   ["Buffer pricing and feature table", "https://buffer.com/pricing"],
   ["Buffer's machine-readable pricing", "https://buffer.com/pricing.md"],
   ["Buffer MCP server", "https://buffer.com/mcp"],
+  ["Buffer MCP tools and sign-in", "https://developers.buffer.com/guides/integrations/mcp.html"],
 ]
 
 export const POSTIZ_SOURCES: ReadonlyArray<Source> = [
@@ -80,7 +81,7 @@ const BUFFER_ROWS: ReadonlyArray<Row> = [
 const BUFFER_FAQ: Faq = [
   ["Is PostJr cheaper than Buffer?", `It depends on how many accounts you connect. Billed monthly, Buffer Essentials is $6 a channel for the first ten, so 4 channels cost $24 against PostJr Starter's ${PRICE.starter}. At 5 channels Buffer costs $30, about the same. From 6 channels PostJr costs less: Buffer is $36 for 6 channels and $120 for 25, and PostJr Pro covers ${PLANS.pro.accounts} accounts for ${PRICE.pro}. Billed yearly, Buffer is $5 a channel and PostJr Starter is $${PLANS.starter.yearlyCents / 100} a year, which is $${(PLANS.starter.yearlyCents / 1200).toFixed(2)} a month, so PostJr costs less from 5 channels.`],
   ["Does PostJr have a free plan like Buffer?", `No. PostJr has a ${TRIAL_DAYS}-day free trial with a card required. Buffer has a free plan for 3 channels.`],
-  ["Which should I pick to schedule posts from an AI agent?", `Both have an MCP server on every plan. Buffer's MCP page lists drafting posts, scheduling them, checking the queue, saving ideas, seeing your channels and reviewing past posts. PostJr's agent can also check a post against each network's limits before saving it, wait for a post to publish and report the result, and delete a published post from the network. Buffer's page does not list those three. Read as of ${CHECKED_LONG}.`],
+  ["Which should I pick to schedule posts from an AI agent?", `Both have an MCP server on every plan. Buffer's MCP documentation (read 13 December 2026) lists scheduling, editing and deleting posts, threads, post analytics, ideas and templates, and most AI tools sign in with OAuth. PostJr's agent can also check a post against each network's limits before saving it, wait for a post to publish and report the result, and delete a published post from the network. Buffer's documentation does not list those three.`],
 ]
 
 const POSTIZ_ROWS: ReadonlyArray<Row> = [
