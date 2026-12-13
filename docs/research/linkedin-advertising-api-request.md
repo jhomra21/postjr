@@ -26,3 +26,17 @@ We need this product to:
 4. Show a Page admin the reach of their own posts (views, clicks, comments) on their own Page (`r_organization_social`).
 
 PostJr does not run ads, read other members' content, scrape data, send messages, or automate engagement on posts the member did not create. Tokens are encrypted at rest and stay on our servers; members can disconnect at any time, and their data is deleted on request (https://app.postjr.com/data-deletion). Privacy policy: https://app.postjr.com/privacy.
+
+## Community Management API (app 264658229, "PostJr Pages")
+
+Created 2026-12-13 for posting to the PostJr Page, since LinkedIn requires this product to be alone on its app. The app is verified by the PostJr Page (https://www.linkedin.com/company/postjr/), support@postjr.com is verified as its business email, and the API terms are accepted. The Development tier access form opened that day and must be submitted by 2027-01-03 (21 days), from the app's Products tab, "Access request form". Nothing has been submitted.
+
+The form says the product is "only available for legal registered entities (e.g. LLC, Corporations, 501(c), etc.) and not individual developers", and LinkedIn checks the registered name, domain and address. The PostJr Page lists its type as Self Employed. Without a registered business, the request is likely to be refused, and a refused app cannot apply again.
+
+Answers for the owner, page by page:
+
+- Organization's legal name, alternate legal name, registered street address, city, state, zip, country: the owner's registered business details.
+- Organization website: https://postjr.com
+- Primary use case: Platform (integrate LinkedIn into an externalized self-service SaaS platform).
+- Other use cases: Page management; Page analytics.
+- Use case text: the same as "Use case (paste)" above, items 1 and 4. Leave out comments and refresh tokens, which are not part of this product.
