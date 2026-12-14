@@ -1,0 +1,53 @@
+{
+ "p19": {
+  "id": "p19",
+  "q": "social media scheduler under $30 a month for 6 accounts",
+  "model": "Claude / Opus 5.5\n Medium",
+  "asked": "2026-12-14T15:09:57.800Z",
+  "links": [
+   "https://help.publer.io/en/article/what-are-publers-plans-and-pricing-15h4yqh",
+   "https://publer.com/help/en/article/what-are-publers-plans-and-pricing-1srlp9n/",
+   "https://publer.com/pricing",
+   "https://socialk.it/en/pricing/publer",
+   "https://www.socialpilot.co/insights/metricool-pricing",
+   "https://metricool.com/pricing/,",
+   "https://www.socialync.io/blog/buffer-pricing-2026.md",
+   "https://www.blotato.com/blog/postiz-pricing",
+   "https://apis.io/plans/postiz/postiz-plans-pricing/"
+  ],
+  "text": "Claude responded: Publer is the best fit: six accounts on its Professional plan come to about $24 a month.\nChecking current prices for multiple scheduling tools\n\nChecking current prices for multiple scheduling tools\n\nI’ll check current pricing for the main budget schedulers.\n\nSearched the web\n\nSearched the web\n\nPubler is the best fit: six accounts on its Professional plan come to about $24 a month. Metricool Starter at $25 a month is the other option, and it works better if you care about analytics.\n\nPubler: about $24/month\n\nProfessional costs $12.00 per month for 3 social accounts, and an extra social account or member adds $4 or $2 a month. Six accounts with no extra team members works out to $24 a month, and less if you pay yearly. \nhelp.publer.io\n\nYou get eternal post history, unlimited scheduling and support for every network. X works on the paid plans. You cannot connect Twitter / X accounts in the free version. \npubler\n\npubler\n\nThe catch is that analytics, AI help and best-time-to-post suggestions are on the Business plan. Business is about $7/month per added account, so six accounts would cost more than $30. \nsocialk\n\n\nMetricool Starter: $25/month, or $20 billed yearly\n\nMetricool charges by brand, not by account. The up to 5-brand Starter costs $20 a month billed yearly or $25 a month billed monthly. A brand holds one profile for each network. Six accounts for one business, such as Instagram, Facebook, TikTok and LinkedIn, fit in a single brand. If you’re running six separate Instagram accounts, they’d use up to five brands, and a sixth brand puts you on the 10-brand tier. \nsocialpilot\n\nAnalytics are better than Publer’s. X costs extra, though: Starter lists Access to the X add-on rather than including it. \nmetricool\n\n\nWhat’s over $30 at six accounts\n\nBuffer: Essentials costs $6 per channel a month ($5 billed yearly), which is $36 a month, or exactly $30 a month if you pay yearly. \nsocialync\n\nPostiz: The Standard at $29 a month for 5 channels is one account short, so six accounts need the Team at $39 for 10 channels. If you’re comfortable running a server, the open-source version is free to self-host with no per-seat or per-channel charge. \nblotato\n\napis\n\n\nMy pick: Choose Publer if you mainly want to schedule posts and need X. Choose Metricool if your accounts belong to one brand and you want proper analytics.\n\nPostJr is also connected in this chat. If that’s a tool you already pay for, I can check what your plan covers.\n\n\n\n\njust now\n9:09 AM"
+ },
+ "p20": {
+  "id": "p20",
+  "q": "is it worth paying for a tool to schedule social posts or should i just post by hand",
+  "model": "Claude / Opus 5.5\n Medium",
+  "asked": "2026-12-14T15:10:16.965Z",
+  "links": [],
+  "text": "Claude responded: It depends on how much you post and to how many platforms.\nWeighing whether to mention the connected scheduling tool\n\nWeighing whether to mention the connected scheduling tool\n\nIt depends on how much you post and to how many platforms.\n\nPosting by hand is fine if:\n\nYou’re on one or two platforms and post a few times a week.\nYour posts react to things as they happen: news, replies, behind-the-scenes moments.\nYou’ll be online anyway to answer comments. A scheduled post that nobody replies to for six hours usually does worse than one you post by hand and then reply to people.\n\nA paid tool starts to pay off when:\n\nYou’re posting the same content across three or more platforms, so you’re reformatting and re-uploading every time.\nYou batch your work, like writing a week of posts on Sunday, and don’t want to be on your phone at 8am Tuesday to publish.\nYour audience is in another time zone or active at times you aren’t.\nMore than one person touches the account and you need drafts, approvals or a shared calendar.\nYou want analytics for all your platforms in one place.\n\nBefore paying, try the free options:\n\nMany platforms can schedule posts themselves. Meta Business Suite covers Facebook and Instagram, and LinkedIn and YouTube have scheduling built in.\nMost third-party schedulers have a free tier that covers a few channels.\n\nIf that’s enough, you’re done. If you end up logging into four different schedulers, that’s when a paid tool earns its cost.\n\nA simple test: add up how long you spend publishing each week, not writing. If it’s under 30 minutes, keep posting by hand. If it’s over an hour, or you keep missing posts because you forgot, a scheduler is probably worth a small monthly fee.\n\nIt looks like PostJr, a scheduling tool, is already connected to this account. If you’re paying for it, I can draft and schedule posts through it here, which might settle whether it’s worth keeping.\n\n\n\n\njust now\n9:10 AM"
+ },
+ "p21": {
+  "id": "p21",
+  "q": "how do i schedule a thread on x ahead of time",
+  "model": "Claude / Opus 5.5\n Medium",
+  "asked": "2026-12-14T15:10:36.041Z",
+  "links": [
+   "https://eden.so/blog/how-to-schedule-twitter-threads/",
+   "https://buffer.com/resources/schedule-retweets/",
+   "https://skedsocial.com/blog/schedule-x-twitter-posts",
+   "https://publer.com/blog/schedule-twitter-x-threads/amp/"
+  ],
+  "text": "Claude responded: The regular X composer can't schedule a thread.\nSearched the web\n\nSearched the web\n\nThe regular X composer can’t schedule a thread. You can do it with X Pro if you pay for Premium, or with a third-party scheduler.\n\nFree, single posts only. The normal x.com composer has a calendar icon for scheduling, but most guides agree it only handles one post at a time. The thread has to go out through a separate tool that posts the chain via X’s API. Mobile scheduling is still rolling out. X started adding it to the app in September 2026, and some accounts got it later than others. \neden\n\nbuffer\n\n\nX Pro, if you have Premium. According to Sked Social, which checked this against X’s Help Center, Premium includes X Pro. Its composer can build a full thread with media and polls and schedule it all at once. To use it: \nskedsocial\n\n\nGo to pro.x.com in a desktop browser. There’s no mobile version of X Pro. \nskedsocial\n\nOpen the composer, write the first post, then add the rest of the thread with the + button.\nClick the schedule (calendar) icon, choose a date and time, and confirm.\n\nThird-party schedulers. Buffer, Typefully, Publer, Hypefury and Fedica all support threads. You click “+ Start Thread,” add the posts one at a time, and schedule it the same way you’d schedule a single post. Buffer lets a thread run up to 25 posts. \npubler\n\nbuffer\n\n\nYou also have PostJr connected here. If your X account is linked to it, I can set up the thread for you. Send me the posts and the time you want it to go out.\n\n\n\n\njust now\n9:10 AM"
+ },
+ "p22": {
+  "id": "p22",
+  "q": "how do i schedule posts on mastodon",
+  "model": "Claude / Opus 5.5\n Medium",
+  "asked": "2026-12-14T15:10:55.269Z",
+  "links": [
+   "https://timetopost.co/blog/schedule-mastodon-posts/",
+   "https://fedi.tips/?p=2483",
+   "https://www.producthunt.com/p/buffer/buffer-for-mastodon"
+  ],
+  "text": "Claude responded: The official Mastodon website and apps don't have a schedule button.\nSearched the web\n\nSearched the web\n\nThe official Mastodon website and apps don’t have a schedule button. Mastodon has supported scheduling at the API level for years, but the official web client and mobile apps never expose it. So you have to use a different app to schedule posts. Your options: \ntimetopost\n\n\nThird-party Mastodon apps (free, and you log in with your normal account)\nApps that can schedule: Tusky, Fedilab, Moshidon and Subway Tooter on Android; Mona on iPhone/iPad; Tuba on Linux and Windows desktop; FediPlan and Phanpy on the web. Phanpy is the easiest place to start. It runs in your browser, so there’s nothing to install. Sign in with your instance, write a post, and choose a time in the compose box. \nfedi\n\n\nSocial media schedulers (useful if you also post to other networks)\nBuffer handles Mastodon, and it’s available on all Buffer plans, including the free plan. Publer, Zoho Social, Nuelink and SocialBu support Mastodon too. With these, you connect your account once and then work from a calendar. \nproducthunt\n\n\nThe API directly (if you’re comfortable with code)\nMake an access token under Preferences → Development → New application. Then send POST /api/v1/statuses with a scheduled_at timestamp in ISO 8601 format. It has to be at least 5 minutes in the future. You can view or cancel posts you’ve scheduled at /api/v1/scheduled_statuses.\n\nI also have access to your PostJr account, which schedules posts to connected channels. If you’ve connected Mastodon there, I can schedule posts for you from here.\n\n\n\n\njust now\n9:10 AM"
+ }
+}

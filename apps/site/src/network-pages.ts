@@ -120,9 +120,9 @@ const COPY: Record<Id, Copy> = {
   },
   mastodon: {
     title: "Mastodon Post Scheduler for Any Server, With Threads | PostJr",
-    description: "Schedule Mastodon posts and threads on any server. PostJr reads your server's own limits, counts links the way Mastodon does, and publishes at the time you choose.",
+    description: "Mastodon's website and apps cannot schedule a post. PostJr schedules posts and threads on any server, checks your server's limits and publishes at the time you pick.",
     headline: "Schedule Mastodon posts and threads",
-    lede: "Enter your server, sign in on it, and schedule posts from one calendar. PostJr reads the limits your server sets and checks each post against them. It works with any Mastodon server, and with servers that raise the 500-character limit.",
+    lede: "Mastodon's own website and apps have no button to schedule a post. With PostJr you enter your server, sign in on it, write the post and pick a time, and PostJr publishes it at that time, with nothing left open on your side. It works with any Mastodon server and checks each post against the limits your server sets.",
     counted: "The limit is your server's. The figures here are Mastodon's defaults, and every link counts as 23 characters.",
     does: [
       "Reads your server's own post length, image count and file size limits, and uses those once you connect.",
@@ -136,6 +136,7 @@ const COPY: Record<Id, Copy> = {
       "PostJr is built for Mastodon's own API. It does not promise support for Mastodon-compatible software such as Pleroma, Akkoma or GoToSocial.",
     ],
     faq: [
+      ["How do I schedule posts on Mastodon?", "Mastodon's website and official apps have no schedule button. Its API accepts a publish time at least 5 minutes ahead, and some third-party apps use it, such as Phanpy on the web and Tusky and Fedilab on Android. To schedule from a calendar, with threads and other networks, connect your server to PostJr and pick a time for each post."],
       ["Does PostJr work with any Mastodon server?", "You enter the address of your server and sign in on it. PostJr then reads that server's limits."],
       ["What is Mastodon's character limit?", "500 on a default server, and each server can change it. PostJr uses the limit your server reports."],
       ["Can I schedule a Mastodon thread?", "Yes. Each part is sent as a reply to the one before it."],
