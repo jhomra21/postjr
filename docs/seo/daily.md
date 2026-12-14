@@ -34,6 +34,14 @@ Run these in Performance > Add filter > Query > Custom (regex) once the 28-day r
 - Long questions (Edward Sturm): `^(?:\S+\s+){7,}\S+$`. Each one is a question to answer on the page Google already shows for it.
 - Questions: `^(who|what|why|when|where|how|which|can|does|do|is|are|should)\b`.
 
+### Until the 28-day report reaches 200 impressions: Google autocomplete and Brave
+
+Search Console shows too few queries for the filters above (13 queries in 3 months on 2026-12-14), so take buyer searches from Google itself. Keep the list in `docs/seo/keywords.md`.
+
+- Once a week, fetch Google's suggestions for each seed in `keywords.md`: `https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=us&q=<seed>`. Add each new suggestion that a PostJr page could answer, with the date first seen.
+- For each search in the list without a checked date, search it on Brave (`https://search.brave.com/search?q=<query>&source=web`) and note the top domains. A search where small sites, Reddit or YouTube hold the top spots is winnable; one owned by the network itself, Buffer or Hootsuite is not, for now.
+- Rule 7 below uses this list.
+
 ## 3. Pick the change
 
 In this order, taking the first that the data supports:
@@ -49,6 +57,7 @@ In this order, taking the first that the data supports:
    - **Contest:** a page that says something wrong about PostJr. Draft the correction in `backlog.md`.
    Ship the Own fix if there is one; otherwise the drafts are the day's change. A loss with no cited pages counts toward 6 below.
 6. Once a week, search Brave for `site:postjr.com` (Claude searches with Brave). Every sitemap URL Brave lacks goes in `backlog.md` for the owner to submit at `https://search.brave.com/submit-url`.
+7. A winnable search from `keywords.md` that no PostJr page answers, or that a page answers only below its first two sentences: give it a page whose title holds the search's words, or answer it first on the page that owns it.
 
 Never change a page because a change "usually helps". Write the number that led to it in the commit message and in `log.md`.
 

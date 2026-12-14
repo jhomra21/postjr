@@ -1,0 +1,30 @@
+# Searches PostJr can win
+
+Google autocomplete suggestions (US, English) and the domains Brave shows on top. Collected 2026-12-14. Search Console had 13 queries in 3 months, too few to find these there. "Winnable" means small sites, Reddit or YouTube hold the top spots.
+
+## Seeds for the weekly autocomplete pull
+
+schedule bluesky posts, bluesky scheduler, bluesky character limit, can you schedule posts on bluesky, cross post bluesky, post to bluesky and twitter, mastodon character limit, mastodon instance, cross post mastodon, schedule twitter thread, schedule linkedin post, schedule discord message, schedule telegram post, schedule slack message, schedule youtube shorts, claude social media, social media mcp, buffer alternative, postiz alternative, typefully alternative, cheap social media scheduler, social media scheduler api, post to multiple social media, how to schedule posts on, can you schedule posts on, threads character limit, linkedin character limit, x character limit
+
+## Searches
+
+| Search | Seen | Brave top domains (checked) | Winnable | PostJr page |
+|---|---|---|---|---|
+| bluesky character limit (with spaces, checker, links, vs x, word limit, dm) | 2026-12-14 | reddit, justanswer, github, ferryman.io (12-14) | yes | to build: /tools/bluesky-character-limit |
+| x character limit checker / counter (with spaces, with link, 2026) | 2026-12-14 | postiz, youtube, pbs, microposter.so, pallyy, charlimit.net (12-14) | yes | to build: /tools/x-character-limit |
+| threads character limit (per post, bio, caption, 2026) | 2026-12-14 | not checked | | to build |
+| linkedin character limit (post, before see more, comments) | 2026-12-14 | not checked | | to build |
+| mastodon character limit, mastodon.social character limit, mastodon increase character limit | 2026-12-14 | not checked | | /tools/mastodon-server-limits (8 impressions at 34) |
+| mastodon instances list (by size, by user count, by topic, finder) | 2026-12-14 | instances.social, reddit, youtube (12-14) | yes | to build |
+| post to bluesky and twitter at the same time, dual post, app to post to twitter and bluesky | 2026-12-14 | youtube, reddit, opentweet.io, postonce.to (12-14) | yes | to build |
+| cross post bluesky mastodon, cross post x and bluesky, cross post to threads and bluesky | 2026-12-14 | postdaily.app, lifehacker, opensocialbiz, reddit, ferryman.io (12-14) | yes | to build |
+| can you schedule posts on bluesky, how do you schedule posts on bluesky, schedule bluesky posts free | 2026-12-14 | youtube, reddit, bloomforcreators, skedcast, buffer (12-14) | yes | /schedule-bluesky-posts, answer first |
+| discord schedule message (feature, bot, reddit) | 2026-12-14 | youtube, reddit, recurrr.com, fuxux, stackoverflow (12-14) | yes | to build |
+| social media mcp server, social media mcp for claude, social media scheduler mcp | 2026-12-14 | sociality.io, glama.ai, blotato, reddit, outstand.so (12-14) | yes | /agents, /compare/mcp-schedulers |
+| claude social media manager / connector / skills | 2026-12-14 | claude.com and anthropic only (Bing) | no | |
+| schedule telegram post, schedule post telegram channel | 2026-12-14 | not checked | | /schedule-telegram-posts (not indexed) |
+| schedule slack message (to send later, every day, in channel) | 2026-12-14 | not checked; Slack has its own scheduling | | |
+| schedule youtube shorts (upload, on phone, bulk) | 2026-12-14 | not checked | | /schedule-youtube-shorts |
+| how to schedule twitter threads for free, can you schedule twitter threads | 2026-12-14 | not checked | | /guides/schedule-x-thread |
+| buffer alternative with api | 2026-12-14 | not checked | | /vs/buffer, /best/social-media-scheduler-api |
+| cheapest social media scheduler (reddit), most affordable social media scheduler | 2026-12-14 | not checked | | /best/cheap-social-media-scheduler |
