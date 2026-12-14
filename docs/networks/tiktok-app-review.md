@@ -118,3 +118,13 @@ Two recordings, both by hand: the computer screen (the whole flow) and the iPhon
 1. developers.tiktok.com > PostJr > Production > Return to Draft.
 2. App review: delete demo-postjr-v2.mp4, upload both new files (Windows recording first). Keep the description, URLs, scopes and explanation as they are.
 3. Submit for review. Tell me when it's in, and I'll note the date here.
+
+## Resubmitted 2026-12-14 (v3, recorded by hand)
+
+Status: In review (app 7709908077000050696), with the portal's note that reviews are taking longer than usual.
+
+- Return to Draft cleared the app icon; `docs/review/tiktok/postjr-icon-1024.png` was uploaded again. Description, URLs, scopes, redirect URI and the 979-character explanation were unchanged.
+- Demo files: `demo-postjr-v2.mp4` removed. Uploaded `postjr-tiktok-review-computer.mp4` (the owner's full-screen Windows recording, 6:17, 2062x2158, re-encoded from 344 MB to 23 MB with no edits) and `postjr-tiktok-review-iphone.mp4` (33 MB, 21 s: @jhonra121's profile with the private posts, Inbox, "Your content from PostJr is ready", the draft opened to the Post screen). Both are in `C:\Users\jhonr\Videos\Screen Recordings`.
+- The demo used **@jhonra121** (private, sandbox target user), not @macrosios. In PostJr: direct post 01M9TMMP9P810SF262PYDXR9GZ published Only me; video draft 01M9TMREFZ5ZWP6BR0K9EZBVE0 sent to the inbox at 16:04 UTC.
+- Known risk: the direct post's caption reads "test post", and the guidelines turn away apps "still in development or testing".
+- Reason given: "New demo recorded by hand, full screen with the postjr.com address bar, plus the TikTok app showing the post and draft."
