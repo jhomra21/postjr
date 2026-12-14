@@ -1,12 +1,12 @@
 # YouTube demo videos
 
-Three short screen recordings, made 2026-12-14 on app.postjr.com with the owner's Bluesky (jhomra21.bsky.social) and Mastodon (@jhomra21@mastodon.social) accounts. Each post was scheduled for the next day, never published, and deleted from PostJr after recording. The videos have no sound. The files are in docs/marketing/drafts/yt/ (not committed); the owner uploads them.
+Three short screen recordings, made 2026-12-14 on app.postjr.com with the owner's Bluesky (jhomra21.bsky.social) and Mastodon (@jhomra21@mastodon.social) accounts. Each post was scheduled for the next day, never published, and deleted from PostJr after recording. The videos have no sound. The files are in docs/marketing/drafts/yt/ (not committed). Uploaded 2026-12-14, public, to the PostJr channel https://www.youtube.com/@postjrapp (made that day on postjrdev@gmail.com; @postjr was taken).
 
 Each video targets a search from docs/seo/keywords.md and links to the page that answers it. Use the B title: these are search videos. A video link also keeps the Capterra and GetApp listings published.
 
 ## 1. Cross-post to Bluesky and Mastodon
 
-File: postjr-cross-post-bluesky-mastodon.mp4 (32 s, 1920×1080)
+Live: https://youtu.be/kMU5CPWv5PU. File: postjr-cross-post-bluesky-mastodon.mp4 (32 s, 1920×1080)
 
 Titles:
 - A (63): Write Once, Post to Bluesky and Mastodon From Your Own Accounts
@@ -30,7 +30,7 @@ How to cross-post Bluesky and Mastodon: https://postjr.com/guides/cross-post-blu
 
 ## 2. Schedule Bluesky posts
 
-File: postjr-schedule-bluesky-posts.mp4 (34 s, 1920×1080)
+Live: https://youtu.be/59kDcxw6pgA. File: postjr-schedule-bluesky-posts.mp4 (34 s, 1920×1080)
 
 Titles:
 - A (53): Bluesky Has No Schedule Button. Here's How to Add One
@@ -55,7 +55,7 @@ Schedule Bluesky posts: https://postjr.com/schedule-bluesky-posts
 
 ## 3. Schedule a post from Claude through MCP
 
-File: postjr-claude-mcp-schedule-post.mp4 (50 s, 1920×1080). Recorded in claude.ai with PostJr's connector.
+Live: https://youtu.be/HD7aPD_dGwQ. File: postjr-claude-mcp-schedule-post.mp4 (50 s, 1920×1080). Recorded in claude.ai with PostJr's connector.
 
 Titles:
 - A (58): I Asked Claude to Schedule My Post. It Did, Through PostJr
@@ -78,6 +78,6 @@ Connect PostJr to Claude: https://postjr.com/agents
 00:33 Check the scheduled post in PostJr
 ```
 
-## After upload
+## Where they are linked
 
-Add each video's URL to its page (the guide, /schedule-bluesky-posts, /agents) and to the Capterra/GetApp listing, and note it in docs/seo/aeo/fixes/profiles.md.
+Each page links its video (apps/site/src/videos.ts; the site's Content-Security-Policy allows no embedded player). The channel is in the Organization's sameAs. Capterra has video 1 (it takes one); GetApp has videos 1 and 2. Both listings read 6/6 in my.G2.

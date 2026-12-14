@@ -2,6 +2,7 @@ import { APP, cardPath, ORIGIN, SUPPORT, url, type Page } from "./page.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { BEST_PAGES, VS_RIVALS } from "./compare-list.ts"
 import logos from "./logos.json" with { type: "json" }
+import { YOUTUBE_CHANNEL } from "./videos.ts"
 
 export const esc = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
 
@@ -64,7 +65,7 @@ const crumbs = (page: Page) =>
     : `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li>${page.crumbs.map(([name, path]) => `<li><a href="${path}">${esc(name)}</a></li>`).join("")}<li aria-current="page">${esc(page.title.split(/[:|]/)[0]!.trim())}</li></ol></nav>`
 
 const SITE = { "@type": "WebSite", "@id": `${ORIGIN}/#website`, url: `${ORIGIN}/`, name: "PostJr", publisher: { "@id": `${ORIGIN}/#org` } }
-const ORG = { "@type": "Organization", "@id": `${ORIGIN}/#org`, name: "PostJr", url: `${ORIGIN}/`, logo: `${ORIGIN}/apple-touch-icon.png`, email: SUPPORT, sameAs: ["https://github.com/jhomra21/postjr", "https://www.linkedin.com/company/postjr/"] }
+const ORG = { "@type": "Organization", "@id": `${ORIGIN}/#org`, name: "PostJr", url: `${ORIGIN}/`, logo: `${ORIGIN}/apple-touch-icon.png`, email: SUPPORT, sameAs: ["https://github.com/jhomra21/postjr", "https://www.linkedin.com/company/postjr/", YOUTUBE_CHANNEL] }
 
 /** The structured data of a page: the site and organization, the page, its breadcrumb and FAQ, and any extra nodes. */
 const graph = (page: Page, updated: string) => {

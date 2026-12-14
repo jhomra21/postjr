@@ -14,7 +14,7 @@
 - Competitors changed from HubSpot, Hootsuite, Sprout Social, Zoho Social and SOCi to Buffer, Postiz, Typefully, Publer and Post Bridge.
 - Seller Description was G2's own text calling PostJr a digital marketing agency with content creation and SEO. Replaced with what PostJr is; the text says it offers no marketing services, content writing or SEO.
 - Hosted Deployment ticked, so the shared required fields are 3 of 3.
-- Still open: Capterra and GetApp say at least 1 video (YouTube, Vimeo, Vidyard or Wistia link) is required to keep the listing published, and none is set. Year founded and HQ are empty. G2 banner, CTA, video, integrations and more screenshots need the paid Starter plan.
+- Done 2026-12-14: Capterra has https://youtu.be/kMU5CPWv5PU and GetApp that and https://youtu.be/59kDcxw6pgA (both 6/6). YouTube channel: https://www.youtube.com/@postjrapp on postjrdev@gmail.com. Still open: year founded and HQ are empty. G2 banner, CTA, video, integrations and more screenshots need the paid Starter plan.
 
 Drafts only. I created no accounts. Checked 2026-12-06. Every fact comes from https://postjr.com/pricing, /features, /agents and /llms.txt.
 

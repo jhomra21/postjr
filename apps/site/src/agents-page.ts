@@ -8,6 +8,7 @@ import { approvalSentence, awaitsApproval, liveNetworkNames } from "./network-pa
 import { NETWORK_PAGES } from "./networks.ts"
 import { CHECKED_LONG, type Faq, type Page } from "./page.ts"
 import { PRICE, PRICE_TEXT } from "./plans.ts"
+import { videoNote } from "./videos.ts"
 
 const tableOfTools = () => {
   const rows = mcpTools()
@@ -75,6 +76,7 @@ export const agentsPage = (): Page => {
       .replace("{{TOOLS}}", tableOfTools())
       .replace("{{LINKS}}", links())
       .replace("{{CHECKED_LONG}}", CHECKED_LONG)
-      .replace("{{PRICE_TEXT}}", PRICE_TEXT),
+      .replace("{{PRICE_TEXT}}", PRICE_TEXT)
+      .replace("{{VIDEO}}", videoNote("claude")),
   }
 }

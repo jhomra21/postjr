@@ -4,6 +4,7 @@ import { esc, logo } from "./layout.ts"
 import { limitPageOf, NETWORK_PAGES } from "./networks.ts"
 import { APP, type Faq, type Page } from "./page.ts"
 import { PRICE_TEXT } from "./plans.ts"
+import { videoNote } from "./videos.ts"
 
 type Id = Exclude<Network, "fake">
 
@@ -14,6 +15,8 @@ interface Copy {
   readonly lede: string
   /** Set while the network has not yet approved PostJr's app: what PostJr does with the network, then that connecting opens once it approves. */
   readonly approval?: string
+  /** A demo video, shown under the lede. */
+  readonly video?: Parameters<typeof videoNote>[0]
   /** Who approves the app while `approval` is set; Meta unless this says otherwise. */
   readonly approvedBy?: string
   readonly counted: string
@@ -99,6 +102,7 @@ const COPY: Record<Id, Copy> = {
     title: "Can You Schedule Bluesky Posts? Yes, With PostJr",
     description: `Bluesky has no built-in post scheduler. PostJr schedules Bluesky posts and threads, counts the 300-grapheme limit as Bluesky does, and posts on time. ${TRIAL_DAYS} days free.`,
     headline: "Schedule Bluesky posts and threads",
+    video: "bluesky",
     lede: "Not in Bluesky's own app, but yes with a scheduler. Connect Bluesky to PostJr with an app password, write once, and choose a time. PostJr checks the post against Bluesky's limits and publishes it when the time comes.",
     counted: "Bluesky counts what you see as one character each (graphemes), so an emoji is one, and caps the post at 3,000 bytes as well.",
     does: [
@@ -441,6 +445,7 @@ export const networkPage = (id: Id): Page => {
   const body = `<h1>${esc(copy.headline)}</h1>
       <div class="wave" aria-hidden="true"></div>
       <p class="lede">${esc(copy.lede)}</p>
+      ${copy.video ? videoNote(copy.video) : ""}
       ${copy.approval ? `<p class="note">${esc(copy.approval)}</p>` : ""}
       ${approval ? `<p>PostJr publishes to ${liveNetworkNames()} today. <a href="/features">See what works now</a>.</p>` : `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
       <p class="price">${PRICE_TEXT}</p>`}

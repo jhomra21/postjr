@@ -4,6 +4,7 @@ import { cta } from "./guide-pages.ts"
 import { LIMIT_PAGES } from "./networks.ts"
 import type { Faq, Page } from "./page.ts"
 import { READ, sourcesSection } from "./sources.ts"
+import { videoNote } from "./videos.ts"
 
 const X = rulesFor("x")
 const BLUESKY = rulesFor("bluesky")
@@ -112,6 +113,7 @@ export const crossPostGuide = (): Page => ({
         <h2 id="scheduler">What a scheduler does</h2>
         <p>A scheduler such as PostJr works with the two accounts you already have. You connect both, write once, and it publishes a copy to each at the time you choose. Each copy follows its network's rules: Bluesky allows ${BLUESKY.maxChars} graphemes and counts a link in full, and Mastodon allows ${MASTODON.maxChars} by default, or whatever your server sets, and counts a link as 23.</p>
         <p>You can reword one copy without touching the other, and you can send threads to both. Replies stay on the network where they were written, because the two posts are separate.</p>
+        ${videoNote("crossPost")}
       </section>
 
       <section aria-labelledby="compare">
