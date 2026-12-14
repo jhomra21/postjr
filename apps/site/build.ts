@@ -28,7 +28,7 @@ await rm(dist, { recursive: true, force: true })
 await cp(join(root, "public"), dist, { recursive: true })
 
 /** The scripts the tool pages load: src/<name>.ts is bundled to tools/<file>. */
-const TOOL_SCRIPTS = [["counter", "character-counter"], ["mastodon-limits", "mastodon-limits"]] as const
+const TOOL_SCRIPTS = [["counter", "character-counter"], ["mastodon-limits", "mastodon-limits"], ["instances", "mastodon-instances"]] as const
 
 await mkdir(join(dist, "tools"), { recursive: true })
 

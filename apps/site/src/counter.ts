@@ -1,8 +1,11 @@
-import { Networks, rulesFor } from "@postjr/domain/networks"
+import { MASTODON_DEFAULTS, Networks, rulesFor } from "@postjr/domain/networks"
 
 /** The page's counter: the same rules PostJr applies when it saves a post, run in the browser on each keystroke. */
 const draft = document.querySelector<HTMLTextAreaElement>("#draft")
 const total = document.querySelector<HTMLElement>("#total")
+
+/** The Mastodon checker's server list: each option's value is that server's post length. */
+const server = document.querySelector<HTMLElement & { value: string }>("#server-limit")
 
 const plural = (n: number, word: string) => `${n.toLocaleString("en")} ${word}${n === 1 ? "" : "s"}`
 
@@ -24,7 +27,7 @@ const update = () => {
 
     if (!network || !status || !bar || !problem) continue
 
-    const rules = rulesFor(network)
+    const rules = rulesFor(network, server ? { ...MASTODON_DEFAULTS, maxChars: Number(server.value) } : undefined)
     const used = rules.length(text)
     const left = rules.maxChars - used
     const extra = rules.extra?.(text)
@@ -39,5 +42,7 @@ const update = () => {
 }
 
 draft?.addEventListener("input", update)
+
+server?.addEventListener("change", update)
 
 update()

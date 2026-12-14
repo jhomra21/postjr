@@ -45,7 +45,8 @@ const footer = () => `<footer class="foot">
         PostJr
       </a>
       <div class="foot-grid">
-        ${column("Product", [["Features", "/features"], ["Pricing", "/pricing"], ["AI agents", "/agents"], ["API reference", "/api"], ["Mastodon MCP", "/mcp/mastodon"], ["Bluesky MCP", "/mcp/bluesky"], ["Telegram MCP", "/mcp/telegram"], ["Playbooks", "/playbooks"], ["Guides", "/guides"], ["Character counter", "/tools/character-counter"], ["Mastodon server limits", "/tools/mastodon-server-limits"]])}
+        ${column("Product", [["Features", "/features"], ["Pricing", "/pricing"], ["AI agents", "/agents"], ["API reference", "/api"], ["Mastodon MCP", "/mcp/mastodon"], ["Bluesky MCP", "/mcp/bluesky"], ["Telegram MCP", "/mcp/telegram"], ["Playbooks", "/playbooks"], ["Guides", "/guides"]])}
+        ${column("Free tools", [["Character counter", "/tools/character-counter"], ["X character limit", "/tools/x-character-limit"], ["Bluesky character limit", "/tools/bluesky-character-limit"], ["Threads character limit", "/tools/threads-character-limit"], ["LinkedIn character limit", "/tools/linkedin-character-limit"], ["Mastodon character limit", "/tools/mastodon-character-limit"], ["Mastodon instances list", "/tools/mastodon-instances"], ["Mastodon server limits", "/tools/mastodon-server-limits"]])}
         ${column("Schedule posts", NETWORK_PAGES.map((n) => [n.name, n.path] as const))}
         ${column("Compare", [["Alternatives", "/alternatives"], ...VS_RIVALS.map((r) => [`PostJr vs ${r.name}`, r.path] as const), ["Postiz vs Post Bridge", "/compare/postiz-vs-post-bridge"], ["MCP schedulers compared", "/compare/mcp-schedulers"], ...BEST_PAGES.map((b) => [b.name, b.path] as const)])}
         ${column("Legal and help", [["Privacy", "/privacy"], ["Terms", "/terms"], ["Deleting your data", "/data-deletion"], [SUPPORT, `mailto:${SUPPORT}`]])}

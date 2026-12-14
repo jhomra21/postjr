@@ -1,0 +1,907 @@
+{
+ "readAt": "2026-12-14",
+ "source": "https://api.joinmastodon.org/servers",
+ "listed": 278,
+ "servers": [
+  {
+   "domain": "mastodon.social",
+   "users": 921100,
+   "approval": false,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mstdn.jp",
+   "users": 305939,
+   "approval": true,
+   "language": "ja",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mstdn.social",
+   "users": 176523,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.world",
+   "users": 147073,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.sdf.org",
+   "users": 71312,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "universeodon.com",
+   "users": 69193,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 2000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodonapp.uk",
+   "users": 68336,
+   "approval": true,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 1000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.uno",
+   "users": 64307,
+   "approval": false,
+   "language": "it",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mstdn.party",
+   "users": 48267,
+   "approval": false,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "infosec.exchange",
+   "users": 45935,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 11000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "hachyderm.io",
+   "users": 41664,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 2263,
+   "maxMedia": 4
+  },
+  {
+   "domain": "sfba.social",
+   "users": 37030,
+   "approval": true,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 1024,
+   "maxMedia": 4
+  },
+  {
+   "domain": "ohai.social",
+   "users": 36694,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.nl",
+   "users": 36531,
+   "approval": true,
+   "language": "nl",
+   "category": "general",
+   "maxChars": 1848,
+   "maxMedia": 4
+  },
+  {
+   "domain": "troet.cafe",
+   "users": 36270,
+   "approval": true,
+   "language": "de",
+   "category": "general",
+   "maxChars": 1000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mindly.social",
+   "users": 33935,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 1500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "kolektiva.social",
+   "users": 32985,
+   "approval": true,
+   "language": "en",
+   "category": "activism",
+   "maxChars": 10000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mstdn.ca",
+   "users": 32508,
+   "approval": false,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 1024,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.scot",
+   "users": 27945,
+   "approval": true,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "nerdculture.de",
+   "users": 24750,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 2000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.au",
+   "users": 24670,
+   "approval": false,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 2000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "ioc.exchange",
+   "users": 23951,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 11000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "tkz.one",
+   "users": 23303,
+   "approval": false,
+   "language": "es",
+   "category": "games",
+   "maxChars": 5052,
+   "maxMedia": 4
+  },
+  {
+   "domain": "social.vivaldi.net",
+   "users": 21985,
+   "approval": false,
+   "language": "en",
+   "category": "general",
+   "maxChars": 1337,
+   "maxMedia": 4
+  },
+  {
+   "domain": "wxw.moe",
+   "users": 20659,
+   "approval": true,
+   "language": "zh",
+   "category": "general",
+   "maxChars": 20000,
+   "maxMedia": 16
+  },
+  {
+   "domain": "piaille.fr",
+   "users": 20538,
+   "approval": true,
+   "language": "fr",
+   "category": "general",
+   "maxChars": 666,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.ie",
+   "users": 19923,
+   "approval": true,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.bida.im",
+   "users": 19805,
+   "approval": false,
+   "language": "it",
+   "category": "general",
+   "maxChars": 840,
+   "maxMedia": 4
+  },
+  {
+   "domain": "masto.nu",
+   "users": 17643,
+   "approval": false,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "nrw.social",
+   "users": 17170,
+   "approval": false,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodontech.de",
+   "users": 16034,
+   "approval": true,
+   "language": "de",
+   "category": "tech",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "o3o.ca",
+   "users": 16024,
+   "approval": true,
+   "language": "zh",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "det.social",
+   "users": 15659,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.nu",
+   "users": 15568,
+   "approval": false,
+   "language": "is",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "glasgow.social",
+   "users": 14710,
+   "approval": false,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "masto.es",
+   "users": 14663,
+   "approval": true,
+   "language": "es",
+   "category": "general",
+   "maxChars": 2000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "theblower.au",
+   "users": 14341,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "sueden.social",
+   "users": 13868,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "toot.wales",
+   "users": 13594,
+   "approval": false,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "noc.social",
+   "users": 12984,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "ieji.de",
+   "users": 12386,
+   "approval": false,
+   "language": "en",
+   "category": "general",
+   "maxChars": null,
+   "maxMedia": null
+  },
+  {
+   "domain": "norden.social",
+   "users": 12167,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mathstodon.xyz",
+   "users": 12158,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 1729,
+   "maxMedia": 4
+  },
+  {
+   "domain": "social.cologne",
+   "users": 11414,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "indieweb.social",
+   "users": 10482,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "muenchen.social",
+   "users": 10476,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "ruhr.social",
+   "users": 10133,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mstdn.plus",
+   "users": 10097,
+   "approval": false,
+   "language": "en",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "hessen.social",
+   "users": 9439,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "tech.lgbt",
+   "users": 9242,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 1024,
+   "maxMedia": 4
+  },
+  {
+   "domain": "social.anoxinon.de",
+   "users": 9223,
+   "approval": true,
+   "language": "de",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "toot.io",
+   "users": 8614,
+   "approval": true,
+   "language": "en",
+   "category": "general",
+   "maxChars": 2048,
+   "maxMedia": 4
+  },
+  {
+   "domain": "socel.net",
+   "users": 8083,
+   "approval": true,
+   "language": "en",
+   "category": "art",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "h4.io",
+   "users": 7257,
+   "approval": true,
+   "language": "fr",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodont.cat",
+   "users": 6855,
+   "approval": true,
+   "language": "ca",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "cyberplace.social",
+   "users": 6541,
+   "approval": false,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "masto.pt",
+   "users": 5897,
+   "approval": true,
+   "language": "pt",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "livellosegreto.it",
+   "users": 5420,
+   "approval": true,
+   "language": "it",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "union.place",
+   "users": 5418,
+   "approval": true,
+   "language": "en",
+   "category": "activism",
+   "maxChars": 11000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "social.politicaconciencia.org",
+   "users": 5258,
+   "approval": true,
+   "language": "es",
+   "category": "activism",
+   "maxChars": 1200,
+   "maxMedia": 4
+  },
+  {
+   "domain": "ruby.social",
+   "users": 4764,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodontti.fi",
+   "users": 4664,
+   "approval": true,
+   "language": "fi",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "pouet.chapril.org",
+   "users": 4437,
+   "approval": false,
+   "language": "fr",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "toot.funami.tech",
+   "users": 4346,
+   "approval": true,
+   "language": "ko",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "rollenspiel.social",
+   "users": 4311,
+   "approval": true,
+   "language": "de",
+   "category": "games",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "defcon.social",
+   "users": 4208,
+   "approval": false,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 4000,
+   "maxMedia": 12
+  },
+  {
+   "domain": "wien.rocks",
+   "users": 4154,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 5000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "cupoftea.social",
+   "users": 3718,
+   "approval": false,
+   "language": "en",
+   "category": "general",
+   "maxChars": 1000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "graphics.social",
+   "users": 3600,
+   "approval": true,
+   "language": "en",
+   "category": "art",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "dresden.network",
+   "users": 3563,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 1000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "masto.nobigtech.es",
+   "users": 3505,
+   "approval": true,
+   "language": "es",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "phpc.social",
+   "users": 3296,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon-belgium.be",
+   "users": 3158,
+   "approval": false,
+   "language": "nl",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "donphan.social",
+   "users": 3137,
+   "approval": true,
+   "language": "en",
+   "category": "games",
+   "maxChars": 1025,
+   "maxMedia": 4
+  },
+  {
+   "domain": "fulda.social",
+   "users": 3107,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 5000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "qdon.space",
+   "users": 2976,
+   "approval": false,
+   "language": "ko",
+   "category": "lgbt",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "rheinneckar.social",
+   "users": 2948,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 1000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "tooting.ch",
+   "users": 2566,
+   "approval": true,
+   "language": "fr",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "kurry.social",
+   "users": 2419,
+   "approval": true,
+   "language": "ko",
+   "category": "furry",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "peoplemaking.games",
+   "users": 2405,
+   "approval": true,
+   "language": "en",
+   "category": "games",
+   "maxChars": 1024,
+   "maxMedia": 4
+  },
+  {
+   "domain": "freiburg.social",
+   "users": 2373,
+   "approval": true,
+   "language": "de",
+   "category": "regional",
+   "maxChars": 2500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "disabled.social",
+   "users": 2369,
+   "approval": true,
+   "language": "en",
+   "category": "activism",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "elekk.xyz",
+   "users": 2337,
+   "approval": true,
+   "language": "en",
+   "category": "games",
+   "maxChars": 9999,
+   "maxMedia": 4
+  },
+  {
+   "domain": "colorid.es",
+   "users": 2316,
+   "approval": true,
+   "language": "pt",
+   "category": "lgbt",
+   "maxChars": 2400,
+   "maxMedia": 4
+  },
+  {
+   "domain": "discuss.systems",
+   "users": 2290,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 9214,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.me.uk",
+   "users": 2262,
+   "approval": true,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "snabelen.no",
+   "users": 2238,
+   "approval": true,
+   "language": "no",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mast.lat",
+   "users": 2231,
+   "approval": false,
+   "language": "es",
+   "category": "general",
+   "maxChars": 5009,
+   "maxMedia": 4
+  },
+  {
+   "domain": "bark.lgbt",
+   "users": 2160,
+   "approval": true,
+   "language": "en",
+   "category": "furry",
+   "maxChars": 2000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "oslo.town",
+   "users": 2147,
+   "approval": true,
+   "language": "no",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.com.br",
+   "users": 2019,
+   "approval": true,
+   "language": "pt",
+   "category": "general",
+   "maxChars": 2500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.berlin",
+   "users": 1994,
+   "approval": true,
+   "language": "en",
+   "category": "regional",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "musician.social",
+   "users": 1887,
+   "approval": true,
+   "language": "en",
+   "category": "music",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mast.dragon-fly.club",
+   "users": 1880,
+   "approval": true,
+   "language": "zh",
+   "category": "general",
+   "maxChars": 6666,
+   "maxMedia": 9
+  },
+  {
+   "domain": "tea.codes",
+   "users": 1871,
+   "approval": false,
+   "language": "zh",
+   "category": "general",
+   "maxChars": 5000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mastodon.ml",
+   "users": 1730,
+   "approval": true,
+   "language": "ru",
+   "category": "general",
+   "maxChars": 1000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "tilde.zone",
+   "users": 1720,
+   "approval": true,
+   "language": "en",
+   "category": "tech",
+   "maxChars": 5000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "mapstodon.space",
+   "users": 1476,
+   "approval": true,
+   "language": "en",
+   "category": "academia",
+   "maxChars": 500,
+   "maxMedia": 4
+  },
+  {
+   "domain": "ani.work",
+   "users": 1456,
+   "approval": true,
+   "language": "ko",
+   "category": "games",
+   "maxChars": 2000,
+   "maxMedia": 4
+  },
+  {
+   "domain": "aipi.social",
+   "users": 1442,
+   "approval": true,
+   "language": "de",
+   "category": "general",
+   "maxChars": 500,
+   "maxMedia": 4
+  }
+ ]
+}

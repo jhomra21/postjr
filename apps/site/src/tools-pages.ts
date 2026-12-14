@@ -1,6 +1,6 @@
 import { MASTODON_DEFAULTS, rulesFor } from "@postjr/domain/networks"
 import { esc, logo } from "./layout.ts"
-import { NETWORK_PAGES } from "./networks.ts"
+import { limitPageOf, NETWORK_PAGES } from "./networks.ts"
 import { APP, type Faq, type Page } from "./page.ts"
 import { PRICE_TEXT } from "./plans.ts"
 
@@ -11,7 +11,7 @@ const FAQ: Faq = [
   ["Does this tool send my text anywhere?", "No. The counting runs in your browser, and the text is not sent to PostJr or stored."],
 ]
 
-const row = (id: (typeof NETWORK_PAGES)[number]["id"], name: string, path: string) => {
+export const countRow = (id: (typeof NETWORK_PAGES)[number]["id"], name: string, path: string) => {
   const rules = rulesFor(id)
 
   return `<li class="count-row" data-network="${id}">
@@ -54,8 +54,9 @@ export const counterPage = (): Page => ({
       <p class="count-total" id="total" aria-live="polite">0 characters, 0 words</p>
 
       <ul class="count-list">
-          ${NETWORK_PAGES.map((n) => row(n.id, n.name, n.path)).join("\n          ")}
+          ${NETWORK_PAGES.map((n) => countRow(n.id, n.name, n.path)).join("\n          ")}
       </ul>
+      <p class="price">For one network's rules in full, open its checker: ${NETWORK_PAGES.flatMap((n) => (limitPageOf(n.id) ? [`<a href="${limitPageOf(n.id)}">${esc(n.name)} character limit</a>`] : [])).join(", ")}.</p>
       <p class="price">Mastodon uses its default limit here; <a href="/tools/mastodon-server-limits">look up your own server's limit</a>. Instagram and TikTok also need an image or a video, which this tool does not check. PostJr checks that when you save the post.</p>
       <p class="doc-cta"><a class="button" href="${APP}/">Schedule it with PostJr</a></p>
       <p class="price">${PRICE_TEXT}</p>`,

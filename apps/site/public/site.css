@@ -727,7 +727,7 @@ h1 {
 }
 .foot-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 24px 32px;
 }
 .foot-title {
@@ -1088,7 +1088,8 @@ h1 {
   resize: vertical;
 }
 /* A one-line field (a server address) is a control, not an editor: the button's height. */
-input.count-input {
+input.count-input,
+select.count-input {
   min-height: 48px;
   padding-block: 11px;
   resize: none;
@@ -1172,6 +1173,24 @@ input.count-input {
 }
 .count-problem[hidden] {
   display: none;
+}
+/* A sortable column heading is a button that reads as the heading's text. */
+.sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+th[aria-sort="ascending"] .sort::after {
+  content: " \2191";
+}
+th[aria-sort="descending"] .sort::after {
+  content: " \2193";
 }
 
 @media (width < 64rem) {

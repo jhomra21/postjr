@@ -1,7 +1,7 @@
 import { TRIAL_DAYS } from "@postjr/domain/billing"
 import { COMMENTS, rulesFor, THREADS, VIDEO_TARGET, type Network, type NetworkRules } from "@postjr/domain/networks"
 import { esc, logo } from "./layout.ts"
-import { NETWORK_PAGES } from "./networks.ts"
+import { limitPageOf, NETWORK_PAGES } from "./networks.ts"
 import { APP, type Faq, type Page } from "./page.ts"
 import { PRICE_TEXT } from "./plans.ts"
 
@@ -96,10 +96,10 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   bluesky: {
-    title: "Bluesky Post and Thread Scheduler | PostJr",
-    description: `Schedule Bluesky posts and threads from one calendar. PostJr counts the 300-character limit as Bluesky does and publishes at the time you choose. ${TRIAL_DAYS} days free.`,
+    title: "Can You Schedule Bluesky Posts? Yes, With PostJr",
+    description: `Bluesky has no built-in post scheduler. PostJr schedules Bluesky posts and threads, counts the 300-grapheme limit as Bluesky does, and posts on time. ${TRIAL_DAYS} days free.`,
     headline: "Schedule Bluesky posts and threads",
-    lede: "Connect Bluesky with an app password, write once, and choose a time. PostJr checks the post against Bluesky's limits and publishes it when the time comes.",
+    lede: "Not in Bluesky's own app, but yes with a scheduler. Connect Bluesky to PostJr with an app password, write once, and choose a time. PostJr checks the post against Bluesky's limits and publishes it when the time comes.",
     counted: "Bluesky counts what you see as one character each (graphemes), so an emoji is one, and caps the post at 3,000 bytes as well.",
     does: [
       "Counts graphemes and bytes the way Bluesky does, and tells you which limit a post breaks.",
@@ -113,6 +113,8 @@ const COPY: Record<Id, Copy> = {
       "Video up to 10 minutes goes out as the only media in its post.",
     ],
     faq: [
+      ["Can you schedule posts on Bluesky?", "Not in Bluesky's own app. Bluesky has not shipped a scheduler: the request on its social-app repository, issue 4810, was still open on 14 December 2026, and Bluesky's July 2024 post pointed people to Buffer for scheduling. A scheduler such as PostJr connects with an app password and posts for you."],
+      ["Is there a free way to schedule Bluesky posts?", "Yes, within limits. Buffer Free covers 3 channels with 10 scheduled posts each, and Typefully Free allows 10 posts a month, per their pages on 6 December 2026. PostJr has no free plan, only 7 days free with a card. Posting by hand in the app is free too."],
       ["What is Bluesky's post limit?", "300 characters, counted as graphemes, and 3,000 bytes. PostJr checks both before it saves the post."],
       ["Do I have to give PostJr my Bluesky password?", "No. You create an app password in Bluesky's settings and give PostJr that. Deleting the app password cuts PostJr off."],
       ["Can I schedule a Bluesky thread?", "Yes. Each part is sent as a reply to the one before it."],
@@ -374,10 +376,10 @@ const MCP_PAGES: Partial<Record<Id, string>> = { mastodon: "/mcp/mastodon", blue
 
 /** Worked guides worth a link from the networks they apply to. */
 const GUIDE_LINKS: Partial<Record<Id, string>> = {
-  x: ` For <a href="/guides/schedule-x-thread">scheduling a thread</a>, see the step-by-step guide. To follow a post with a reply once it has the likes you set, see <a href="/guides/auto-reply-after-likes">replying after likes</a>.`,
-  bluesky: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a> and <a href="/guides/announce-github-releases">announcing a GitHub release</a>. To compare tools, read the <a href="/best/bluesky-mastodon-scheduler">best tools to schedule Bluesky and Mastodon posts</a>.`,
-  mastodon: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a> and <a href="/guides/announce-github-releases">announcing a GitHub release</a>. To compare tools, read the <a href="/best/bluesky-mastodon-scheduler">best tools to schedule Bluesky and Mastodon posts</a>.`,
-  discord: ` See <a href="/guides/announce-github-releases">announcing a GitHub release</a>.`,
+  x: ` For <a href="/guides/schedule-x-thread">scheduling a thread</a>, see the step-by-step guide. To follow a post with a reply once it has the likes you set, see <a href="/guides/auto-reply-after-likes">replying after likes</a>. To send one post to X and Bluesky, see <a href="/guides/post-to-bluesky-and-x">posting to both at the same time</a>.`,
+  bluesky: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a> and <a href="/guides/announce-github-releases">announcing a GitHub release</a>. To post to X as well, read <a href="/guides/post-to-bluesky-and-x">how to post to Bluesky and X at the same time</a>, and to reach Mastodon, <a href="/guides/cross-post-bluesky-mastodon">cross-posting between Bluesky and Mastodon</a>. To compare tools, read the <a href="/best/bluesky-mastodon-scheduler">best tools to schedule Bluesky and Mastodon posts</a>.`,
+  mastodon: ` See <a href="/guides/auto-reply-after-likes">replying after likes</a>, <a href="/guides/announce-github-releases">announcing a GitHub release</a> and <a href="/guides/cross-post-bluesky-mastodon">cross-posting between Bluesky and Mastodon</a>. To compare tools, read the <a href="/best/bluesky-mastodon-scheduler">best tools to schedule Bluesky and Mastodon posts</a>.`,
+  discord: ` See <a href="/guides/announce-github-releases">announcing a GitHub release</a>, or the guide to <a href="/guides/schedule-discord-messages">scheduling Discord messages</a>, which covers Discord's beta, bots and webhooks.`,
 }
 
 const fromAgent = (id: Id, label: string) => {
@@ -448,7 +450,7 @@ export const networkPage = (id: Id): Page => {
         <p>PostJr checks these every time you save a post, so you hear about a broken limit before the post is scheduled.</p>
         ${limitsTable(id, copy)}
         ${id === "mastodon" ? `<p>These are Mastodon's defaults. To see what your own server allows, use the <a href="/tools/mastodon-server-limits">server limits lookup</a>.</p>` : ""}
-        <p>To count a draft against ${esc(rules.label)} and every other network at once, use the <a href="/tools/character-counter">character counter</a>.</p>
+        <p>${limitPageOf(id) ? `To count a draft against ${esc(rules.label)} alone, use the <a href="${limitPageOf(id)}">${esc(rules.label)} character limit checker</a>. To` : "To"} count a draft against ${limitPageOf(id) ? "every network" : `${esc(rules.label)} and every other network`} at once, use the <a href="/tools/character-counter">character counter</a>.</p>
       </section>
 
       <section aria-labelledby="does">

@@ -1,5 +1,25 @@
 import type { Network } from "@postjr/domain/networks"
 
+/** The free character limit checker of each network that has one. */
+export const LIMIT_IDS = ["x", "bluesky", "threads", "linkedin", "mastodon"] as const
+
+export type LimitId = (typeof LIMIT_IDS)[number]
+
+export const LIMIT_PAGES: Record<LimitId, string> = {
+  x: "/tools/x-character-limit",
+  bluesky: "/tools/bluesky-character-limit",
+  threads: "/tools/threads-character-limit",
+  linkedin: "/tools/linkedin-character-limit",
+  mastodon: "/tools/mastodon-character-limit",
+}
+
+/** The checker page of a network, or undefined when it has none. */
+export const limitPageOf = (id: string): string | undefined => {
+  const key = LIMIT_IDS.find((k) => k === id)
+
+  return key ? LIMIT_PAGES[key] : undefined
+}
+
 /** The networks that get a page of their own, in the order the site lists them. */
 export const NETWORK_PAGES: ReadonlyArray<{ readonly id: Exclude<Network, "fake">; readonly name: string; readonly path: string }> = [
   { id: "x", name: "X", path: "/schedule-x-posts" },

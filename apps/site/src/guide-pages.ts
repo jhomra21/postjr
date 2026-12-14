@@ -9,7 +9,7 @@ import { PRICE_TEXT } from "./plans.ts"
 
 const code = (text: string) => `<pre><code>${esc(text)}</code></pre>`
 
-const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
+export const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start for $0</a></p>
       <p class="price">${PRICE_TEXT}</p>`
 
 const WORKFLOW = `name: Announce release
@@ -226,7 +226,7 @@ export const xThreadGuide = (): Page => ({
 export const guidesPage = (): Page => ({
   path: "/guides",
   title: "Guides for Scheduling Social Posts | PostJr",
-  description: "Practical guides to scheduling an X thread, replying after likes and announcing GitHub releases with PostJr.",
+  description: "Practical guides to scheduling an X thread, posting to Bluesky and X together, cross-posting to Mastodon, scheduling Discord messages and announcing GitHub releases.",
   main: "doc",
   crumbs: [],
   card: ["Guides", "Practical steps for scheduling and automating posts."],
@@ -239,5 +239,8 @@ export const guidesPage = (): Page => ({
         <li><h2><a href="/guides/schedule-x-thread">How to schedule a thread on X</a></h2><p>Write a thread, set reply timing and schedule the first post.</p></li>
         <li><h2><a href="/guides/auto-reply-after-likes">Reply after likes</a></h2><p>Hold a follow-up until your post reaches the likes or replies you choose.</p></li>
         <li><h2><a href="/guides/announce-github-releases">Announce GitHub releases</a></h2><p>Use a GitHub Actions workflow to post a release announcement across your accounts.</p></li>
+        <li><h2><a href="/guides/post-to-bluesky-and-x">Post to Bluesky and X at the same time</a></h2><p>Write once, send a version to each network, and see how the two count characters.</p></li>
+        <li><h2><a href="/guides/cross-post-bluesky-mastodon">Cross-post between Bluesky and Mastodon</a></h2><p>What a bridge such as Bridgy Fed does, what a scheduler does, and which to use.</p></li>
+        <li><h2><a href="/guides/schedule-discord-messages">Schedule Discord messages</a></h2><p>Discord's scheduled messages beta, a bot, a webhook on a timer, or PostJr.</p></li>
       </ul>`,
 })

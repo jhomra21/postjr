@@ -10,10 +10,13 @@ import { autoReplyGuide, guidesPage, releasesGuide, xThreadGuide } from "./guide
 import { featuresPage, homePage, pricingPage } from "./main-pages.ts"
 import { MCP_PAGE_IDS, mcpPage } from "./mcp-pages.ts"
 import { networkPage } from "./network-pages.ts"
-import { NETWORK_PAGES } from "./networks.ts"
+import { LIMIT_IDS, NETWORK_PAGES } from "./networks.ts"
 import type { Page } from "./page.ts"
 import { playbookPages, playbooksPage } from "./playbook-pages.ts"
 import { counterPage, mastodonLimitsPage } from "./tools-pages.ts"
+import { instancesPage } from "./instances-page.ts"
+import { limitPage } from "./limit-pages.ts"
+import { crossPostGuide, discordGuide, dualPostGuide } from "./question-guides.ts"
 
 /** Each page with the file in src/ that defines it, in the order the sitemap lists them. */
 const sourced = (): ReadonlyArray<readonly [file: string, page: Page]> => {
@@ -27,7 +30,10 @@ const sourced = (): ReadonlyArray<readonly [file: string, page: Page]> => {
     ...from("cli-page.ts", cliPage()),
     ...from("network-pages.ts", ...NETWORK_PAGES.map((n) => networkPage(n.id))),
     ...from("tools-pages.ts", counterPage(), mastodonLimitsPage()),
+    ...from("limit-pages.ts", ...LIMIT_IDS.map(limitPage)),
+    ...from("instances-page.ts", instancesPage()),
     ...from("guide-pages.ts", releasesGuide(), autoReplyGuide(), xThreadGuide(), guidesPage()),
+    ...from("question-guides.ts", dualPostGuide(), crossPostGuide(), discordGuide()),
     ...from("playbook-pages.ts", playbooksPage(), ...playbookPages()),
     ...from("compare-pages.ts", alternativesPage(), bufferPage(), postizPage(), postBridgePage()),
     ...from("compare-vs-pages.ts", typefullyPage(), hootsuitePage(), publerPage(), metricoolPage(), zernioPage()),

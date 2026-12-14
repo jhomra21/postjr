@@ -371,7 +371,7 @@ test("build files are kept for a year, and a missing one is a 404 nobody keeps",
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
   try {
-    for (const path of ["/fonts/fraunces-latin.woff2", "/fonts/work-sans-latin.woff2", "/site.css", "/site.js", "/tools/character-counter.js", "/tools/mastodon-limits.js"]) {
+    for (const path of ["/fonts/fraunces-latin.woff2", "/fonts/work-sans-latin.woff2", "/site.css", "/site.js", "/tools/character-counter.js", "/tools/mastodon-limits.js", "/tools/mastodon-instances.js"]) {
       const file = await request.get(`${origin}${path}`)
       expect(file.status(), path).toBe(200)
       expect(file.headers()["cache-control"], path).toBe("public, max-age=31536000, immutable")
