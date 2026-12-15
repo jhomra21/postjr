@@ -154,3 +154,22 @@ Not recommended: adding a fake adapter to prod behind an allow-list. It changes 
 4. Submit at <https://claude.ai/directory/manage> with the fields above.
 5. Separately, publish the Claude Code plugin: create `jhomra21/postjr-plugins` from `plugins/claude/` (see its README). That is a different channel from this directory; Anthropic's plugin directory has its own form at <https://claude.com/docs/plugins/submit>.
 6. Optional: list the server in the MCP Registry (`mcp/README.md`).
+
+## 2026-12-13 decision: changes requested
+
+Found on 2026-12-15 at claude.ai/directory/manage/postjr ("Needs changes", decided automatically on Dec 13). Note from Anthropic: "Undescribed server tools that send or delete ... Say in the README or manifest, in plain words, what the server's tools can do (send, publish, delete, pay, change access), or remove those tools from the server. Then submit a new version." The check reads the listing as a small plugin: the description is its README. An appeal is possible once, until 2027-06-13, and only if the listing is not edited first.
+
+Replacement description (1,6xx characters), naming each tool that publishes, sends, deletes or changes access:
+
+> PostJr is a social media scheduler. Connect it to Claude to write posts, check them against each network's limits, schedule them for a time and time zone you choose, follow whether they published, and cancel or delete them.
+>
+> What its tools can change. These tools act on your accounts, and some cannot be undone. Each is marked destructive or open-world so Claude can ask you first:
+> - Publish: create_post, create_posts, schedule_post, update_post and patch_post can publish a post to your connected social accounts at once or at a set time. A published post is public on that network.
+> - Send: create_webhook and test_webhook send data to a web address you give. create_review_link makes a link that lets anyone who has it read and comment on a post. contact_support sends a message to PostJr's support.
+> - Delete: delete_posts, delete_from_networks and delete_publication delete posts in PostJr and, when you ask, from the social networks. delete_group, delete_webhook and remove_feed delete those items. cancel_post and cancel_series stop scheduled posts.
+> - Change access: disconnect_channel disconnects a social account from PostJr, and revoke_review_link turns off a review link.
+> - Pay: no tool takes or makes a payment. get_billing only reads your plan.
+>
+> The other tools only read: your connected accounts, posts, publication states and errors, media, feeds, webhooks and numbers. Claude cannot create or remove API keys, connect a new social account (that needs the network's consent page in a browser), or change your plan.
+>
+> You need a PostJr account with at least one connected social account. Sign in once with OAuth; you can revoke Claude's access at any time in PostJr's Settings.
