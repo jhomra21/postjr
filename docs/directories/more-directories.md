@@ -404,3 +404,12 @@ The description is 119 characters and ends in a period. The badge URL follows th
 5. Add Kimi and Gemini sections to /agents. They need no review. Perplexity, Mistral Le Chat and Manus are done.
 6. Muse and Composio when the reviewer account exists.
 7. HubSpot only if HubSpot users ask for it.
+
+## Status 2026-12-15
+
+- **Claude directory:** the Dec 13 "changes requested" (undescribed send and delete tools) is fixed in the listing: new description naming each publish, send, delete and access tool, a permissions summary, and the five tool names the listing lacked. Resubmitted; "In review". See claude.md.
+- **Glama:** signed up as support@postjr.com (sign-in by emailed code). Ownership verified through https://postjr.com/.well-known/glama.json (apps/site/public/.well-known/glama.json; Glama re-checks it daily, keep it published). Health checks still fail with 401: the test profile needs OAuth or an API key from the reviewer workspace. Glama's OAuth popup did not open in the preview browser, and the reviewer password in ~/.postjr/reviewer.txt no longer works (changed before the TikTok recording). Next: the owner signs in to Glama, Admin > Test profile > OAuth 2.0 > Authenticate, and signs in as reviewer@postjr.com.
+- **Composio:** toolkit partnership form sent as support@postjr.com ("Application received", reply in 3 to 5 business days).
+- **Gemini Connected Apps:** waitlist form sent from jhonra121@gmail.com (the Google account signed in): server-side MCP, Search and Gemini app, public, text only, ready now, category Content creation. Google answers only if selected.
+- **Grok Bot / Cursor:** not sent. grok.com asks for the owner's name and age before anything opens, and the form requires confirming a test in Grok Bot. Owner: add https://app.postjr.com/mcp at grok.com/connectors, try it, then send the form with the fields in section 1.
+- **Meta Muse:** not sent. Login with the owner's Meta account failed ("We couldn't complete that login"). Needs the owner.
