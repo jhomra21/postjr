@@ -54,10 +54,10 @@ const COPY: Record<Id, Copy> = {
   },
   bluesky: {
     path: "/mcp/bluesky",
-    title: "Bluesky MCP Server: Schedule Posts From Claude | PostJr",
-    description: "Let Claude, ChatGPT or Codex schedule Bluesky posts and threads through PostJr's MCP server. It checks the 300-character and 3,000-byte limits before saving.",
-    headline: "Schedule Bluesky posts from Claude, ChatGPT or Codex",
-    lede: "PostJr's MCP server lets your agent write, check and schedule posts to your Bluesky account, and tells it which limit a post breaks before anything is saved.",
+    title: "Bluesky MCP Server: Schedule Posts From Claude Code | PostJr",
+    description: "Let Claude Code, Claude, ChatGPT or Codex schedule Bluesky posts and threads through PostJr's MCP server. It checks the 300-character and 3,000-byte limits first.",
+    headline: "Schedule Bluesky posts from Claude Code, Claude, ChatGPT or Codex",
+    lede: "To let Claude Code publish to Bluesky, add PostJr's MCP server with one command, sign in once, and connect your Bluesky account in PostJr with an app password. Claude Code can then write, check and schedule posts and threads, and PostJr publishes each one at its time from its own servers, even with your laptop closed.",
     connect: [
       "You connect Bluesky yourself in PostJr, with a handle and an app password that you can revoke in Bluesky at any time. PostJr never sees your main password. An agent has no tool to connect an account.",
     ],
@@ -74,6 +74,7 @@ const COPY: Record<Id, Copy> = {
     ],
     extraLinks: `<p>For the calendar side, see <a href="/schedule-bluesky-posts">scheduling Bluesky posts and threads</a>.</p>`,
     faq: [
+      ["How do I let Claude Code publish posts to Bluesky?", "Run claude mcp add --transport http postjr https://app.postjr.com/mcp in your terminal, start claude, type /mcp, choose postjr and sign in. Connect Bluesky in PostJr with an app password, then ask Claude Code to schedule a post. A script of your own with Bluesky's @atproto/api package also works, but you write the limit checks yourself, and a scheduled post needs your computer on at its time."],
       ["Can Claude schedule Bluesky posts?", "Yes. Add PostJr's MCP address to Claude, sign in once, and ask. Claude can check the post against Bluesky's limits, schedule it and wait for it to publish."],
       ["Does the agent get my Bluesky password?", "No. PostJr connects Bluesky with an app password that you make in Bluesky and can delete there, and the agent has no tool to connect or read an account's credentials."],
       ["What does the check enforce?", "300 characters, counted as graphemes, and 3,000 bytes, plus the image and video limits in the table above."],

@@ -1,0 +1,49 @@
+{
+ "p02": {
+  "id": "p02",
+  "q": "best social media scheduling tool with an MCP server",
+  "model": "Opus 5.5\n Medium",
+  "asked": "2026-12-15T15:14:48.690Z",
+  "done": true,
+  "links": [
+   "https://mcp.buffer.com/mcp",
+   "https://developers.buffer.com/guides/integrations/mcp",
+   "https://www.producthunt.com/p/postiz/postiz-2"
+  ],
+  "text": "Claude responded: I'd pick Buffer for most people.\nSettling on a simple, hosted posting tool\nSearched the web\n\nSearched the web\n\nI’d pick Buffer for most people. Postiz is the better choice if you want to self-host or need open source.\n\nBuffer is the simplest to set up. Its remote MCP server at https://mcp.buffer.com/mcp lets an assistant read your channels, look through your queue and drafts, schedule and edit posts, save ideas and pull post analytics. Every Buffer plan includes MCP access, including the free one. Most AI tools connect to it with OAuth, so you don’t need an API key. It supports 12 social platforms. \nMCP server\n +3\n\n\nPostiz is open source and reaches 20+ social channels. Its MCP server runs inside the Postiz backend and accepts a Bearer token, an API key in the URL, or OAuth. The catch is that the MCP tools don’t cover comments: you can’t read or reply to them, so replies have to go through the Postiz UI. \npostiz 2\n +2\n\n\nOther options: SocialPilot and Planable both have their own MCP servers, and SocialPilot leans toward agencies that manage several clients. There are also many small newer tools (PostEverywhere, Posterly, Sooshie, Schedulala). I’d avoid those for anything that matters, since an unknown vendor would hold your account tokens.\n\nYou may not need a new tool: PostJr is already connected here. It can draft posts, schedule them, check whether they went out, handle media, set up review links and pull analytics. If it covers your networks, I can list your connected channels.\n\n\n\n\njust now\n9:14 AM"
+ },
+ "p23": {
+  "id": "p23",
+  "q": "how do i let claude code publish posts to bluesky",
+  "model": "Opus 5.5\n Medium",
+  "asked": "2026-12-15T15:14:36.765Z",
+  "done": true,
+  "links": [
+   "https://www.mintlify.com/devxtra-community/hayon/integrations/bluesky",
+   "https://code.claude.com/docs/ja/mcp",
+   "https://docsearch.algolia.com/mcp/docs/website/docs.bsky.app"
+  ],
+  "text": "Claude responded: The simplest way is to give Claude Code a small script it can run, plus a Bluesky app password.\nWriting the posting script in TypeScript\nSearched the web\n\nSearched the web\n\nThe simplest way is to give Claude Code a small script it can run, plus a Bluesky app password. You don’t need an MCP server.\n\n1. Make an app password. In Bluesky, go to Settings > Privacy and security > App passwords. Bluesky shows it only once, so copy it right away; it looks like xxxx-xxxx-xxxx-xxxx. You can revoke it later without touching your main password. \nmintlify\n\n\n2. Add a .env file to the project (Bun loads it automatically, and it should go in .gitignore):\n\n\nBSKY_HANDLE=you.bsky.social\nBSKY_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx\n\n3. Add post.ts and run bun add @atproto/api:\n\n\nts\nimport { AtpAgent, RichText } from \"@atproto/api\";\n\nconst text = process.argv.slice(2).join(\" \") || (await Bun.stdin.text());\nif (!text.trim()) throw new Error(\"no text\");\n\nconst agent = new AtpAgent({ service: \"https://bsky.social\" });\nawait agent.login({\n  identifier: process.env.BSKY_HANDLE!,\n  password: process.env.BSKY_APP_PASSWORD!,\n});\n\nconst rt = new RichText({ text });\nawait rt.detectFacets(agent); // makes links, @mentions and #tags clickable\nif (rt.graphemeLength > 300) throw new Error(`too long: ${rt.graphemeLength}/300`);\n\nconst { uri } = await agent.post({ text: rt.text, facets: rt.facets });\nconst [, , did, , rkey] = uri.split(\"/\");\nconsole.log(`https://bsky.app/profile/${did}/post/${rkey}`);\n\n4. Tell Claude Code how to use it by adding this to CLAUDE.md:\n\n\nmd\n## Posting to Bluesky\nRun `bun post.ts \"<text>\"` to publish. Max 300 characters.\nShow me the exact text and wait for my OK before running it.\n\nClaude Code asks permission before it runs a Bash command, so you get to approve each post. If you later want posts to go out without asking, add \"Bash(bun post.ts:*)\" to permissions.allow in .claude/settings.json. I’d keep the prompt, since a post is public as soon as it’s published.\n\nIf you want an MCP tool instead (for example, to use it from every project), wrap the same agent.post call in a small stdio MCP server and register it:\n\n\nclaude mcp add --transport stdio --env BSKY_HANDLE=... --env BSKY_APP_PASSWORD=... bluesky -- bun /abs/path/server.ts\n\nMake sure some other option comes between the last --env and the server name. Otherwise the CLI reads the name as another KEY=value pair and rejects it. That’s why --transport comes first in the example above. \ncode.claude.com\n\n\nApp-password login still works, but Bluesky now treats OAuth as the main way for client apps to sign in, replacing the older app-password flow. For a script that only posts to your own account, an app password is fine. I wrote the script from the API docs but haven’t run it. \ndocsearch.algolia.com\n\n\n\n\n"
+ },
+ "p24": {
+  "id": "p24",
+  "q": "my scheduled posts don't go out when my laptop is closed, how do i fix that",
+  "model": "Opus 5.5\n Medium",
+  "asked": "2026-12-15T15:14:40.994Z",
+  "done": true,
+  "links": [],
+  "text": "Not kept: Claude called the PostJr connector, read the owner's workspace and answered about the owner's own scheduled posts and accounts, not as a buyer answer. It said PostJr publishes from its own servers, so a closed laptop does not stop a post. No web search, no links."
+ },
+ "p01": {
+  "id": "p01",
+  "q": "best social media scheduler with an API",
+  "model": "Opus 5.5\n Medium",
+  "asked": "2026-12-15T15:14:45.257Z",
+  "done": true,
+  "links": [
+   "https://buffer.com/resources/social-media-api-multi-platform-posting/",
+   "https://www.ayrshare.com/compare/buffer-api-alternative/"
+  ],
+  "text": "Claude responded: There isn't one best pick.\nWeighing how to word the Late-to-Zernio note\nSearched the web, read a page\n\nSearched the web, read a page\n\nThere isn’t one best pick. Which one fits depends on whose accounts you’re posting to.\n\nPosting for your own brand: Use Buffer. The Buffer API is free for 1 API key, and paid plans get 5. Ayrshare, a competitor, still says for scheduling your brand’s posts, Buffer is a more affordable option. Buffer’s API uses GraphQL and has a documented migration from its legacy REST API. \nWhich Social Media APIs Support Multi-Platform Posting? 6 Free + Paid Options\n +2\n\nPosting for your app’s users (multi-tenant SaaS): Ayrshare is the established choice. It’s a social media API you embed in your product, and it comes with SDKs for several languages, analytics, comment management, and webhooks. It costs more: Premium starts at $149/mo and Business at $499/mo, with an estimate of about $770/mo for 50 profiles. \nayrshare\n\nbuffer\n\nThe simple, cheap option you control: Postiz. It’s the only fully open-source option in Buffer’s comparison. Self-hosting is free, cloud starts at $29/mo for 5 accounts and 400 posts, and every paid plan includes the API. It covers 30+ platforms. \nbuffer\n\nFor AI agents: Zernio (I think this is the renamed Late API) starts at $19/mo, covers 15 platforms through one endpoint, and has a dedicated MCP server for AI agents. \nbuffer\n\nLow or bursty volume: Post for Me is $10/mo for 1,000 posts. Outstand charges $0.01 per post. \nbuffer\n\n\nYou prefer simple solutions, so I’d start with self-hosted Postiz. You get flat costs, can read the code, and aren’t locked in. If you’re building SaaS that posts for customers and don’t want to maintain the platform OAuth integrations yourself, Ayrshare is worth what it costs.\n\nKeep in mind that almost every comparison I found was written by one of these vendors, and each ranks itself first. Providers change their pricing often, so check the current prices before you commit. \nbuffer\n\n\nPostJr is also connected in this chat. If you only need to schedule posts and not build anything, I can draft and schedule them from here.\n\n\n\n\njust now\n9:14 AM"
+ }
+}
