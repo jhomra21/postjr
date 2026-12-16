@@ -242,5 +242,6 @@ export const guidesPage = (): Page => ({
         <li><h2><a href="/guides/post-to-bluesky-and-x">Post to Bluesky and X at the same time</a></h2><p>Write once, send a version to each network, and see how the two count characters.</p></li>
         <li><h2><a href="/guides/cross-post-bluesky-mastodon">Cross-post between Bluesky and Mastodon</a></h2><p>What a bridge such as Bridgy Fed does, what a scheduler does, and which to use.</p></li>
         <li><h2><a href="/guides/schedule-discord-messages">Schedule Discord messages</a></h2><p>Discord's scheduled messages beta, a bot, a webhook on a timer, or PostJr.</p></li>
+        <li><h2><a href="/guides/schedule-posts-from-chatgpt">Schedule posts from ChatGPT</a></h2><p>Connect a scheduler's plugin so ChatGPT schedules posts without copy and paste.</p></li>
       </ul>`,
 })

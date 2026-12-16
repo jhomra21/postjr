@@ -1,8 +1,12 @@
 import { POSTS_PER_DAY, rulesFor } from "@postjr/domain/networks"
 import { esc } from "./layout.ts"
 import { cta } from "./guide-pages.ts"
+import { AGENT_CANNOT, CHATGPT_PLUGIN } from "./facts.ts"
 import { LIMIT_PAGES } from "./networks.ts"
+import { liveNetworkNames } from "./network-pages.ts"
 import type { Faq, Page } from "./page.ts"
+import { PLANS, TRIAL_DAYS } from "@postjr/domain/billing"
+import { PRICE } from "./plans.ts"
 import { READ, sourcesSection } from "./sources.ts"
 import { videoNote } from "./videos.ts"
 
@@ -202,6 +206,66 @@ export const discordGuide = (): Page => ({
         ["Discord Support: Discord's Beta Programs FAQ", "https://support.discord.com/hc/en-us/articles/42536197426071-Discord-s-Beta-Programs-FAQ"],
         ["Discord developer docs: Webhook resource, Execute Webhook", "https://docs.discord.com/developers/resources/webhook#execute-webhook"],
         ["GitHub Docs: Events that trigger workflows, schedule", "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule"],
+      ])}
+      ${cta}`,
+})
+
+const CHATGPT_FAQ: Faq = [
+  ["Can ChatGPT post to social media by itself?", "No. ChatGPT writes the text, and a scheduler connected to your accounts publishes it. Once a scheduler's plugin is connected, you ask in the chat and the plugin schedules the post, so nothing is copied by hand."],
+  ["Does ChatGPT post without asking me?", "Not through PostJr. Its plugin schedules or publishes only when you ask, and each post shows on your PostJr calendar, where you can move it, send it back to drafts or delete it."],
+  ["Which networks can ChatGPT post to through PostJr?", `${liveNetworkNames()}. PostJr checks each copy against that network's limits before it saves the post, and names the network that is over.`],
+  ["Can I use Claude or Codex instead?", "Yes. They connect to the same PostJr server at https://app.postjr.com/mcp, and the AI agents page has the steps for each."],
+]
+
+export const chatgptGuide = (): Page => ({
+  path: "/guides/schedule-posts-from-chatgpt",
+  title: "Let ChatGPT Schedule Your Social Posts, No Copy and Paste",
+  description: "ChatGPT can schedule your social posts once a scheduler's plugin is connected. How PostJr's ChatGPT plugin works, the other options, and what it cannot do.",
+  updated: READ,
+  main: "doc",
+  crumbs: [["Guides", "/guides"]],
+  card: ["Schedule posts from ChatGPT", "A plugin, a custom server or Zapier."],
+  imageAlt: "Let ChatGPT schedule your social posts with PostJr's plugin",
+  faq: CHATGPT_FAQ,
+  body: `<h1>How to let ChatGPT schedule your social posts</h1>
+      <div class="wave" aria-hidden="true"></div>
+      <p class="lede">Connect a scheduler's plugin in ChatGPT and sign in, and ChatGPT can put a post on your schedule from the chat, with no copying and pasting. On its own ChatGPT only writes the text. With PostJr's plugin it checks the post against each network's limits, schedules it for the time and zone you name, and tells you whether it published.</p>
+
+      <section aria-labelledby="alone">
+        <h2 id="alone">What ChatGPT can do on its own</h2>
+        <p>ChatGPT writes and edits posts, but it has no way into your social accounts. Something connected to them has to do the posting. A plugin in ChatGPT's directory gives ChatGPT that connection: it talks to a scheduler through MCP (Model Context Protocol), and the scheduler holds your accounts.</p>
+      </section>
+
+      <section aria-labelledby="postjr">
+        <h2 id="postjr">How to set it up with PostJr</h2>
+        <ol>
+          <li>Make a PostJr account and connect your social accounts in PostJr. ChatGPT cannot connect an account for you.</li>
+          <li>Open <a href="${CHATGPT_PLUGIN}">PostJr in ChatGPT's plugins</a>, press <strong>Connect</strong>, and sign in to PostJr.</li>
+          <li>In a chat, type <code>@PostJr</code> and ask, for example: <q>Schedule this for tomorrow at 9:00 on Bluesky and Mastodon.</q></li>
+        </ol>
+        <p>ChatGPT schedules or publishes only when you ask. The post lands on the same calendar you see in PostJr, where you can move it or send it back to drafts. You can also ask <q>Which of my posts failed this week, and why?</q> PostJr publishes to ${liveNetworkNames()}. It has no free plan: it starts at ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts, with ${TRIAL_DAYS} days free and a card required.</p>
+        <p>Claude, Claude Code and Codex connect to the same server. The steps for each are on the <a href="/agents">AI agents page</a>.</p>
+      </section>
+
+      <section aria-labelledby="options">
+        <h2 id="options">Three ways to connect ChatGPT to your accounts</h2>
+        ${table("Ways to let ChatGPT schedule social posts", ["Way", "What you do", "What to know"], [
+          ["A scheduler's plugin", "Install the scheduler's plugin from ChatGPT's directory and sign in. PostJr and Buffer both have one.", "Buffer says its plugin works on every Buffer plan, Free included, and every ChatGPT plan (10 December 2026)."],
+          ["A custom MCP server", "Add the scheduler's MCP address yourself under Plugins, then Add custom MCP server.", "OpenAI lists this for ChatGPT Business, Enterprise and Edu, and on Business only admins and owners can add one."],
+          ["Zapier or Make", "Build a workflow that has ChatGPT write a post and a scheduler publish it on a timer.", "Runs with nobody in the chat, and takes the most setup."],
+        ])}
+        <p>PostJr's MCP address is <code>https://app.postjr.com/mcp</code>.</p>
+      </section>
+
+      <section aria-labelledby="cannot">
+        <h2 id="cannot">What ChatGPT cannot do through PostJr</h2>
+        <ul>${AGENT_CANNOT.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
+      </section>
+
+      ${sourcesSection([
+        ["PostJr in ChatGPT's plugins", CHATGPT_PLUGIN],
+        ["OpenAI Help: Connecting custom MCP servers in ChatGPT", "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt"],
+        ["Buffer: How to Post to Social Media from ChatGPT (10 December 2026)", "https://buffer.com/resources/how-to-post-to-social-media-from-chatgpt"],
       ])}
       ${cta}`,
 })

@@ -1,0 +1,57 @@
+{
+ "p03": {
+  "id": "p03",
+  "q": "best tool to schedule posts to bluesky and mastodon",
+  "model": "Opus 5.5\n Medium",
+  "asked": "2026-12-16T15:15:47.729Z",
+  "done": true,
+  "links": [
+   "https://buffer.com/publish",
+   "https://buffer.com/free-trial/free-social-media-scheduler",
+   "https://buffer.com/pro",
+   "https://dev.to/lovestaco/this-post-was-published-by-nevo-davids-postiz-1c20",
+   "https://github.com/whluf/postiz-app",
+   "https://alternativeto.net/software/postfalcon/about/",
+   "https://awesome.ecosyste.ms/projects/github.com%2Frodrgds%2Fopenpost"
+  ],
+  "text": "Claude responded: For most people, Buffer is the one to pick.\nSearched the web\n\n\nFor most people, Buffer is the one to pick. If you’d rather own the infrastructure, go with Postiz (self-hosted).\n\nBuffer (hosted, free tier)\n\nIt publishes to 12 channels, including Bluesky and Mastodon, and one composer can post to any mix of them. \nbuffer\n\nThe free plan covers 3 connected channels, with up to 10 queued posts per channel. \nbuffer\n\nIt handles threads, which Bluesky still can’t do natively. On the free plan you can have one scheduled thread per channel at a time, and once it posts you can schedule another. \nbuffer\n\n\nPostiz (self-hosted, open source)\n\nIt’s AGPL-3.0 licensed and positions itself as a Buffer alternative, and the docs say the self-hosted version has the same features as the hosted one. \ndev\n\nIt’s a big stack, though: Next.js, NestJS, Prisma on Postgres, and Redis with BullMQ. That’s a lot to run if all you need is two networks. \ngithub\n\n\nLighter options worth a look\n\nPostfalcon: On the hosted version, Mastodon, Bluesky and Telegram are free, and paid plans add the other platforms. You can also self-host it under AGPL-3.0 with a one-line Docker installer. It’s new, so it hasn’t been around long enough to prove itself. \nalternativeto\n\nOpenPost: An MIT-licensed, single-binary Go and SvelteKit scheduler that posts to X, Mastodon, Bluesky, Threads and LinkedIn, and supports custom Mastodon instances. This is the simplest one to self-host. \nawesome.ecosyste.ms\n\n\nShort version: use Buffer if you want it working in five minutes, and OpenPost if you want to run something small yourself.\n\nPostJr is also connected in this chat. If your Bluesky and Mastodon accounts are linked there, I can schedule posts for you straight from here.\n\n\n\n\njust now\n9:15 AM"
+ },
+ "p04": {
+  "id": "p04",
+  "q": "how can i get claude to post to my x and linkedin for me",
+  "model": "Opus 5.5\n Medium",
+  "asked": "2026-12-16T15:16:14.996Z",
+  "links": [],
+  "text": "",
+  "note": "answered from the PostJr connector about the owner's own accounts; not kept"
+ },
+ "p05": {
+  "id": "p05",
+  "q": "i want to write a post once and have it go out on x, bluesky and linkedin at a set time, what should i use",
+  "model": "Opus 5.5\n Medium",
+  "asked": "2026-12-16T15:16:35.931Z",
+  "done": true,
+  "links": [
+   "https://theguidex.com/resources/schedule-bluesky-posts",
+   "https://sourceforge.net/software/product/PostFast/",
+   "https://www.blotato.com/blog/best-x-twitter-schedulers",
+   "https://www.blotato.com/blog/tools-to-post-to-multiple-social-networks"
+  ],
+  "text": "Claude responded: You already have most of this set up.\nUsed PostJr, searched the web\n\n\nYou already have most of this set up. PostJr is connected here, and it has your Bluesky (jhomra21.bsky.social) and LinkedIn (Juan Martinez) accounts linked and active. I didn’t see an X account on it.\n\nIf PostJr can connect X: add your X account there and you’re set. You can give me the post and a time, and I’ll schedule it to all three in one go.\n\nIf PostJr can’t connect X: you’ll need a scheduler that posts to all three.\n\nBuffer and Typefully both handle X, Bluesky and LinkedIn and are easy to use. Both get recommended as all-round options that can also schedule Bluesky posts. \ntheguidex\n\nSocialBee covers X, LinkedIn and Bluesky along with a number of other networks. \nsourceforge\n\nBefore you pay for anything, check its X support and what it costs. Since X raised its API prices, some tools have dropped X and others charge extra for it. Hypefury, for example, has stopped publishing to X altogether. Blotato’s free plan leaves out both LinkedIn and X, and on its paid plans X is a separate add-on. \nblotato\n\nblotato\n\n\nTwo things to know if you write the post once:\n\nLength: Bluesky allows 300 characters and X allows 280 unless you have Premium. Keep the shared version under 280, or let the tool make a longer version for LinkedIn, which allows 3,000.\nLinkedIn reconnect: PostJr says you need to reconnect LinkedIn by about January 13. After that date, scheduled posts to LinkedIn will fail.\n\n\n\njust now\n9:16 AM"
+ },
+ "p06": {
+  "id": "p06",
+  "q": "is there a way to let chatgpt schedule my social posts without copying and pasting them",
+  "model": "Opus 5.5\n Medium",
+  "asked": "2026-12-16T15:17:00.056Z",
+  "done": true,
+  "links": [
+   "https://buffer.com/resources/how-to-post-to-social-media-from-chatgpt",
+   "https://contentstudio.io/integrations/chatgpt",
+   "https://chatgpt.com/plugins/plugin_asdk_app_6abe510db3008191990994e30d945b72",
+   "https://mcp.buffer.com/mcp",
+   "https://buffer.com/de/integrations/chatgpt"
+  ],
+  "text": "Claude responded: Yes.\nSearched the web\n\n\nYes. On its own, ChatGPT can only write the post. To publish or schedule anything, you connect it to a scheduling tool that’s linked to your social accounts. After that, you can tell it something like “post this to LinkedIn Tuesday at 9am” in the chat, and it puts the post in the scheduler’s queue for you.\n\nBuilt-in ChatGPT apps. Several schedulers now have official apps in ChatGPT:\n\nBuffer: Once you connect the Buffer app, ChatGPT can see your Buffer queue, write posts for each of your channels, and schedule or publish them without you leaving the chat. It also works in ChatGPT on the web, on desktop, and in the mobile app. \nbuffer\n\nContentStudio: You can add it to ChatGPT as an official app or a custom MCP connector. \ncontentstudio\n\nSmaller tools: There are many more, including Zernio, post bridge, Postiz, Lemonpost, Schedulala and PostPlanify. Each one posts to the accounts you’ve already linked inside that tool. Some, like SocialClaw, have ChatGPT check each post against the platform’s rules and ask you to confirm before publishing. \nchatgpt\n\n\nIf you already pay for a scheduler, search for it in ChatGPT’s app directory first.\n\nCustom connector. If your tool isn’t in the directory but offers an MCP server, you can add it yourself. For Buffer, that means turning on Developer mode under Settings → Apps/Connectors, then adding MCP Server URL – https://mcp.buffer.com/mcp, Authentication – OAuth. \nbuffer\n\n\nFully automated. If you want posts to go out with nobody typing anything (for example, from a spreadsheet or an RSS feed), Zapier or Make can run a fixed workflow: ChatGPT writes the post, and Buffer schedules it. That’s more setup, but nobody has to type anything once it’s running.\n\nYou can also do this here. Your PostJr scheduler is already connected to this chat, so I can draft posts and schedule them to your PostJr channels directly, with no copy and paste.\n\n\n\n\njust now\n9:17 AM"
+ }
+}

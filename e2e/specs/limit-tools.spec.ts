@@ -154,6 +154,7 @@ test("each question guide answers in its first sentence and links the pages it n
       ["/guides/post-to-bluesky-and-x", "Connect both accounts to a tool that publishes to more than one network", ["/tools/bluesky-character-limit", "/tools/x-character-limit", "/schedule-bluesky-posts"]],
       ["/guides/cross-post-bluesky-mastodon", "a bridge such as Bridgy Fed makes one account visible in the other network", ["/tools/mastodon-character-limit", "/schedule-mastodon-posts"]],
       ["/guides/schedule-discord-messages", "Discord is testing scheduled messages in a beta", ["/schedule-discord-posts"]],
+      ["/guides/schedule-posts-from-chatgpt", "Connect a scheduler's plugin in ChatGPT and sign in", ["/agents"]],
     ] as const) {
       expect(sitemap, `${path} is in the sitemap`).toContain(`<loc>https://postjr.com${path}</loc>`)
       await page.goto(`${origin}${path}`)
