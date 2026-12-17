@@ -489,9 +489,10 @@ test("the comparison pages answer who should pick what, the new ones are linked 
 })
 
 const BEST = [
-  ["/best/social-media-scheduler-api", "Best social media schedulers with an API (2026)", "Best schedulers with an API"],
-  ["/best/bluesky-mastodon-scheduler", "Best tools to schedule posts to Bluesky and Mastodon (2026)", "Best for Bluesky and Mastodon"],
-  ["/best/cheap-social-media-scheduler", "Best cheap social media schedulers for a few accounts (2026)", "Best cheap schedulers"],
+  ["/best/social-media-scheduler-api", "Best social media schedulers with an API (2026)", "Best schedulers with an API", "10 December 2026"],
+  ["/best/bluesky-mastodon-scheduler", "Best tools to schedule posts to Bluesky and Mastodon (2026)", "Best for Bluesky and Mastodon", "10 December 2026"],
+  ["/best/cheap-social-media-scheduler", "Best cheap social media schedulers for a few accounts (2026)", "Best cheap schedulers", "10 December 2026"],
+  ["/best/social-media-scheduler-for-agencies", "Best social media schedulers for a small agency (2026)", "Best for agencies", "17 December 2026"],
 ] as const
 
 test("the ranked lists name their pick first, disclose who wrote them, date their sources, and are linked from the footer and /alternatives", async ({ browser, request }) => {
@@ -504,12 +505,12 @@ test("the ranked lists name their pick first, disclose who wrote them, date thei
     const llms = await (await request.get(`${origin}/llms.txt`)).text()
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
 
-    for (const [path, heading, footer] of BEST) {
+    for (const [path, heading, footer, readDate] of BEST) {
       await page.goto(`${origin}${path}`)
       await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(heading)
       await expect(page.locator("main .lede a").first(), `${path} names PostJr and links it in the first sentence`).toHaveText("PostJr")
       await expect(page.locator("main .note"), `${path} drops the disclosure`).toContainText("We make PostJr, so read this with that in mind")
-      await expect(page.locator("main"), `${path} drops its date`).toContainText("10 December 2026")
+      await expect(page.locator("main"), `${path} drops its date`).toContainText(readDate)
       expect(await page.locator("main h3").count(), `${path} ranks fewer than 5 tools`).toBeGreaterThanOrEqual(5)
       await expect(page.locator("main h3").first(), `${path} does not rank PostJr first`).toHaveText("1. PostJr")
       expect(await page.locator(".faq details").count(), `${path} FAQ size`).toBeGreaterThanOrEqual(3)

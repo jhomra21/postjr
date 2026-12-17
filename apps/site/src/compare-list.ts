@@ -15,6 +15,7 @@ export const BEST_PAGES: ReadonlyArray<{ readonly name: string; readonly path: s
   { name: "Best schedulers with an API", path: "/best/social-media-scheduler-api" },
   { name: "Best for Bluesky and Mastodon", path: "/best/bluesky-mastodon-scheduler" },
   { name: "Best cheap schedulers", path: "/best/cheap-social-media-scheduler" },
+  { name: "Best for agencies", path: "/best/social-media-scheduler-for-agencies" },
 ]
 
 /** The ranked lists as linked HTML in a sentence. */
