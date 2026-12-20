@@ -54,6 +54,7 @@ export const POSTIZ_SOURCES: ReadonlyArray<Source> = [
   ["Postiz pricing", "https://postiz.com/pricing"],
   ["Postiz MCP server", "https://postiz.com/mcp"],
   ["Postiz documentation", "https://docs.postiz.com/"],
+  ["Postiz Cloud overview", "https://docs.postiz.com/cloud/overview"],
   ["Postiz source code (AGPL-3.0)", "https://github.com/gitroomhq/postiz-app"],
 ]
 
@@ -87,6 +88,7 @@ const BUFFER_FAQ: Faq = [
 const POSTIZ_ROWS: ReadonlyArray<Row> = [
   ["Price", `${PLAN_PRICES}. About 20% less on yearly billing`, "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30, Ultimate $99 for 100. Yearly billing is $23, $31, $39 and $79 a month, about 20% less"],
   ["Trial", `${TRIAL_DAYS} days, card required`, "7 days on every plan"],
+  ["Hosted version", "Yes, at app.postjr.com. Nothing to install, and posts go out with your laptop closed", "Yes, Postiz Cloud at platform.postiz.com, with each network's developer app already registered. No free plan: the app stays locked until you subscribe or start the trial"],
   ["Networks", NETWORKS_CELL, "30+ platforms by Postiz's count, including X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord, Bluesky and Mastodon"],
   ["Open source", "Yes, AGPL-3.0. You can self-host it on your own Cloudflare account", "Yes, AGPL-3.0. You can self-host it"],
   ["Posts per month", "No limit set by the plan", "Unlimited on every plan"],
@@ -99,6 +101,7 @@ const POSTIZ_ROWS: ReadonlyArray<Row> = [
 ]
 
 const POSTIZ_FAQ: Faq = [
+  ["Is there a hosted Postiz alternative?", "Yes. PostJr is hosted: you sign up at app.postjr.com and it publishes from Cloudflare, so there is no server to run. Postiz is hosted too, as Postiz Cloud at platform.postiz.com, from $29 a month with a 7-day trial and no free plan."],
   ["Is Postiz or PostJr better for me?", "If you want the most networks, built-in AI tools, or analytics beyond X, Bluesky and Mastodon, Postiz does more. If you post mostly to X, Bluesky, Mastodon and LinkedIn and want every post checked against each network's limits before it is saved, PostJr fits. Both have a 7-day trial."],
   ["Are PostJr and Postiz priced the same?", "Close. Both start at $29 a month: PostJr Starter includes 6 accounts and Postiz Standard 5 channels. Both charge $49 for 30 and $99 for 100. Postiz also has a $39 plan for 10 channels, which PostJr does not. Postiz Standard has no team members, and Postiz's higher plans add AI allowances."],
   ["Can I self-host PostJr?", "Yes. PostJr is open source under AGPL-3.0 and runs on your own Cloudflare account, on the Workers Free plan. Bluesky and Mastodon work with no setup; X, LinkedIn, TikTok, Threads and Instagram need developer apps of your own. The code and the guide are at github.com/jhomra21/postjr. Postiz is open source too and can be self-hosted."],
@@ -196,10 +199,10 @@ export const postizPage = () =>
   page({
     path: "/vs/postiz",
     other: "Postiz",
-    title: "Postiz Alternative: PostJr vs Postiz Compared (2026)",
-    description: `Postiz alternative: Postiz does more, PostJr checks each post against network limits, and both are open source. Prices and sources, checked ${CHECKED_LONG}.`,
+    title: "Hosted Postiz Alternative: PostJr vs Postiz Compared (2026)",
+    description: `Hosted Postiz alternative: PostJr runs at app.postjr.com with nothing to install. Postiz Cloud starts at $29 and does more. Prices checked ${CHECKED_LONG}.`,
     heading: "A hosted Postiz alternative: PostJr vs Postiz",
-    lede: `Postiz does more: it reaches 30+ platforms and adds AI tools and team seats. Pick PostJr if you post mostly to X, Bluesky, Mastodon and LinkedIn and want every post checked against each network's limits before it is saved. At ${PLANS.pro.accounts} and ${PLANS.agency.accounts} accounts the two cost the same.`,
+    lede: `PostJr is hosted: sign up at app.postjr.com and it publishes from Cloudflare, with no server to run. Postiz has a hosted version too, Postiz Cloud from $29 a month, and it does more: it reaches 30+ platforms and adds AI tools and team seats. Pick PostJr if you post mostly to X, Bluesky, Mastodon and LinkedIn and want every post checked against each network's limits before it is saved. At ${PLANS.pro.accounts} and ${PLANS.agency.accounts} accounts the two cost the same.`,
     rows: POSTIZ_ROWS,
     verdict: [
       "you want the widest choice of networks, built-in AI tools, analytics beyond X, Bluesky and Mastodon, or team members. Postiz does more than PostJr today.",
