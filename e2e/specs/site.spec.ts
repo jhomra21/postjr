@@ -491,7 +491,7 @@ test("the comparison pages answer who should pick what, the new ones are linked 
 const BEST = [
   ["/best/social-media-scheduler-api", "Best social media schedulers with an API (2026)", "Best schedulers with an API", "10 December 2026"],
   ["/best/bluesky-mastodon-scheduler", "Best tools to schedule posts to Bluesky and Mastodon (2026)", "Best for Bluesky and Mastodon", "10 December 2026"],
-  ["/best/cheap-social-media-scheduler", "Best cheap social media schedulers for a few accounts (2026)", "Best cheap schedulers", "10 December 2026"],
+  ["/best/cheap-social-media-scheduler", "Cheapest social media schedulers with MCP, for a few accounts (2026)", "Best cheap schedulers", "10 December 2026"],
   ["/best/social-media-scheduler-for-agencies", "Best social media schedulers for a small agency (2026)", "Best for agencies", "17 December 2026"],
 ] as const
 

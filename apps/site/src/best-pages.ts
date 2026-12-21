@@ -415,19 +415,19 @@ export const blueskyMastodonBestPage = (): Page =>
   })
 
 const CHEAP_FAQ: Faq = [
+  ["What is the cheapest social media scheduler with MCP?", `Buffer, Typefully, Metricool and PostDaily list MCP on their free plans, and Zernio includes it with your first 2 accounts free, so they cost $0. PostJr includes it in every plan from ${PRICE.starter} a month. Postiz includes it from $29. Publer lists MCP on Business only, at $10 an account.`],
   ["What is the cheapest social media scheduler for 6 accounts?", `Zernio and PostDaily cost $24 a month for 6 accounts. Publer Professional is $30 monthly or $24 billed yearly. PostJr Starter is ${PRICE.starter} flat. Buffer Essentials is $36 monthly or $30 billed yearly. Free plans cover 3 accounts at most. Read ${READ_LONG}.`],
   ["Is there a free social media scheduler?", "Yes, with limits. Buffer Free covers 3 channels with 10 scheduled posts each. Publer Free covers 3 accounts without X. Typefully Free allows 10 posts a month. Metricool Free covers 1 brand with 20 posts a month. PostJr has no free plan, only a 7-day trial."],
   ["What is cheaper than Hootsuite for scheduling posts?", `Every other tool in the table. Hootsuite Essentials is $69 a month for 5 accounts and 1 user, on annual billing. Five Buffer channels cost $30 monthly, and PostJr Starter is ${PRICE.starter} for ${PLANS.starter.accounts} accounts. Hootsuite adds an inbox from Standard and approvals on Advanced.`],
-  ["What is the cheapest social media scheduler with MCP?", `Buffer, Typefully, Metricool and PostDaily list MCP on their free plans, so they cost $0. PostJr includes it in every plan from ${PRICE.starter} a month. Postiz includes it from $29 and Zernio on every account. Publer lists MCP on Business only, at $10 an account.`],
 ]
 
 export const cheapBestPage = (): Page =>
   best({
     path: "/best/cheap-social-media-scheduler",
-    title: "Best Cheap Social Media Schedulers for a Few Accounts (2026)",
-    description: `The best cheap social media schedulers for 3 to 6 accounts, ranked, with monthly cost at 3 and 6 accounts and free plans. Prices read ${READ_LONG}.`,
-    heading: "Best cheap social media schedulers for a few accounts (2026)",
-    lede: `PostJr is the best cheap social media scheduler for 6 accounts if you want a flat price with an API and MCP included: Starter is ${PRICE.starter} a month for up to ${PLANS.starter.accounts} accounts. Zernio and PostDaily cost $24 at 6 accounts and Publer $24 billed yearly, and Buffer, Publer, Typefully and Metricool have free plans.`,
+    title: "Cheapest Social Media Schedulers With MCP (2026)",
+    description: `The cheapest social media schedulers with MCP, ranked for 3 to 6 accounts: free plans and the monthly cost at 3 and 6 accounts. Prices read ${READ_LONG}.`,
+    heading: "Cheapest social media schedulers with MCP, for a few accounts (2026)",
+    lede: `PostJr includes MCP in every plan from ${PRICE.starter} a month for up to ${PLANS.starter.accounts} accounts, but the cheapest social media scheduler with MCP costs $0: Buffer, Metricool, Typefully and PostDaily include MCP on a free plan for 1 to 3 accounts, and Zernio with your first 2 accounts free. At 6 accounts Zernio and PostDaily cost $24 a month, while PostJr's price stays flat as you add accounts, with the API and webhooks included.`,
     cardHeadline: "Best cheap schedulers",
     question: "Which cheap social media scheduler should you pick for a few accounts?",
     cardLine: `Priced at 3 and 6 accounts. Read ${READ}.`,

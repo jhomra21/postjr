@@ -1,0 +1,64 @@
+{
+  "p15": {
+    "question": "buffer vs postiz for scheduling posts with an ai agent",
+    "answer": "Claude responded: Start with Buffer if you have a few channels and want something hosted.\n\nI’ll check the current agent support, pricing and API limits for both.\n\nSearched the web, read 3 pages\n\n\nStart with Buffer if you have a few channels and want something hosted. Choose Postiz if you have five or more channels, need networks Buffer lacks, or want to self-host. Both work with agents through an official MCP server, an API and a CLI, so cost and control decide it.\n\n\tBuffer\tPostiz\nFree option\t3 channels, 10 scheduled posts each \nblotato\n\n\tTrial only on cloud, or self-host \npostfa\n\n\nPaid, billed monthly\t$6 per channel (Essentials), $12 (Team) \nblotato\n\n\t$29 for 5 channels, $39 for 10, $49 for 30 \ndocs.postiz.com\n\n\nAgent access\tEvery plan, including Free \npostzen\n\n\tEvery cloud plan \ndocs.postiz.com\n\n\nAPI limits\tAll requests count. Free gets 150 per 15 minutes and 600 a day \nsocialync\n\n\tOnly post creation counts, at 100 an hour on cloud \ndocs.postiz.com\n\n\nNetworks\t12 \nawesome\n\n\tMore than 30 \nshapelessai\n\n\nOpen source\tNo\tYes, AGPL-3.0 \nso-me\n\n\nCost: They break even at about five channels: $30 a month on Buffer Essentials against $29 on Postiz. At 10 channels it is $60 against $39.\n\nAgent safety: An agent on Buffer can leave a post as a draft for you to review. However, its MCP connection reaches every channel in the account, with your assistant’s approval prompt as the only check before publishing. A third-party guide also warns that retrying a failed create_post can publish a duplicate, so have the agent call list_posts before it retries. I didn’t confirm how Postiz handles either case. \nSocial Media MCP Server for AI Agents\n +2\n\n\nSelf-hosting Postiz: The software is free, but most platforms require you to register your own developer app. Postiz’s README also lists platform approval and difficult deployment as costs. I’d only do this if you need control of the data or code. \ndocs.postiz.com\n\nraw.githubusercontent.com\n\n\nMany articles still give Postiz’s limit as 30 requests an hour. I used the figure in its current API docs.\n\nYou also have PostJr connected here, and its tools cover scheduling, review links and analytics. If your channels are already in it, you may not need either one.\n\nHow many channels do you have, and which networks?\n\n\n\n\njust now\n9:08 AM",
+    "links": [
+      "https://www.blotato.com/blog/buffer-pricing",
+      "https://postfa.st/blog/social-media-schedulers-with-api-or-mcp-server",
+      "https://docs.postiz.com/cloud/plans",
+      "https://www.postzen.dev/blog/buffer-api",
+      "https://www.socialync.io/developers/alternatives/buffer",
+      "https://docs.postiz.com/public-api/introduction",
+      "https://awesome.tools/apps/buffer",
+      "https://shapelessai.com/ai-tools/postiz",
+      "https://so-me.studio/blog/best-social-media-schedulers-for-ai-agents",
+      "https://buffer.com/mcp",
+      "https://docs.postiz.com/self-host/providers/overview.md",
+      "https://raw.githubusercontent.com/gitroomhq/postiz-app/HEAD/README.md"
+    ]
+  },
+  "p16": {
+    "question": "typefully vs buffer for x threads",
+    "answer": "Claude responded: If X threads are your main format, I'd pick Typefully.\n\nI’ll check current pricing and thread features for both.\n\nSearched the web, read a page\n\n\nIf X threads are your main format, I’d pick Typefully. Pick Buffer if you also need Instagram or TikTok, or want the cheapest paid plan.\n\n\tTypefully\tBuffer\nFree plan\t10 posts a month, 1 social set \ntechpilot\n\n\t3 channels, 10 queued posts each, 1 queued thread \ntwitterapi\n\n\nCheapest paid plan\t$99 a year, annual only \nawesome\n\n\t$6 a month per channel, or $5 billed yearly \nclimbx\n\n\nThreads when paid\t1,000 posts a month \ntechpilot\n\n\tUnlimited \narsalanmasood\n\n\nNetworks\tX, LinkedIn, Threads, Bluesky, Mastodon, Substack \npostel\n\n\t12 platforms, including Instagram and TikTok \nomnisocials\n\n\nWriting: Typefully’s advantage is its editor. One review singles it out for drafting and previewing threads. Buffer handles threads too, but it is a general scheduler first. \npostopus\n\n\nFree plans: Buffer’s limit is on what’s queued at once, so you can add another thread after one publishes. Typefully’s is a monthly total. Buffer therefore suits frequent posting, as long as you don’t need to batch several threads.\n\nCost: For X alone, Buffer is about $60 a year against Typefully’s $99. For X plus LinkedIn, Buffer is about $120, while one Typefully social set covers all of a person’s or brand’s accounts. Typefully is cheaper from the second network on. \npostopus\n\n\nAnalytics: Typefully’s only cover X. \nawesome\n\n\nDraft your next thread in both free plans before paying, especially since Typefully’s paid plan locks you in for a year. These prices come from third-party reviews dated October to December 2026, so confirm them at checkout.\n\n\n\n\njust now\n9:08 AM",
+    "links": [
+      "https://techpilot.ai/tools/typefully/",
+      "https://twitterapi.io/blog/buffer-alternatives",
+      "https://awesome.tools/apps/typefully",
+      "https://climbx.so/blog/buffer-pricing",
+      "https://arsalanmasood.com/best-twitter-thread-scheduler-tools/",
+      "https://www.postel.app/typefully-pricing",
+      "https://omnisocials.com/blog/twitter-post-scheduler",
+      "https://postopus.com/blog/typefully-review"
+    ]
+  },
+  "p17": {
+    "question": "post bridge vs postiz",
+    "answer": "Claude responded: I'd pick Postiz for most setups.\n\nI’ll check current pricing and features for both.\n\nRead 5 pages, searched the web\n\n\nI’d pick Postiz for most setups. It covers more networks, costs less to start, and is the only one of the two you can self-host. Post Bridge makes more sense if you run about 11 to 15 accounts, or close to 99, on mainstream networks and want a simple hosted tool.\n\n\tPost Bridge\tPostiz\nEntry plan\t$39/mo, 15 accounts \npost-bridge.com\n\n\t$29/mo, 5 channels \nnohireneeded\n\n\nMiddle plans\tNone\t$39/mo for 10 channels, $49/mo for 30 \nnohireneeded\n\n\nTop plan\t$99/mo for 99 accounts, then $1 each \npost-bridge.com\n\n\t$99/mo for 100 channels \nnohireneeded\n\n\nYearly discount\t2 months free \npost-bridge.com\n\n\tAbout 20% ($23/mo on the entry plan) \nnohireneeded\n\n\nNetworks\t10 \npost-bridge\n\n\t30+ \nconversiongems\n\n\nAPI and MCP\tEvery plan \npost-bridge\n\n\tEvery plan, plus a CLI \nschedulenchill\n\n\nTeam members\t$99 plan \npost-bridge.com\n\n\t$39 plan and up \nnohireneeded\n\n\nSelf-hosting\tNo \npost-bridge\n\n\tYes, AGPL \npost-bridge\n\n\nWhich is cheaper\n\nUp to 10 accounts: Postiz costs the same or less.\n11 to 15 accounts: Post Bridge wins, $39 against $49.\n16 to 30 accounts: Postiz wins by a lot, $49 against $99.\nAround 100 accounts: They cost about the same.\n\nSelf-hosting Postiz: You need to know Docker and maintain the server yourself, and some networks may charge for app approval. I’d start with the hosted trial unless you want control of the code or data. \nnohireneeded\n\n\nWhere sources conflict\n\nSeveral pages, including Postiz’s comparison page, still show Post Bridge at $29 with a paid API add-on. Post Bridge’s pricing page now says $39 with the API included, so I used that.\nPost Bridge says Postiz caps its $29 plan at 400 posts, but two recent reviews say posts are unlimited. I didn’t check Postiz’s own pricing page, so confirm this there if you post a lot. \npost bridge vs Postiz·an honest comparison\n +2\n\n\nYou also have PostJr connected here, which already schedules posts through MCP. Compare it against these before paying for another tool.\n\nHow many accounts do you have, and on which networks?\n\n\n\n\njust now\n9:09 AM",
+    "links": [
+      "https://post-bridge.com/pricing",
+      "https://nohireneeded.com/postiz-review/",
+      "https://www.post-bridge.com/llms-full.txt",
+      "https://www.conversiongems.com/tools/postiz",
+      "https://schedulenchill.com/postiz-vs-schedule-and-chill",
+      "https://www.post-bridge.com/postiz-alternative"
+    ]
+  },
+  "p18": {
+    "question": "cheapest social media scheduler with mcp support",
+    "answer": "Claude responded: I'll check current prices and MCP support, including PostJr since you already have it connected.\nChecking the PostJr connection and pricing.\n\nI’ll check current prices and MCP support, including PostJr since you already have it connected.\n\nUsed PostJr, searched the web, read 2 pages\n\n\nBuffer’s free plan is the cheapest good option. MCP comes with every Buffer tier, even the $0 one. You get three channels, with up to 10 posts queued on each. \nocoya\n\nbuffer\n\n\nYou may not need to switch, though. Your connected PostJr workspace is marked billing-exempt, with 10 accounts connected, no account limit, and scheduling enabled. That suggests you aren’t paying for it. PostJr normally costs $29 a month for six accounts. Its main gap is that Instagram, TikTok, Threads and Pinterest aren’t live, and it doesn’t post to Facebook. \npostjr\n\npostjr\n\n\nIf you need something else, these are the cheapest options I found:\n\nTool\tPrice\tWhat you get\nBuffer Free\t$0\t3 channels\nMetricool Free\t$0\tMCP included, 1 brand, 10 networks \nsociality\n\npost-quest\n\n\nPostSyncer Free\t$0\tMCP included, 2 accounts, 20 posts a month \nntsot\n\n\nSchedulin\t$5/mo\tMCP included, 3 accounts \nposter\n\n\nPostbean\t$5/mo\t5 accounts, but no X yet, and its write-up doesn’t say which plans include MCP \ndev\n\n\nPostSyncer paid\t$7/mo\t10 accounts, but its pricing changes often \nsmartpoststudio\n\nntsot\n\n\nSchedchie\t€7.99/mo\tUnlimited accounts and posts \nschedchie\n\n\nPostiz\t$0 self-hosted\tMCP included, but you pay for the server \npost-quest\n\nUp to 3 accounts: use Buffer Free.\n4 to 10 accounts: try PostSyncer at $7. Buffer charges $6 per channel each month, so 10 channels would cost $60. \nsupport.buffer.com\n\nMore than 10 accounts: use Schedchie.\n\nCheck the smaller tools’ checkout pages before you pay. Several of these prices come from competitors’ comparison posts or the vendors’ own marketing.\n\nWhich networks do you post to, and how many accounts do you have? X and Instagram support could change the pick.\n\n\n\n\njust now\n9:10 AM",
+    "links": [
+      "https://www.ocoya.com/blog/best-mcp-servers-for-social-media-2026",
+      "https://buffer.com/faq/plans-pricing/",
+      "https://postjr.com/pricing",
+      "https://postjr.com/features",
+      "https://sociality.io/blog/best-social-media-mcp-servers/",
+      "https://post-quest.com/blog/best-social-media-mcp-servers",
+      "https://ntsot.com/postsyncer-review/",
+      "https://www.poster.ly/guides/cheapest-social-media-scheduler-2026",
+      "https://dev.to/tecnomanu/i-built-a-5-social-media-scheduler-with-an-mcp-server-heres-how-it-compares-to-postiz-buffer-5eon",
+      "https://smartpoststudio.com/blog/social-media-schedulers-with-mcp-2026",
+      "https://www.schedchie.com/blog/social-media-mcp-servers-compared-2026",
+      "https://support.buffer.com/en-us/articles/buffer-pricing-and-features-6pJrOPuzIt"
+    ]
+  }
+}
