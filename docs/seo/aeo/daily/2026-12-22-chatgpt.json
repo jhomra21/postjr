@@ -1,0 +1,53 @@
+{
+  "p19": {
+    "question": "social media scheduler under $30 a month for 6 accounts",
+    "answer": "[Condensed on 2026-12-22 from notes taken while reading the answer; not the verbatim text.] Table, monthly / yearly: Zoho Social $15/$10, 10 channels, 1 brand; Metricool $25/$20, 5 brands; Publer about $24/$19.20, 6 accounts; Later $25/$18.75, 8 profiles; OneUp $30/$20, 6 accounts; SocialPilot $30/$25.50, 7 accounts. Top 3: Publer (multiple accounts), Metricool (overall value), Zoho Social (budget). \"I'd personally narrow it down to Publer or Metricool.\"",
+    "links": [
+      "https://metricool.com/what-is-metricool/",
+      "https://metricool.com/pricing/",
+      "https://postify.tech/blog/cheapest-social-media-scheduler",
+      "https://publer.com/plans/professional",
+      "https://publer.com",
+      "https://oneupapp.io/blog/best-social-media-scheduler-for-ecommerce",
+      "https://oneupapp.io",
+      "https://softwarecompare.net/comparison/best-social-media-tools-for-multiple-accounts",
+      "https://socialpilot.co/insights/social-media-scheduling-tools",
+      "https://socialpilot.co",
+      "https://demandbird.com/resources/social-media-scheduler-pricing/",
+      "https://zoho.com/social/pricing.html",
+      "https://later.com/pricing/"
+    ]
+  },
+  "p20": {
+    "question": "is it worth paying for a tool to schedule social posts or should i just post by hand",
+    "answer": "[Condensed on 2026-12-22 from notes taken while reading the answer; not the verbatim text.] Start with free scheduling tools and pay once posting eats time. 1 to 3 posts a week on one platform: by hand. 3 to 7: free scheduler. Daily across platforms: dedicated scheduler. Multiple brands: paid. Buffer is free for 3 accounts with 10 queued posts each, paid from $6 per account; Meta Business Suite; native scheduling on LinkedIn, TikTok and YouTube. \"Automate publishing, not engagement.\"",
+    "links": [
+      "https://buffer.com/pricing",
+      "https://business.facebook.com"
+    ]
+  },
+  "p21": {
+    "question": "how do i schedule a thread on x ahead of time",
+    "answer": "[Condensed on 2026-12-22 from notes taken while reading the answer; not the verbatim text.] X schedules single posts natively; a thread needs a third-party tool. Steps for Buffer free (threads up to 25, one scheduled thread per account at a time); also Typefully, Hypefury, Tweet Hunter. \"You don't need X Premium either.\"",
+    "links": [
+      "https://buffer.com",
+      "https://typefully.com",
+      "https://hypefury.com",
+      "https://tweethunter.io"
+    ]
+  },
+  "p22": {
+    "question": "how do i schedule posts on mastodon",
+    "answer": "[Condensed on 2026-12-22 from notes taken while reading the answer; not the verbatim text.] The API supports scheduling but the standard interface \"has historically lacked a scheduling button\". Buffer and Fedica (free options); clients Phanpy, Elk, Tusky, Fedilab, Mona; curl with scheduled_at; limits 300 pending, 25 a day, 5 minutes ahead. Phanpy for casual use, Buffer for multiple platforms, the API for control. \"I'd personally go with the API approach for automation.\"",
+    "links": [
+      "https://buffer.com/mastodon",
+      "https://fedica.com/mastodon/scheduler",
+      "https://phanpy.social",
+      "https://elk.zone",
+      "https://tusky.app",
+      "https://fedilab.app",
+      "https://getmona.app",
+      "https://docs.joinmastodon.org/methods/scheduled_statuses/"
+    ]
+  }
+}

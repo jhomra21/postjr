@@ -499,6 +499,7 @@ const BEST = [
   ["/best/bluesky-mastodon-scheduler", "Best tools to schedule posts to Bluesky and Mastodon (2026)", "Best for Bluesky and Mastodon", "10 December 2026"],
   ["/best/cheap-social-media-scheduler", "Cheapest social media schedulers with MCP, for a few accounts (2026)", "Best cheap schedulers", "10 December 2026"],
   ["/best/social-media-scheduler-for-agencies", "Best social media schedulers for a small agency (2026)", "Best for agencies", "17 December 2026"],
+  ["/best/social-media-scheduler-under-30", "Best social media schedulers under $30 a month for 6 accounts (2026)", "Best under $30", "22 December 2026"],
 ] as const
 
 test("the ranked lists name their pick first, disclose who wrote them, date their sources, and are linked from the footer and /alternatives", async ({ browser, request }) => {

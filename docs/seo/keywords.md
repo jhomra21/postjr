@@ -1,6 +1,6 @@
 # Searches PostJr can win
 
-Google autocomplete suggestions (US, English) and the domains Brave shows on top. Collected 2026-12-14. Search Console had 13 queries in 3 months, too few to find these there. "Winnable" means small sites, Reddit or YouTube hold the top spots.
+Google autocomplete suggestions (US, English) and the domains Brave shows on top. Collected 2026-12-14, pulled again 2026-12-22 (Brave answered 429 that day, so the new rows are not checked). Search Console had 13 queries in 3 months, too few to find these there. "Winnable" means small sites, Reddit or YouTube hold the top spots.
 
 ## Seeds for the weekly autocomplete pull
 
@@ -28,3 +28,21 @@ schedule bluesky posts, bluesky scheduler, bluesky character limit, can you sche
 | how to schedule twitter threads for free, can you schedule twitter threads | 2026-12-14 | not checked | | /guides/schedule-x-thread |
 | buffer alternative with api | 2026-12-14 | not checked | | /vs/buffer, /best/social-media-scheduler-api |
 | cheapest social media scheduler (reddit), most affordable social media scheduler | 2026-12-14 | not checked | | /best/cheap-social-media-scheduler |
+| bluesky scheduler free, bluesky post scheduler (free), bluesky social media scheduler | 2026-12-22 | not checked | | /schedule-bluesky-posts, /best/bluesky-mastodon-scheduler |
+| bluesky bio character limit | 2026-12-22 | not checked | | /tools/bluesky-character-limit |
+| mastodon instances for artists | 2026-12-22 | not checked | | /tools/mastodon-instances (not indexed) |
+| schedule linkedin posts free / in advance / business page / api, linkedin schedule post not working | 2026-12-22 | not checked | | /schedule-linkedin-posts |
+| linkedin character limit message / connection request / headline / with spaces | 2026-12-22 | not checked | | /tools/linkedin-character-limit |
+| threads message character limit, x character limit per post | 2026-12-22 | not checked | | /tools/threads-character-limit, /tools/x-character-limit |
+| schedule discord messages mobile / dm / bot, discord schedule message limit | 2026-12-22 | not checked | | /guides/schedule-discord-messages (not indexed) |
+| can you schedule telegram posts, schedule telegram posts | 2026-12-22 | not checked | | /schedule-telegram-posts (not indexed) |
+| auto schedule youtube shorts | 2026-12-22 | not checked | | /schedule-youtube-shorts |
+| claude social media manager agent / prompts / dashboard | 2026-12-22 | not checked | | /agents |
+| social media mcp github, buffer social media mcp, later social media mcp, social media management mcp | 2026-12-22 | not checked | | /compare/mcp-schedulers, /agents |
+| buffer alternatives free / open source / github / reddit | 2026-12-22 | not checked | | /vs/buffer, /alternatives |
+| postiz alternative open source / self hosted / github / reddit | 2026-12-22 | not checked | | /vs/postiz |
+| typefully alternative free, typefully open source alternative | 2026-12-22 | not checked | | /vs/typefully |
+| cheapest social media scheduling tool / app, best cheap social media scheduler | 2026-12-22 | not checked | | /best/cheap-social-media-scheduler, /best/social-media-scheduler-under-30 |
+| social media post scheduler api, social media planner api | 2026-12-22 | not checked | | /best/social-media-scheduler-api |
+| post to multiple social media accounts / platforms at once (free), auto post to multiple social media | 2026-12-22 | not checked | | none; / is the nearest |
+| how to schedule posts on x / linkedin / bluesky | 2026-12-22 | not checked | | /schedule-x-posts (not indexed), /schedule-linkedin-posts, /schedule-bluesky-posts |

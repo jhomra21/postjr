@@ -1,7 +1,7 @@
 import { agentsPage } from "./agents-page.ts"
 import { apiPage } from "./api-pages.ts"
 import { mcpSchedulersPage, postizVsPostBridgePage } from "./compare-mcp-pages.ts"
-import { agencyBestPage, apiBestPage, blueskyMastodonBestPage, cheapBestPage } from "./best-pages.ts"
+import { agencyBestPage, apiBestPage, blueskyMastodonBestPage, cheapBestPage, under30BestPage } from "./best-pages.ts"
 import { alternativesPage, bufferPage, postBridgePage, postizPage } from "./compare-pages.ts"
 import { hootsuitePage, metricoolPage, publerPage, typefullyPage, zernioPage } from "./compare-vs-pages.ts"
 import { cliPage } from "./cli-page.ts"
@@ -37,7 +37,7 @@ const sourced = (): ReadonlyArray<readonly [file: string, page: Page]> => {
     ...from("playbook-pages.ts", playbooksPage(), ...playbookPages()),
     ...from("compare-pages.ts", alternativesPage(), bufferPage(), postizPage(), postBridgePage()),
     ...from("compare-vs-pages.ts", typefullyPage(), hootsuitePage(), publerPage(), metricoolPage(), zernioPage()),
-    ...from("best-pages.ts", apiBestPage(), blueskyMastodonBestPage(), cheapBestPage(), agencyBestPage()),
+    ...from("best-pages.ts", apiBestPage(), blueskyMastodonBestPage(), cheapBestPage(), agencyBestPage(), under30BestPage()),
     ...from("compare-mcp-pages.ts", mcpSchedulersPage(), postizVsPostBridgePage()),
     ...from("legal-pages.ts", privacyPage(), termsPage(), dataDeletionPage()),
   ]
