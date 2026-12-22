@@ -25,10 +25,10 @@ export const cta = `<p class="doc-cta"><a class="button" href="${APP}/">Start fo
 const POSTJR_FACTS: ReadonlyArray<string> = [
   `PostJr has three plans: ${PLANS_SENTENCE} Every plan has a ${TRIAL_DAYS}-day free trial. A card is required, and it is charged on day ${TRIAL_DAYS}.`,
   `PostJr publishes to ${liveNetworkNames({ linkedin: "LinkedIn (personal profiles)" })}. ${approvalSentence()} ${NO_FACEBOOK}`,
-  "PostJr reads post numbers and follower counts on X, Bluesky and Mastodon, and nothing from LinkedIn yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
+  "PostJr reads post numbers and follower counts on X, Bluesky, Mastodon and YouTube, and nothing from LinkedIn yet. It has no inbox for comments, no AI writing tools and no team seats yet. One person owns a workspace.",
 ]
 
-export const NUMBERS_CELL = "Post numbers and follower counts on X, Bluesky and Mastodon only. Nothing from LinkedIn yet"
+export const NUMBERS_CELL = "Post numbers and follower counts on X, Bluesky, Mastodon and YouTube only. Nothing from LinkedIn yet"
 
 /** PostJr's "Networks" cell in every comparison table. */
 export const NETWORKS_CELL = `${liveNetworkNames({ linkedin: "LinkedIn profiles" })}. ${approvalNetworkNames()} built, awaiting each network's approval. No Facebook`
@@ -102,9 +102,9 @@ const POSTIZ_ROWS: ReadonlyArray<Row> = [
 
 const POSTIZ_FAQ: Faq = [
   ["Is there a hosted Postiz alternative?", "Yes. PostJr is hosted: you sign up at app.postjr.com and it publishes from Cloudflare, so there is no server to run. Postiz is hosted too, as Postiz Cloud at platform.postiz.com, from $29 a month with a 7-day trial and no free plan."],
-  ["Is Postiz or PostJr better for me?", "If you want the most networks, built-in AI tools, or analytics beyond X, Bluesky and Mastodon, Postiz does more. If you post mostly to X, Bluesky, Mastodon and LinkedIn and want every post checked against each network's limits before it is saved, PostJr fits. Both have a 7-day trial."],
+  ["Is Postiz or PostJr better for me?", "If you want the most networks, built-in AI tools, or analytics beyond X, Bluesky, Mastodon and YouTube, Postiz does more. If you post mostly to X, Bluesky, Mastodon and LinkedIn and want every post checked against each network's limits before it is saved, PostJr fits. Both have a 7-day trial."],
   ["Are PostJr and Postiz priced the same?", "Close. Both start at $29 a month: PostJr Starter includes 6 accounts and Postiz Standard 5 channels. Both charge $49 for 30 and $99 for 100. Postiz also has a $39 plan for 10 channels, which PostJr does not. Postiz Standard has no team members, and Postiz's higher plans add AI allowances."],
-  ["Can I self-host PostJr?", "Yes. PostJr is open source under AGPL-3.0 and runs on your own Cloudflare account, on the Workers Free plan. Bluesky and Mastodon work with no setup; X, LinkedIn, TikTok, Threads and Instagram need developer apps of your own. The code and the guide are at github.com/jhomra21/postjr. Postiz is open source too and can be self-hosted."],
+  ["Can I self-host PostJr?", "Yes. PostJr is open source under AGPL-3.0 and runs on your own Cloudflare account, on the Workers Free plan. Bluesky and Mastodon work with no setup; X, LinkedIn, YouTube, TikTok, Threads and Instagram need developer apps of your own. The code and the guide are at github.com/jhomra21/postjr. Postiz is open source too and can be self-hosted."],
 ]
 
 const POST_BRIDGE_ROWS: ReadonlyArray<Row> = [
@@ -187,8 +187,8 @@ export const bufferPage = () =>
     lede: `Pick PostJr if you connect 5 or more accounts, or post to Discord, Telegram or Slack, and want a flat plan price with the API and MCP in every plan: Starter is ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts. Pick Buffer if you want a free plan, connect fewer than 5 channels, or need Facebook, Instagram, TikTok or Pinterest today.`,
     rows: BUFFER_ROWS,
     verdict: [
-      "you want a free plan, analytics beyond X, Bluesky and Mastodon, a comment inbox, or Facebook, Instagram, TikTok or Pinterest today, or you need team approvals. Buffer also costs less when you connect fewer than 5 channels.",
-      "you connect 5 or more accounts on X, Bluesky, Mastodon, LinkedIn, Discord, Telegram or Slack, want a price set by plan, not by channel, and want the same API for the app, the command line and your AI agent.",
+      "you want a free plan, analytics beyond X, Bluesky, Mastodon and YouTube, a comment inbox, or Facebook, Instagram, TikTok or Pinterest today, or you need team approvals. Buffer also costs less when you connect fewer than 5 channels.",
+      "you connect 5 or more accounts on X, Bluesky, Mastodon, LinkedIn, YouTube Shorts, Discord, Telegram or Slack, want a price set by plan, not by channel, and want the same API for the app, the command line and your AI agent.",
     ],
     sources: BUFFER_SOURCES,
     faq: BUFFER_FAQ,
@@ -205,7 +205,7 @@ export const postizPage = () =>
     lede: `PostJr is hosted: sign up at app.postjr.com and it publishes from Cloudflare, with no server to run. Postiz has a hosted version too, Postiz Cloud from $29 a month, and it does more: it reaches 30+ platforms and adds AI tools and team seats. Pick PostJr if you post mostly to X, Bluesky, Mastodon and LinkedIn and want every post checked against each network's limits before it is saved. At ${PLANS.pro.accounts} and ${PLANS.agency.accounts} accounts the two cost the same.`,
     rows: POSTIZ_ROWS,
     verdict: [
-      "you want the widest choice of networks, built-in AI tools, analytics beyond X, Bluesky and Mastodon, or team members. Postiz does more than PostJr today.",
+      "you want the widest choice of networks, built-in AI tools, analytics beyond X, Bluesky, Mastodon and YouTube, or team members. Postiz does more than PostJr today.",
       `you post mostly to X, Bluesky, Mastodon and LinkedIn, want every post checked against each network's limits before it is saved, by you or by your agent, and want to delete a published post from the network without leaving the calendar. PostJr does less than Postiz, and at ${PLANS.pro.accounts} and ${PLANS.agency.accounts} accounts it costs the same.`,
     ],
     sources: POSTIZ_SOURCES,
@@ -220,10 +220,10 @@ export const postBridgePage = () =>
     title: "Post Bridge Alternative: PostJr vs Post Bridge (2026)",
     description: `Post Bridge alternative: PostJr costs ${PRICE.starter} for ${PLANS.starter.accounts} accounts against $39 for 15, and adds Mastodon, Discord, Telegram and Slack. Checked ${CHECKED_LONG}.`,
     heading: "A Post Bridge alternative: PostJr vs Post Bridge",
-    lede: `Pick PostJr if you have ${PLANS.starter.accounts} accounts or fewer, or post to Mastodon, Discord, Telegram or Slack: Starter is ${PRICE.starter} a month against Post Bridge's $39. Pick Post Bridge if you post video to Instagram, TikTok, YouTube, Pinterest or Facebook today, or connect 7 to 15 accounts, which its $39 plan covers.`,
+    lede: `Pick PostJr if you have ${PLANS.starter.accounts} accounts or fewer, or post to Mastodon, Discord, Telegram or Slack: Starter is ${PRICE.starter} a month against Post Bridge's $39. Pick Post Bridge if you post video to Instagram, TikTok, Pinterest or Facebook today, or connect 7 to 15 accounts, which its $39 plan covers.`,
     rows: POST_BRIDGE_ROWS,
     verdict: [
-      "you post to many accounts, need YouTube, Pinterest, Facebook or Instagram today, or want to schedule video in bulk. Post Bridge includes 15 accounts for $39.",
+      "you post to many accounts, need TikTok, Pinterest, Facebook or Instagram today, or want to schedule video in bulk. Post Bridge includes 15 accounts for $39.",
       `you want Mastodon and LinkedIn, a per-post review link for clients, and plans from ${PRICE.starter} for ${PLANS.starter.accounts} accounts up to ${PLANS.agency.accounts}.`,
     ],
     sources: POST_BRIDGE_SOURCES,
@@ -237,7 +237,7 @@ const ALT_ROWS: ReadonlyArray<readonly [string, string, string, string, string]>
   ["How it charges", "By plan, by account count", "Per channel", "By plan, by channel count", "By plan, by account count"],
   ["Open source", "Yes, AGPL-3.0", "No", "Yes, AGPL-3.0", "No"],
   ["MCP server", "Yes", "Yes", "Yes", "Yes"],
-  ["Analytics", "Limited: X, Bluesky and Mastodon", "Yes", "Yes", "Beta"],
+  ["Analytics", "Limited: X, Bluesky, Mastodon and YouTube", "Yes", "Yes", "Beta"],
   ["Team members", "No", "Team plan", "Team plan and up", "Operator plan"],
 ]
 
@@ -261,7 +261,7 @@ export const alternativesPage = (): Page => ({
   imageAlt: "A comparison of social media schedulers",
   body: `<h1>Social media scheduler alternatives, compared</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">Pick Buffer for a free plan and for Facebook, Instagram, TikTok and Pinterest today, Postiz for the most networks or AI tools, and Post Bridge for video on many accounts. Pick PostJr for a flat plan price from ${PLANS.starter.accounts} accounts on X, Bluesky, Mastodon, LinkedIn, Discord, Telegram and Slack, with an API and MCP in every plan.</p>
+      <p class="lede">Pick Buffer for a free plan and for Facebook, Instagram, TikTok and Pinterest today, Postiz for the most networks or AI tools, and Post Bridge for video on many accounts. Pick PostJr for a flat plan price from ${PLANS.starter.accounts} accounts on X, Bluesky, Mastodon, LinkedIn, YouTube Shorts, Discord, Telegram and Slack, with an API and MCP in every plan.</p>
       ${disclosure}
       <section aria-labelledby="table">
         <h2 id="table">At a glance, as of ${CHECKED_LONG}</h2>
@@ -273,13 +273,13 @@ export const alternativesPage = (): Page => ({
       <section aria-labelledby="who">
         <h2 id="who">Who each one fits</h2>
         <h3>Buffer</h3>
-        <p>You want a free plan, analytics beyond X, Bluesky and Mastodon, a comment inbox, or many networks, and you connect only a few channels. Read ${link("/vs/buffer", "PostJr vs Buffer")}.</p>
+        <p>You want a free plan, analytics beyond X, Bluesky, Mastodon and YouTube, a comment inbox, or many networks, and you connect only a few channels. Read ${link("/vs/buffer", "PostJr vs Buffer")}.</p>
         <h3>Postiz</h3>
         <p>You want the longest list of networks, AI tools, or to run the software yourself. Read ${link("/vs/postiz", "PostJr vs Postiz")}.</p>
         <h3>Post Bridge</h3>
         <p>You post to many accounts and want a flat price for 15 of them. Read ${link("/vs/post-bridge", "PostJr vs Post Bridge")}.</p>
         <h3>PostJr</h3>
-        <p>You want a price set by plan, one calendar, a preview of each network's version of a post, every post checked against each network's limits before it is saved, and one API for the app, the command line and your AI agent. PostJr reads post numbers only on X, Bluesky and Mastodon and has no team seats yet. Read the ${link("/features", "features")} and the ${link("/pricing", "pricing")}.</p>
+        <p>You want a price set by plan, one calendar, a preview of each network's version of a post, every post checked against each network's limits before it is saved, and one API for the app, the command line and your AI agent. PostJr reads post numbers only on X, Bluesky, Mastodon and YouTube, and has no team seats yet. Read the ${link("/features", "features")} and the ${link("/pricing", "pricing")}.</p>
       </section>
       <section aria-labelledby="best">
         <h2 id="best">Ranked lists</h2>

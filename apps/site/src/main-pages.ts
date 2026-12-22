@@ -160,7 +160,7 @@ export const pricingPage = (): Page => ({
 
       <section aria-labelledby="not">
         <h2 id="not">What no plan includes</h2>
-        <p>PostJr is a scheduler. It reads post numbers only where a network reports them (X, Bluesky and Mastodon today), and it has no inbox for comments, no AI post writing or image generation, and no team seats: one person owns a workspace. ${NO_FACEBOOK}</p>
+        <p>PostJr is a scheduler. It reads post numbers only where a network reports them (X, Bluesky, Mastodon and YouTube today), and it has no inbox for comments, no AI post writing or image generation, and no team seats: one person owns a workspace. ${NO_FACEBOOK}</p>
         <p>If you need those, <a href="/alternatives">compare the alternatives</a>, see the <a href="/best/cheap-social-media-scheduler">best cheap schedulers for a few accounts</a>, or read PostJr against ${vsLinks()}. We list what each one costs, as of ${CHECKED}.</p>
       </section>
 
@@ -215,7 +215,7 @@ export const featuresPage = (): Page => ({
 
       <section aria-labelledby="numbers">
         <h2 id="numbers">Post numbers</h2>
-        <p>PostJr reads likes, replies and reposts for published posts on X, Bluesky and Mastodon, and views on X, a few times in the first 30 days. It also keeps follower counts. LinkedIn reports no numbers to PostJr yet.</p>
+        <p>PostJr reads likes and replies for published posts on X, Bluesky, Mastodon and YouTube, reposts on the first three, and views on X and YouTube, a few times in the first 30 days. It also keeps follower counts. LinkedIn reports no numbers to PostJr yet.</p>
       </section>
 
       <section aria-labelledby="api">

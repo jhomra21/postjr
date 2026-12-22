@@ -683,21 +683,23 @@ test("YouTube numbers are reread every 7 days after day 30, and erased when a la
     const before = calls(handle, readPath).length
     await metricsSweep(request, publishedAt + offsets[index]! + 60_000)
     await expect.poll(() => calls(handle, readPath).length, { timeout: 20_000 }).toBe(before + 1)
+    await expect.poll(() => sql(`SELECT publication_id FROM publication_metric WHERE publication_id = '${id}'`).length, { timeout: 20_000 }).toBe(index + 1)
   }
 
   const afterDay30 = calls(handle, readPath).length
   await metricsSweep(request, publishedAt + 60 * DAY + 60_000)
   await expect.poll(() => calls(handle, readPath).length, { timeout: 20_000 }).toBe(afterDay30 + 1)
-  const nextDue = Number(sql(`SELECT metrics_due_at FROM publication WHERE id = '${id}'`)[0]!.metrics_due_at)
-  expect(nextDue).toBe(publishedAt + 65 * DAY)
+  // The fake network sees the call before the worker saves its answer, so the saved row is waited for.
+  const nextDue = () => sql(`SELECT metrics_due_at FROM publication WHERE id = '${id}'`)[0]!.metrics_due_at
+  await expect.poll(nextDue, { timeout: 20_000 }).toBe(publishedAt + 65 * DAY)
   expect(sql(`SELECT publication_id FROM publication_metric WHERE publication_id = '${id}'`)).toHaveLength(7)
 
   await youtubeKnobs(request, handle, { missingVideoIds: [videoId] })
   const beforeMissing = calls(handle, readPath).length
   await metricsSweep(request, publishedAt + 65 * DAY + 60_000)
   await expect.poll(() => calls(handle, readPath).length, { timeout: 20_000 }).toBe(beforeMissing + 1)
+  await expect.poll(nextDue, { timeout: 20_000 }).toBeNull()
   expect(sql(`SELECT publication_id FROM publication_metric WHERE publication_id = '${id}'`)).toHaveLength(0)
-  expect(sql(`SELECT metrics_due_at FROM publication WHERE id = '${id}'`)[0]!.metrics_due_at).toBeNull()
   await metricsSweep(request, publishedAt + 120 * DAY + 60_000)
   expect(calls(handle, readPath)).toHaveLength(beforeMissing + 1)
 })

@@ -314,7 +314,7 @@ const PLAYBOOKS: ReadonlyArray<Playbook> = [
       <section aria-labelledby="postjr">
         <h2 id="postjr">Where PostJr helps</h2>
         <p>The repetitive part is keeping a steady rhythm. In PostJr every scheduled, published and failed post shows on one calendar, so a thin week is easy to see. You can drag a post to a new time, keep ideas as drafts for your bank, and set a recurring post for a regular slot. RSS or Atom feed items become drafts for you to edit, never published on their own.</p>
-        <p>PostJr reads likes, replies and reposts for posts on X, Bluesky and Mastodon, and views on X, so you can compare weeks. It reads nothing from LinkedIn yet. Instagram connects once Meta approves PostJr's app; Buffer's Instagram data is the source here, not a PostJr feature. See the ${local("/features", "features")} and the ${local("/schedule-instagram-posts", "Instagram page")}.</p>
+        <p>PostJr reads likes and replies for posts on X, Bluesky, Mastodon and YouTube, reposts on the first three, and views on X and YouTube, so you can compare weeks. It reads nothing from LinkedIn yet. Instagram connects once Meta approves PostJr's app; Buffer's Instagram data is the source here, not a PostJr feature. See the ${local("/features", "features")} and the ${local("/schedule-instagram-posts", "Instagram page")}.</p>
       </section>`,
   },
   {

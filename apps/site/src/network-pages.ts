@@ -1,5 +1,5 @@
 import { TRIAL_DAYS } from "@postjr/domain/billing"
-import { COMMENTS, rulesFor, THREADS, VIDEO_TARGET, type Network, type NetworkRules } from "@postjr/domain/networks"
+import { COMMENTS, POSTS_PER_DAY, rulesFor, THREADS, VIDEO_TARGET, type Network, type NetworkRules } from "@postjr/domain/networks"
 import { esc, logo } from "./layout.ts"
 import { limitPageOf, NETWORK_PAGES } from "./networks.ts"
 import { APP, type Faq, type Page } from "./page.ts"
@@ -211,8 +211,8 @@ const COPY: Record<Id, Copy> = {
     ],
     know: [
       "A post is one video and nothing else. YouTube has no Shorts API, so PostJr uploads a normal video and YouTube treats a vertical or square one of up to 3 minutes as a Short. PostJr does not add #Shorts.",
-      "YouTube gives each app a daily upload allowance. When it is used up, PostJr keeps the post and sends it after the allowance resets at midnight Pacific time.",
-      "Google can limit the visibility of videos uploaded by an app it has not audited, and gives each app a small daily upload allowance until it has. Google has verified PostJr's YouTube app; its audit is still pending.",
+      `PostJr sends up to ${POSTS_PER_DAY.youtube} Shorts a day to one channel.`,
+      "YouTube gives each app a daily upload allowance, shared by everyone who uses it. If PostJr's is ever used up, PostJr keeps the post and sends it after the allowance resets at midnight Pacific time.",
       "PostJr asks for YouTube's full account permission, because Google lets only that permission delete a video.",
     ],
     faq: [

@@ -6,10 +6,10 @@ export type Network = (typeof Networks)[number]
 
 /**
  * The most posts PostJr sends to one account in any 24 hours (a thread part counts as a post). Buffer's published caps for
- * the networks it shares; the test network's is for local runs. YouTube's is PostJr's own: every upload spends one of the
- * project's 100 a day (docs/networks/youtube.md).
+ * the networks it shares; the test network's is for local runs. YouTube's is Buffer's for a
+ * channel YouTube has not verified; every upload also spends one of the project's 5,100 a day (docs/networks/youtube.md).
  */
-export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 6, discord: 100, telegram: 100, pinterest: 25, slack: 50 }
+export const POSTS_PER_DAY: Readonly<Record<Network, number>> = { fake: 100, bluesky: 100, mastodon: 100, threads: 250, instagram: 50, tiktok: 25, x: 50, linkedin: 50, youtube: 10, discord: 100, telegram: 100, pinterest: 25, slack: 50 }
 
 /**
  * Networks whose APIs cannot delete a post. The owner deletes such a copy in

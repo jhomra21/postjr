@@ -359,7 +359,13 @@ test("no built page calls TikTok, Pinterest, Threads or Instagram coming soon, o
     const body = await readFile(join(DIST, name), "utf8")
     expect(body, name).not.toMatch(/coming soon/i)
     expect(body, name).not.toMatch(/cannot publish to (TikTok|Pinterest|Threads|Instagram)/i)
+    // YouTube approved PostJr's quota on 2026-12-22, and PostJr reads YouTube's numbers too.
+    expect(body, name).not.toMatch(/audit is still pending/i)
+    expect(body, name).not.toMatch(/PostJr reads [^.]*\bX, Bluesky and Mastodon\b/)
   }
+
+  const shorts = await readFile(join(DIST, "schedule-youtube-shorts", "index.html"), "utf8").catch(() => readFile(join(DIST, "schedule-youtube-shorts.html"), "utf8"))
+  expect(shorts).toContain("PostJr sends up to 10 Shorts a day to one channel.")
 
   const tiktok = await readFile(join(DIST, "schedule-tiktok-posts", "index.html"), "utf8").catch(() => readFile(join(DIST, "schedule-tiktok-posts.html"), "utf8"))
   expect(tiktok).toContain("Connecting a TikTok account opens once TikTok approves PostJr's app.")

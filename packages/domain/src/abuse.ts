@@ -22,9 +22,9 @@ export const ABUSE = {
   /** X posts across all of a workspace's X accounts in 24 hours, and the same while its plan is a trial. */
   xPerDay: 100,
   xPerDayTrial: 20,
-  /** YouTube Shorts across all of a workspace's YouTube channels in 24 hours, and the same during a trial: PostJr's one Google project has about 100 uploads a day for every workspace. */
-  youtubePerDay: 10,
-  youtubePerDayTrial: 3,
+  /** YouTube Shorts across all of a workspace's YouTube channels in 24 hours, and the same during a trial: PostJr's one Google project has 5,100 uploads a day for every workspace, granted until June 2027 (docs/networks/youtube.md). */
+  youtubePerDay: 50,
+  youtubePerDayTrial: 10,
   /** Pins across all of a workspace's Pinterest accounts in 24 hours, and the same during a trial: PostJr's one Pinterest app has 300 write calls a day for every workspace until Pinterest approves Standard access. */
   pinterestPerDay: 20,
   pinterestPerDayTrial: 5,

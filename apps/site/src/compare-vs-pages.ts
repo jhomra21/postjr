@@ -27,7 +27,7 @@ const TYPEFULLY_ROWS: ReadonlyArray<Row> = [
 ]
 
 const TYPEFULLY_FAQ: Faq = [
-  ["Is there a Typefully alternative that posts to Bluesky and Mastodon?", "Typefully already posts to both, so a switch is about price or other networks. PostJr schedules posts and threads to Bluesky and Mastodon, checks each Mastodon post against your own server's limits, and also posts to X, LinkedIn profiles, Discord, Telegram and Slack. Buffer and Publer list both networks and have free plans."],
+  ["Is there a Typefully alternative that posts to Bluesky and Mastodon?", "Typefully already posts to both, so a switch is about price or other networks. PostJr schedules posts and threads to Bluesky and Mastodon, checks each Mastodon post against your own server's limits, and also posts to X, LinkedIn profiles, YouTube Shorts, Discord, Telegram and Slack. Buffer and Publer list both networks and have free plans."],
   ["Is Typefully better than PostJr for X threads?", "Typefully is built around writing. Its pricing page lists a writing editor, auto-numbering, a thread finisher, X analytics and AI writing from Creator. PostJr schedules threads to X, Bluesky, Mastodon, Discord and Slack and checks each one against the network's limits before it is saved. If writing the thread is the hard part, pick Typefully. If scheduling to several networks or from an agent is, pick PostJr."],
   ["Does Typefully have a free plan?", `Yes. Free has 10 posts a month, 1 social set and 1 user, and lists scheduling, the API and MCP. PostJr has no free plan. It has a ${TRIAL_DAYS}-day trial with a card required.`],
   ["Does Typefully have an MCP server?", "Yes. Its help article says it signs you in with OAuth, and the server address is the same for everyone. PostJr has an MCP server too, on every plan."],
@@ -96,7 +96,7 @@ const METRICOOL_ROWS: ReadonlyArray<Row> = [
 const METRICOOL_FAQ: Faq = [
   ["Is Metricool free?", "Yes, for 1 brand. The free plan allows 20 posts a month and 30 days of analytics, and lists an AI assistant and Metricool's MCP. LinkedIn and X are not included. PostJr has no free plan."],
   ["How does Metricool charge?", "By the number of brands. Starter covers up to 5 brands from $20 a month billed yearly, and Advanced covers up to 15 from $53. PostJr charges by plan, for a set number of accounts."],
-  ["Which is better for analytics?", "Metricool. It lists analytics on every plan, with unlimited history from Starter and reports on higher plans. PostJr reads post numbers and follower counts on X, Bluesky and Mastodon only."],
+  ["Which is better for analytics?", "Metricool. It lists analytics on every plan, with unlimited history from Starter and reports on higher plans. PostJr reads post numbers and follower counts on X, Bluesky, Mastodon and YouTube only."],
 ]
 
 const ZERNIO_SOURCES: ReadonlyArray<Source> = [
@@ -154,7 +154,7 @@ export const hootsuitePage = () =>
     rows: HOOTSUITE_ROWS,
     verdict: [
       "you work in a team. It has an inbox from Standard, approvals on Advanced, more seats, and Facebook, Instagram, TikTok, Pinterest and WhatsApp support today.",
-      "you are one person or a small shop, post to X, Bluesky, Mastodon, LinkedIn, Discord, Telegram or Slack, and want a flat price with the API and MCP in every plan. PostJr has no inbox and no team seats.",
+      "you are one person or a small shop, post to X, Bluesky, Mastodon, LinkedIn, YouTube Shorts, Discord, Telegram or Slack, and want a flat price with the API and MCP in every plan. PostJr has no inbox and no team seats.",
     ],
     sources: HOOTSUITE_SOURCES,
     faq: HOOTSUITE_FAQ,
@@ -188,7 +188,7 @@ export const metricoolPage = () =>
     rows: METRICOOL_ROWS,
     verdict: [
       "analytics and reporting matter most, you want a free plan to start, or you manage many brands and clients. Its Advanced plan adds team roles and post approval.",
-      `you want a price set by plan, ${PLANS.starter.accounts} accounts for ${PRICE.starter} a month, the API on every plan, and posts to Discord, Telegram or Slack. PostJr reads post numbers on X, Bluesky and Mastodon only.`,
+      `you want a price set by plan, ${PLANS.starter.accounts} accounts for ${PRICE.starter} a month, the API on every plan, and posts to Discord, Telegram or Slack. PostJr reads post numbers on X, Bluesky, Mastodon and YouTube only.`,
     ],
     sources: METRICOOL_SOURCES,
     faq: METRICOOL_FAQ,

@@ -1,6 +1,6 @@
 # YouTube Shorts
 
-Google verified the app on 2026-11-19, and YouTube is no longer in `NETWORKS_IN_REVIEW`.
+Google verified the app on 2026-11-19, and YouTube is no longer in `NETWORKS_IN_REVIEW`: every workspace can connect a channel. YouTube approved the quota request on 2026-12-22: 5,100 `videos.insert` and 30,000 general units a day for project 95280034443, **for 6 months**. Send the YouTube API quota request form again before 2027-06-22; YouTube may also ask for a compliance audit in that time.
 
 PostJr uploads one vertical or square video of up to 3 minutes to a connected channel with `videos.insert`. YouTube has no Shorts API: a video is a Short when it is vertical or square and 3 minutes or shorter, and YouTube decides that itself. PostJr does not add `#Shorts`. Long videos, playlists, comments, community posts and analytics are not built.
 
@@ -29,7 +29,9 @@ The adapter is `packages/providers/src/youtube.ts`; the fake network is `e2e/fak
 - [x] YouTube's own icon (unmodified, from youtube.com/yt/brand) is used, and links to the video wherever a published Short is shown.
 - [x] Record the demo video (unlisted, on YouTube; done 2026-11-15: https://youtu.be/9qpyPj4SBSQ): sign in to PostJr; Accounts > Add an account > YouTube Shorts and the Google consent screen with its scope list; compose a Short with a title, "Who can see it" and "Made for kids"; schedule it; show it uploading and the video on the channel; delete it from YouTube through PostJr; Disconnect, then show `https://myaccount.google.com/permissions` without PostJr.
 - [x] Fill in the scope justification below and the audit form; link the policy pages and the demo. OAuth verification and the audit (5,000 `videos.insert` a day, 20,000 units) were both submitted on 2026-11-15.
-- [x] Google verified the app's branding and data access (the `youtube` scope); the Verification Center says so as of 2026-11-19. The YouTube API Services audit (quota) is still pending.
+- [x] Google verified the app's branding and data access (the `youtube` scope); the Verification Center says so as of 2026-11-19.
+- [x] YouTube approved the quota request on 2026-12-22, for 6 months: `videos.insert` went from 100 to 5,100 a day, general units from 10,000 to 30,000.
+- [ ] Before 2027-06-22: apply for the quota again.
 - [ ] After the first real upload, check the video's visibility in YouTube Studio (see "Visibility and quota").
 
 Scope justification for the form: PostJr uploads the video the person scheduled to their own channel (`videos.insert`), reads their channel's name, handle, picture and subscriber count to show the connected account and its follower history (`channels.list`), looks the channel's uploads playlist up to find a video whose upload answer was lost (`playlistItems.list`), reads statistics for videos PostJr uploaded (`videos.list`), and deletes a video the person asked PostJr to delete (`videos.delete`).
@@ -81,13 +83,13 @@ YouTube's developer policies (III.E.4) ask PostJr to delete what the API told it
 
 ## Visibility and quota
 
-- `videos.insert` has its own bucket of 100 calls a day per project (1 unit each, apart from the 10,000 general units), reset at midnight Pacific time. `channels.list` and `playlistItems.list` cost 1 unit; `videos.delete` costs 50.
+- `videos.insert` has its own bucket (1 unit each, apart from the general units): 5,100 calls a day for PostJr's project until June 2027, with 30,000 general units (YouTube's defaults are 100 and 10,000), reset at midnight Pacific time. `channels.list` and `playlistItems.list` cost 1 unit; `videos.delete` costs 50.
 - Refusals are told apart by their reason, and none is a failure; the copy waits and does not spend its attempts:
   - `uploadLimitExceeded` is **the channel's own** upload limit, set by YouTube per channel. The message says so; PostJr tries again in a few hours.
   - `quotaExceeded` and `dailyLimitExceeded` are **the project's** quota: "YouTube's daily limit for PostJr is used up; PostJr tries again after midnight Pacific time on <date>." The midnight promise is for the project's daily bucket.
-  - `rateLimitExceeded` and `userRateLimitExceeded` are a short backoff ("YouTube asked PostJr to slow down"), for as long as `Retry-After` says, otherwise a minute. PostJr also caps a workspace at 10 Shorts a day (3 on the trial) so one workspace cannot use the project's day; see `docs/abuse-limits.md`.
+  - `rateLimitExceeded` and `userRateLimitExceeded` are a short backoff ("YouTube asked PostJr to slow down"), for as long as `Retry-After` says, otherwise a minute. PostJr also caps a channel at 10 Shorts a day and a workspace at 50 (10 on the trial) so one workspace cannot use the project's day; see `docs/abuse-limits.md`.
 - **Unconfirmed claim about private videos.** The owner understands that videos uploaded by an API project Google has not audited are forced to private. Google's current `videos.insert` page says the opposite ("Videos uploaded from unverified API projects are not restricted to private"), and PostJr was built on what the page says. Google has applied such a restriction before (and may still apply it per project), so treat it as possible: after the first real upload from the production project, look in YouTube Studio at the video's visibility. If it was forced to private, the audit above is what lifts it. PostJr's composer does not warn about it today; add a note like TikTok's "every post is Only me" only if Studio shows the restriction.
-- More quota, and Google's lifting of any such restriction, come from the compliance audit form, not from the console.
+- More quota comes from YouTube's quota request form, not from the console. The approval email of 2026-12-22 names quota only and says nothing about visibility. PostJr's two production uploads so far were both set to private, so a public or unlisted one has not been checked yet.
 
 ## Unknown outcomes
 
