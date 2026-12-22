@@ -2,7 +2,7 @@
 
 Google verified the app on 2026-11-19, and YouTube is no longer in `NETWORKS_IN_REVIEW`: every workspace can connect a channel. YouTube approved the quota request on 2026-12-22: 5,100 `videos.insert` and 30,000 general units a day for project 95280034443, **for 6 months**. Send the YouTube API quota request form again before 2027-06-22; YouTube may also ask for a compliance audit in that time.
 
-PostJr uploads one vertical or square video of up to 3 minutes to a connected channel with `videos.insert`. YouTube has no Shorts API: a video is a Short when it is vertical or square and 3 minutes or shorter, and YouTube decides that itself. PostJr does not add `#Shorts`. Long videos, playlists, comments, community posts and analytics are not built.
+PostJr uploads one vertical or square video of up to 3 minutes to a connected channel with `videos.insert`. YouTube has no Shorts API: a video is a Short when it is vertical or square and 3 minutes or shorter, and YouTube decides that itself. PostJr does not add `#Shorts`. Long videos, playlists, comments, community posts and YouTube Analytics reports are not built.
 
 The adapter is `packages/providers/src/youtube.ts`; the fake network is `e2e/fake/youtube.ts`; the end-to-end check is `e2e/specs/youtube.spec.ts`. Facts below were read from Google's documentation in November 2026.
 
@@ -18,7 +18,7 @@ The adapter is `packages/providers/src/youtube.ts`; the fake network is `e2e/fak
    - **Verification.** The `youtube` scope is sensitive. An In-production app that Google has not verified shows the "unverified app" warning and is capped at 100 users. Verification lifts that; it does not change token lifetimes.
    - **The YouTube API Services audit** (step 7). It is about API compliance and quota, not about sign-in.
    A refresh token still stops working (`invalid_grant`) when the person removes PostJr at Google, after 6 months without use, when the Google account is deleted, or when more than 100 refresh tokens exist for the same account and client (the oldest stop). PostJr treats every `invalid_grant` the same: the account needs reconnecting.
-7. **Request the YouTube API Services compliance audit** (the YouTube API Services Audit and Quota Extension form). It is what lifts the project's upload allowance, and Google's rules tie it to public visibility (see "Visibility and quota").
+7. **Request the YouTube API Services compliance audit** (the YouTube API Services Audit and Quota Extension form). It lifts the project's upload allowance above the default 100 a day. PostJr's own request was approved on 2026-12-22, and its public uploads stay public (see "Visibility and quota").
 
 ### Owner checklist for verification and the audit
 

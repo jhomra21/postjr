@@ -36,6 +36,7 @@ PostJr publishes it from Cloudflare, so nothing has to stay open.</p>
 - **Review and results.** Clients approve posts through a review link. Analytics read likes, replies and views from X, Bluesky, Mastodon and YouTube.
 
 On your own instance, X runs on your prepaid X API credits, `META_APPS_LIVE=true` turns on Threads and Instagram, and `NETWORKS_IN_REVIEW` lists the networks still waiting. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
+
 ## Stack
 
 - Solid 2 single-page app, served as static assets by the Worker.

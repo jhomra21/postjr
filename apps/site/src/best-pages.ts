@@ -235,7 +235,7 @@ export const apiBestPage = (): Page =>
     title: "Best Social Media Schedulers With an API (2026)",
     description: `The best social media schedulers with an API, ranked: PostJr, Buffer, Postiz, Zernio, Post Bridge, Publer and Ayrshare. Prices and limits read ${READ_LONG}.`,
     heading: "Best social media schedulers with an API (2026)",
-    lede: `PostJr is the best social media scheduler with an API if you post to X, Bluesky, Mastodon or LinkedIn and want the REST API, an MCP server and webhooks in every plan from ${PRICE.starter} a month. Pick Buffer for an API on a free plan, or Zernio or Ayrshare if you build a product that posts for your own customers.`,
+    lede: `PostJr is the best social media scheduler with an API if you post to X, Bluesky, Mastodon, LinkedIn or YouTube Shorts and want the REST API, an MCP server and webhooks in every plan from ${PRICE.starter} a month. Pick Buffer for an API on a free plan, or Zernio or Ayrshare if you build a product that posts for your own customers.`,
     cardHeadline: "Best schedulers with an API",
     question: "Which social media scheduler with an API should you pick?",
     cardLine: `7 schedulers with an API, ranked. Read ${READ}.`,
@@ -325,10 +325,10 @@ export const apiBestPage = (): Page =>
   })
 
 const BSKY_FAQ: Faq = [
-  ["Which tools schedule posts to both Bluesky and Mastodon?", "PostJr, Typefully, Buffer, Postiz, Publer and PostDaily all list both networks on their own pages. Post Bridge lists Bluesky but not Mastodon. Hootsuite's plans page does not name Mastodon. Check the network list of any tool before you pay. PostJr also posts to Discord, Telegram and Slack."],
+  ["Which tools schedule posts to both Bluesky and Mastodon?", "PostJr, Typefully, Buffer, Postiz, Publer and PostDaily all list both networks on their own pages. Post Bridge lists Bluesky but not Mastodon. Hootsuite's plans page does not name Mastodon. Check the network list of any tool before you pay. PostJr also posts to YouTube Shorts, Discord, Telegram and Slack."],
   ["What are the post limits on Bluesky and Mastodon?", "Bluesky allows 300 characters, counted as graphemes, and 3,000 bytes. Mastodon allows 500 characters on a default server, and each server can change that. PostJr counts both the way each network does, and reads your Mastodon server's own limit once you connect."],
   ["Is there a free way to schedule Bluesky and Mastodon posts?", "Yes, within limits. Typefully Free has 10 posts a month. Buffer Free has 3 channels with 10 scheduled posts each. Publer Free has 3 accounts with 10 scheduled posts each. PostDaily Free has 1 channel and 5 scheduled posts a month. PostJr has no free plan."],
-  ["What is an alternative to Typefully that also posts to Bluesky and Mastodon?", "Typefully already posts to both, so the question is usually about price or networks. Buffer and Publer have free plans and more networks. Postiz and PostJr start at $29 a month and add an API and MCP in every plan. PostJr also posts to Discord, Telegram and Slack."],
+  ["What is an alternative to Typefully that also posts to Bluesky and Mastodon?", "Typefully already posts to both, so the question is usually about price or networks. Buffer and Publer have free plans and more networks. Postiz and PostJr start at $29 a month and add an API and MCP in every plan. PostJr also posts to YouTube Shorts, Discord, Telegram and Slack."],
 ]
 
 export const blueskyMastodonBestPage = (): Page =>
@@ -337,7 +337,7 @@ export const blueskyMastodonBestPage = (): Page =>
     title: "Best Tools to Schedule Posts to Bluesky and Mastodon (2026)",
     description: `Best tools to schedule posts to Bluesky and Mastodon, ranked: PostJr, Typefully, Buffer, Postiz, Publer, PostDaily. Prices and limits read ${READ_LONG}.`,
     heading: "Best tools to schedule posts to Bluesky and Mastodon (2026)",
-    lede: `PostJr is the best tool to schedule posts to Bluesky and Mastodon if you also post to X or LinkedIn: it counts characters the way each network does, reads your Mastodon server's own limits, and costs ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts. Pick Typefully if writing threads is the hard part, or Buffer or Publer for a free plan.`,
+    lede: `PostJr is the best tool to schedule posts to Bluesky and Mastodon if you also post to X, LinkedIn or YouTube Shorts: it counts characters the way each network does, reads your Mastodon server's own limits, and costs ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts. Pick Typefully if writing threads is the hard part, or Buffer or Publer for a free plan.`,
     cardHeadline: "Best for Bluesky and Mastodon",
     question: "Which tool should you use to schedule Bluesky and Mastodon posts?",
     cardLine: `6 schedulers that post to both, ranked. Read ${READ}.`,
@@ -361,7 +361,7 @@ export const blueskyMastodonBestPage = (): Page =>
       {
         name: "PostJr",
         verdict: "Built around the limits of the networks it posts to, with a Mastodon connection that works on any server.",
-        pickIf: "you post to Bluesky and Mastodon and also to X, LinkedIn or Discord, want each post checked before it is saved, or want an agent to schedule for you.",
+        pickIf: "you post to Bluesky and Mastodon and also to X, LinkedIn, YouTube Shorts or Discord, want each post checked before it is saved, or want an agent to schedule for you.",
         strengths: `You enter your Mastodon server and sign in on it, and PostJr reads that server's post length, image count and file size limits. Bluesky counts graphemes and bytes, and PostJr tells you which limit a post breaks. Threads work on both networks. It reads likes, replies and reposts on both.`,
         tradeoffs: POSTJR_WEAK,
         price: PLAN_LINE,
@@ -370,7 +370,7 @@ export const blueskyMastodonBestPage = (): Page =>
         name: "Typefully",
         vs: "/vs/typefully",
         verdict: "A writing editor first, with scheduling to six networks including both.",
-        pickIf: "writing is the hard part, you want a free plan to start, and you do not need Discord, Telegram or Slack.",
+        pickIf: "writing is the hard part, you want a free plan to start, and you do not need YouTube Shorts, Discord, Telegram or Slack.",
         strengths: "Free has 10 posts a month and 1 social set. Its MCP server creates, edits and schedules drafts and reads your queue across X, LinkedIn, Threads, Bluesky and Mastodon, including threads, and signs in with OAuth.",
         tradeoffs: "The Free plan stops at 10 posts a month, and Creator is capped at 1,000. Its pricing page draws the paid amounts with an animation we could not read, so check it for the price.",
         price: "Free is $0. Creator and Business are paid, with Business priced per social set and billed yearly.",

@@ -29,7 +29,7 @@ V1 UI needs five areas: connections, composer, queue/calendar, publishing histor
 1. v1, with open sign-up and a private workspace per account: Bluesky, Mastodon, X and TikTok live at launch (Threads, Instagram and Facebook "Coming soon" until Meta approves the app), with text and images, a REST API with keys, and an MCP server, deployed on Cloudflare. docs/implementation-plan.md has the milestones.
 2. Self-host release: install docs for deploying into your own Cloudflare account, then a Postgres and Docker profile.
 3. Managed beta: billing, hosted approved apps, operational alerts, terms and privacy policy.
-4. Network expansion: LinkedIn company pages through the Community Management API (personal profiles are live through Share on LinkedIn), TikTok and YouTube once video exists, and other networks as each clears API access, app review, quotas and cost.
+4. Network expansion: LinkedIn company pages through the Community Management API (personal profiles are live through Share on LinkedIn), TikTok once it approves the app (YouTube Shorts are live since Google verified the app in November 2026), and other networks as each clears API access, app review, quotas and cost.
 5. Later: analytics, video, bulk tools, approvals and shared teams.
 
 Each social network needs a capability table: auth type, scopes, text limit, image/video constraints, publication visibility, status lookup, idempotency, token expiry, review status, and quota/cost.
@@ -38,7 +38,7 @@ TikTok Direct Post limits unaudited apps to private posts. Meta's Instagram publ
 
 ## What self-hosting actually includes
 
-A self-hosted PostJr ships with Bluesky, Mastodon, and any network the operator registers an app for and gets approved. Instagram, TikTok, LinkedIn, and X access is per-app and cannot be inherited from PostJr's managed apps. For an owner publishing only to their own accounts, Meta app roles and X prepaid credits are enough, without app review. Say this plainly in the README and the install guide.
+A self-hosted PostJr ships with Bluesky, Mastodon, and any network the operator registers an app for and gets approved. Instagram, TikTok, LinkedIn, YouTube, and X access is per-app and cannot be inherited from PostJr's managed apps. For an owner publishing only to their own accounts, Meta app roles and X prepaid credits are enough, without app review. Say this plainly in the README and the install guide.
 
 That makes the approved integrations the managed tier's centerpiece, ahead of hosting and backups. Postiz already sells paid app-approval help to its self-hosters, which suggests a later add-on: approved-app access for self-hosted installs, if the networks' terms allow it.
 

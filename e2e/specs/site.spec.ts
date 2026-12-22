@@ -362,6 +362,8 @@ test("no built page calls TikTok, Pinterest, Threads or Instagram coming soon, o
     // YouTube approved PostJr's quota on 2026-12-22, and PostJr reads YouTube's numbers too.
     expect(body, name).not.toMatch(/audit is still pending/i)
     expect(body, name).not.toMatch(/PostJr reads [^.]*\bX, Bluesky and Mastodon\b/)
+    // A sentence that lists where else PostJr posts names YouTube Shorts too.
+    expect(body, name).not.toMatch(/also posts? to (?![^.]*YouTube)[^.]*Discord/)
   }
 
   const shorts = await readFile(join(DIST, "schedule-youtube-shorts", "index.html"), "utf8").catch(() => readFile(join(DIST, "schedule-youtube-shorts.html"), "utf8"))

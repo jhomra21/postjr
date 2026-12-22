@@ -48,7 +48,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Live updates | A Durable Object per workspace pushes each publication change to open browser tabs over a hibernating WebSocket. |
 | Media | Text, images and video. All processing (resize, crop, trim, compress) runs in the browser; Mediabunny for video. |
 | Networks, in order | Bluesky, Mastodon, Threads, Instagram, TikTok, X. |
-| Skipped networks | LinkedIn, YouTube. Reasons are under "Out of scope". |
+| Skipped networks | LinkedIn, YouTube. Reasons are under "Out of scope". Both were added after v1 and are live: LinkedIn profiles and YouTube Shorts (`docs/networks/youtube.md`). |
 | Agent access | REST API with API keys; the web app, the CLI and the MCP server are clients of that one API (`docs/one-api-many-clients.md`). |
 | Stack | Solid 2, Effect 4, Alchemy 2 beta, all pinned exactly. |
 | UI bar | Clean and usable. Tailwind and native HTML elements, no component library. |
@@ -777,7 +777,7 @@ Exit: all five done criteria hold.
 |---|---|
 | LinkedIn | The self-serve API terms prohibit automated posting; the Community Management API is for registered organizations. |
 | TikTok photos, public TikTok posts | Photos need a verified media host and another endpoint. Public posts need TikTok's audit, which TikTok refuses to tools that post only to their owner's accounts. |
-| YouTube | Video only. |
+| YouTube | Video only. Added after v1: YouTube Shorts are live. |
 | Bluesky link cards | PostJr would have to fetch arbitrary URLs for Open Graph data. |
 | Bluesky OAuth | App passwords work and need no public client metadata. |
 | Threads replies, X threads | Not needed for the first version; X restricts replies on self-serve access. |

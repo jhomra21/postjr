@@ -48,7 +48,7 @@ Discord's "advanced bot authorization" (https://docs.discord.com/developers/topi
 - A 429 is never a failure: the copy waits the time given and does not spend its attempts, and says "Discord's limit for this channel is reached; PostJr tries again in N seconds." (or "…for all of PostJr's bot" for a global one).
 - Invalid requests (401, 403, 429 other than the shared scope) count against 10,000 in 10 minutes per IP; past that, Cloudflare blocks the address. PostJr stops using a channel the bot has lost instead of retrying it.
 - 401: the bot token is refused (the secret is wrong). `50001` Missing Access and `10003` Unknown Channel: the bot was removed from the server or lost the channel: the account is set to "needs reconnecting" and the copy fails with `unauthorized` ("PostJr's bot can no longer see this channel. Add the bot to the server again and choose the channel."). `50013` Missing Permissions: the refusal tells the owner to give the bot's role Send Messages, Attach Files and Embed Links in that channel. `40005`: files too large. `50035`: the form was invalid, with Discord's field and reason in the message. 5xx and a lost answer are unknown outcomes.
-- No per-workspace daily cap is added in `docs/abuse-limits.md`: Discord's limits are per channel and per route, not one small quota shared by every PostJr user (unlike YouTube's 100 uploads a day). A single account's 100 posts a day (`POSTS_PER_DAY`) is PostJr's own guard.
+- No per-workspace daily cap is added in `docs/abuse-limits.md`: Discord's limits are per channel and per route, not one small quota shared by every PostJr user (unlike YouTube's daily uploads, which all workspaces share). A single account's 100 posts a day (`POSTS_PER_DAY`) is PostJr's own guard.
 
 ## Unknown outcomes
 

@@ -64,7 +64,7 @@ export const dualPostGuide = (): Page => ({
         <h3>Use a scheduler's free plan</h3>
         <p>Buffer Free covers 3 channels with 10 scheduled posts each, and Typefully Free allows 10 posts a month. Both list Bluesky and X. Bluesky itself pointed people to Buffer for scheduling in its post of 30 July 2024. Our <a href="/best/bluesky-mastodon-scheduler">comparison of schedulers for Bluesky and Mastodon</a> lists each tool's limits, read on 6 December 2026.</p>
         <h3>Use PostJr</h3>
-        <p>PostJr has no free plan. It starts at $29 a month for 6 accounts, with 7 days free and a card required, and it counts each network's limit as you write. It also posts to Mastodon, LinkedIn, Discord and more, and an AI agent can schedule for you.</p>
+        <p>PostJr has no free plan. It starts at $29 a month for 6 accounts, with 7 days free and a card required, and it counts each network's limit as you write. It also posts to Mastodon, LinkedIn, YouTube Shorts, Discord and more, and an AI agent can schedule for you.</p>
       </section>
 
       <section aria-labelledby="steps">

@@ -131,9 +131,9 @@ export const typefullyPage = () =>
     path: "/vs/typefully",
     other: "Typefully",
     title: "Typefully Alternative for Bluesky and Mastodon (2026)",
-    description: `Both post to Bluesky and Mastodon. Typefully has a free plan. PostJr checks your Mastodon server's limits and adds Discord and Slack. Checked ${CHECKED_LONG}.`,
+    description: `Both post to Bluesky and Mastodon. Typefully has a free plan. PostJr checks your server's limits and adds YouTube Shorts and Discord. Checked ${CHECKED_LONG}.`,
     heading: "A Typefully alternative for Bluesky and Mastodon: PostJr vs Typefully",
-    lede: "Typefully already posts to Bluesky and Mastodon, and so does PostJr. Pick Typefully if you mostly write X threads and want a writing editor, AI help, X analytics and a free plan. Pick PostJr if you also post to Discord, Telegram or Slack, want each post checked against your Mastodon server's own limits before it is saved, or have an agent do the scheduling.",
+    lede: "Typefully already posts to Bluesky and Mastodon, and so does PostJr. Pick Typefully if you mostly write X threads and want a writing editor, AI help, X analytics and a free plan. Pick PostJr if you also post to YouTube Shorts, Discord, Telegram or Slack, want each post checked against your Mastodon server's own limits before it is saved, or have an agent do the scheduling.",
     rows: TYPEFULLY_ROWS,
     verdict: [
       "writing is the hard part. It has a writing editor, AI writing from Creator, X analytics, a free plan, and it also posts to Threads and Substack.",
