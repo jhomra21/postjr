@@ -143,13 +143,13 @@ Steps on approval:
 
 1. `.env.prod`: the production client key and secret in place of the sandbox's, and `tiktok` out of `NETWORKS_IN_REVIEW`. Deploy.
 2. Reconnect each TikTok account connected with the sandbox keys. TikTok gives the account a new id; PostJr matches it by handle and keeps the channel and its scheduled posts.
-3. Apply for the audit at https://developers.tiktok.com/application/content-posting-api.
+3. Apply for the audit at https://developers.tiktok.com/application/content-posting-api (submitted 2026-12-23).
    Its answers and shot list are under "Audit application" below.
 4. **When the audit passes:** set `TIKTOK_AUDITED=true` and deploy. Then remove what the audit made untrue: `LIST_NAMES` and `TIKTOK_DRAFTS` in `apps/site/src/network-pages.ts`, the TikTok page's text, "direct TikTok posts" and "TikTok (as drafts)" on the comparison and best-of pages, and the two "Until TikTok audits PostJr" lines in `TikTokSettings.tsx`.
 
-## Audit application (Direct Post), not submitted
+## Audit application (Direct Post), submitted 2026-12-23
 
-Form: https://developers.tiktok.com/application/content-posting-api. Filled on 2026-12-23 up to the recording, which is missing. A reload may clear the form, so the answers are kept here.
+Form: https://developers.tiktok.com/application/content-posting-api. Submitted on 2026-12-23 at 11:12 AM Central. TikTok's page says: "You will hear back from us in 2-4 weeks. Refresh your Manage apps page to check your application status." The answers are kept here in case TikTok asks for changes. Before submitting, TikTok videos moved to `PULL_FROM_URL`, the method photos already used (ba8e6aca).
 
 ### Answers
 
@@ -159,7 +159,7 @@ Form: https://developers.tiktok.com/application/content-posting-api. Filled on 2
   > PostJr is a social media scheduler for creators and small businesses. Customers sign up at postjr.com, connect their own TikTok account with Login Kit, and plan their videos and photo posts on one calendar next to their other networks. At the time they choose, PostJr sends the post to their own TikTok account through the Content Posting API, as a draft in their TikTok inbox or as a direct post with the privacy, interaction and commercial content choices they made. Customers post only their own content to their own accounts. PostJr does not copy content from other platforms.
 
 - **Goal:** what PostJr is, how people sign up, the approval on Dec 23 with its three scopes, drafts today and the request for direct posts. Then the guidelines, point by point: creator_info and the nickname, privacy with no default, interactions off by default and greyed out when the creator disabled them, no Duet or Stitch on photos, the disclosure options, branded content never private, the maximum duration check, the Music Usage and Branded Content line before scheduling, the status shown, and no watermark or promotional text.
-- **Accounts posting per day:** Less than 100 (a cap of 100). Show the owner this number before submitting. Fill in the bracket from the database on the day. Reason:
+- **Accounts posting per day:** Less than 100 (a cap of 100). The owner approved this number. The bracket held the count from the database on the day. Reason:
 
   > PostJr opened to the public in November 2026 and has [registered users] registered users today. TikTok connections opened to all customers on December 23, 2026, the day TikTok approved our app. PostJr limits each TikTok account to 25 posts in 24 hours. We expect fewer than 100 accounts to publish on any day in the coming months, and we will ask for a higher cap if usage grows past that.
 
@@ -168,6 +168,8 @@ Form: https://developers.tiktok.com/application/content-posting-api. Filled on 2
   > From the token response: open_id, access_token and refresh_token (encrypted), their expiry times, and scope. From creator_info: creator_username and creator_nickname. The avatar, privacy options, interaction settings and maximum duration are read when needed and not saved. From publishing: publish_id, the post's status and fail_reason as shown to the customer, and the public post id when TikTok returns one, to link to the post.
 
 ### Recording (by hand, live app, up to 3 MP4 files of 50 MB)
+
+Sent: `postjr-tiktok-audit-2026-12-23.mp4`, the owner's 5:33 screen recording, re-encoded from 301 MB to 18.3 MB. It is in `C:\Users\jhonr\Videos\Screen Recordings`. It followed the shot list below.
 
 The Dec 14 recordings do not fit: the consent screen says "PostJr (Sandbox)", the caption is "test post", and the disclosure options are never opened. TikTok refuses recordings made by automated tools.
 
