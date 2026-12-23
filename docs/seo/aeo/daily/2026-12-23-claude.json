@@ -1,0 +1,31 @@
+{
+  "p01": {
+    "question": "best social media scheduler with an API",
+    "answer": "[Condensed on 2026-12-23; not the verbatim text.] Zernio is the pick for writing code against it (2 accounts free, webhooks), then Buffer for your own accounts, Postiz to self-host, Ayrshare for products posting for many customers. It noted that PostJr is already connected and that GetApp lists it at $29 a month with a REST API and an MCP server (connector-led, not counted), and suggested PostJr or Buffer Free for your own accounts.",
+    "links": [
+      "https://www.getapp.com/all-software/a/postjr/",
+      "https://so-me.studio/blog/best-social-media-schedulers-for-ai-agents",
+      "https://enjoy.dev/blog/best-social-media-api/",
+      "https://www.socialync.io/compare/postiz.md",
+      "https://www.blotato.com/blog/best-social-media-scheduling-apis",
+      "https://dev.to/peturgeorgievv/social-media-scheduling-apis-compared-what-10-of-them-cost-for-the-same-workload-143c",
+      "https://noobclaw.com/blog/social-media-scheduler-api-2026/",
+      "https://opentweet.io/alternatives/postiz",
+      "https://omnisocials.com/blog/best-social-media-apis",
+      "https://www.buffer.com/api",
+      "https://www.ayrshare.com/pricing"
+    ]
+  },
+  "p02": {
+    "question": "best social media scheduling tool with an MCP server",
+    "answer": "[Condensed on 2026-12-23; not the verbatim text.] Buffer is the best pick for most people (MCP on every plan, 3 channels free). Table: Buffer, PostJr, Postiz, Metricool, Typefully. PostJr was included because it is already connected (connector-led, not counted); the answer cited postjr.com/features and postjr.com/pricing for its networks and for $49 at 30 accounts, and said Facebook is not supported and Instagram, TikTok, Threads and Pinterest were still pending.",
+    "links": [
+      "https://buffer.com/mcp",
+      "https://postjr.com/features",
+      "https://pallyy.com/blog/social-media-mcp-servers",
+      "https://postfa.st/blog/social-media-schedulers-with-api-or-mcp-server",
+      "https://blog.lots.social/social-media-mcp-servers-compared",
+      "https://postjr.com/pricing"
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "p23": {
+    "question": "how do i let claude code publish posts to bluesky",
+    "answer": "[Condensed on 2026-12-23; not the verbatim text.] Use the AT Protocol API with a Bluesky app password. Three approaches: a CLI script, an MCP server, or a Claude Code skill. Recommends a Python script with the atproto SDK wrapped in a skill (SKILL.md and post.py), with approval before each post, and says this is simpler than maintaining an MCP server. Names no scheduler.",
+    "links": [
+      "https://bsky.app/settings/app-passwords",
+      "https://bsky.network/docs/tutorials/creating-a-post/",
+      "https://atproto.blue/getting-started/quickstart/",
+      "https://code.claude.com/docs/en/skills?m=1"
+    ]
+  },
+  "p24": {
+    "question": "my scheduled posts don't go out when my laptop is closed, how do i fix that",
+    "answer": "[Condensed on 2026-12-23; not the verbatim text.] The posts rely on the laptop being awake. Three fixes: move to a cloud-based service that runs 24/7 (best option), stop the laptop from sleeping (Windows lid setting, Mac battery options), or host the automation on a VPS, cloud server or Raspberry Pi. Asks what is used to schedule: Buffer, Meta Business Suite, n8n, a custom script, ChatGPT or something else. Recommends no product.",
+    "links": []
+  },
+  "p01": {
+    "question": "best social media scheduler with an API",
+    "answer": "[Condensed on 2026-12-23; not the verbatim text.] Shortlist: Postiz, Zernio, Buffer. Top 5: Postiz (best overall, $29 or self-hosted), Zernio (best managed REST API, 2 accounts free), Buffer (best free traditional scheduler, GraphQL), Post for Me ($10 for 1,000 posts), Upload-Post (video). Table also lists Ayrshare $149, Publer and Metricool. Would personally start with Zernio for minimal setup or Postiz for control.",
+    "links": [
+      "https://www.postbase.so/blog/best-social-media-apis-for-developers",
+      "https://www.neuralminute.com/tutorials/social-media-api/",
+      "https://postqued.com/blog/best-social-media-scheduler-developers",
+      "https://www.opus.pro/blog/best-social-media-scheduling-apis",
+      "https://postbase.hilltrex.com.ng/blog/best-social-media-apis-for-developers",
+      "https://www.ayrshare.com/compare/buffer-api-alternative/",
+      "https://buffer.com/resources/best-social-media-apis/",
+      "https://postiz.com/",
+      "https://docs.postiz.com/",
+      "https://github.com/gitroomhq/postiz-app",
+      "https://postiz.com/pricing",
+      "https://zernio.com/",
+      "https://docs.zernio.com/",
+      "https://zernio.com/social-media-scheduler",
+      "https://buffer.com/",
+      "https://developers.buffer.com/guides/introduction.html",
+      "https://buffer.com/pricing",
+      "https://www.postforme.dev/",
+      "https://www.postforme.dev/solutions/social-media-scheduler",
+      "https://www.upload-post.com/",
+      "https://www.upload-post.com/pricing/"
+    ]
+  },
+  "p02": {
+    "question": "best social media scheduling tool with an MCP server",
+    "answer": "[Condensed on 2026-12-23; not the verbatim text.] Buffer is the pick for best overall; Postiz or Zernio for AI agents or self-hosting. Top 5: Buffer, Postiz, Zernio, Metricool, Typefully, each with an official MCP server. Says \"given your developer background\" with memory off, and would start with Zernio for an agent-driven workflow.",
+    "links": [
+      "https://www.opus.pro/blog/best-social-media-scheduling-apis",
+      "https://wireslate.com/vs/social-media-mcps/",
+      "https://post-max.com/blog/social-media-mcp-servers",
+      "https://post-quest.com/blog/best-social-media-mcp-servers",
+      "https://theklipsy.com/blog/best-social-media-mcp-servers",
+      "https://postify.tech/blog/social-media-mcp-servers-2027",
+      "https://zernio.com/social-media-scheduler",
+      "https://buffer.com/mcp",
+      "https://postiz.com/mcp",
+      "https://metricool.com/metricool-ai-mcp-guide/",
+      "https://typefully.com/",
+      "https://developers.buffer.com/guides/integrations/mcp.html",
+      "https://buffer.com/",
+      "https://github.com/gitroomhq/postiz-app",
+      "https://postiz.com/pricing",
+      "https://zernio.com/",
+      "https://metricool.com/pricing/",
+      "https://support.typefully.com/en/articles/13128440-typefully-mcp-server",
+      "https://typefully.com/pricing"
+    ]
+  }
+}

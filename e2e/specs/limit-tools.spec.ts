@@ -150,16 +150,17 @@ test("each question guide answers in its first sentence and links the pages it n
   try {
     const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text()
 
-    for (const [path, first, links] of [
-      ["/guides/post-to-bluesky-and-x", "Connect both accounts to a tool that publishes to more than one network", ["/tools/bluesky-character-limit", "/tools/x-character-limit", "/schedule-bluesky-posts"]],
-      ["/guides/cross-post-bluesky-mastodon", "a bridge such as Bridgy Fed makes one account visible in the other network", ["/tools/mastodon-character-limit", "/schedule-mastodon-posts"]],
-      ["/guides/schedule-discord-messages", "Discord is testing scheduled messages in a beta", ["/schedule-discord-posts"]],
-      ["/guides/schedule-posts-from-chatgpt", "Connect a scheduler's plugin in ChatGPT and sign in", ["/agents"]],
+    for (const [path, first, links, read] of [
+      ["/guides/post-to-bluesky-and-x", "Connect both accounts to a tool that publishes to more than one network", ["/tools/bluesky-character-limit", "/tools/x-character-limit", "/schedule-bluesky-posts"], "14 December 2026"],
+      ["/guides/cross-post-bluesky-mastodon", "a bridge such as Bridgy Fed makes one account visible in the other network", ["/tools/mastodon-character-limit", "/schedule-mastodon-posts"], "14 December 2026"],
+      ["/guides/schedule-discord-messages", "Discord is testing scheduled messages in a beta", ["/schedule-discord-posts"], "14 December 2026"],
+      ["/guides/schedule-posts-from-chatgpt", "Connect a scheduler's plugin in ChatGPT and sign in", ["/agents"], "14 December 2026"],
+      ["/guides/scheduled-posts-laptop-closed", "Your schedule is probably running on the laptop, and a sleeping laptop runs nothing", ["/agents", "/guides/schedule-posts-from-chatgpt"], "23 December 2026"],
     ] as const) {
       expect(sitemap, `${path} is in the sitemap`).toContain(`<loc>https://postjr.com${path}</loc>`)
       await page.goto(`${origin}${path}`)
       await expect(page.locator(".lede"), path).toContainText(first)
-      await expect(page.locator("main"), path).toContainText("Read 14 December 2026.")
+      await expect(page.locator("main"), path).toContainText(`Read ${read}.`)
 
       for (const href of links) await expect(page.locator(`main a[href="${href}"]`).first(), `${path} links ${href}`).toBeAttached()
     }

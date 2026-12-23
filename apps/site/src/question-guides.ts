@@ -188,7 +188,7 @@ export const discordGuide = (): Page => ({
       <section aria-labelledby="webhook">
         <h2 id="webhook">Can a webhook schedule a message?</h2>
         <p>Not on its own. Discord's Execute Webhook call takes the message and sends it at once, and has no field for a send time. A webhook therefore needs something that calls it at the right moment. A GitHub Actions workflow with a <code>schedule</code> trigger can do that, at intervals as short as 5 minutes. GitHub warns that scheduled runs can be delayed under load, especially at the start of an hour, and that queued jobs may be dropped.</p>
-        <p>A webhook is the free option if you can write the call. It posts under the webhook's name, and you keep the schedule yourself.</p>
+        <p>A webhook is the free option if you can write the call. It posts under the webhook's name, and you keep the schedule yourself. If your laptop makes the call, the post goes out only while it is awake: see <a href="/guides/scheduled-posts-laptop-closed">scheduled posts when your laptop is closed</a>.</p>
       </section>
 
       <section aria-labelledby="postjr">
@@ -267,5 +267,70 @@ export const chatgptGuide = (): Page => ({
         ["OpenAI Help: Connecting custom MCP servers in ChatGPT", "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt"],
         ["Buffer: How to Post to Social Media from ChatGPT (10 December 2026)", "https://buffer.com/resources/how-to-post-to-social-media-from-chatgpt"],
       ])}
+      ${cta}`,
+})
+
+const LAPTOP_FAQ: Faq = [
+  ["Do scheduled posts go out if my computer is off?", "A post stored on a hosted scheduler, such as PostJr, goes out with your computer off. A cron job on a Mac does not run while the Mac is off or asleep."],
+  ["Do Claude scheduled tasks run when my computer is off?", "Cloud scheduled tasks do. A local task in Claude Code Desktop does not, and closing the lid sleeps it even with Keep computer awake on."],
+  ["Will a missed post go out when I open the laptop?", "It depends. A launchd job runs when a sleeping Mac wakes, but waits for its next set time if the Mac was off. A local task in Claude Code Desktop makes one catch-up run. Cron does not catch up."],
+  ["Does PostJr need my computer on?", "No. PostJr stores the post with its time and publishes it from Cloudflare, with no tab, app or laptop open."],
+]
+
+export const laptopClosedGuide = (): Page => ({
+  path: "/guides/scheduled-posts-laptop-closed",
+  title: "Scheduled Posts Not Going Out When Your Laptop Is Closed",
+  description: "Scheduled posts stop when the schedule runs on your laptop and it sleeps. How to tell where yours runs, and how to move it to a server so posts still go out.",
+  updated: "2026-12-23",
+  main: "doc",
+  crumbs: [["Guides", "/guides"]],
+  card: ["Posts stop when the laptop closes", "Where your schedule runs, and how to move it."],
+  imageAlt: "Scheduled posts that do not go out when the laptop is closed, and how to fix it",
+  faq: LAPTOP_FAQ,
+  body: `<h1>Scheduled posts don't go out when your laptop is closed</h1>
+      <div class="wave" aria-hidden="true"></div>
+      <p class="lede">Your schedule is probably running on the laptop, and a sleeping laptop runs nothing. Move the schedule to something that runs on a server: a hosted scheduler such as PostJr or Buffer, a cloud task, or a job on a machine that stays on. Keeping the laptop awake also works, while it stays on and online.</p>
+
+      <section aria-labelledby="where">
+        <h2 id="where">How to tell where your schedule runs</h2>
+        <p>If you scheduled the post on a scheduler's website, its servers send it, and the laptop does not matter. Look for a failed post or a disconnected account there instead.</p>
+        <p>If a script, cron, a desktop app, a self-hosted tool or a local agent task sends the post, the laptop has to be awake.</p>
+      </section>
+
+      <section aria-labelledby="table">
+        <h2 id="table">What a closed laptop does to each schedule</h2>
+        ${table("How each kind of schedule behaves when the laptop is closed", ["What runs the schedule", "Laptop closed", "What to know"], [
+          ["cron on a Mac", "Does not run", "Apple: if the system is off or asleep, cron jobs do not execute until the next designated time."],
+          ["launchd on a Mac with StartCalendarInterval", "Runs late, when the Mac wakes", "Apple: if the Mac was off instead of asleep, the job waits for the next designated time."],
+          ["A local task in Claude Code Desktop", "Skipped", "Anthropic: runs only while the app is open and the computer is awake. Closing the lid still puts it to sleep, even with Keep computer awake on. On wake it starts one catch-up run for the latest missed time in the last seven days, so a post can go out hours late."],
+          ["A cloud scheduled task in Claude or Claude Code", "Runs", "Anthropic: runs when the computer is off. It has connectors but not the files on your laptop. A Claude task that uses a folder still needs your computer."],
+          ["A GitHub Actions workflow on a schedule", "Runs", "GitHub: scheduled runs can be delayed at busy times, such as the start of every hour, and some queued jobs may be dropped."],
+          ["A hosted scheduler such as PostJr", "Runs", "The post is stored on the scheduler's servers with its time."],
+        ])}
+      </section>
+
+      <section aria-labelledby="fix">
+        <h2 id="fix">How to fix it</h2>
+        <h3>Use a hosted scheduler</h3>
+        <p>Schedule the post in a tool whose servers send it, such as PostJr or Buffer.</p>
+        <h3>Move the job to the cloud</h3>
+        <p>A GitHub Actions workflow on a schedule can run the job, and so can a cloud scheduled task. Your own script needs no scheduler subscription, but you maintain it, keep the network API keys, and pay for any server or API use.</p>
+        <h3>Keep the machine awake</h3>
+        <p>This is the weakest option. A restart, a flat battery or lost Wi-Fi still stops the post.</p>
+      </section>
+
+      <section aria-labelledby="postjr">
+        <h2 id="postjr">How it works in PostJr</h2>
+        <p>You write the post, choose the accounts and a time, and press Schedule. PostJr publishes it from Cloudflare at that time. If a network refuses a copy, the post shows as Failed with the reason, and you can retry it.</p>
+        <p>An agent such as Claude or ChatGPT can put a post on that schedule, through the <a href="/agents">AI agents page</a> setup. Once it is scheduled, neither the agent nor your computer has to be running.</p>
+        <p>PostJr publishes to ${liveNetworkNames()}. It has no free plan: it starts at ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts, with ${TRIAL_DAYS} days free and a card required. To schedule from a chat, see <a href="/guides/schedule-posts-from-chatgpt">scheduling posts from ChatGPT</a>.</p>
+      </section>
+
+      ${sourcesSection([
+        ["Apple: Scheduling Timed Jobs, effects of sleeping and powering off", "https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html"],
+        ["Claude Code Docs: Schedule recurring tasks in Claude Code Desktop", "https://code.claude.com/docs/en/desktop-scheduled-tasks"],
+        ["Claude Docs: Schedule recurring tasks", "https://claude.com/docs/cowork/scheduled-tasks"],
+        ["GitHub Docs: Events that trigger workflows, schedule", "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule"],
+      ], "23 December 2026")}
       ${cta}`,
 })
