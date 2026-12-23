@@ -167,10 +167,6 @@ Form: https://developers.tiktok.com/application/content-posting-api. Filled on 2
 
   > From the token response: open_id, access_token and refresh_token (encrypted), their expiry times, and scope. From creator_info: creator_username and creator_nickname. The avatar, privacy options, interaction settings and maximum duration are read when needed and not saved. From publishing: publish_id, the post's status and fail_reason as shown to the customer, and the public post id when TikTok returns one, to link to the post.
 
-### Known gap
-
-The guidelines say to use PULL_FROM_URL for videos already on the app's servers. PostJr sends videos with FILE_UPLOAD and photos with PULL_FROM_URL.
-
 ### Recording (by hand, live app, up to 3 MP4 files of 50 MB)
 
 The Dec 14 recordings do not fit: the consent screen says "PostJr (Sandbox)", the caption is "test post", and the disclosure options are never opened. TikTok refuses recordings made by automated tools.

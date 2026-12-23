@@ -10,6 +10,7 @@
  * - a TikTok that has not verified PostJr's media host (url_ownership_unverified) is retried forever, or the owner is not told what to verify
  * - TikTok failing to pull a photo (photo_pull_failed) ends the post for good, or a retry posts it twice
  * - a lost photo init answer is retried (TikTok may already be posting it)
+ * - a video from an unverified media host is retried, direct or to the inbox, or the message speaks of photos only
  * - Add music is offered for a video or an inbox draft, is on by default, or does not reach TikTok as post_info.auto_add_music on a direct photo post
  * - a photo over 1080p (fixtures/large-wide.jpg 2400x1600 and large-tall.jpg 1600x2400, solid #2d7991, made with
  *   `ffmpeg -f lavfi -i color=c=0x2d7991:s=2400x1600 -frames:v 1 -q:v 2 large-wide.jpg`) is refused, or reaches TikTok larger than 1920x1080,
@@ -54,7 +55,7 @@ const TikTokPost = Schema.Struct({
   mode: Schema.Literals(["direct", "inbox"]),
   postInfo: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Boolean])),
   photos: Schema.Array(Fetched),
-  video: Schema.NullOr(Schema.Struct({ bytes: Schema.Finite, chunks: Schema.Finite })),
+  video: Schema.NullOr(Schema.Struct({ bytes: Schema.Finite })),
 })
 
 const tiktokPosts = (request: APIRequestContext, handle: string) => fakePostsOf(request, handle, TikTokPost)
@@ -167,7 +168,7 @@ test("a photo carousel is chosen as photos, publishes with TikTok pulling PostJr
 
   for (const url of init!.photoUrls!) expect(url).toMatch(PUBLIC_MEDIA)
   expect(new Set(init!.photoUrls).size).toBe(2)
-  expect(receipts(handle).filter((r) => r.path === "/tiktok/upload")).toHaveLength(0)
+  expect(readFileSync(receiptsFile(), "utf8")).not.toContain("/tiktok/put")
 
   const done = await untilState(request, (await onlyPublication(request, draft.id)).id, ["published"], 30_000)
   expect(done.inbox).toBe(false)
@@ -248,12 +249,12 @@ test("a draft sent to the TikTok inbox ends sent to the inbox, never published, 
   expect(post!.mode).toBe("inbox")
   // The inbox endpoint takes no post_info: no title, privacy or disclosure went with the video.
   expect(post!.postInfo).toEqual({})
-  expect(post!.video).toMatchObject({ bytes: CLIP_MP4.length, chunks: 1 })
+  expect(post!.video).toMatchObject({ bytes: CLIP_MP4.length })
   expect(receipts(handle).filter((r) => r.path === "/tiktok/init" && r.status === 200)).toHaveLength(1)
 
   const done = await untilState(request, (await onlyPublication(request, draft.id)).id, ["published"], 30_000)
   expect(done.inbox).toBe(true)
-  expect(done.externalId).toMatch(/^v_inbox_file~/)
+  expect(done.externalId).toMatch(/^v_inbox_url~/)
 
   // Every place that names the copy says it went to the inbox, and none says Published.
   await page.goto("/history")
@@ -339,6 +340,17 @@ test("TikTok's own scope refusal for the inbox asks to reconnect, and an unverif
   // The same with the inbox: its photo init checks the same list.
   const inbox = await untilState(request, await publishNow(request, channelId, "Unverified inbox", [photo], INBOX), ["failed"], 30_000)
   expect(inbox.errorCode).toBe("url_ownership_unverified")
+
+  // Videos are pulled too, so both video inits are refused the same way, after one attempt.
+  const video = await clip(request)
+
+  for (const [text, settings] of [["Unverified video", PRIVATE], ["Unverified video draft", INBOX]] as const) {
+    const refused = await untilState(request, await publishNow(request, channelId, text, [video], settings), ["failed"], 30_000)
+    expect(refused.errorCode).toBe("url_ownership_unverified")
+    expect(refused.errorMessage).toContain("videos")
+    expect(refused.attemptCount).toBe(1)
+  }
+
   await fakeFor(request, handle, {})
   expect(await tiktokPosts(request, handle)).toHaveLength(0)
 })

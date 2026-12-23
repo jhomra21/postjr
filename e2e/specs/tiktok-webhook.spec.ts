@@ -33,18 +33,18 @@ const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split(
 
 const statusChecks = (handle: string) => receipts(handle).filter((r) => r.path === "/tiktok/status").length
 
-/** The publish_id TikTok gave the handle's newest upload, once its init has been answered. */
+/** The publish_id TikTok gave the handle's newest video, once its init has been answered. */
 const publishIdOf = async (handle: string) => {
   await expect.poll(() => receipts(handle).some((r) => r.path === "/tiktok/init" && r.status === 200), { timeout: 20_000 }).toBe(true)
 
   return receipts(handle).findLast((r) => r.path === "/tiktok/init" && r.status === 200)!.publishId!
 }
 
-/** Waits for the last byte to reach TikTok, and answers when it did. */
-const uploaded = async (handle: string) => {
-  await expect.poll(() => receipts(handle).some((r) => r.path === "/tiktok/upload" && r.status === 201), { timeout: 20_000 }).toBe(true)
+/** Waits until TikTok has accepted the video and PostJr waits for its verdict, and answers when TikTok accepted it. */
+const accepted = async (api: APIRequestContext, { handle, id }: { readonly handle: string; readonly id: string }) => {
+  await untilState(api, id, ["processing"], 20_000)
 
-  return receipts(handle).find((r) => r.path === "/tiktok/upload" && r.status === 201)!.receivedAt
+  return receipts(handle).find((r) => r.path === "/tiktok/init" && r.status === 200)!.receivedAt
 }
 
 test.describe.serial("TikTok's publish events", () => {
@@ -92,8 +92,8 @@ test.describe.serial("TikTok's publish events", () => {
 
   test("a post completes from TikTok's event long before the backstop poll, and a repeated event changes nothing", async () => {
     const t = await publishing("tt-event", { processMs: 1 })
-    const finishedUploadAt = await uploaded(t.handle)
-    // TikTok has finished its processing, and no poll has asked yet: the first check is 8 s after the last byte.
+    const acceptedAt = await accepted(api, t)
+    // TikTok has finished its processing, and no poll has asked yet: the first check is 8 s after init.
     await untilIdle(api)
     expect(statusChecks(t.handle)).toBe(0)
     expect((await publication(api, t.id)).state).toBe("processing")
@@ -101,7 +101,7 @@ test.describe.serial("TikTok's publish events", () => {
     const complete = await t.event("post.publish.complete")
     expect((await send(complete)).status()).toBe(200)
     const done = await untilState(api, t.id, ["published"], 6000)
-    expect(Date.now() - finishedUploadAt).toBeLessThan(7500)
+    expect(Date.now() - acceptedAt).toBeLessThan(7500)
     expect(statusChecks(t.handle)).toBe(1)
     expect(done.attempts.map((a) => a.outcome)).toEqual(["published"])
 
@@ -115,14 +115,14 @@ test.describe.serial("TikTok's publish events", () => {
 
   test("a delivery that is not signed by TikTok, or not for this post, changes nothing", async () => {
     const t = await publishing("tt-forged", { processMs: 1 })
-    await uploaded(t.handle)
+    await accepted(api, t)
     const real = await t.event("post.publish.complete")
 
     for (const signing of ["none", "wrong-secret", "tampered", "stale"] as const) expect((await send(real, signing)).status(), signing).toBe(401)
     expect((await api.post("/v1/tiktok/webhook", { data: "not json", headers: { "tiktok-signature": "t=1,s=zz" } })).status()).toBe(401)
 
     // Correctly signed, but another publish_id, another account, or an event that is not an outcome.
-    expect((await send({ ...real, publishId: "v_pub_file~someone-else" })).status()).toBe(200)
+    expect((await send({ ...real, publishId: "v_pub_url~someone-else" })).status()).toBe(200)
     expect((await send({ ...real, openId: "open-someone-else" })).status()).toBe(200)
     expect((await send({ ...real, event: "post.publish.no_longer_publicaly_available" })).status()).toBe(200)
     await untilIdle(api)
@@ -137,7 +137,7 @@ test.describe.serial("TikTok's publish events", () => {
 
   test("an event does not decide the outcome: TikTok's status does, so a failed event fails the post with TikTok's reason", async () => {
     const t = await publishing("tt-failed", { processMs: 1, processResult: "error", failReason: "duration_check_failed" })
-    await uploaded(t.handle)
+    await accepted(api, t)
     expect((await send(await t.event("post.publish.failed", "duration_check_failed"))).status()).toBe(200)
     const failed = await untilState(api, t.id, ["failed"], 6000)
     expect(failed.errorCode).toBe("duration_check_failed")
@@ -145,7 +145,7 @@ test.describe.serial("TikTok's publish events", () => {
 
     // An event that arrives before TikTok's status agrees only asks again; it cannot publish.
     const early = await publishing("tt-early", { processMs: 4000 })
-    await uploaded(early.handle)
+    await accepted(api, early)
     expect((await send(await early.event("post.publish.complete"))).status()).toBe(200)
     await expect.poll(() => statusChecks(early.handle), { timeout: 5000 }).toBe(1)
     expect((await publication(api, early.id)).state).toBe("processing")
@@ -154,7 +154,7 @@ test.describe.serial("TikTok's publish events", () => {
 
   test("a draft sent to the inbox finishes from TikTok's inbox_delivered event, and is sent to the inbox, not published", async () => {
     const t = await publishing("tt-inbox", { processMs: 1 }, { mode: "inbox" })
-    await uploaded(t.handle)
+    await accepted(api, t)
     // TikTok has the draft in the inbox, and no poll has asked yet.
     await untilIdle(api)
     expect(statusChecks(t.handle)).toBe(0)
@@ -169,10 +169,10 @@ test.describe.serial("TikTok's publish events", () => {
 
   test("with every event lost, the backstop poll still finishes the post", async () => {
     const t = await publishing("tt-lost-events", { processMs: 500 })
-    const finishedUploadAt = await uploaded(t.handle)
+    const acceptedAt = await accepted(api, t)
     const done = await untilState(api, t.id, ["published"], 30_000)
     // No event: the first poll came only after the stretched wait.
-    expect(Date.now() - finishedUploadAt).toBeGreaterThan(7000)
+    expect(Date.now() - acceptedAt).toBeGreaterThan(7000)
     expect(statusChecks(t.handle)).toBeGreaterThanOrEqual(1)
     expect(done.attempts.map((a) => a.outcome)).toEqual(["published"])
   })

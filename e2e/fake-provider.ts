@@ -121,7 +121,6 @@ interface Behavior {
   readonly maxDurationSec: number
   readonly creatorError: string | null
   readonly dailyCap: number
-  readonly upload: "ok" | "lose-chunk-answer" | "lose-final-answer" | "expired"
   readonly failReason: string
   readonly refreshTtlS: number
   /** TikTok: "unverified" makes photo posts fail with url_ownership_unverified, as when the portal lacks PostJr's media host. */
@@ -189,7 +188,7 @@ const DEFAULT: Behavior = {
   publish: "ok", lateMs: 0, readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, health: "ok", refreshDelayMs: 0,
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, commentsRefused: false,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
-  upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60, urlOwnership: "verified", readsRefused: false, readsHold: "",
+  failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60, urlOwnership: "verified", readsRefused: false, readsHold: "",
   lagMs: 0, backdateMs: 0, xUpload: "ok", credits: "ok", rejectNth: 0,
 }
 

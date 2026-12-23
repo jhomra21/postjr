@@ -383,7 +383,6 @@ export interface FakeBehavior {
   readonly maxDurationSec?: number
   readonly creatorError?: string | null
   readonly dailyCap?: number
-  readonly upload?: "ok" | "lose-chunk-answer" | "lose-final-answer" | "expired"
   readonly failReason?: string
   readonly refreshTtlS?: number
   readonly urlOwnership?: "verified" | "unverified"

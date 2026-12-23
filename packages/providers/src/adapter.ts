@@ -58,7 +58,7 @@ export interface Video {
   readonly durationMs: number
   readonly bytes: number
   readonly open: Effect.Effect<ReadableStream<Uint8Array>>
-  /** A fresh stream of `length` bytes from `offset`, for networks that take a video in chunks (TikTok). */
+  /** A fresh stream of `length` bytes from `offset`, for networks that take a video in chunks (X, YouTube, LinkedIn). */
   readonly openRange: (offset: number, length: number) => Effect.Effect<ReadableStream<Uint8Array>>
   /** An expiring link to the file, for networks that fetch it themselves. Never store or log it. */
   readonly publicUrl: Effect.Effect<string>

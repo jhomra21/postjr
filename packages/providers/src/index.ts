@@ -90,8 +90,6 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       reads: config.tiktok.reads,
       audited: config.tiktok.audited,
       webhookCheckMs: fake ? 8000 : undefined,
-      // The fake network scales TikTok's MB down to 6,250 bytes (e2e/fake/tiktok.ts), so its 64 MB is 400,000 bytes.
-      singleChunkMaxBytes: fake ? 400_000 : undefined,
     }))
   }
 
