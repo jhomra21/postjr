@@ -159,9 +159,9 @@ Form: https://developers.tiktok.com/application/content-posting-api. Filled on 2
   > PostJr is a social media scheduler for creators and small businesses. Customers sign up at postjr.com, connect their own TikTok account with Login Kit, and plan their videos and photo posts on one calendar next to their other networks. At the time they choose, PostJr sends the post to their own TikTok account through the Content Posting API, as a draft in their TikTok inbox or as a direct post with the privacy, interaction and commercial content choices they made. Customers post only their own content to their own accounts. PostJr does not copy content from other platforms.
 
 - **Goal:** what PostJr is, how people sign up, the approval on Dec 23 with its three scopes, drafts today and the request for direct posts. Then the guidelines, point by point: creator_info and the nickname, privacy with no default, interactions off by default and greyed out when the creator disabled them, no Duet or Stitch on photos, the disclosure options, branded content never private, the maximum duration check, the Music Usage and Branded Content line before scheduling, the status shown, and no watermark or promotional text.
-- **Accounts posting per day:** Less than 100 (a cap of 100). Show the owner this number before submitting. Reason:
+- **Accounts posting per day:** Less than 100 (a cap of 100). Show the owner this number before submitting. Fill in the bracket from the database on the day. Reason:
 
-  > PostJr opened to the public in November 2026 and has 7 registered users today. TikTok connections opened to all customers on December 23, 2026, the day TikTok approved our app. PostJr limits each TikTok account to 25 posts in 24 hours. We expect fewer than 100 accounts to publish on any day in the coming months, and we will ask for a higher cap if usage grows past that.
+  > PostJr opened to the public in November 2026 and has [registered users] registered users today. TikTok connections opened to all customers on December 23, 2026, the day TikTok approved our app. PostJr limits each TikTok account to 25 posts in 24 hours. We expect fewer than 100 accounts to publish on any day in the coming months, and we will ask for a higher cap if usage grows past that.
 
 - **TikTok data saved:**
 
