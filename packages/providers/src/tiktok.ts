@@ -183,7 +183,7 @@ const MESSAGES = new Map([
   ["privacy_level_option_mismatch", "TikTok does not offer this privacy setting for the account now. Edit the post and choose again."],
   ["spam_risk_user_banned_from_posting", "TikTok has blocked this account from posting."],
   ["spam_risk_too_many_posts", "This TikTok account has posted as much as TikTok allows for today; trying again tomorrow."],
-  ["reached_active_user_cap", "Until TikTok approves PostJr, it may post for only 5 accounts a day; trying again tomorrow."],
+  ["reached_active_user_cap", "Until TikTok audits PostJr, it may post directly for only 5 accounts a day; trying again tomorrow. To send it now, edit the post and send it to your TikTok inbox as a draft."],
   ["scope_not_authorized", "PostJr may not do this on the TikTok account (a permission was not granted). Reconnect TikTok and allow everything it asks."],
   ["file_format_check_failed", "TikTok could not read the file. Videos: MP4 with H.264. Photos: JPEG or WebP."],
   ["duration_check_failed", "TikTok refused the video's length for this account."],

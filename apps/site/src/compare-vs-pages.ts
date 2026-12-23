@@ -27,7 +27,7 @@ const TYPEFULLY_ROWS: ReadonlyArray<Row> = [
 ]
 
 const TYPEFULLY_FAQ: Faq = [
-  ["Is there a Typefully alternative that posts to Bluesky and Mastodon?", "Typefully already posts to both, so a switch is about price or other networks. PostJr schedules posts and threads to Bluesky and Mastodon, checks each Mastodon post against your own server's limits, and also posts to X, LinkedIn profiles, YouTube Shorts, Discord, Telegram and Slack. Buffer and Publer list both networks and have free plans."],
+  ["Is there a Typefully alternative that posts to Bluesky and Mastodon?", "Typefully already posts to both, so a switch is about price or other networks. PostJr schedules posts and threads to Bluesky and Mastodon, checks each Mastodon post against your own server's limits, and also posts to X, LinkedIn profiles, TikTok (as drafts), YouTube Shorts, Discord, Telegram and Slack. Buffer and Publer list both networks and have free plans."],
   ["Is Typefully better than PostJr for X threads?", "Typefully is built around writing. Its pricing page lists a writing editor, auto-numbering, a thread finisher, X analytics and AI writing from Creator. PostJr schedules threads to X, Bluesky, Mastodon, Discord and Slack and checks each one against the network's limits before it is saved. If writing the thread is the hard part, pick Typefully. If scheduling to several networks or from an agent is, pick PostJr."],
   ["Does Typefully have a free plan?", `Yes. Free has 10 posts a month, 1 social set and 1 user, and lists scheduling, the API and MCP. PostJr has no free plan. It has a ${TRIAL_DAYS}-day trial with a card required.`],
   ["Does Typefully have an MCP server?", "Yes. Its help article says it signs you in with OAuth, and the server address is the same for everyone. PostJr has an MCP server too, on every plan."],
@@ -150,11 +150,11 @@ export const hootsuitePage = () =>
     title: "Hootsuite Alternative: PostJr vs Hootsuite on Price (2026)",
     description: `Cheaper than Hootsuite? PostJr is ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts, Hootsuite is $69 for 5. Hootsuite adds an inbox and approvals. Checked ${CHECKED_LONG}.`,
     heading: "A Hootsuite alternative that costs less: PostJr vs Hootsuite",
-    lede: `Pick PostJr if you run your own accounts and want to pay ${PRICE.starter} a month for ${PLANS.starter.accounts} of them: Hootsuite Essentials is $69 a month for 5 accounts and 1 user, billed yearly. Pick Hootsuite if you need a shared inbox, team seats, approvals, or Facebook, Instagram, TikTok, Pinterest or WhatsApp today.`,
+    lede: `Pick PostJr if you run your own accounts and want to pay ${PRICE.starter} a month for ${PLANS.starter.accounts} of them: Hootsuite Essentials is $69 a month for 5 accounts and 1 user, billed yearly. Pick Hootsuite if you need a shared inbox, team seats, approvals, or Facebook, Instagram, Pinterest, WhatsApp or direct TikTok posts today.`,
     rows: HOOTSUITE_ROWS,
     verdict: [
-      "you work in a team. It has an inbox from Standard, approvals on Advanced, more seats, and Facebook, Instagram, TikTok, Pinterest and WhatsApp support today.",
-      "you are one person or a small shop, post to X, Bluesky, Mastodon, LinkedIn, YouTube Shorts, Discord, Telegram or Slack, and want a flat price with the API and MCP in every plan. PostJr has no inbox and no team seats.",
+      "you work in a team. It has an inbox from Standard, approvals on Advanced, more seats, and Facebook, Instagram, Pinterest, WhatsApp and direct TikTok posts today.",
+      "you are one person or a small shop, post to X, Bluesky, Mastodon, LinkedIn, TikTok (as drafts), YouTube Shorts, Discord, Telegram or Slack, and want a flat price with the API and MCP in every plan. PostJr has no inbox and no team seats.",
     ],
     sources: HOOTSUITE_SOURCES,
     faq: HOOTSUITE_FAQ,
@@ -170,7 +170,7 @@ export const publerPage = () =>
     lede: `Pick Publer if you want a free plan or have 5 accounts or fewer and no need for an API: Professional is $5 an account a month. Pick PostJr if you want the API and MCP, which Publer sells only on Business at $10 an account, or a flat ${PRICE.starter} for ${PLANS.starter.accounts} accounts.`,
     rows: PUBLER_ROWS,
     verdict: [
-      "you want a free plan, a per-account price for a few accounts, or Facebook, Instagram, TikTok and Pinterest today. It also lists Telegram, Google Business Profile and WordPress.",
+      "you want a free plan, a per-account price for a few accounts, or Facebook, Instagram, Pinterest and direct TikTok posts today. It also lists Telegram, Google Business Profile and WordPress.",
       "you want the API and MCP in every plan, a price set by plan and not by account, and every post checked against each network's limits before it is saved. PostJr has no free plan.",
     ],
     sources: PUBLER_SOURCES,

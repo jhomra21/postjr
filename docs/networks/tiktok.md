@@ -1,6 +1,6 @@
 # TikTok analytics permission request
 
-TikTok is listed in `NETWORKS_IN_REVIEW` until it approves the app (`REVIEW_WORKSPACES` may still connect it). The Content Posting review and its resubmission are in `tiktok-app-review.md`.
+TikTok approved the app on 2026-12-23 with `user.info.basic`, `video.publish` and `video.upload`, and TikTok is no longer in `NETWORKS_IN_REVIEW`: every workspace can connect an account and send drafts. The audit for public direct posts is a separate step. Both are in `tiktok-app-review.md`. The two analytics scopes below are not requested yet.
 
 PostJr currently uses TikTok's Content Posting API. This packet covers adding read-only analytics through the Display API. It does not change the adapter or request the scopes.
 
@@ -19,8 +19,8 @@ TikTok's scopes reference defines these scopes and their data. The Display API g
 2. Add or enable the **Display API** product. Keep the existing Content Posting API product enabled.
 3. Request the `video.list` and `user.info.stats` scopes for the app. Keep `user.info.basic` because the Display API flow also uses it.
 4. Provide the use case and reviewer steps below through the portal's scope/app-review process. The Display API getting-started guide calls out app registration, product setup, authorization and those scopes. [Display API getting started](https://developers.tiktok.com/doc/display-api-get-started/); [Scopes reference](https://developers.tiktok.com/doc/tiktok-api-scopes/).
-5. **Do not treat the pending Content Posting API audit as approval for these read scopes.** TikTok's Content Sharing Guidelines describe the audit as applying to Content Posting API restrictions. Display API is a separate product with its own scopes. Request approval for the Display API scopes explicitly.
-6. **Unverified:** TikTok's accessible official documentation did not confirm whether both requests can be submitted from one portal form, whether the Display API read scopes need a separate app review, or whether TikTok accepts a single demo video for both. Keep the existing Content Posting audit open; submit the Display API product/scopes as an explicit separate request unless the portal confirms it bundles them.
+5. **Do not treat the app approval of 2026-12-23, or the Content Posting API audit, as approval for these read scopes.** TikTok's Content Sharing Guidelines describe the audit as applying to Content Posting API restrictions. Display API is a separate product with its own scopes. Request approval for the Display API scopes explicitly.
+6. **Unverified:** TikTok's accessible official documentation did not confirm whether both requests can be submitted from one portal form, whether the Display API read scopes need a separate app review, or whether TikTok accepts a single demo video for both. Keep the Content Posting audit separate; submit the Display API product/scopes as an explicit separate request unless the portal confirms it bundles them.
 
 ### Use case to submit
 
@@ -63,7 +63,7 @@ Do not show a prototype or claim metrics that the authorized account does not re
 
 PostJr's adapter comment says Content Posting is unaudited. Until that audit passes, the adapter notes the app can post only privately (“Only me”), and TikTok's official Content Sharing Guidelines describe restrictions for unaudited Content Posting API clients. The read scopes in this packet do not remove that publishing restriction.
 
-The existing audit is still pending. Request Display API access as a distinct product/scope approval; do not tell reviewers that it is part of, or already covered by, the Content Posting audit. **Unverified:** whether TikTok's portal can bundle the two reviews administratively. [Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines/); [Display API getting started](https://developers.tiktok.com/doc/display-api-get-started/).
+The app review passed on 2026-12-23; the audit is a separate application (`tiktok-app-review.md`). Request Display API access as a distinct product/scope approval; do not tell reviewers that it is part of, or already covered by, the Content Posting audit. **Unverified:** whether TikTok's portal can bundle the two reviews administratively. [Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines/); [Display API getting started](https://developers.tiktok.com/doc/display-api-get-started/).
 
 ## Owner checklist
 

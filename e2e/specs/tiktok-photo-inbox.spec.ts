@@ -113,7 +113,7 @@ test("a photo carousel is chosen as photos, publishes with TikTok pulling PostJr
   await expect(panel.getByRole("checkbox", { name: "Disclose photo content" })).not.toBeChecked()
   await expect(panel.getByRole("link", { name: "Music Usage Confirmation" })).toBeVisible()
   await expect(panel.getByText("up to 35 photos, JPEG, WebP or PNG, 20 MB each. PostJr scales them to 1080p and sends PNGs as JPEG.")).toBeVisible()
-  await expect(panel.getByText("every post is Only me")).toBeVisible()
+  await expect(panel.getByText("every post sent straight to your profile is Only me")).toBeVisible()
   await expect(panel.getByRole("radio", { name: "Post to your profile" })).toBeChecked()
   await expect(panel.getByRole("radio", { name: "Send to your TikTok inbox as a draft" })).toBeEnabled()
 

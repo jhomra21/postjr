@@ -107,15 +107,16 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       const retiredReddit = await page.request.get(`${origin}/schedule-reddit-posts`, { maxRedirects: 0 })
       expect(retiredReddit.status()).toBe(301)
       expect(retiredReddit.headers().location).toBe("/")
-      await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "YouTube Shorts", "Discord", "Telegram", "Slack"])
-      await expect(page.getByRole("list", { name: "Awaiting each network's approval" }).getByRole("listitem")).toHaveText(["TikTok", "Threads", "Instagram", "Pinterest", "Awaiting approval"])
+      await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["X", "Bluesky", "Mastodon", "LinkedIn", "TikTok", "YouTube Shorts", "Discord", "Telegram", "Slack"])
+      await expect(page.getByRole("list", { name: "Awaiting each network's approval" }).getByRole("listitem")).toHaveText(["Threads", "Instagram", "Pinterest", "Awaiting approval"])
 
       // The FAQ is closed, so read the answer's text, not what is visible.
       const answer = (await page.locator("details", { hasText: "Which networks does PostJr publish to?" }).locator("p").textContent()) ?? ""
       const [published = "", awaiting = ""] = answer.split(". ")
       expect(published, "FAQ names Discord and Slack as published to").toMatch(/Discord.*Slack/)
       expect(awaiting, "FAQ does not list Discord as awaiting approval").not.toContain("Discord")
-      expect(answer, "FAQ says the networks are awaiting approval").toContain("TikTok, Threads, Instagram and Pinterest are built. Connecting an account opens once each network approves PostJr's app")
+      expect(answer, "FAQ says the networks are awaiting approval").toContain("Threads, Instagram and Pinterest are built. Connecting an account opens once each network approves PostJr's app. TikTok posts reach your TikTok inbox as drafts")
+      expect(published, "FAQ names TikTok, as drafts").toContain("TikTok drafts")
       await expect(page.locator("body")).not.toContainText("web app")
       await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy")
       await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms")
@@ -361,6 +362,8 @@ test("no built page calls TikTok, Pinterest, Threads or Instagram coming soon, o
     expect(body, name).not.toMatch(/cannot publish to (TikTok|Pinterest|Threads|Instagram)/i)
     // YouTube approved PostJr's quota on 2026-12-22, and PostJr reads YouTube's numbers too.
     expect(body, name).not.toMatch(/audit is still pending/i)
+    // TikTok approved the app on 2026-12-23, so only its audit for public posts is left to wait for.
+    expect(body, name).not.toMatch(/TikTok approves PostJr|TikTok[^.]* built (and|but)[^.]*connect/i)
     expect(body, name).not.toMatch(/PostJr reads [^.]*\bX, Bluesky and Mastodon\b/)
     // A sentence that lists where else PostJr posts names YouTube Shorts too.
     expect(body, name).not.toMatch(/also posts? to (?![^.]*YouTube)[^.]*Discord/)
@@ -370,7 +373,8 @@ test("no built page calls TikTok, Pinterest, Threads or Instagram coming soon, o
   expect(shorts).toContain("PostJr sends up to 10 Shorts a day to one channel.")
 
   const tiktok = await readFile(join(DIST, "schedule-tiktok-posts", "index.html"), "utf8").catch(() => readFile(join(DIST, "schedule-tiktok-posts.html"), "utf8"))
-  expect(tiktok).toContain("Connecting a TikTok account opens once TikTok approves PostJr's app.")
+  expect(tiktok).toContain("Start for $0")
+  expect(tiktok).toContain("Posting straight to a public profile is not open yet.")
 })
 
 test("build files are kept for a year, and a missing one is a 404 nobody keeps", async ({ request }) => {

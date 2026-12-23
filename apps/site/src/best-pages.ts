@@ -97,8 +97,8 @@ const best = (b: Best): Page => ({
       </section>`,
 })
 
-const NETWORKS = liveNetworkNames({ linkedin: "LinkedIn profiles" })
-const POSTJR_WEAK = `PostJr has no free plan. The ${TRIAL_DAYS}-day trial needs a card, and the card is charged on day ${TRIAL_DAYS}. It has no team seats, no comment inbox and no AI post writing. ${NO_FACEBOOK} Instagram, TikTok, Threads and Pinterest are built but connect only once each network approves PostJr's app.`
+const NETWORKS = liveNetworkNames({ linkedin: "LinkedIn profiles", tiktok: "TikTok (as drafts)" })
+const POSTJR_WEAK = `PostJr has no free plan. The ${TRIAL_DAYS}-day trial needs a card, and the card is charged on day ${TRIAL_DAYS}. It has no team seats, no comment inbox and no AI post writing. ${NO_FACEBOOK} It sends TikTok posts as drafts you finish in the TikTok app. Instagram, Threads and Pinterest are built but connect only once each network approves PostJr's app.`
 const PLAN_LINE = `Starter ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts, Pro ${PRICE.pro} for ${PLANS.pro.accounts}, Agency ${PRICE.agency} for ${PLANS.agency.accounts}. Each costs less billed yearly.`
 
 const S = {
@@ -143,7 +143,7 @@ export const agencyBestPage = (): Page =>
     title: "Best Social Media Schedulers for Small Agencies (2026)",
     description: `Social media schedulers for a small agency with 30 client accounts, ranked by monthly cost, team logins and client approvals. Prices read ${AGENCY_READ[1]}.`,
     heading: "Best social media schedulers for a small agency (2026)",
-    lede: `PostJr is the best social media scheduler for a one-person agency with 30 client accounts on ${NETWORKS}: Pro is ${PRICE.pro} a month for ${PLANS.pro.accounts} accounts, with an account group per client and review links clients approve without signing up. If your staff need their own logins, or your clients need Instagram, Facebook or TikTok today, pick Postiz at the same price or SocialPilot at $120.`,
+    lede: `PostJr is the best social media scheduler for a one-person agency with 30 client accounts on ${NETWORKS}: Pro is ${PRICE.pro} a month for ${PLANS.pro.accounts} accounts, with an account group per client and review links clients approve without signing up. If your staff need their own logins, or your clients need Instagram, Facebook or direct TikTok posts today, pick Postiz at the same price or SocialPilot at $120.`,
     cardHeadline: "Best for agencies",
     question: "Which scheduler fits a small agency with 30 client accounts?",
     cardLine: `6 schedulers priced at 30 accounts. Read ${AGENCY_READ[0]}.`,
@@ -176,7 +176,7 @@ export const agencyBestPage = (): Page =>
         name: "Postiz",
         vs: "/vs/postiz",
         verdict: "The same price for 30 channels, with unlimited team members and more networks.",
-        pickIf: "your staff need their own logins, or your clients need Facebook, Instagram or TikTok.",
+        pickIf: "your staff need their own logins, or your clients need Facebook, Instagram or direct TikTok posts.",
         strengths: "Pro lists 30 channels, unlimited team members and customer groups, and every plan has the API, webhooks, MCP server and command line.",
         tradeoffs: "Its pricing page does not list a client approval step.",
         price: "Pro is $49 a month for 30 channels. Ultimate is $99 for 100.",
@@ -269,7 +269,7 @@ export const apiBestPage = (): Page =>
         name: "Buffer",
         vs: "/vs/buffer",
         verdict: "An API and an MCP server on a free plan, and a long list of networks.",
-        pickIf: "you connect 3 or fewer channels and want a free API, or you need Facebook, Instagram, TikTok or Pinterest today.",
+        pickIf: "you connect 3 or fewer channels and want a free API, or you need Facebook, Instagram, Pinterest or direct TikTok posts today.",
         strengths: "Every plan has 5 API keys. The request allowance is 1,000 a channel a month on Free, up to 3,000, then 3,000 a channel on Essentials, up to 30,000, and 10,000 a channel on Team, up to 100,000. MCP access is also free on every plan.",
         tradeoffs: "It charges per channel, so the price climbs with every account. Free is 10 scheduled posts per channel and 1 thread. Approval workflows and extra users need the Team plan.",
         price: "Free for 3 channels. Essentials is $6 a channel a month for the first 10 channels, or $5 billed yearly. Team is $12, or $10 billed yearly. 5 channels on Essentials cost $30 a month.",
@@ -325,10 +325,10 @@ export const apiBestPage = (): Page =>
   })
 
 const BSKY_FAQ: Faq = [
-  ["Which tools schedule posts to both Bluesky and Mastodon?", "PostJr, Typefully, Buffer, Postiz, Publer and PostDaily all list both networks on their own pages. Post Bridge lists Bluesky but not Mastodon. Hootsuite's plans page does not name Mastodon. Check the network list of any tool before you pay. PostJr also posts to YouTube Shorts, Discord, Telegram and Slack."],
+  ["Which tools schedule posts to both Bluesky and Mastodon?", "PostJr, Typefully, Buffer, Postiz, Publer and PostDaily all list both networks on their own pages. Post Bridge lists Bluesky but not Mastodon. Hootsuite's plans page does not name Mastodon. Check the network list of any tool before you pay. PostJr also posts to YouTube Shorts, Discord, Telegram and Slack, and sends TikTok drafts."],
   ["What are the post limits on Bluesky and Mastodon?", "Bluesky allows 300 characters, counted as graphemes, and 3,000 bytes. Mastodon allows 500 characters on a default server, and each server can change that. PostJr counts both the way each network does, and reads your Mastodon server's own limit once you connect."],
   ["Is there a free way to schedule Bluesky and Mastodon posts?", "Yes, within limits. Typefully Free has 10 posts a month. Buffer Free has 3 channels with 10 scheduled posts each. Publer Free has 3 accounts with 10 scheduled posts each. PostDaily Free has 1 channel and 5 scheduled posts a month. PostJr has no free plan."],
-  ["What is an alternative to Typefully that also posts to Bluesky and Mastodon?", "Typefully already posts to both, so the question is usually about price or networks. Buffer and Publer have free plans and more networks. Postiz and PostJr start at $29 a month and add an API and MCP in every plan. PostJr also posts to YouTube Shorts, Discord, Telegram and Slack."],
+  ["What is an alternative to Typefully that also posts to Bluesky and Mastodon?", "Typefully already posts to both, so the question is usually about price or networks. Buffer and Publer have free plans and more networks. Postiz and PostJr start at $29 a month and add an API and MCP in every plan. PostJr also posts to YouTube Shorts, Discord, Telegram and Slack, and sends TikTok drafts."],
 ]
 
 export const blueskyMastodonBestPage = (): Page =>
@@ -349,7 +349,7 @@ export const blueskyMastodonBestPage = (): Page =>
     ],
     tableHeads: ["Tool", "Price to start", "Free plan", "Also posts to", "MCP server"],
     tableRows: [
-      ["PostJr", `${PRICE.starter} a month for ${PLANS.starter.accounts} accounts`, `No. ${TRIAL_DAYS}-day trial, card required`, "X, LinkedIn profiles, YouTube Shorts, Discord, Telegram and Slack", "Every plan"],
+      ["PostJr", `${PRICE.starter} a month for ${PLANS.starter.accounts} accounts`, `No. ${TRIAL_DAYS}-day trial, card required`, "X, LinkedIn profiles, TikTok drafts, YouTube Shorts, Discord, Telegram and Slack", "Every plan"],
       ["Typefully", "Free, then paid plans on its pricing page", "Yes. 10 posts a month, 1 social set", "X, LinkedIn, Threads and Substack", "Listed on Free"],
       ["Buffer", "Free for 3 channels. Essentials from $6 a channel a month", "Yes. 3 channels, 10 scheduled posts each", "Instagram, Facebook, LinkedIn, X, Threads, TikTok, YouTube, Pinterest, Google Business Profile and Substack", "Every plan, Free included"],
       ["Postiz", "$29 a month for 5 channels", "No. 7-day trial", "X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord and more", "Every plan"],
@@ -379,7 +379,7 @@ export const blueskyMastodonBestPage = (): Page =>
         name: "Buffer",
         vs: "/vs/buffer",
         verdict: "The broadest network list with a free plan, and threads to Bluesky and Mastodon on paid plans.",
-        pickIf: "you connect 3 or fewer channels and want them free, or you also need Facebook, Instagram, TikTok or Pinterest.",
+        pickIf: "you connect 3 or fewer channels and want them free, or you also need Facebook, Instagram, Pinterest or direct TikTok posts.",
         strengths: "Free covers 3 channels. Paid plans publish unlimited threads to X, Bluesky, Threads and Mastodon, and every plan has API access and MCP.",
         tradeoffs: "Free allows 10 scheduled posts per channel and 1 thread. It charges per channel, so 6 channels on Essentials cost $36 a month billed monthly.",
         price: "Free for 3 channels. Essentials is $6 a channel a month for the first 10 channels, or $5 billed yearly.",
@@ -473,7 +473,7 @@ export const cheapBestPage = (): Page =>
         name: "Buffer",
         vs: "/vs/buffer",
         verdict: "The cheapest at 3 channels because it is free, and the cheapest at 4 or 5 if you want paid features.",
-        pickIf: "you connect 3 or fewer channels, or need Facebook, Instagram, TikTok or Pinterest.",
+        pickIf: "you connect 3 or fewer channels, or need Facebook, Instagram, Pinterest or direct TikTok posts.",
         strengths: "A free plan for 3 channels with an AI assistant, 30 days of insights and API access. Essentials is $6 a channel a month for the first 10, so 5 channels cost $30.",
         tradeoffs: "Free allows 10 scheduled posts per channel. Per-channel pricing makes 6 channels $36 a month, above PostJr's flat price.",
         price: "Free, then $6 a channel a month, or $5 billed yearly.",
@@ -545,7 +545,7 @@ export const under30BestPage = (): Page =>
     title: "Best Social Media Schedulers Under $30 for 6 Accounts (2026)",
     description: "Social media schedulers under $30 a month for 6 accounts, ranked, with what 6 accounts cost on monthly billing. Prices read 22 December 2026.",
     heading: "Best social media schedulers under $30 a month for 6 accounts (2026)",
-    lede: `PostJr is a social media scheduler under $30 a month for 6 accounts: Starter is ${PRICE.starter} flat for up to ${PLANS.starter.accounts} accounts on ${NETWORKS}, with the API and MCP server included. Zoho Social is $15 for one brand, and PostDaily and Zernio are $24, so pick one of those if price decides it. If you need Instagram, Facebook or TikTok today, pick Zoho Social, PostDaily, Metricool or Later, since PostJr does not post to them yet.`,
+    lede: `PostJr is a social media scheduler under $30 a month for 6 accounts: Starter is ${PRICE.starter} flat for up to ${PLANS.starter.accounts} accounts on ${NETWORKS}, with the API and MCP server included. Zoho Social is $15 for one brand, and PostDaily and Zernio are $24, so pick one of those if price decides it. If you need Instagram or Facebook today, pick Zoho Social, PostDaily, Metricool or Later, since PostJr does not post to them yet. PostJr sends TikTok posts as drafts you finish in the TikTok app.`,
     cardHeadline: "Best under $30",
     cardLine: "6 accounts, priced on monthly billing. Read 2026-12-22.",
     question: "Which scheduler under $30 a month fits 6 accounts?",

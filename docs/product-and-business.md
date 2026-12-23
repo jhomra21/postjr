@@ -29,7 +29,7 @@ V1 UI needs five areas: connections, composer, queue/calendar, publishing histor
 1. v1, with open sign-up and a private workspace per account: Bluesky, Mastodon, X and TikTok live at launch (Threads, Instagram and Facebook "Coming soon" until Meta approves the app), with text and images, a REST API with keys, and an MCP server, deployed on Cloudflare. docs/implementation-plan.md has the milestones.
 2. Self-host release: install docs for deploying into your own Cloudflare account, then a Postgres and Docker profile.
 3. Managed beta: billing, hosted approved apps, operational alerts, terms and privacy policy.
-4. Network expansion: LinkedIn company pages through the Community Management API (personal profiles are live through Share on LinkedIn), TikTok once it approves the app (YouTube Shorts are live since Google verified the app in November 2026), and other networks as each clears API access, app review, quotas and cost.
+4. Network expansion: LinkedIn company pages through the Community Management API (personal profiles are live through Share on LinkedIn), public TikTok posts once TikTok audits the app (TikTok approved it on 2026-12-23, so drafts are live; YouTube Shorts are live since Google verified the app in November 2026), and other networks as each clears API access, app review, quotas and cost.
 5. Later: analytics, video, bulk tools, approvals and shared teams.
 
 Each social network needs a capability table: auth type, scopes, text limit, image/video constraints, publication visibility, status lookup, idempotency, token expiry, review status, and quota/cost.

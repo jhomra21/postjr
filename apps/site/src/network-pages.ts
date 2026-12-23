@@ -172,28 +172,29 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   tiktok: {
-    title: "Schedule TikTok Videos | PostJr",
-    description: "PostJr's TikTok support is built. Connecting opens once TikTok approves PostJr's app. It checks privacy and interaction choices, photo carousels and video.",
+    title: "Schedule TikTok Videos and Photos | PostJr",
+    description: "Schedule TikTok videos and photo carousels with PostJr. At the time you pick, each reaches your TikTok inbox as a draft, and you finish it in the TikTok app.",
     headline: "Schedule TikTok videos and photos",
-    lede: "TikTok support is built and waits for TikTok's approval of the app. Once it opens, you upload a video or photos, choose who can see it and pick a time, and PostJr trims the file in your browser and sends it to TikTok at that time.",
-    approval: "PostJr posts to TikTok directly, with the privacy, comment, duet, stitch and disclosure choices. It sends drafts to your TikTok inbox and posts photo carousels of up to 35 photos. Connecting a TikTok account opens once TikTok approves PostJr's app.",
-    approvedBy: "TikTok",
+    lede: "Connect your TikTok account, upload a video or photos and pick a time. PostJr sends them to your TikTok inbox as a draft at that time, and you finish the post in the TikTok app.",
     counted: "The caption is TikTok's title field.",
     does: [
-      "Asks for the choices TikTok requires on every post: who can see it, whether comments, duets and stitches are allowed, and the disclosure for promotional content.",
+      "Sends a video or a photo carousel to your TikTok inbox at the time you choose. TikTok notifies you, and you pick the sound, the caption and who can see it there.",
+      "Keeps the caption you wrote, with a Copy caption button, because TikTok takes no text with a video draft.",
       "Reads what your account allows, such as the visibility options and the longest video, before it publishes.",
       "Trims, crops and compresses video in your browser, so the file that goes up is within TikTok's limits.",
     ],
     know: [
       "A post is one video or a photo carousel of up to 35 JPEG, WebP or PNG photos, not both. PostJr scales larger photos to 1080p, sends PNGs as JPEG, and TikTok takes 20 MB each.",
-      "You can also send a draft to your TikTok inbox. PostJr shows it as sent to the inbox, not published: you finish the post in the TikTok app. Sending drafts needs one more permission when you connect.",
+      "PostJr shows a draft as \"Sent as draft\", not published, and cannot tell whether you finished it. Nothing is on your profile until you post it in the TikTok app, version 31.8 or newer.",
+      "TikTok keeps at most 5 unfinished drafts from apps for one account in 24 hours. Finish or delete one to make room.",
       "TikTok does not let apps delete a post. Deleting it in PostJr marks it Deleted in PostJr and gives you the link to delete it in TikTok.",
-      "Until TikTok approves PostJr's app, TikTok shows posts made through it only to the person who posts them.",
+      "Posting straight to a public profile is not open yet. TikTok has to audit PostJr first. Until then PostJr can post directly only to a private TikTok account, and only you can see that post.",
       "TikTok connects the account signed in on TikTok in your browser. To connect another account, choose Switch account on the TikTok screen.",
     ],
     faq: [
-      ["Will PostJr schedule TikTok photo posts?", "Yes. You add up to 35 JPEG, WebP or PNG photos and PostJr sends them to TikTok as a carousel. Photo posts take a title, a description and comments. Duet and Stitch do not apply. Connecting a TikTok account opens once TikTok approves PostJr's app."],
-      ["Who will be able to see a video posted through PostJr?", "You choose the visibility on each post from the options your account offers. Until TikTok approves PostJr's app, TikTok shows posts from it only to the person who posts them."],
+      ["Can PostJr post to TikTok automatically?", "It sends a draft to your TikTok inbox automatically at the time you choose, and you finish the post in the TikTok app. Posting straight to a public profile opens once TikTok audits PostJr."],
+      ["Can I schedule TikTok photo posts?", "Yes. You add up to 35 JPEG, WebP or PNG photos and PostJr sends them to TikTok as a carousel. Photo posts take a title, a description and comments. Duet and Stitch do not apply."],
+      ["Who will be able to see a video posted through PostJr?", "For a draft, you choose that in the TikTok app when you finish the post. A post PostJr sends directly to a private account is visible only to you until TikTok audits PostJr."],
       ["How long can a TikTok video be?", "Up to 10 minutes, and no more than your own account allows. PostJr reads your account's limit before it publishes."],
     ],
   },
@@ -370,6 +371,7 @@ const AGENT_PROMPTS: Partial<Record<Id, string>> = {
   bluesky: "Post this to my Bluesky account tomorrow at 9:00 and tell me if it is over the limit.",
   mastodon: "Post this to my Mastodon account tomorrow at 9:00 and tell me if it is over my server's limit.",
   linkedin: "Schedule this for my LinkedIn profile on Thursday at 8:30 and tell me if it breaks a limit.",
+  tiktok: "Send this video to my TikTok inbox as a draft tomorrow at 9:00 and tell me if it breaks a limit.",
   discord: "Post this announcement in my news channel on Friday at 10:00 and tell me if it is over the limit.",
   telegram: "Post this to my Telegram channel tomorrow at 9:00 and tell me if it is too long.",
   slack: "Post this in my launches channel on Monday at 9:30 and tell me if it breaks a limit.",
@@ -407,15 +409,20 @@ export const awaitsApproval = (id: Id) => COPY[id].approval !== undefined
 /** "A, B and C". */
 const joinNames = (names: ReadonlyArray<string>) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
 
+/** What a list calls TikTok until TikTok audits the app for public posts; then remove this and TIKTOK_DRAFTS. */
+const LIST_NAMES: Partial<Record<Id, string>> = { tiktok: "TikTok drafts" }
+
 /** The networks PostJr publishes to now, as a sentence list; `labels` rewrites a name (LinkedIn's "(personal profiles)"). */
 export const liveNetworkNames = (labels: Partial<Record<Id, string>> = {}) =>
-  joinNames(NETWORK_PAGES.filter((n) => !awaitsApproval(n.id)).map((n) => labels[n.id] ?? n.name))
+  joinNames(NETWORK_PAGES.filter((n) => !awaitsApproval(n.id)).map((n) => labels[n.id] ?? LIST_NAMES[n.id] ?? n.name))
 
 /** The networks that are built and wait on their owner's approval. Facebook is not among them: PostJr has no Facebook adapter (see NO_FACEBOOK). */
 export const approvalNetworkNames = () => joinNames(NETWORK_PAGES.filter((n) => awaitsApproval(n.id)).map((n) => n.name))
 
-/** The one sentence pair every page uses for those networks: built, and connecting opens on approval. */
-export const approvalSentence = () => `${approvalNetworkNames()} are built. Connecting an account opens once each network approves PostJr's app.`
+const TIKTOK_DRAFTS = "TikTok posts reach your TikTok inbox as drafts, and you finish them in the TikTok app; posting straight to a public profile opens once TikTok audits PostJr."
+
+/** What every page says after the list of live networks: which are built and open on approval, and how TikTok works today. */
+export const approvalSentence = () => `${approvalNetworkNames()} are built. Connecting an account opens once each network approves PostJr's app. ${TIKTOK_DRAFTS}`
 
 /** How many networks PostJr publishes to now. */
 export const liveNetworkCount = () => NETWORK_PAGES.filter((n) => !awaitsApproval(n.id)).length

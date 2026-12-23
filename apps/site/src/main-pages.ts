@@ -111,7 +111,7 @@ const homePlaybooks = () => `
 export const homePage = (): Page => ({
   path: "/",
   title: "PostJr: Social Media Scheduler for You and Your AI Agent",
-  description: `Schedule posts to ${liveNetworkNames()}, by hand or through your AI agent. ${TRIAL_DAYS} days free, from ${PRICE.starter} a month.`,
+  description: `Schedule posts to ${liveNetworkNames()}, by hand or by AI agent. ${TRIAL_DAYS} days free, from ${PRICE.starter} a month.`,
   body: homeBody(),
   main: "",
   crumbs: [],
@@ -126,7 +126,7 @@ export const homePage = (): Page => ({
 
 const PRICING_FAQ: Faq = [
   ["How does the free trial work?", `You start for $0 today. A card is required. PostJr charges the card on day ${TRIAL_DAYS} unless you cancel first. A workspace gets one trial, and so does a card. During the trial you can connect up to your plan's number of different accounts, up to ${TRIAL_POSTS_PER_DAY} posts go out a day, and X numbers (post metrics and followers) start when your plan starts. You can start your plan early from Settings, Billing.`],
-  ["What counts as a connected account?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile, a YouTube channel. A disconnected account does not count. At your plan's limit, a new account is refused until you disconnect one or move to a bigger plan. One post can go to as many accounts as your plan allows."],
+  ["What counts as a connected account?", "Each connected social account counts as one: an X profile, a Bluesky account, a Mastodon account, a LinkedIn profile, a TikTok account, a YouTube channel. A disconnected account does not count. At your plan's limit, a new account is refused until you disconnect one or move to a bigger plan. One post can go to as many accounts as your plan allows."],
   ["Is there a limit on posts?", `No. A plan limits connected accounts and how often post numbers refresh, not how many posts you schedule. During the ${TRIAL_DAYS}-day free trial, up to ${TRIAL_POSTS_PER_DAY} posts go out a day.`],
   ["Can I change plan?", "Yes. In Settings, then Billing, you can move to another plan or switch between monthly and yearly. A downgrade disconnects nothing, but a post can then go to only as many accounts as the smaller plan allows."],
   ["Can I cancel at any time?", "Yes. You cancel yourself in the Stripe billing portal, with no message to us."],

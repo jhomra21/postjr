@@ -270,9 +270,9 @@ export const TIKTOK_INBOX_UNAVAILABLE =
 /** `TIKTOK_INBOX_UNAVAILABLE` where there is room for one line only. */
 export const TIKTOK_INBOX_UNAVAILABLE_SHORT = "Reconnect TikTok and allow uploads (video.upload) first."
 
-/** A public account cannot receive direct posts until TikTok approves PostJr's app. */
+/** A public account cannot receive direct posts until TikTok audits PostJr's app, a step apart from the app review. */
 export const TIKTOK_PUBLIC_UNAUDITED =
-  "Until TikTok approves PostJr, it can post directly only to a private TikTok account. Make the account private in TikTok, or send the post to your TikTok inbox as a draft."
+  "Until TikTok audits PostJr, it can post directly only to a private TikTok account. Make the account private in TikTok, or send the post to your TikTok inbox as a draft."
 
 /** What an account says when it was connected before PostJr asked TikTok for the permissions to read numbers (video.list, user.info.stats). */
 export const TIKTOK_READS_UNAVAILABLE = "Reconnect TikTok to let PostJr read its numbers."

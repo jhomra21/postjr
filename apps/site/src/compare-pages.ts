@@ -184,11 +184,11 @@ export const bufferPage = () =>
     title: "Buffer Alternative With API and MCP on Every Plan (2026)",
     description: `Buffer alternative with an API: PostJr fits 5 or more accounts at a flat ${PRICE.starter} a month, Buffer fits a free plan. Prices checked ${CHECKED_LONG}.`,
     heading: "A Buffer alternative with an API: PostJr vs Buffer",
-    lede: `Pick PostJr if you connect 5 or more accounts, or post to Discord, Telegram or Slack, and want a flat plan price with the API and MCP in every plan: Starter is ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts. Pick Buffer if you want a free plan, connect fewer than 5 channels, or need Facebook, Instagram, TikTok or Pinterest today.`,
+    lede: `Pick PostJr if you connect 5 or more accounts, or post to Discord, Telegram or Slack, and want a flat plan price with the API and MCP in every plan: Starter is ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts. Pick Buffer if you want a free plan, connect fewer than 5 channels, or need Facebook, Instagram, Pinterest or direct TikTok posts today.`,
     rows: BUFFER_ROWS,
     verdict: [
-      "you want a free plan, analytics beyond X, Bluesky, Mastodon and YouTube, a comment inbox, or Facebook, Instagram, TikTok or Pinterest today, or you need team approvals. Buffer also costs less when you connect fewer than 5 channels.",
-      "you connect 5 or more accounts on X, Bluesky, Mastodon, LinkedIn, YouTube Shorts, Discord, Telegram or Slack, want a price set by plan, not by channel, and want the same API for the app, the command line and your AI agent.",
+      "you want a free plan, analytics beyond X, Bluesky, Mastodon and YouTube, a comment inbox, or Facebook, Instagram, Pinterest or direct TikTok posts today, or you need team approvals. Buffer also costs less when you connect fewer than 5 channels.",
+      "you connect 5 or more accounts on X, Bluesky, Mastodon, LinkedIn, TikTok (as drafts), YouTube Shorts, Discord, Telegram or Slack, want a price set by plan, not by channel, and want the same API for the app, the command line and your AI agent.",
     ],
     sources: BUFFER_SOURCES,
     faq: BUFFER_FAQ,
@@ -220,10 +220,10 @@ export const postBridgePage = () =>
     title: "Post Bridge Alternative: PostJr vs Post Bridge (2026)",
     description: `Post Bridge alternative: PostJr costs ${PRICE.starter} for ${PLANS.starter.accounts} accounts against $39 for 15, and adds Mastodon, Discord, Telegram and Slack. Checked ${CHECKED_LONG}.`,
     heading: "A Post Bridge alternative: PostJr vs Post Bridge",
-    lede: `Pick PostJr if you have ${PLANS.starter.accounts} accounts or fewer, or post to Mastodon, Discord, Telegram or Slack: Starter is ${PRICE.starter} a month against Post Bridge's $39. Pick Post Bridge if you post video to Instagram, TikTok, Pinterest or Facebook today, or connect 7 to 15 accounts, which its $39 plan covers.`,
+    lede: `Pick PostJr if you have ${PLANS.starter.accounts} accounts or fewer, or post to Mastodon, Discord, Telegram or Slack: Starter is ${PRICE.starter} a month against Post Bridge's $39. Pick Post Bridge if you post video to Instagram, Pinterest or Facebook today, or straight to a public TikTok profile, or connect 7 to 15 accounts, which its $39 plan covers.`,
     rows: POST_BRIDGE_ROWS,
     verdict: [
-      "you post to many accounts, need TikTok, Pinterest, Facebook or Instagram today, or want to schedule video in bulk. Post Bridge includes 15 accounts for $39.",
+      "you post to many accounts, need Pinterest, Facebook, Instagram or direct TikTok posts today, or want to schedule video in bulk. Post Bridge includes 15 accounts for $39.",
       `you want Mastodon and LinkedIn, a per-post review link for clients, and plans from ${PRICE.starter} for ${PLANS.starter.accounts} accounts up to ${PLANS.agency.accounts}.`,
     ],
     sources: POST_BRIDGE_SOURCES,
@@ -261,7 +261,7 @@ export const alternativesPage = (): Page => ({
   imageAlt: "A comparison of social media schedulers",
   body: `<h1>Social media scheduler alternatives, compared</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">Pick Buffer for a free plan and for Facebook, Instagram, TikTok and Pinterest today, Postiz for the most networks or AI tools, and Post Bridge for video on many accounts. Pick PostJr for a flat plan price from ${PLANS.starter.accounts} accounts on X, Bluesky, Mastodon, LinkedIn, YouTube Shorts, Discord, Telegram and Slack, with an API and MCP in every plan.</p>
+      <p class="lede">Pick Buffer for a free plan and for Facebook, Instagram, Pinterest and direct TikTok posts today, Postiz for the most networks or AI tools, and Post Bridge for video on many accounts. Pick PostJr for a flat plan price from ${PLANS.starter.accounts} accounts on X, Bluesky, Mastodon, LinkedIn, TikTok (as drafts), YouTube Shorts, Discord, Telegram and Slack, with an API and MCP in every plan.</p>
       ${disclosure}
       <section aria-labelledby="table">
         <h2 id="table">At a glance, as of ${CHECKED_LONG}</h2>

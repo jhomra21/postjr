@@ -194,7 +194,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                     <span class="label">Who can see this {props.photo ? "photo post" : "video"}</span>
                     <PrivacySelect label={`Who can see this ${props.photo ? "photo post" : "video"}`} options={c.privacyOptions} value={d().privacy} branded={branded()} onChange={(privacy) => props.onChange({ privacy })} />
                   </label>
-                  <p class="text-muted-foreground">Until TikTok approves PostJr, every post is Only me, and your TikTok account must be private.</p>
+                  <p class="text-muted-foreground">Until TikTok audits PostJr, every post sent straight to your profile is Only me, and your TikTok account must be private.</p>
                   <fieldset class="flex flex-wrap gap-4">
                     <legend class="sr-only">Let viewers</legend>
                     <Toggle label="Allow comments" checked={d().allowComment} disabled={c.commentDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowComment: v })} />
@@ -214,7 +214,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                         <p>Your {noun()} will be labeled "{d().brandedContent ? "Paid partnership" : "Promotional content"}".</p>
                       </Show>
                       <Show when={d().brandedContent}>
-                        <p class="text-muted-foreground">Branded content cannot be private, so it can be posted only once TikTok approves PostJr.</p>
+                        <p class="text-muted-foreground">Branded content cannot be private, so it can be posted only once TikTok audits PostJr. You can send it to your inbox as a draft instead.</p>
                       </Show>
                     </div>
                   </Show>

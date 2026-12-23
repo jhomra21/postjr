@@ -29,7 +29,7 @@ PostJr publishes it from Cloudflare, so nothing has to stay open.</p>
 ## What it does
 
 - **Publishes on its own.** A Cloudflare Worker sends each post at its time, one network at a time, with your laptop closed.
-- **Many networks.** X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack publish today. TikTok, Threads, Instagram and Pinterest are built and show "Awaiting approval" until each network approves PostJr's app.
+- **Many networks.** X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack publish today. TikTok videos and photos go to your TikTok inbox as drafts you finish in the app; posting straight to a public profile waits for TikTok's audit. Threads, Instagram and Pinterest are built and show "Awaiting approval" until each network approves PostJr's app.
 - **One API for every client.** The web app, the REST API, the `postjr` CLI and the MCP server all call the same endpoints.
 - **Built for agents.** Claude, ChatGPT and Codex can draft, schedule and check posts through the MCP server at `https://app.postjr.com/mcp`.
 - **Threads, replies and repeats.** Replies can wait for time, likes or replies. Posts can repeat daily, weekly or monthly.

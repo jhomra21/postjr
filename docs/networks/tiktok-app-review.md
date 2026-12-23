@@ -26,7 +26,7 @@ TikTok cannot rename an organization ("You cannot change the organization name a
 
 ## Fixed in the product
 
-Once TikTok approves the app, set `TIKTOK_AUDITED=true` in production and redeploy. Until then PostJr refuses to schedule a direct post to a public TikTok account.
+`TIKTOK_AUDITED=true` belongs to the audit, not to the app review (see "Approved 2026-12-23"). Until the audit passes, PostJr refuses to schedule a direct post to a public TikTok account.
 
 - A workspace is named after its person ("Juan's workspace"), and the sidebar shows that name instead of a hard-coded "Personal".
 - postjr.com describes PostJr as a social media scheduler for creators and small businesses, from one constant in `apps/site/src/facts.ts`.
@@ -128,3 +128,20 @@ Status: In review (app 7709908077000050696), with the portal's note that reviews
 - The demo used **@jhonra121** (private, sandbox target user), not @macrosios. In PostJr: direct post 01M9TMMP9P810SF262PYDXR9GZ published Only me; video draft 01M9TMREFZ5ZWP6BR0K9EZBVE0 sent to the inbox at 16:04 UTC.
 - Known risk: the direct post's caption reads "test post", and the guidelines turn away apps "still in development or testing".
 - Reason given: "New demo recorded by hand, full screen with the postjr.com address bar, plus the TikTok app showing the post and draft."
+
+## Approved 2026-12-23 (app 7709908077000050696)
+
+Email "Your app status update" from noreply@dev.tiktok.com: "Your app is approved!" The portal says "This version of PostJr has been live since Dec 23, 2026 9:06 AM", with Login Kit, Content Posting API and the scopes `user.info.basic`, `video.publish` and `video.upload`.
+
+What it allows, by TikTok's own pages ([Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines/), [Upload Content as a Draft](https://developers.tiktok.com/doc/content-posting-api-get-started-upload-content/)):
+
+- Any TikTok account can connect with the production keys. The sandbox keys work only for its target users.
+- Drafts to the inbox (`video.upload`) work for every connected account, at most 5 unfinished ones per account in 24 hours.
+- Direct posts (`video.publish`) stay limited until a separate audit: "Only me", to private accounts, for at most 5 accounts in 24 hours. The portal says so under Content Posting API > Direct Post: "To lift these restrictions, apply for an audit."
+
+Steps on approval:
+
+1. `.env.prod`: the production client key and secret in place of the sandbox's, and `tiktok` out of `NETWORKS_IN_REVIEW`. Deploy.
+2. Reconnect each TikTok account connected with the sandbox keys. TikTok gives the account a new id; PostJr matches it by handle and keeps the channel and its scheduled posts.
+3. Apply for the audit at https://developers.tiktok.com/application/content-posting-api.
+4. **When the audit passes:** set `TIKTOK_AUDITED=true` and deploy. Then remove what the audit made untrue: `LIST_NAMES` and `TIKTOK_DRAFTS` in `apps/site/src/network-pages.ts`, the TikTok page's text, "direct TikTok posts" and "TikTok (as drafts)" on the comparison and best-of pages, and the two "Until TikTok audits PostJr" lines in `TikTokSettings.tsx`.

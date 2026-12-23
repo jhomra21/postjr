@@ -126,7 +126,7 @@ test("an unaudited app refuses direct posts to public accounts when scheduling",
   const refused = await schedulePost("direct")
   expect(refused.status()).toBe(422)
   expect((await json(refused, Invalid)).problems?.[channelId]).toContain(
-    "Until TikTok approves PostJr, it can post directly only to a private TikTok account. Make the account private in TikTok, or send the post to your TikTok inbox as a draft.",
+    "Until TikTok audits PostJr, it can post directly only to a private TikTok account. Make the account private in TikTok, or send the post to your TikTok inbox as a draft.",
   )
   expect(receipts(handle).filter((receipt) => receipt.path === "/tiktok/init")).toHaveLength(0)
 
@@ -154,7 +154,7 @@ test("an unaudited app refuses direct posts to public accounts when scheduling",
   await addAccounts(page, handle)
   await page.getByRole("tab", { name: new RegExp(handle) }).click()
   const notice = page.getByTestId("tiktok-direct-unavailable")
-  await expect(notice).toContainText("Until TikTok approves PostJr")
+  await expect(notice).toContainText("Until TikTok audits PostJr")
   await expect(page.getByTestId("tiktok-settings").getByRole("radio", { name: "Post to your profile" })).toBeEnabled()
 })
 
@@ -270,7 +270,7 @@ test("the composer shows TikTok's settings with nothing chosen and publishes onl
   await expect(panel.getByRole("checkbox", { name: "Allow Stitch" })).toBeDisabled()
   await expect(panel.getByRole("checkbox", { name: "Disclose video content" })).not.toBeChecked()
   await expect(panel.getByRole("link", { name: "Music Usage Confirmation" })).toBeVisible()
-  await expect(panel.getByText("every post is Only me")).toBeVisible()
+  await expect(panel.getByText("every post sent straight to your profile is Only me")).toBeVisible()
   await expect(panel.getByText("may take a few minutes")).toBeVisible()
   const publish = page.getByRole("button", { name: "Post now", exact: true })
   await expect(page.getByTestId("issues").getByText("Choose who can see this TikTok post.")).toBeVisible()
