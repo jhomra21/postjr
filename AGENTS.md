@@ -70,6 +70,8 @@ Do not add unit tests after implementation. Prefer end-to-end tests for complex 
 
 Before finishing a change, run `bun run check` and `bun run e2e:changed`. Run the full `bun run e2e` when `e2e:changed` says the change reaches everything, and always before a deploy. The deploy itself does not run tests. The suite starts its own local instance and fake network; see `e2e/playwright.config.ts`.
 
+Run `bun run test:tear` after you change the publisher or recurrence. It takes about 30 seconds. It runs the real sweep and queue consumer in many orders, with lost answers, early or repeated messages and stopped workers, and checks that no post goes out twice or gets stuck. It also checks `nextOccurrence` around clock changes. A publisher failure prints a `TOKEN`; replay it with `cd e2e`, then `bunx tear test tear/publisher.tear.ts --replay <TOKEN> --twice`. A recurrence failure prints a `PBT_REPLAY=...` value; set that variable and run `bun test ./tear/recurrence.test.ts`.
+
 `bun run lint` runs Oxlint with the Effect language service rules from `@effect/tsgo` (type-aware, warnings fail). Fix what it reports. Turn a rule off only in `.oxlintrc.json`, or for one line with `// oxlint-disable-next-line <rule> -- <reason>`, and always write the reason. Unstable Effect modules are allowed by name in each tsconfig's `allowedUnstableApis`; add a module there rather than disabling the rule. For editor diagnostics and quick fixes, use `effect-tsgo` as the only TypeScript language server (`bunx effect-tsgo get-exe-path` prints it); do not run it alongside the stock `tsgo`.
 
 ## UI design

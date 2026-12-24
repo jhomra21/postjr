@@ -70,6 +70,8 @@ for (const file of changed) {
       selected.add(spec)
       console.log(`${file}: changed spec, run itself`)
     }
+  } else if (/^e2e[\\/]tear[\\/]/.test(file)) {
+    console.log(`${file}: Tear test, run bun run test:tear, no browser tests`)
   } else if (/^apps[\\/]web[\\/]src[\\/]/.test(file)) {
     const fileSpecs = mapping[file.replace(/\\/g, "/")]
 

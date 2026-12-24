@@ -42,7 +42,8 @@
       "@oxlint/plugins": "1.91.0",
       "oxlint-tsgolint": "7.0.2006",
       "twitter-text": "3.1.0",
-      "@types/twitter-text": "3.1.10"
+      "@types/twitter-text": "3.1.10",
+      "@anomaly/tear": "0.4.0"
     }
   },
   "devDependencies": {
@@ -65,6 +66,7 @@
     "e2e": "bun run --cwd e2e test",
     "e2e:map": "E2E_MAP=1 bun run --cwd e2e test",
     "e2e:changed": "bun e2e/changed.ts",
+    "test:tear": "cd e2e && bunx tear test tear/publisher.tear.ts --runs 1000 && bun test ./tear/recurrence.test.ts",
     "check": "bun scripts/check.ts",
     "cost": "bun e2e/cost/run.ts",
     "live": "bun run --cwd e2e live",

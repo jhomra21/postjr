@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@anomaly/tear": "catalog:",
     "@postjr/client": "workspace:*",
     "@postjr/domain": "workspace:*",
     "@postjr/image": "workspace:*",
