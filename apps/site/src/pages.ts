@@ -16,7 +16,7 @@ import { playbookPages, playbooksPage } from "./playbook-pages.ts"
 import { counterPage, mastodonLimitsPage } from "./tools-pages.ts"
 import { instancesPage } from "./instances-page.ts"
 import { limitPage } from "./limit-pages.ts"
-import { chatgptGuide, crossPostGuide, discordGuide, dualPostGuide, laptopClosedGuide } from "./question-guides.ts"
+import { chatgptGuide, crossPostGuide, claudeGuide, discordGuide, dualPostGuide, laptopClosedGuide } from "./question-guides.ts"
 
 /** Each page with the file in src/ that defines it, in the order the sitemap lists them. */
 const sourced = (): ReadonlyArray<readonly [file: string, page: Page]> => {
@@ -33,7 +33,7 @@ const sourced = (): ReadonlyArray<readonly [file: string, page: Page]> => {
     ...from("limit-pages.ts", ...LIMIT_IDS.map(limitPage)),
     ...from("instances-page.ts", instancesPage()),
     ...from("guide-pages.ts", releasesGuide(), autoReplyGuide(), xThreadGuide(), guidesPage()),
-    ...from("question-guides.ts", dualPostGuide(), crossPostGuide(), discordGuide(), chatgptGuide(), laptopClosedGuide()),
+    ...from("question-guides.ts", dualPostGuide(), crossPostGuide(), discordGuide(), chatgptGuide(), claudeGuide(), laptopClosedGuide()),
     ...from("playbook-pages.ts", playbooksPage(), ...playbookPages()),
     ...from("compare-pages.ts", alternativesPage(), bufferPage(), postizPage(), postBridgePage()),
     ...from("compare-vs-pages.ts", typefullyPage(), hootsuitePage(), publerPage(), metricoolPage(), zernioPage()),

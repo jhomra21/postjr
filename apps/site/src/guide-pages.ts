@@ -243,6 +243,7 @@ export const guidesPage = (): Page => ({
         <li><h2><a href="/guides/cross-post-bluesky-mastodon">Cross-post between Bluesky and Mastodon</a></h2><p>What a bridge such as Bridgy Fed does, what a scheduler does, and which to use.</p></li>
         <li><h2><a href="/guides/schedule-discord-messages">Schedule Discord messages</a></h2><p>Discord's scheduled messages beta, a bot, a webhook on a timer, or PostJr.</p></li>
         <li><h2><a href="/guides/schedule-posts-from-chatgpt">Schedule posts from ChatGPT</a></h2><p>Connect a scheduler's plugin so ChatGPT schedules posts without copy and paste.</p></li>
+        <li><h2><a href="/guides/post-to-linkedin-and-x-from-claude">Post to LinkedIn and X from Claude</a></h2><p>Connect a scheduler to Claude, then ask in the chat for each network's version.</p></li>
         <li><h2><a href="/guides/scheduled-posts-laptop-closed">Scheduled posts when your laptop is closed</a></h2><p>Why a local schedule stops when the laptop sleeps, and what keeps running.</p></li>
       </ul>`,
 })

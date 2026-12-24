@@ -155,6 +155,7 @@ test("each question guide answers in its first sentence and links the pages it n
       ["/guides/cross-post-bluesky-mastodon", "a bridge such as Bridgy Fed makes one account visible in the other network", ["/tools/mastodon-character-limit", "/schedule-mastodon-posts"], "14 December 2026"],
       ["/guides/schedule-discord-messages", "Discord is testing scheduled messages in a beta", ["/schedule-discord-posts"], "14 December 2026"],
       ["/guides/schedule-posts-from-chatgpt", "Connect a scheduler's plugin in ChatGPT and sign in", ["/agents"], "14 December 2026"],
+      ["/guides/post-to-linkedin-and-x-from-claude", "once you connect a scheduler such as PostJr or Buffer to Claude as a connector", ["/agents", "/schedule-x-posts", "/schedule-linkedin-posts"], "24 December 2026"],
       ["/guides/scheduled-posts-laptop-closed", "Your schedule is probably running on the laptop, and a sleeping laptop runs nothing", ["/agents", "/guides/schedule-posts-from-chatgpt"], "23 December 2026"],
     ] as const) {
       expect(sitemap, `${path} is in the sitemap`).toContain(`<loc>https://postjr.com${path}</loc>`)

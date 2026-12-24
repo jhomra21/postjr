@@ -11,6 +11,7 @@ import { READ, sourcesSection } from "./sources.ts"
 import { videoNote } from "./videos.ts"
 
 const X = rulesFor("x")
+const LINKEDIN = rulesFor("linkedin")
 const BLUESKY = rulesFor("bluesky")
 const MASTODON = rulesFor("mastodon")
 const DISCORD = rulesFor("discord")
@@ -332,5 +333,94 @@ export const laptopClosedGuide = (): Page => ({
         ["Claude Docs: Schedule recurring tasks", "https://claude.com/docs/cowork/scheduled-tasks"],
         ["GitHub Docs: Events that trigger workflows, schedule", "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule"],
       ], "23 December 2026")}
+      ${cta}`,
+})
+
+const CLAUDE_FAQ: Faq = [
+  ["Can Claude post to LinkedIn for me?", "Yes, to your personal profile through PostJr, once you have connected LinkedIn in PostJr and added PostJr to Claude. PostJr cannot post to a LinkedIn Company Page. If you need a Page, use Buffer, which connects a profile or a page."],
+  ["Will Claude post without asking me?", "It should not, but how much it checks is your setting. Anthropic's help page says Claude shows tool approval requests. It advises choosing Allow always only for a server and tool you trust to run unsupervised. To check the wording too, ask Claude to show you both versions before it schedules anything."],
+  ["Does Claude have to stay open for a scheduled post?", "No. Once a post is scheduled, PostJr publishes it at that time. Neither Claude nor your computer has to be open."],
+  ["Is there a free way to do this?", `Claude's Free plan allows one custom connector. PostJr has no free plan: it starts at ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts, with ${TRIAL_DAYS} days free and a card required. Buffer has a free plan and says its MCP server is included on it.`],
+]
+
+export const claudeGuide = (): Page => ({
+  path: "/guides/post-to-linkedin-and-x-from-claude",
+  title: "Can Claude Post to LinkedIn and X for You? Yes, Here's How",
+  description: "Claude can post to LinkedIn and X once you connect a scheduler to it. Setup steps, prompts to try, how the two copies differ and what Claude cannot do.",
+  updated: "2026-12-24",
+  main: "doc",
+  crumbs: [["Guides", "/guides"]],
+  card: ["Post to LinkedIn and X from Claude", "Connect a scheduler, then ask in the chat."],
+  imageAlt: "Post to LinkedIn and X from Claude through PostJr's connector",
+  faq: CLAUDE_FAQ,
+  body: `<h1>How to get Claude to post to LinkedIn and X for you</h1>
+      <div class="wave" aria-hidden="true"></div>
+      <p class="lede">Yes, Claude can post to both once you connect a scheduler such as PostJr or Buffer to Claude as a connector. On its own Claude only writes the text. With PostJr connected, you ask in the chat for a post on your X account and your LinkedIn profile, and PostJr saves it as a draft, schedules it or publishes it.</p>
+
+      <section aria-labelledby="alone">
+        <h2 id="alone">What Claude can and cannot do alone</h2>
+        <p>Claude can draft a post, cut it to length and rewrite it for a different audience. It has no way into your X or LinkedIn account by itself. A connector gives it one: Claude talks to the scheduler through MCP (Model Context Protocol), and the scheduler holds your accounts.</p>
+      </section>
+
+      <section aria-labelledby="setup">
+        <h2 id="setup">How to set it up with PostJr</h2>
+        <p>First make a PostJr account and connect X and LinkedIn inside PostJr. Claude cannot connect an account for you.</p>
+        <h3>In the Claude app</h3>
+        <ol>
+          <li>Open <a href="https://claude.ai/customize/connectors">Customize, then Connectors</a>. Press <strong>+ Add</strong>, then <strong>Add custom connector</strong>.</li>
+          <li>Enter <code>https://app.postjr.com/mcp</code> as the server URL and press <strong>Continue</strong>.</li>
+          <li>Check the name, keep OAuth as the sign-in method and press <strong>Add</strong>.</li>
+          <li>Connect, and sign in to PostJr.</li>
+          <li>In a chat, press the <strong>+</strong> button, then <strong>Connectors</strong>, and turn on PostJr.</li>
+        </ol>
+        <p>Custom connectors work on Claude's Free, Pro, Max, Ultra, Team and Enterprise plans. Free is limited to one. On Team and Enterprise, an owner adds the connector first.</p>
+        <h3>In Claude Code</h3>
+        <p>Run this command, start <code>claude</code>, type <code>/mcp</code>, choose postjr and sign in.</p>
+        <pre><code>claude mcp add --transport http postjr https://app.postjr.com/mcp</code></pre>
+      </section>
+
+      <section aria-labelledby="ask">
+        <h2 id="ask">What to ask Claude</h2>
+        <ul>
+          <li><q>Schedule this on my X account and my LinkedIn profile for Tuesday at 9:00.</q></li>
+          <li><q>Write a short version of these notes for X and a longer one for LinkedIn. Show me both before you schedule them.</q></li>
+          <li><q>Save this as a draft for both, and give me a review link so my client can approve it.</q></li>
+        </ul>
+        <p>PostJr can save a draft, schedule, publish now, or hold a post until someone approves it through the review link. It checks each copy against that network's limits before it saves the post.</p>
+      </section>
+
+      <section aria-labelledby="differ">
+        <h2 id="differ">How the X and LinkedIn copies differ</h2>
+        ${table("How PostJr posts to X and LinkedIn", ["Rule", "X", "LinkedIn"], [
+          ["Text limit", `${X.maxChars} characters, X Premium included`, `${LINKEDIN.maxChars.toLocaleString("en")} characters`],
+          ["A link", "Counts as 23", "Counts in full"],
+          ["Images in a post", `Up to ${X.maxImages}`, `Up to ${LINKEDIN.maxImages}`],
+          ["A thread", "Sent as a thread", "Only the first part is sent"],
+          ["Account", "Your X account", "Your personal profile, no Company Pages"],
+        ])}
+        <p>LinkedIn ends the connection after 60 days, and PostJr reminds you to reconnect a week before. See <a href="/schedule-x-posts">scheduling X posts</a> and <a href="/schedule-linkedin-posts">scheduling LinkedIn posts</a>.</p>
+      </section>
+
+      <section aria-labelledby="ways">
+        <h2 id="ways">Ways to connect Claude to X and LinkedIn</h2>
+        ${table("Ways to let Claude post to X and LinkedIn", ["Way", "What you do", "What to know"], [
+          ["A scheduler's connector", "Add the scheduler to Claude and sign in.", "PostJr is paid. Buffer says its MCP server is on every Buffer plan, Free included, and Claude's plugin marketplace lists Buffer."],
+          ["Zapier, Make or n8n", "Build a workflow that passes Claude's text to a publishing step.", "You set up and maintain the workflow."],
+          ["Your own code on each network's API", "Register an app with X and with LinkedIn, then write the sign-in and publishing code.", "The most work. You keep the keys and run the code."],
+        ])}
+        <p>Choose Buffer if you need a LinkedIn Company Page or a free plan. Buffer also says LinkedIn has no public MCP server of its own for publishing.</p>
+      </section>
+
+      <section aria-labelledby="cannot">
+        <h2 id="cannot">What Claude cannot do through PostJr</h2>
+        <ul>${AGENT_CANNOT.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
+        <p>PostJr publishes to ${liveNetworkNames()}. It starts at ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts, with ${TRIAL_DAYS} days free and a card required. The <a href="/agents">AI agents page</a> covers other agents, and there is a matching guide for <a href="/guides/schedule-posts-from-chatgpt">scheduling posts from ChatGPT</a>.</p>
+      </section>
+
+      ${sourcesSection([
+        ["Anthropic Help: Get started with custom connectors using remote MCP", "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp"],
+        ["Buffer: MCP server", "https://buffer.com/mcp"],
+        ["Claude plugin marketplace: Buffer", "https://claude.com/marketplace/plugins/buffer"],
+      ], "24 December 2026")}
       ${cta}`,
 })

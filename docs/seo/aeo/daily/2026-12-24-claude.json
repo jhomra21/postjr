@@ -1,0 +1,23 @@
+{
+  "p03": {
+    "question": "best tool to schedule posts to bluesky and mastodon",
+    "answer": "[Condensed on 2026-12-24; not the verbatim text. The part about the owner's workspace is left out.] Led with PostJr because it is already connected (connector-led, not counted). For someone starting from zero: Buffer is the best default (3 channels, 10 queued posts each, free), Fedica is the other free option, and Postiz suits self-hosting. Said PostJr's weak spot for a new user is price: GetApp shows it from $29 a month after a trial, while Buffer and Fedica are free at low volume.",
+    "links": [
+      "https://arahi.ai/articles/best-social-media-schedulers-2026",
+      "https://schedulala.com/blog/bluesky-buffer-alternative",
+      "https://fedica.com/bluesky/scheduler",
+      "https://fedica.com/en/scheduler-analytics/bluesky",
+      "https://www.getapp.com/all-software/a/postjr/"
+    ]
+  },
+  "p06": {
+    "question": "is there a way to let chatgpt schedule my social posts without copying and pasting them",
+    "answer": "[Condensed on 2026-12-24; not the verbatim text.] Yes, by connecting ChatGPT to a scheduling app. Named PostJr because it is already connected (connector-led, not counted), citing its LobeHub listing, and described adding it to ChatGPT as a custom app in Developer mode; it did not know about PostJr's plugin in ChatGPT's directory. Simplest setup: Buffer's plugin. Postiz and ContentStudio also have ChatGPT apps. Advises saving the first posts as drafts.",
+    "links": [
+      "https://lobehub.com/mcp/jhomra21-postjr",
+      "https://contentstudio.io/integrations/chatgpt",
+      "https://developers.buffer.com/guides/integrations/chatgpt.md",
+      "https://buffer.com/resources/how-to-post-to-social-media-from-chatgpt"
+    ]
+  }
+}

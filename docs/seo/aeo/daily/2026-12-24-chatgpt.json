@@ -1,0 +1,37 @@
+{
+  "p03": {
+    "question": "best tool to schedule posts to bluesky and mastodon",
+    "answer": "[Condensed on 2026-12-24; not the verbatim text.] Buffer is the first pick (free, or $12 a month for both accounts), then Fedica (fediverse features, RSS, content warnings) and Postiz (open source, self-hosted, API, CLI and MCP). Said \"given your developer background, I'd particularly check out Postiz\" with memory off, and that Buffer's free tier is probably enough.",
+    "links": [
+      "https://buffer.com/",
+      "https://fedica.com/",
+      "https://postiz.com/",
+      "https://buffer.com/pricing?view=Schedule",
+      "https://github.com/gitroomhq/postiz-app"
+    ]
+  },
+  "p04": {
+    "question": "how can i get claude to post to my x and linkedin for me",
+    "answer": "[Condensed on 2026-12-24; not the verbatim text.] Three ways: Claude with an MCP server, Claude with n8n or Zapier, or the Claude API with a custom integration. Easiest: Buffer's Claude connector (mcp.buffer.com/mcp), with the claude mcp add command for Claude Code. For posting with nobody in the chat: n8n with the Claude API and Buffer. Ends with \"Start with Buffer MCP\" and advises draft approval first.",
+    "links": [
+      "https://buffer.com/",
+      "https://claude.com/marketplace/plugins/buffer",
+      "https://n8n.io/"
+    ]
+  },
+  "p05": {
+    "question": "i want to write a post once and have it go out on x, bluesky and linkedin at a set time, what should i use",
+    "answer": "[Condensed on 2026-12-24; not the verbatim text.] Buffer Free: 3 connected accounts, 10 queued posts each, automatic publishing, API access. Also names Typefully (writing and threads), Publer (X needs a paid plan) and Postiz (open source, self-hosted). Notes that identical posts must stay within 280 characters for a standard X account.",
+    "links": [
+      "https://buffer.com/",
+      "https://typefully.com/",
+      "https://publer.com/",
+      "https://postiz.com/"
+    ]
+  },
+  "p06": {
+    "question": "is there a way to let chatgpt schedule my social posts without copying and pasting them",
+    "answer": "[Condensed on 2026-12-24; not the verbatim text.] Yes. Easiest is Metricool's ChatGPT integration; for a fully automated pipeline, n8n, Make or Zapier with the OpenAI API. Said \"since you're a developer\" with memory off, and suggested self-hosting n8n. Recommends starting with Metricool.",
+    "links": []
+  }
+}
