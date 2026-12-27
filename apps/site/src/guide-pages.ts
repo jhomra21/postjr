@@ -240,7 +240,7 @@ export const guidesPage = (): Page => ({
         <li><h2><a href="/guides/auto-reply-after-likes">Reply after likes</a></h2><p>Hold a follow-up until your post reaches the likes or replies you choose.</p></li>
         <li><h2><a href="/guides/announce-github-releases">Announce GitHub releases</a></h2><p>Use a GitHub Actions workflow to post a release announcement across your accounts.</p></li>
         <li><h2><a href="/guides/post-to-bluesky-and-x">Post to Bluesky and X at the same time</a></h2><p>Write once, send a version to each network, and see how the two count characters.</p></li>
-        <li><h2><a href="/guides/cross-post-bluesky-mastodon">Cross-post between Bluesky and Mastodon</a></h2><p>What a bridge such as Bridgy Fed does, what a scheduler does, and which to use.</p></li>
+        <li><h2><a href="/guides/cross-post-bluesky-mastodon">Bridge Bluesky and Mastodon, or cross-post to both</a></h2><p>How to turn on Bridgy Fed, what a scheduler does instead, and which to use.</p></li>
         <li><h2><a href="/guides/schedule-discord-messages">Schedule Discord messages</a></h2><p>Discord's scheduled messages beta, a bot, a webhook on a timer, or PostJr.</p></li>
         <li><h2><a href="/guides/schedule-posts-from-chatgpt">Schedule posts from ChatGPT</a></h2><p>Connect a scheduler's plugin so ChatGPT schedules posts without copy and paste.</p></li>
         <li><h2><a href="/guides/post-to-linkedin-and-x-from-claude">Post to LinkedIn and X from Claude</a></h2><p>Connect a scheduler to Claude, then ask in the chat for each network's version.</p></li>

@@ -96,17 +96,28 @@ const CROSS_FAQ: Faq = [
 
 export const crossPostGuide = (): Page => ({
   path: "/guides/cross-post-bluesky-mastodon",
-  title: "Cross-Post Bluesky and Mastodon: Bridgy Fed or a Scheduler",
-  description: "Bridgy Fed mirrors one account into another network but does not copy posts between two accounts you own. How a bridge and a scheduler differ, and when to use each.",
-  updated: READ,
+  title: "Bluesky Mastodon Bridge: Set Up Bridgy Fed, or Use a Scheduler",
+  description: "Bridgy Fed is a free bridge between Bluesky and Mastodon. How to turn it on from each side, what it leaves out, and when a scheduler fits better.",
+  updated: "2026-12-27",
   main: "doc",
   crumbs: [["Guides", "/guides"]],
   card: ["Cross-post Bluesky and Mastodon", "A bridge or a scheduler. What each one does."],
   imageAlt: "Cross-post between Bluesky and Mastodon with a bridge or PostJr",
   faq: CROSS_FAQ,
-  body: `<h1>How to cross-post between Bluesky and Mastodon</h1>
+  body: `<h1>How to bridge Bluesky and Mastodon, or cross-post to both</h1>
       <div class="wave" aria-hidden="true"></div>
-      <p class="lede">There are two ways: a bridge such as Bridgy Fed makes one account visible in the other network, and a scheduler publishes a separate copy from each of your two accounts. Bridgy Fed's docs say it does not cross-post between separate accounts, so it cannot copy posts between a Bluesky and a Mastodon account you already have.</p>
+      <p class="lede">Log in to Bridgy Fed with your Bluesky or Mastodon account and press Enable. It is free, and a bridge such as Bridgy Fed makes one account visible in the other network, so people there can follow you and reply. It does not copy posts between two accounts you already have. For that, use a scheduler such as PostJr, which publishes a separate copy from each account.</p>
+
+      <section aria-labelledby="setup">
+        <h2 id="setup">How to turn on the bridge</h2>
+        <h3>From Bluesky to Mastodon</h3>
+        <p>Log in at <a href="https://fed.brid.gy/login" rel="noopener">fed.brid.gy</a> and press Enable, or follow <code>@ap.brid.gy</code> on Bluesky. After a few minutes, people on Mastodon can find you as <code>@your-handle@bsky.brid.gy</code>, for example <code>@you.bsky.social@bsky.brid.gy</code>.</p>
+        <h3>From Mastodon to Bluesky</h3>
+        <p>Log in at the same address and press Enable. If Bridgy Fed cannot log in to your server, follow <code>@bsky.brid.gy@bsky.brid.gy</code> from Mastodon and accept its follow back. Your handle on Bluesky becomes <code>user.server.ap.brid.gy</code>, so <code>@you@mastodon.social</code> is <code>you.mastodon.social.ap.brid.gy</code>.</p>
+        <h3>If nothing appears</h3>
+        <p>Bridgy Fed needs a profile picture, and a Mastodon account at least a week old. It bridges only fully public posts, and generally only those you write after you turn it on. Some Mastodon servers block it, which your server's About page shows under Moderated servers. Mastodon posts over ${BLUESKY.maxChars} characters are cut short on Bluesky, and polls, edits and most GIFs do not cross to Bluesky.</p>
+        <p>To turn the bridge off, block <code>@ap.brid.gy</code> on Bluesky, or <code>@bsky.brid.gy@bsky.brid.gy</code> on Mastodon.</p>
+      </section>
 
       <section aria-labelledby="bridge">
         <h2 id="bridge">What a bridge does</h2>
@@ -145,7 +156,7 @@ export const crossPostGuide = (): Page => ({
         ["Bridgy Fed home page", "https://fed.brid.gy/"],
         ["Mastodon documentation: Posting to your profile", "https://docs.joinmastodon.org/user/posting/"],
         ["Bluesky app.bsky.feed.post lexicon", "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json"],
-      ])}
+      ], "27 December 2026")}
       ${cta}`,
 })
 

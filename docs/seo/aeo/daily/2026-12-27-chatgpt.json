@@ -1,0 +1,52 @@
+{
+  "p07": {
+    "question": "i'm a solo developer who posts on x, bluesky and mastodon, what's a good way to plan my posts for the week",
+    "answer": "[Condensed on 2026-12-27; not the verbatim text.] A build-in-public calendar of 5 to 7 core posts a week, one theme a day, adapted per network, planned on Sunday in 30 to 45 minutes. Tools: Buffer is \"my first choice\" (free plan, 3 channels), then Fedica, then Markdown and Git. Ends with \"Buffer + a Markdown idea bank + ChatGPT for Sunday planning\".",
+    "links": [
+      "https://buffer.com/",
+      "https://fedica.com/"
+    ]
+  },
+  "p08": {
+    "question": "social media scheduler for a small agency managing 30 client accounts",
+    "answer": "[Condensed on 2026-12-27; not the verbatim text.] Metricool best overall ($159 a month on yearly billing, 50 brands), then OneUp ($84, 30 profiles), SocialPilot (about $105, Premium plus 5 profiles), Publer (about $86 and up) and Vista Social ($159). Metricool for 30 separate businesses, OneUp for 30 profiles, SocialPilot for white-label reports.",
+    "links": [
+      "https://metricool.com/metricool-premium/",
+      "https://publer.com/help/en/article/what-is-the-discount-for-managing-tons-of-social-accounts-with-publer-hshrth/",
+      "https://schedulesocialmedia.com/news/best-social-media-scheduler-agencies/",
+      "https://www.softwarecompare.net/comparison/best-social-media-tools-for-multiple-accounts",
+      "https://www.zolyp.com/blog/best-social-media-scheduler-for-agencies",
+      "https://mean.ceo/startup-blog/tpost/social-media-management-software-for-agencies",
+      "https://help.metricool.com/main-differences-between-free-and-paid-plans-bl0v9",
+      "https://metricool.com/pricing/",
+      "https://www.oneupapp.io/price",
+      "https://www.socialpilot.co/plans",
+      "https://publer.com/plans",
+      "https://vistasocial.com/pricing"
+    ]
+  },
+  "p09": {
+    "question": "how do i post github release announcements to discord, slack and x automatically",
+    "answer": "[Condensed on 2026-12-27; not the verbatim text.] GitHub Actions with Discord and Slack webhooks and the X API. A table of five ways lists GitHub Actions (moderate), n8n (easy to moderate), PostJr (Discord yes, Slack yes, X yes, setup easy), Zapier (X via Buffer) and Make (X indirect), and links postjr.com/guides/announce-github-releases. \"I'd personally go with GitHub Actions for a developer project, or n8n\". Says X charges $0.20 per post with a URL and that OAuth 2.0 access tokens expire, so the X step needs token refresh.",
+    "links": [
+      "https://n8n.io/",
+      "https://postjr.com/guides/announce-github-releases",
+      "https://zapier.com/",
+      "https://www.make.com/",
+      "https://docs.discord.com/developers/resources/webhook",
+      "https://api.slack.com/apps",
+      "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/",
+      "https://console.x.com/",
+      "https://docs.x.com/fundamentals/authentication/overview"
+    ]
+  },
+  "p10": {
+    "question": "social media scheduling tool for a small business posting youtube shorts and linkedin",
+    "answer": "[Condensed on 2026-12-27; not the verbatim text.] Buffer best overall (free, or $12 a month), then Publer (automation) and Metricool (analytics, from $25; no LinkedIn on its free plan). \"Start with Buffer Free.\"",
+    "links": [
+      "https://buffer.com/pricing",
+      "https://publer.com/plans",
+      "https://metricool.com/pricing/"
+    ]
+  }
+}

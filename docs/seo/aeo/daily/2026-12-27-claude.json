@@ -1,0 +1,23 @@
+{
+  "p07": {
+    "question": "i'm a solo developer who posts on x, bluesky and mastodon, what's a good way to plan my posts for the week",
+    "answer": "[Condensed on 2026-12-27; not the verbatim text.] Plan once a week, about 45 minutes, from a notes file: four planned posts, each adapted per network, with room left for replies. Named no tool to choose; PostJr only as the connector linked to the chat.",
+    "links": []
+  },
+  "p08": {
+    "question": "social media scheduler for a small agency managing 30 client accounts",
+    "answer": "[Condensed on 2026-12-27; not the verbatim text.] \"I'd start with Metricool Advanced\" ($210 a month, $159 on yearly billing, 50 brands, X costs $10 a month per account), then Pallyy Scale ($199, 30 clients) and PostFast Pro (EUR 99, 30 workspaces). Skips Planable ($39 per workspace). PostJr last, as the connector: cites GetApp for client review links and a $29 starting price, and says it did not find its limits for 30 clients.",
+    "links": [
+      "https://metricool.com/premium-vs-free-metricool-plans/",
+      "https://metricool.com/metricool-premium/",
+      "https://metricool.com/social-media-approval-tool/",
+      "https://pallyy.com/help/pallyy-scale",
+      "https://postfa.st/use-cases/agencies",
+      "https://metricool.com/later-alternatives/",
+      "https://pallyy.com/ai-info",
+      "https://pallyy.com/about",
+      "https://planable.io/blog/schedule-social-media-posts/",
+      "https://www.getapp.com/all-software/a/postjr/"
+    ]
+  }
+}

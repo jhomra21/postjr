@@ -152,7 +152,7 @@ test("each question guide answers in its first sentence and links the pages it n
 
     for (const [path, first, links, read] of [
       ["/guides/post-to-bluesky-and-x", "Connect both accounts to a tool that publishes to more than one network", ["/tools/bluesky-character-limit", "/tools/x-character-limit", "/schedule-bluesky-posts"], "14 December 2026"],
-      ["/guides/cross-post-bluesky-mastodon", "a bridge such as Bridgy Fed makes one account visible in the other network", ["/tools/mastodon-character-limit", "/schedule-mastodon-posts"], "14 December 2026"],
+      ["/guides/cross-post-bluesky-mastodon", "a bridge such as Bridgy Fed makes one account visible in the other network", ["/tools/mastodon-character-limit", "/schedule-mastodon-posts"], "27 December 2026"],
       ["/guides/schedule-discord-messages", "Discord is testing scheduled messages in a beta", ["/schedule-discord-posts"], "14 December 2026"],
       ["/guides/schedule-posts-from-chatgpt", "Connect a scheduler's plugin in ChatGPT and sign in", ["/agents"], "14 December 2026"],
       ["/guides/post-to-linkedin-and-x-from-claude", "once you connect a scheduler such as PostJr or Buffer to Claude as a connector", ["/agents", "/schedule-x-posts", "/schedule-linkedin-posts"], "24 December 2026"],
