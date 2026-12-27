@@ -122,9 +122,9 @@ The submit form needs sign-in, so the field names below come from the FAQ and ma
 - Name: PostJr
 - Website: https://postjr.com
 - Platforms: Online
-- License: Commercial, with a 7-day trial
+- License: Open source, AGPL-3.0. The hosted version is paid, with a 7-day trial
 - Short description: A social media scheduler that publishes from Cloudflare and works with Claude, Claude Code, ChatGPT and Codex through MCP.
-- Description: PostJr schedules posts to X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack from one calendar. You write once, pick the accounts and choose a time. PostJr publishes at that time, so no laptop has to be open. An AI agent can do the same work through the MCP server at https://app.postjr.com/mcp. The REST API, the `postjr` command line on npm, webhooks, recurring posts and client review links come with every plan. Starter is $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100. The trial lasts 7 days and needs a card. PostJr has no free plan, no team seats and no Facebook. TikTok, Threads, Instagram and Pinterest are built and wait for each network's approval.
+- Description: PostJr schedules posts to X, Bluesky, Mastodon, LinkedIn personal profiles, YouTube Shorts, Discord, Telegram and Slack from one calendar. You write once, pick the accounts and choose a time. PostJr publishes at that time, so no laptop has to be open. An AI agent can do the same work through the MCP server at https://app.postjr.com/mcp. The REST API, the `postjr` command line on npm, webhooks, recurring posts and client review links come with every plan. Starter is $29 a month for 6 accounts, Pro $49 for 30, Agency $99 for 100. The trial lasts 7 days and needs a card. PostJr has no free plan, no team seats and no Facebook. TikTok posts reach your TikTok inbox as drafts. Threads, Instagram and Pinterest are built and wait for each network's approval.
 - Tags: social media scheduler, MCP, API, command line, Bluesky, Mastodon, X
 - Alternative to: Postiz, Buffer and Post Bridge. Suggest PostJr on each of their pages
 

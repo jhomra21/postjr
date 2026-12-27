@@ -26,7 +26,7 @@ Optional: a network that has not yet approved your app can be offered to nobody 
 
 ```sh
 git clone https://github.com/jhomra21/postjr.git
-cd j-post
+cd postjr
 bun install
 ```
 
