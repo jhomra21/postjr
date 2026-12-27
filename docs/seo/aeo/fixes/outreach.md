@@ -1,5 +1,21 @@
 # List inclusion requests
 
+## Second batch, 2026-12-27
+
+The owner approved these five. No reply or bounce from the December 10 batch by this date. Nothing of value was offered. If someone asks for payment or a free test account, ask the owner.
+
+| Site | Page | Status |
+|---|---|---|
+| Ryan Doser | https://ryandoser.com/postiz-alternatives/ | Emailed. Corrects the December 10 email below, which said PostJr cannot be self-hosted; it has been AGPL-3.0 since December 6 |
+| Bitdoze | https://www.bitdoze.com/self-hosted-apps-cloudflare-workers/ | Emailed dragos@bitdoze.com |
+| Kevin Meneses | https://kevinmeneses.com/en/articles/best-social-media-mcp-servers-2026 | Emailed |
+| Zenius Mind | https://ai-intelligent-agent.com/social-media-mcp/ | Not submitted yet: its form needs the owner to pass a captcha |
+| awesome-cloudflare-selfhosted | https://github.com/theoephraim/awesome-cloudflare-selfhosted | Not submitted yet: needs the owner's GitHub sign-in in the browser. Use the issue form, since its bot only reads issues that carry the form's label |
+
+Drafted but not approved, so not sent: Fediview, Top Use AI and scheduler.social.
+
+## First batch, 2026-12-10
+
 Checked 2026-12-06. Sent 2026-12-10 from postjrdev@gmail.com, after re-checking each page still skips PostJr: 1 Smart Post Studio (greeting changed to "Hi Sol", the post's author), 2 Typeshare, 3 Pallyy (hey@pallyy.com confirmed on /about), 5 Nuelink, 6 Ryan Doser. Not sent: 4 il.ly has no email, only X or LinkedIn; 7 AlternativeTo takes listings through its site. Watch postjrdev for replies; a request for payment is the owner's call.
 
 Expect most of these to be ignored. Rivals run some of the lists, and some authors earn affiliate money from the tools they rank, so a few may ask for payment. Do not pay for a place on a list without deciding that on purpose.
