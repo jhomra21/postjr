@@ -114,7 +114,8 @@ test("Week: the hour lines, day heads and skeletons show at once, and the next w
 
   release()
   await expect(week.getByTestId("calendar-skeleton")).toHaveCount(0)
-  await expect(page.getByTestId("calendar-post").filter({ hasText: handle }).or(page.getByTestId("calendar-post")).first()).toBeVisible()
+  // On a Sunday the post is at 23:00, below the visible hours, so the week names it in its "+1 more" link instead of drawing a card.
+  await expect(week.getByTestId("calendar-post").or(week.getByTestId("calendar-lane-more")).first()).toBeVisible()
   await page.unroute("**/v1/publications?*")
 
   // The next week is held: the frame stays, with its title already changed or the old one, never a skeleton page.
