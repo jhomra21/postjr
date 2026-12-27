@@ -9,8 +9,8 @@ The owner approved these five. No reply or bounce from the December 10 batch by 
 | Ryan Doser | https://ryandoser.com/postiz-alternatives/ | Emailed. Corrects the December 10 email below, which said PostJr cannot be self-hosted; it has been AGPL-3.0 since December 6 |
 | Bitdoze | https://www.bitdoze.com/self-hosted-apps-cloudflare-workers/ | Emailed dragos@bitdoze.com |
 | Kevin Meneses | https://kevinmeneses.com/en/articles/best-social-media-mcp-servers-2026 | Emailed |
-| Zenius Mind | https://ai-intelligent-agent.com/social-media-mcp/ | Not submitted yet: its form needs the owner to pass a captcha |
-| awesome-cloudflare-selfhosted | https://github.com/theoephraim/awesome-cloudflare-selfhosted | Not submitted yet: needs the owner's GitHub sign-in in the browser. Use the issue form, since its bot only reads issues that carry the form's label |
+| Zenius Mind | https://ai-intelligent-agent.com/social-media-mcp/ | Form submitted by the owner; the page said they will reply by email |
+| awesome-cloudflare-selfhosted | https://github.com/theoephraim/awesome-cloudflare-selfhosted | Opened https://github.com/theoephraim/awesome-cloudflare-selfhosted/issues/157. Automatic checks passed; waiting on a maintainer |
 
 Drafted but not approved, so not sent: Fediview, Top Use AI and scheduler.social.
 
