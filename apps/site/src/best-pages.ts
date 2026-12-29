@@ -22,6 +22,8 @@ interface Tool {
 
 interface Best {
   readonly readDate?: readonly [short: string, long: string]
+  /** The day the page last changed, when that is later than the day its sources were read. */
+  readonly updated?: string
   readonly path: string
   readonly title: string
   readonly description: string
@@ -66,7 +68,7 @@ const best = (b: Best): Page => ({
   crumbs: [["Alternatives", "/alternatives"]],
   card: [b.cardHeadline, b.cardLine],
   faq: b.faq,
-  updated: b.readDate?.[0] ?? READ,
+  updated: b.updated ?? b.readDate?.[0] ?? READ,
   imageAlt: b.heading,
   body: `<h1>${esc(b.heading)}</h1>
       <div class="wave" aria-hidden="true"></div>
@@ -93,7 +95,7 @@ const best = (b: Best): Page => ({
       <section aria-labelledby="sources">
         <h2 id="sources">Sources</h2>
         ${sources(b.sources)}
-        <p>All read on ${b.readDate?.[1] ?? READ_LONG}.</p>
+        <p>We read the other products' pages on ${b.readDate?.[1] ?? READ_LONG}.</p>
       </section>`,
 })
 
@@ -121,6 +123,8 @@ const S = {
   postjrPricing: ["PostJr pricing", "https://postjr.com/pricing"],
   postjrFeatures: ["PostJr features", "https://postjr.com/features"],
   postjrAgents: ["PostJr AI agents page", "https://postjr.com/agents"],
+  postjrCode: ["PostJr source code (AGPL-3.0)", "https://github.com/jhomra21/postjr"],
+  postjrSelfHost: ["PostJr self-hosting guide", "https://github.com/jhomra21/postjr/blob/main/docs/self-hosting.md"],
   socialpilot: ["SocialPilot plans", "https://www.socialpilot.co/plans"],
   zoho: ["Zoho Social pricing", "https://www.zoho.com/social/pricing.html"],
   later: ["Later pricing", "https://later.com/pricing/"],
@@ -327,32 +331,34 @@ export const apiBestPage = (): Page =>
 const BSKY_FAQ: Faq = [
   ["Which tools schedule posts to both Bluesky and Mastodon?", "PostJr, Typefully, Buffer, Postiz, Publer and PostDaily all list both networks on their own pages. Post Bridge lists Bluesky but not Mastodon. Hootsuite's plans page does not name Mastodon. Check the network list of any tool before you pay. PostJr also posts to YouTube Shorts, Discord, Telegram and Slack, and sends TikTok drafts."],
   ["What are the post limits on Bluesky and Mastodon?", "Bluesky allows 300 characters, counted as graphemes, and 3,000 bytes. Mastodon allows 500 characters on a default server, and each server can change that. PostJr counts both the way each network does, and reads your Mastodon server's own limit once you connect."],
-  ["Is there a free way to schedule Bluesky and Mastodon posts?", "Yes, within limits. Typefully Free has 10 posts a month. Buffer Free has 3 channels with 10 scheduled posts each. Publer Free has 3 accounts with 10 scheduled posts each. PostDaily Free has 1 channel and 5 scheduled posts a month. PostJr has no free plan."],
-  ["What is an alternative to Typefully that also posts to Bluesky and Mastodon?", "Typefully already posts to both, so the question is usually about price or networks. Buffer and Publer have free plans and more networks. Postiz and PostJr start at $29 a month and add an API and MCP in every plan. PostJr also posts to YouTube Shorts, Discord, Telegram and Slack, and sends TikTok drafts."],
+  ["Is there a free way to schedule Bluesky and Mastodon posts?", "Yes, within limits. Typefully Free has 10 posts a month. Buffer Free has 3 channels with 10 scheduled posts each. Publer Free has 3 accounts with 10 scheduled posts each. PostDaily Free has 1 channel and 5 scheduled posts a month. Hosted PostJr has no free plan, but its code is open source and you can run your own copy on Cloudflare's Workers Free plan."],
+  ["Can I self-host a scheduler for Bluesky and Mastodon?", "Yes, with PostJr or Postiz. PostJr is open source under AGPL-3.0 and runs on your own Cloudflare account, on the Workers Free plan. Bluesky and Mastodon need no developer app of your own. X, LinkedIn, YouTube and TikTok do, and X charges for its API. Postiz can be self-hosted too, and it supports more networks."],
+  ["What is an alternative to Typefully that also posts to Bluesky and Mastodon?", "Typefully already posts to both, so the question is usually about price or networks. Buffer and Publer have free plans and more networks. Postiz and PostJr start at $29 a month hosted, include an API and MCP in every plan, and can be self-hosted. PostJr also posts to YouTube Shorts, Discord, Telegram and Slack, and sends TikTok drafts."],
 ]
 
 export const blueskyMastodonBestPage = (): Page =>
   best({
     path: "/best/bluesky-mastodon-scheduler",
+    updated: "2026-12-29",
     title: "Best Tools to Schedule Posts to Bluesky and Mastodon (2026)",
     description: `Best tools to schedule posts to Bluesky and Mastodon, ranked: PostJr, Typefully, Buffer, Postiz, Publer, PostDaily. Prices and limits read ${READ_LONG}.`,
     heading: "Best tools to schedule posts to Bluesky and Mastodon (2026)",
-    lede: `PostJr is the best tool to schedule posts to Bluesky and Mastodon if you also post to X, LinkedIn or YouTube Shorts: it counts characters the way each network does, reads your Mastodon server's own limits, and costs ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts. Pick Typefully if writing threads is the hard part, or Buffer or Publer for a free plan.`,
+    lede: `PostJr is the best tool to schedule posts to Bluesky and Mastodon if you also post to X, LinkedIn or YouTube Shorts: it counts characters the way each network does, reads your Mastodon server's own limits, and costs ${PRICE.starter} a month for ${PLANS.starter.accounts} accounts. It is also open source, so you can self-host it on your own Cloudflare account. Pick Typefully if writing threads is the hard part, or Buffer or Publer for a free hosted plan.`,
     cardHeadline: "Best for Bluesky and Mastodon",
     question: "Which tool should you use to schedule Bluesky and Mastodon posts?",
     cardLine: `6 schedulers that post to both, ranked. Read ${READ}.`,
     criteria: [
       "The tool lists both Bluesky and Mastodon on its own pages.",
       "It checks a post against each network's limit before it goes out, and handles threads.",
-      "The monthly price for a developer or creator with 3 to 6 accounts, and whether a free plan exists.",
+      "The monthly price for a developer or creator with 3 to 6 accounts, and whether you can use it free, on a free plan or by hosting it yourself.",
       "Whether an agent can schedule posts through an MCP server.",
     ],
-    tableHeads: ["Tool", "Price to start", "Free plan", "Also posts to", "MCP server"],
+    tableHeads: ["Tool", "Price to start", "Free plan or self-hosting", "Also posts to", "MCP server"],
     tableRows: [
-      ["PostJr", `${PRICE.starter} a month for ${PLANS.starter.accounts} accounts`, `No. ${TRIAL_DAYS}-day trial, card required`, "X, LinkedIn profiles, TikTok drafts, YouTube Shorts, Discord, Telegram and Slack", "Every plan"],
+      ["PostJr", `${PRICE.starter} a month for ${PLANS.starter.accounts} accounts`, `No free plan. ${TRIAL_DAYS}-day trial, card required. Open source, so you can self-host it`, "X, LinkedIn profiles, TikTok drafts, YouTube Shorts, Discord, Telegram and Slack", "Every plan"],
       ["Typefully", "Free, then paid plans on its pricing page", "Yes. 10 posts a month, 1 social set", "X, LinkedIn, Threads and Substack", "Listed on Free"],
       ["Buffer", "Free for 3 channels. Essentials from $6 a channel a month", "Yes. 3 channels, 10 scheduled posts each", "Instagram, Facebook, LinkedIn, X, Threads, TikTok, YouTube, Pinterest, Google Business Profile and Substack", "Every plan, Free included"],
-      ["Postiz", "$29 a month for 5 channels", "No. 7-day trial", "X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord and more", "Every plan"],
+      ["Postiz", "$29 a month for 5 channels", "No free plan. 7-day trial. You can self-host it", "X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord and more", "Every plan"],
       ["Publer", "Free for 3 accounts. Professional $5 an account a month", "Yes. 3 accounts, no X, 10 scheduled posts each", "Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Google Business Profile, YouTube, Telegram and WordPress", "Business only"],
       ["PostDaily", "Free for 1 channel, then paid plans by channel allowance", "Yes. 1 channel, no X, 5 scheduled posts a month", "Instagram, TikTok, YouTube, Facebook, Threads, Pinterest, X and LinkedIn", "Every plan"],
     ],
@@ -361,8 +367,8 @@ export const blueskyMastodonBestPage = (): Page =>
       {
         name: "PostJr",
         verdict: "Built around the limits of the networks it posts to, with a Mastodon connection that works on any server.",
-        pickIf: "you post to Bluesky and Mastodon and also to X, LinkedIn, YouTube Shorts or Discord, want each post checked before it is saved, or want an agent to schedule for you.",
-        strengths: `You enter your Mastodon server and sign in on it, and PostJr reads that server's post length, image count and file size limits. Bluesky counts graphemes and bytes, and PostJr tells you which limit a post breaks. Threads work on both networks. It reads likes, replies and reposts on both.`,
+        pickIf: "you post to Bluesky and Mastodon and also to X, LinkedIn, YouTube Shorts or Discord, want each post checked before it is saved, want an agent to schedule for you, or want to self-host on Cloudflare.",
+        strengths: `You enter your Mastodon server and sign in on it, and PostJr reads that server's post length, image count and file size limits. Bluesky counts graphemes and bytes, and PostJr tells you which limit a post breaks. Threads work on both networks. It reads likes, replies and reposts on both. The code is open source under AGPL-3.0, and on your own copy both networks connect without a developer app.`,
         tradeoffs: POSTJR_WEAK,
         price: PLAN_LINE,
       },
@@ -388,7 +394,7 @@ export const blueskyMastodonBestPage = (): Page =>
         name: "Postiz",
         vs: "/vs/postiz",
         verdict: "A hosted scheduler with a long network list, which you can also host yourself.",
-        pickIf: "you want many networks beside Bluesky and Mastodon, or want to self-host.",
+        pickIf: "you want many networks beside Bluesky and Mastodon, hosted or on your own server.",
         strengths: "Its FAQ lists Bluesky and Mastodon among its platforms, with scheduled comments and threads, and every plan has a 7-day trial. The API, webhooks, MCP server and command-line tool are in every plan.",
         tradeoffs: "Standard is capped at 5 channels with no team support. Its pricing page says self-hosting is a secondary option.",
         price: "Standard $29 a month for 5 channels, Team $39 for 10, Pro $49 for 30, Ultimate $99 for 100.",
@@ -412,7 +418,7 @@ export const blueskyMastodonBestPage = (): Page =>
       },
     ],
     faq: BSKY_FAQ,
-    sources: [S.postjrPricing, S.postjrFeatures, S.postjrAgents, S.typefully, S.typefullyMcp, S.buffer, S.bufferMd, S.postiz, S.publer, S.postdaily, S.postBridge, S.hootsuite],
+    sources: [S.postjrPricing, S.postjrFeatures, S.postjrAgents, S.postjrCode, S.postjrSelfHost, S.typefully, S.typefullyMcp, S.buffer, S.bufferMd, S.postiz, S.publer, S.postdaily, S.postBridge, S.hootsuite],
     next: `PostJr has a page for each network: ${link("/schedule-bluesky-posts", "schedule Bluesky posts")} and ${link("/schedule-mastodon-posts", "schedule Mastodon posts")}. Look up any server with the ${link("/tools/mastodon-server-limits", "Mastodon server limits tool")}. For agents see ${link("/mcp/bluesky", "Bluesky MCP")} and ${link("/mcp/mastodon", "Mastodon MCP")}, and for a head-to-head read ${link("/vs/typefully", "PostJr vs Typefully")}.`,
   })
 

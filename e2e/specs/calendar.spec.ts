@@ -408,6 +408,9 @@ test("the month or week is in the address: it survives a reload, Back returns to
   await expect(heading).toHaveText(month(1))
   await page.getByRole("link", { name: "Week", exact: true }).click()
   await expect(page).toHaveURL(/\/calendar\/week\?at=\d{4}-\d{2}-01$/)
+  // Late in a month the 1st can share this week, where Today only scrolls; the week after it never does.
+  await page.getByRole("button", { name: "Next" }).click()
+  await expect(page).toHaveURL(/\/calendar\/week\?at=\d{4}-\d{2}-08$/)
   await page.getByRole("button", { name: "Today" }).click()
   await expect(page).toHaveURL(/\/calendar\/week$/)
 })

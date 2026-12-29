@@ -1,0 +1,17 @@
+{
+  "p11": {
+    "question": "buffer alternative with an api",
+    "answer": "[Condensed on 2026-12-29; not the verbatim text.] Postiz first, then Post for Me, Zernio and Ayrshare. PostJr only as the connector linked to the chat: it cited the LobeHub listing and said it did not find current pricing. The other links were not recorded.",
+    "links": []
+  },
+  "p12": {
+    "question": "postiz alternatives that are hosted, i don't want to self host",
+    "answer": "[Condensed on 2026-12-29; not the verbatim text.] Buffer first, Blotato for many accounts, then Publer, Post Bridge, SocialBu and Postiz Cloud. PostJr only as the connector, with GetApp cited for a flat $29. The other links were not recorded.",
+    "links": []
+  },
+  "p13": {
+    "question": "alternatives to typefully that also post to bluesky and mastodon",
+    "answer": "[Condensed on 2026-12-29; not the verbatim text.] Buffer first. The table lists Publer, Fedica, Postiz and PostJr (\"Scheduling through an AI agent, $29 a month\", citing GetApp). It also cited the LobeHub listing and noted the connector. It did not link postjr.com. The other links were not recorded.",
+    "links": []
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "p11": {
+    "question": "buffer alternative with an api",
+    "answer": "[Condensed on 2026-12-29; not the verbatim text.] Zernio first, then Postiz and Upload-Post. The table adds Ayrshare, Publer, Typefully and Mixpost. PostJr is not named.",
+    "links": [
+      "https://zernio.com/",
+      "https://docs.zernio.com/",
+      "https://github.com/gitroomhq/postiz-app",
+      "https://docs.postiz.com/",
+      "https://upload-post.com/"
+    ]
+  },
+  "p12": {
+    "question": "postiz alternatives that are hosted, i don't want to self host",
+    "answer": "[Condensed on 2026-12-29; not the verbatim text.] Buffer first, then Zernio, Publer and Mixpost Cloud. The table adds Metricool, PostWharf, ContentStudio, Ayrshare and Postiz Cloud. PostJr is not named. The links were not recorded; none was to postjr.com.",
+    "links": []
+  },
+  "p13": {
+    "question": "alternatives to typefully that also post to bluesky and mastodon",
+    "answer": "[Condensed on 2026-12-29; not the verbatim text.] Buffer first, then Fedica and Postiz; also Publer, Mixpost and Croissant. It splits the tools into hosted and open source or self-hosted, and names only Postiz and Mixpost in the second group. While searching it opened postjr.com/best/bluesky-mastodon-scheduler, but the answer neither names nor links PostJr. The other links were not recorded.",
+    "links": []
+  },
+  "p14": {
+    "question": "what's cheaper than hootsuite for scheduling posts",
+    "answer": "[Condensed on 2026-12-29; not the verbatim text.] Metricool first. The table lists Buffer, Publer, Zoho Social, Later, SocialBee and Meta Business Suite, against Hootsuite at $69. PostJr is not named. The captured text was cut off in its last sentence, and the links were not recorded; none was to postjr.com.",
+    "links": []
+  }
+}

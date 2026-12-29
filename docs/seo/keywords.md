@@ -1,6 +1,6 @@
 # Searches PostJr can win
 
-Google autocomplete suggestions (US, English) and the domains Brave shows on top. Collected 2026-12-14, pulled again 2026-12-22 (Brave answered 429 that day, so the new rows are not checked). Search Console had 13 queries in 3 months, too few to find these there. "Winnable" means small sites, Reddit or YouTube hold the top spots.
+Google autocomplete suggestions (US, English) and the domains Brave shows on top. Collected 2026-12-14, pulled again 2026-12-22 and 2026-12-29 (Brave answered 429 both days, so the new rows are not checked). Search Console had 13 queries in 3 months, too few to find these there. "Winnable" means small sites, Reddit or YouTube hold the top spots.
 
 ## Seeds for the weekly autocomplete pull
 
@@ -46,3 +46,6 @@ schedule bluesky posts, bluesky scheduler, bluesky character limit, can you sche
 | social media post scheduler api, social media planner api | 2026-12-22 | not checked | | /best/social-media-scheduler-api |
 | post to multiple social media accounts / platforms at once (free), auto post to multiple social media | 2026-12-22 | not checked | | none; / is the nearest |
 | how to schedule posts on x / linkedin / bluesky | 2026-12-22 | not checked | | /schedule-x-posts (not indexed), /schedule-linkedin-posts, /schedule-bluesky-posts |
+| cheap / cheapest social media planner | 2026-12-29 | not checked | | /best/cheap-social-media-scheduler |
+| mastodon instance meaning | 2026-12-29 | not checked | | /tools/mastodon-instances (not indexed) |
+| linkedin schedule post edit / where to find | 2026-12-29 | not checked | | /schedule-linkedin-posts |
