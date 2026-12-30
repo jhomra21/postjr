@@ -126,31 +126,34 @@ const S = {
   postjrCode: ["PostJr source code (AGPL-3.0)", "https://github.com/jhomra21/postjr"],
   postjrSelfHost: ["PostJr self-hosting guide", "https://github.com/jhomra21/postjr/blob/main/docs/self-hosting.md"],
   socialpilot: ["SocialPilot plans", "https://www.socialpilot.co/plans"],
+  socialpilotMd: ["SocialPilot pricing in plain text", "https://www.socialpilot.co/socialpilot-pricing.md"],
+  oneup: ["OneUp pricing", "https://www.oneupapp.io/price"],
+  oneupApprovals: ["OneUp help article on post approvals", "https://help.oneupapp.io/en-us/article/post-approvals-can-i-send-posts-for-approval-to-a-client-f50fav/"],
   zoho: ["Zoho Social pricing", "https://www.zoho.com/social/pricing.html"],
   later: ["Later pricing", "https://later.com/pricing/"],
 } satisfies Record<string, Source>
 
-const AGENCY_READ = ["2026-12-17", "17 December 2026"] as const
+const AGENCY_READ = ["2026-12-30", "30 December 2026"] as const
 
 const AGENCY_FAQ: Faq = [
-  ["What is the best social media scheduler for a small agency with 30 client accounts?", `For one person running the agency, PostJr or Postiz: both cost ${PRICE.pro} a month for 30 accounts. PostJr adds client review links and checks each post against the network's limits. Postiz adds team logins and more networks. With staff who need their own logins and client approvals, SocialPilot Agency is $120 a month for 30 accounts.`],
+  ["What is the best social media scheduler for a small agency with 30 client accounts?", `For one person running the agency, PostJr or Postiz: both cost ${PRICE.pro} a month for 30 accounts. PostJr adds client review links and checks each post against the network's limits. Postiz adds team logins and more networks. With staff who need their own logins and client approvals, SocialPilot Premium or OneUp Growth is $120 a month for 30 accounts.`],
   ["Can clients approve posts in PostJr?", "Yes. You share a review link, and the client opens it without an account to see the previews, comment, approve or request changes. You can hold a post's scheduled copies until the client approves."],
   ["Can PostJr keep each client's accounts together?", "Yes. An account group holds the accounts you choose, such as one client's, with starting text and per-account variants for new posts."],
-  ["Does PostJr have team seats?", "No. PostJr has one workspace owner and no team logins. If colleagues must sign in, pick Postiz, SocialPilot, Buffer Team, Publer with extra members, or Metricool Advanced."],
-  ["How much do agency schedulers cost for 30 accounts?", `On monthly billing: PostJr ${PRICE.pro}, Postiz $49, SocialPilot $120, Buffer $135 on Essentials or $195 on Team, Publer $135 on Professional or $270 on Business, and Metricool $210 for up to 50 brands. Read ${AGENCY_READ[1]}.`],
+  ["Does PostJr have team seats?", "No. PostJr has one workspace owner and no team logins. If colleagues must sign in, pick Postiz, SocialPilot, OneUp, Buffer Team, Publer with extra members, or Metricool Advanced."],
+  ["How much do agency schedulers cost for 30 accounts?", `On monthly billing: PostJr ${PRICE.pro}, Postiz $49, SocialPilot $120, OneUp $120, Buffer $135 on Essentials or $195 on Team, Publer $135 on Professional or $270 on Business, and Metricool $210 for up to 50 brands. Read ${AGENCY_READ[1]}.`],
 ]
 
 export const agencyBestPage = (): Page =>
   best({
     readDate: AGENCY_READ,
     path: "/best/social-media-scheduler-for-agencies",
-    title: "Best Social Media Schedulers for Small Agencies (2026)",
-    description: `Social media schedulers for a small agency with 30 client accounts, ranked by monthly cost, team logins and client approvals. Prices read ${AGENCY_READ[1]}.`,
-    heading: "Best social media schedulers for a small agency (2026)",
-    lede: `PostJr is the best social media scheduler for a one-person agency with 30 client accounts on ${NETWORKS}: Pro is ${PRICE.pro} a month for ${PLANS.pro.accounts} accounts, with an account group per client and review links clients approve without signing up. If your staff need their own logins, or your clients need Instagram, Facebook or direct TikTok posts today, pick Postiz at the same price or SocialPilot at $120.`,
+    title: "Social Media Scheduler for Agencies: 7 Compared by Price (2026)",
+    description: `Choosing a social media scheduler for agencies: 7 tools at 30 client accounts, by monthly cost, team logins and client approvals. Read ${AGENCY_READ[1]}.`,
+    heading: "Social media scheduler for agencies: 7 tools compared at 30 accounts (2026)",
+    lede: `PostJr is a social media scheduler for agencies run by one person. Pro is ${PRICE.pro} a month for ${PLANS.pro.accounts} accounts on ${NETWORKS}, with an account group per client and review links clients approve without signing up. If your staff need their own logins, or your clients need Instagram, Facebook or direct TikTok posts today, pick Postiz at the same ${PRICE.pro}, or SocialPilot or OneUp at $120.`,
     cardHeadline: "Best for agencies",
     question: "Which scheduler fits a small agency with 30 client accounts?",
-    cardLine: `6 schedulers priced at 30 accounts. Read ${AGENCY_READ[0]}.`,
+    cardLine: `7 schedulers priced at 30 accounts. Read ${AGENCY_READ[0]}.`,
     criteria: [
       "The monthly price for 30 accounts, worked out from each pricing page on monthly billing.",
       "Whether clients can approve posts, and whether teammates can sign in.",
@@ -161,7 +164,8 @@ export const agencyBestPage = (): Page =>
     tableRows: [
       ["PostJr", `${PRICE.pro} (Pro, up to ${PLANS.pro.accounts} accounts)`, "No, one workspace owner", "Review links, and a hold until approved", "Both, every plan"],
       ["Postiz", "$49 (Pro, 30 channels)", "Unlimited team members", "Not listed on its pricing page", "Both, every plan"],
-      ["SocialPilot", "$120 (Agency, 20 accounts plus 10 at $4)", "5 users, more at $5 each", "Client approval on Agency", "Both listed"],
+      ["SocialPilot", "$120 (Premium, 25 accounts plus 5 at $4)", "6 users, more at $5 each", "Client approval workflows on Premium", "MCP on every paid plan, API on Enterprise only"],
+      ["OneUp", "$120 (Growth, 30 accounts), or $84 billed yearly", "8 additional team members", "Post approvals, and a client link to approve or reject", "Both listed"],
       ["Buffer", "$135 on Essentials, $195 on Team", "Unlimited on Team only", "Approval workflows on Team only", "API on every plan"],
       ["Publer", "$135 on Professional, $270 on Business", "Extra members cost more", "Approval workflows with extra members", "API and MCP on Business"],
       ["Metricool", "$210 (Advanced, up to 50 brands), or $159 billed yearly", "Team and client management", "Post approval system", "API and MCP listed"],
@@ -187,11 +191,19 @@ export const agencyBestPage = (): Page =>
       },
       {
         name: "SocialPilot",
-        verdict: "Built for agencies, with client approval and white label reports at $120 for 30 accounts.",
+        verdict: "Built for agencies, with client approval workflows and white label reports at $120 for 30 accounts.",
         pickIf: "you have a small team and want clients to approve posts inside the tool.",
-        strengths: "Agency lists 20 accounts, 5 users, client approval, white label reports, MCP and API access. Extra accounts are $4 a month each.",
-        tradeoffs: "Thirty accounts cost $120 a month, more than twice PostJr or Postiz. Users beyond 5 cost $5 each.",
-        price: "Agency is $80 a month for 20 accounts, plus $4 for each extra account. Agency Plus is $200 for 50 accounts.",
+        strengths: "Premium lists 25 accounts, 6 users, unlimited client seats, client approval workflows and white label reports. Every paid plan has an MCP server.",
+        tradeoffs: "Thirty accounts cost $120 a month, more than twice PostJr or Postiz. Users beyond 6 cost $5 each, and API access is on Enterprise only.",
+        price: "Premium is $100 a month for 25 accounts, plus $4 for each extra account. Ultimate is $200 for 50 accounts with unlimited users.",
+      },
+      {
+        name: "OneUp",
+        verdict: "Post approvals, a link for clients, and API and MCP at $120 for 30 accounts.",
+        pickIf: "your staff need their own logins and your clients need Facebook, Instagram or TikTok posts.",
+        strengths: "Growth lists 30 accounts, 8 additional team members, post approvals, API and MCP. A client who is not a team member can approve, reject and comment from a shareable calendar link. The networks listed include Facebook, Instagram, TikTok, LinkedIn, YouTube, Pinterest, Threads, X, Bluesky, Discord, Snapchat, WhatsApp and Google Business Profile.",
+        tradeoffs: "Thirty accounts cost $120 a month on monthly billing, more than twice PostJr or Postiz. Growth allows at most 8 X accounts, X posts with links need an add-on, and Mastodon is not listed.",
+        price: "Growth is $120 a month for 30 accounts on monthly billing, or $84 billed yearly.",
       },
       {
         name: "Buffer",
@@ -222,7 +234,7 @@ export const agencyBestPage = (): Page =>
       },
     ],
     faq: AGENCY_FAQ,
-    sources: [S.postjrPricing, S.postjrFeatures, S.postiz, S.socialpilot, S.buffer, S.bufferMd, S.publer, S.metricool],
+    sources: [S.postjrPricing, S.postjrFeatures, S.postiz, S.socialpilot, S.socialpilotMd, S.oneup, S.oneupApprovals, S.buffer, S.bufferMd, S.publer, S.metricool],
     next: `See ${link("/pricing", "PostJr pricing")}, then ${link("/vs/postiz", "PostJr vs Postiz")}, ${link("/vs/metricool", "PostJr vs Metricool")}, ${link("/vs/publer", "PostJr vs Publer")} and ${link("/vs/buffer", "PostJr vs Buffer")}. For a few accounts, see ${link("/best/cheap-social-media-scheduler", "the best cheap schedulers")} or ${link("/best/social-media-scheduler-under-30", "the best schedulers under $30")}.`,
   })
 

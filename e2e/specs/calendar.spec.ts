@@ -246,6 +246,9 @@ test("a refused move snaps back and shows the API's reason; a day already past i
   await untilState(request, broken.publications[0]!.id, ["failed"])
   await fake(request, "ok")
   await expect(page.getByTestId("reconnect-notice")).toBeVisible()
+  // Toasts cover the grid's last row, where the target sits at a month's end, and one under the pointer never leaves.
+  await page.mouse.move(1, 1)
+  await expect(page.locator("[data-slot=toast]")).toHaveCount(0)
   const refused = page.waitForResponse((r) => new URL(r.url()).pathname === `/v1/posts/${post.id}/schedule`)
   await drag(page, block(page, post.id), day(page, target))
   expect((await refused).status()).toBe(422)

@@ -1,0 +1,55 @@
+{
+  "p15": {
+    "question": "buffer vs postiz for scheduling posts with an ai agent",
+    "answer": "[Condensed on 2026-12-30; not the verbatim text.] Leans to Postiz for an agent that creates and schedules posts on its own, and to Buffer for a managed platform. The table gives both an MCP server, an API and a CLI. Buffer wins on cheapest hosted and least maintenance; Postiz on autonomous systems, many brands and self-hosting. It ends by suggesting Buffer Free for a prototype, then Postiz. PostJr is not named.",
+    "links": [
+      "https://buffer.com/pricing",
+      "https://postiz.com/pricing",
+      "https://developers.buffer.com/guides/integrations/mcp.html",
+      "https://postiz.com/mcp",
+      "https://github.com/gitroomhq/postiz-app"
+    ]
+  },
+  "p16": {
+    "question": "typefully vs buffer for x threads",
+    "answer": "[Condensed on 2026-12-30; not the verbatim text.] Typefully for writing and publishing X threads, Buffer for many networks. It gives threads of up to 50 posts on Typefully and 25 on Buffer, and says Typefully's $8.25 a month comes from third-party reporting because the live pricing table did not load. PostJr is not named.",
+    "links": [
+      "https://typefully.com/pricing",
+      "https://buffer.com/pricing"
+    ]
+  },
+  "p17": {
+    "question": "post bridge vs postiz",
+    "answer": "[Condensed on 2026-12-30; not the verbatim text.] Post Bridge for simple publishing at scale, Postiz for customization, automation and self-hosting; it leans to Postiz for a developer. Prices: Post Bridge $39 for 15 accounts and $99 for 99; Postiz $29 for 5, $39 for 10, $49 for 30 and $99 for 100. PostJr is not named. The last sentence was cut off when captured.",
+    "links": [
+      "https://www.post-bridge.com/",
+      "https://postiz.com/",
+      "https://www.post-bridge.com/pricing",
+      "https://postiz.com/pricing",
+      "https://github.com/gitroomhq/postiz-app",
+      "https://docs.postiz.com/",
+      "https://api.post-bridge.com/"
+    ]
+  },
+  "p18": {
+    "question": "cheapest social media scheduler with mcp support",
+    "answer": "[Condensed on 2026-12-30; not the verbatim text.] Buffer first at $0, then Schedule & Chill (free beta, 10 channels, 500 posts a month) and self-hosted Postiz. The table adds Metricool $0, Typefully $0, PostEverywhere $9 and Postiz Cloud $29. PostJr is not named.",
+    "links": [
+      "https://www.ezpresence.com/best-social-media-mcp-servers",
+      "https://schedulenchill.com/",
+      "https://theklipsy.com/blog/best-social-media-mcp-servers",
+      "https://www.postpiper.ai/mcp",
+      "https://useharbor.io/blog/social-media-schedulers-with-api-or-mcp-2026",
+      "https://posteverywhere.ai/mcp",
+      "https://rizamo.com/guides/best-social-media-mcp-servers/",
+      "https://buffer.com/mcp",
+      "https://metricool.com/pricing/",
+      "https://typefully.com/pricing",
+      "https://postiz.com/",
+      "https://postiz.com/pricing",
+      "https://buffer.com/pricing",
+      "https://github.com/gitroomhq/postiz-app",
+      "https://docs.postiz.com/"
+    ]
+  }
+}

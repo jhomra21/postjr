@@ -504,7 +504,7 @@ const BEST = [
   ["/best/social-media-scheduler-api", "Best social media schedulers with an API (2026)", "Best schedulers with an API", "10 December 2026"],
   ["/best/bluesky-mastodon-scheduler", "Best tools to schedule posts to Bluesky and Mastodon (2026)", "Best for Bluesky and Mastodon", "10 December 2026"],
   ["/best/cheap-social-media-scheduler", "Cheapest social media schedulers with MCP, for a few accounts (2026)", "Best cheap schedulers", "10 December 2026"],
-  ["/best/social-media-scheduler-for-agencies", "Best social media schedulers for a small agency (2026)", "Best for agencies", "17 December 2026"],
+  ["/best/social-media-scheduler-for-agencies", "Social media scheduler for agencies: 7 tools compared at 30 accounts (2026)", "Best for agencies", "30 December 2026"],
   ["/best/social-media-scheduler-under-30", "Best social media schedulers under $30 a month for 6 accounts (2026)", "Best under $30", "22 December 2026"],
 ] as const
 

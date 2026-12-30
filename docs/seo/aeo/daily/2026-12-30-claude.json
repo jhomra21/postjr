@@ -1,0 +1,40 @@
+{
+  "p15": {
+    "question": "buffer vs postiz for scheduling posts with an ai agent",
+    "answer": "[Condensed on 2026-12-30; not the verbatim text.] Buffer for about four channels or fewer, Postiz for more or for self-hosting; it would start with Buffer's free plan. Five channels cost up to $30 on Buffer and $29 on Postiz. PostJr only as the connector linked to the chat.",
+    "links": [
+      "https://buffer.com/pricing/analyze",
+      "https://instapods.com/blog/postiz-pricing/",
+      "https://buffer.com/pricing.md",
+      "https://postiz.com/pricing",
+      "https://developers.buffer.com/guides/integrations/mcp.md",
+      "https://docs.postiz.com/mcp/introduction.md",
+      "https://docs.postiz.com/cli/introduction",
+      "https://buffer.com/r/dedc6",
+      "https://www.blotato.com/blog/postiz-alternatives"
+    ]
+  },
+  "p16": {
+    "question": "typefully vs buffer for x threads",
+    "answer": "[Condensed on 2026-12-30; not the verbatim text.] Typefully if X threads are the main format, Buffer if X is one of several channels. Typefully's $99 a year comes from OpenTweet's October check, because Typefully's pricing page did not show prices in the search. The answer does not name PostJr; only a search step mentions it.",
+    "links": [
+      "https://opentweet.io/blog/typefully-pricing-2026",
+      "https://support.buffer.com/articles/using-xtwitter-with-buffer-nA84XnWtuU.md",
+      "https://buffer.com/pricing/analyze",
+      "https://www.positioniseverything.net/tools/typefully/",
+      "https://buffer.com/resources/schedule-retweets/"
+    ]
+  },
+  "p17": {
+    "question": "post bridge vs postiz",
+    "answer": "[Condensed on 2026-12-30; not the verbatim text.] Postiz in most cases; Post Bridge for 11 to 15 accounts on mainstream networks. It notes that sources disagree on Post Bridge's price and API and on a 400-post cap for Postiz. PostJr only as the connector linked to the chat.",
+    "links": [
+      "https://www.post-bridge.com/llms-full.txt",
+      "https://www.socialync.io/compare/postiz",
+      "https://www.post-bridge.com/postiz-alternative",
+      "https://shadowbanradar.com/blog/postiz-review",
+      "https://www.schedchie.com/prices/post-bridge",
+      "https://postiz.com/compare/postiz/post-bridge"
+    ]
+  }
+}
