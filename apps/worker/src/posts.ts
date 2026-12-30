@@ -18,7 +18,7 @@ import { emitScheduled } from "./webhook-events.ts"
 import { type AssetRow, factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { requirePostRoom, scheduleLimits } from "./post-limits.ts"
 import { claim } from "./publisher/cron.ts"
-import { HAS_SENT_PARTS, IN_FLIGHT_SQL, partsOf, PUBLICATION_SELECT, snapshotOf as readSnapshot, toPublication, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
+import { HAS_SENT_PARTS, IN_FLIGHT_SQL, partsOf, PUBLICATION_SELECT, readPublications, snapshotOf as readSnapshot, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
 import { advanceSeries, endSeries } from "./series.ts"
 import { shortLinksOf, toShortLink } from "./short-links.ts"
 
@@ -77,9 +77,8 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
       ids,
     )
 
-    const pubs = yield* all<PublicationRow>(
-      `${PUBLICATION_SELECT} JOIN post ON post.id = p.post_id AND post.revision = p.revision
-       WHERE p.post_id IN (SELECT value FROM json_each(?1)) ORDER BY p.due_at`,
+    const pubs = yield* readPublications(
+      { posts: "SELECT value FROM json_each(?1)", rest: "WHERE p.revision = o.revision AND p.post_id IN (SELECT value FROM json_each(?1)) ORDER BY p.due_at, p.channel_id, p.created_at, p.id" },
       ids,
     )
 
@@ -90,7 +89,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
 
     const links = yield* shortLinksOf(rows.map((r) => r.id))
     const v = Map.groupBy(variants, (v) => v.post_id)
-    const p = Map.groupBy(pubs, (p) => p.post_id)
+    const p = Map.groupBy(pubs, (p) => p.postId)
     const openComments = new Map(open.map((o) => [o.post_id, o.n]))
 
     return rows.map(
@@ -106,7 +105,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         // SAFETY: settings_json holds what createPost and updatePost wrote with JSON.stringify of a variant's schema-checked PostSettings.
         // media_json holds the account's own media as checked, and is NULL while the account uses the post's.
         variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(x.media_json !== null && { media: JSON.parse(x.media_json) as Array<MediaRef> }), ...(JSON.parse(x.settings_json) as PostSettings) })),
-        publications: (p.get(r.id) ?? []).map(toPublication),
+        publications: p.get(r.id) ?? [],
         review: { state: r.review_state, needsApproval: r.needs_approval === 1, openComments: openComments.get(r.id) ?? 0 },
         createdAt: r.created_at,
         updatedAt: r.updated_at,

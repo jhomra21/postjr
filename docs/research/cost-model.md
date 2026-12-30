@@ -41,6 +41,31 @@ Measured on 2026-12-30 at 4,000 workspaces, before and after migrations 0062 and
 
 Still growing with the number of workspaces: the token cleanup (1.77 million rows a day; its longest statement took 0.2 s) and the connected agents list. Post search and analytics still read one account's whole history. The local database was 1.6 GB, for 90 days of posts, about 1,400 bytes for each copy with its attempts and numbers; D1 holds 10 GB on the Paid plan.
 
+## What grows with one account
+
+`bun run cost:growth` (`e2e/cost/growth.ts`, about 20 seconds) asks whether one account's own data makes a request read more rows than it should. It grows one dimension at a time to n, 2n and 4n on one signed-up user, calls each endpoint once at each size and sums the rows its statements read. The run fails when log2(rows at 4n / rows at n) / 2 is above 1.3 (1 is linear, 2 is quadratic) and the growth is over 200 rows. No endpoint is excused. Run it after changing a query or an index, next to `cost:scale`, which grows the other accounts instead.
+
+The dimensions: copies of one post (40 to 160, all made by real reschedules on two accounts), published history (1,000 to 4,000), waiting copies (200 to 800), the parts of one thread with four images each (6 to 24, the cap) and accounts one post goes to (25 to 100, the cap). It uses ports 7440 and 7441 and the folder `e2e/.state-cost-growth`, with billing off. The receipt is `e2e/cost/results/<date>-growth.json`.
+
+Every reschedule cancels a post's copy and inserts another, so the copies of one post only accumulate, and an Agency plan sends one post to 100 accounts. Rows read, measured on 2026-12-30 before and after migration 0065 and the once-per-post drafts answer (`2026-12-30-growth-before.json`, `2026-12-30-growth.json`):
+
+| | Before | After |
+|---|---|---|
+| Read a post with 40 / 80 / 160 copies | 1,018 / 3,618 / 13,618 | 299 / 579 / 1,139 |
+| List its cancelled copies | 465 / 1,725 / 6,645 | 123 / 243 / 483 |
+| Reschedule it | 2,415 / 7,940 / 28,586 | 899 / 1,704 / 3,310 |
+| Read a post to 25 / 50 / 100 accounts | 766 / 2,766 / 10,516 | 194 / 369 / 719 |
+| List its waiting copies | 862 / 2,962 / 10,912 | 291 / 566 / 1,116 |
+| Edit it | 5,714 / 20,139 / 75,239 | 1,569 / 3,094 / 6,144 |
+
+No dimension grows faster than its data any more. The queue work for one published copy still writes 12 rows (this run has no webhook endpoint, whose deliveries add the rest of the 28 above).
+
+`returnsToDrafts` depends on every copy of a post, and each copy used to ask it of all the others. `readPublications` (`publications.ts`) now works it out once per post, in the statement that reads the copies, so the answer comes from one snapshot and costs no extra round trip. Two shortcuts keep small reads at their old cost: a published copy and the only copy of a post never need it. Indexes for each copy to seek by were tried first; they cost up to three more rows written per published copy, and D1 charges 1,000 times more for a row written than for one read.
+
+The price is more rows in some reads: 3 for a post with two waiting copies, 4 for a single waiting copy of a post with six, one per copy in a list of published copies (1,231 instead of 1,030 for 200), and twice as many for one waiting or cancelled copy of a post with a long past (172 instead of 87 at 160 copies). A list of one-account posts costs the same as before until it also holds a waiting or cancelled copy of a post with several copies; then the whole page is worked out, up to about twice the rows (5,257 instead of 2,438 for 400 copies, all states). All of these stay linear.
+
+**Analytics reads an account's whole published history.** It is linear: 58,179 rows at 16,000 published copies. An index on (workspace_id, published_at) would cost one more row written per published copy, and at that size pays for itself only after about 275 views, so it waits until an account passes about 20,000 published copies. `due_at` cannot stand in for it, because a copy can be published any time after it is due.
+
 ## How the counting works
 
 One seam, `FAKE_METER=1`. With it set, `apps/worker/src/meter.ts` wraps the Worker's bindings (D1, the Durable Object stub, the queue, R2, Images, AI), the Worker's `fetch`/`scheduled`/`queue` entry points and the Durable Object's handlers. Each billable unit becomes one `[meter] {json}` line on stdout. The harness reads those lines from the dev log afterwards.

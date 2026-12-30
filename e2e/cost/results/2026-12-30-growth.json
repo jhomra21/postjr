@@ -1,0 +1,1690 @@
+{
+  "commit": "6b15a35f+dirty",
+  "date": "2026-12-30",
+  "seconds": 17,
+  "maxExponent": 1.3,
+  "minGrowth": 200,
+  "queueRowsWrittenPerPublishedCopy": 12,
+  "results": [
+    {
+      "dimension": "copies of one post",
+      "endpoint": "post get",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        299,
+        579,
+        1139
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.96,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "posts list",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        315,
+        624,
+        1371
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 1.06,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "posts search",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        11,
+        12,
+        13
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.12,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "publications list, upcoming",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        75,
+        141,
+        247
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.86,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "publications list, published",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        50,
+        92,
+        174
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.9,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "publications list, cancelled",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        123,
+        243,
+        483
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.99,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "publications list, all",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        185,
+        369,
+        713
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.97,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "publications list, past replaced copies",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        128,
+        250,
+        492
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.97,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "single publication",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        52,
+        92,
+        172
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.86,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "wait",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        8,
+        8,
+        8
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "analytics",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        153,
+        279,
+        525
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.89,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "channels list",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        9,
+        9,
+        9
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "schedule",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        120,
+        168,
+        254
+      ],
+      "rowsWritten": [
+        17,
+        17,
+        17
+      ],
+      "exponent": 0.54,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "reschedule",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        899,
+        1704,
+        3310
+      ],
+      "rowsWritten": [
+        21,
+        21,
+        21
+      ],
+      "exponent": 0.94,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "patch",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        736,
+        1342,
+        2548
+      ],
+      "rowsWritten": [
+        22,
+        22,
+        22
+      ],
+      "exponent": 0.9,
+      "fails": false
+    },
+    {
+      "dimension": "copies of one post",
+      "endpoint": "cancel",
+      "sizes": [
+        40,
+        80,
+        160
+      ],
+      "rowsRead": [
+        267,
+        467,
+        867
+      ],
+      "rowsWritten": [
+        5,
+        5,
+        5
+      ],
+      "exponent": 0.85,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "post get",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        20,
+        20,
+        20
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "posts list",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        3005,
+        3817,
+        3829
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.17,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "posts search",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        1010,
+        2012,
+        4014
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 1,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "publications list, upcoming",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        21,
+        30,
+        39
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.45,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "publications list, published",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        1411,
+        1415,
+        1419
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "publications list, cancelled",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        8,
+        30,
+        54
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 1.38,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "publications list, all",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        3510,
+        4035,
+        4055
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.1,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "publications list, past replaced copies",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        48,
+        70,
+        86
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.42,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "single publication",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        7,
+        7,
+        7
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "wait",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        8,
+        8,
+        8
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "analytics",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        11024,
+        22036,
+        44048
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 1,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "channels list",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        9,
+        9,
+        9
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "schedule",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        53,
+        60,
+        67
+      ],
+      "rowsWritten": [
+        9,
+        9,
+        9
+      ],
+      "exponent": 0.17,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "reschedule",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        85,
+        87,
+        90
+      ],
+      "rowsWritten": [
+        11,
+        11,
+        11
+      ],
+      "exponent": 0.04,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "patch",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        106,
+        109,
+        112
+      ],
+      "rowsWritten": [
+        12,
+        12,
+        12
+      ],
+      "exponent": 0.04,
+      "fails": false
+    },
+    {
+      "dimension": "published history",
+      "endpoint": "cancel",
+      "sizes": [
+        1000,
+        2000,
+        4000
+      ],
+      "rowsRead": [
+        50,
+        50,
+        50
+      ],
+      "rowsWritten": [
+        3,
+        3,
+        3
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "post get",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        20,
+        20,
+        20
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "posts list",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        3203,
+        3203,
+        3203
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "posts search",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        211,
+        413,
+        815
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.97,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "publications list, upcoming",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        1820,
+        3629,
+        5124
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.75,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "publications list, published",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        211,
+        415,
+        819
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.98,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "publications list, cancelled",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        8,
+        30,
+        54
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 1.38,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "publications list, all",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        1616,
+        5257,
+        4010
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.66,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "publications list, past replaced copies",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        213,
+        438,
+        862
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 1.01,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "single publication",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        7,
+        7,
+        7
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "wait",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        8,
+        8,
+        8
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "analytics",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        636,
+        1248,
+        2460
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.98,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "channels list",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        9,
+        9,
+        9
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "schedule",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        350,
+        653,
+        1249
+      ],
+      "rowsWritten": [
+        9,
+        9,
+        9
+      ],
+      "exponent": 0.92,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "reschedule",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        377,
+        673,
+        1262
+      ],
+      "rowsWritten": [
+        11,
+        11,
+        11
+      ],
+      "exponent": 0.87,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "patch",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        399,
+        695,
+        1284
+      ],
+      "rowsWritten": [
+        12,
+        12,
+        12
+      ],
+      "exponent": 0.84,
+      "fails": false
+    },
+    {
+      "dimension": "waiting copies",
+      "endpoint": "cancel",
+      "sizes": [
+        200,
+        400,
+        800
+      ],
+      "rowsRead": [
+        50,
+        50,
+        50
+      ],
+      "rowsWritten": [
+        3,
+        3,
+        3
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "post get",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        21,
+        21,
+        21
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "posts list",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        63,
+        75,
+        99
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.33,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "posts search",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        12,
+        12,
+        12
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "publications list, upcoming",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        22,
+        22,
+        22
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "publications list, published",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        32,
+        44,
+        68
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.54,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "publications list, cancelled",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        8,
+        8,
+        8
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "publications list, all",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        39,
+        51,
+        75
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.47,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "publications list, past replaced copies",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        34,
+        46,
+        70
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.52,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "single publication",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        28,
+        46,
+        82
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.78,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "wait",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        23,
+        35,
+        59
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.68,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "analytics",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        40,
+        40,
+        40
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "channels list",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        9,
+        9,
+        9
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "schedule",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        135,
+        209,
+        351
+      ],
+      "rowsWritten": [
+        9,
+        9,
+        9
+      ],
+      "exponent": 0.69,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "reschedule",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        172,
+        244,
+        389
+      ],
+      "rowsWritten": [
+        11,
+        11,
+        11
+      ],
+      "exponent": 0.59,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "patch",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        109,
+        109,
+        109
+      ],
+      "rowsWritten": [
+        12,
+        12,
+        12
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "thread parts",
+      "endpoint": "cancel",
+      "sizes": [
+        6,
+        12,
+        24
+      ],
+      "rowsRead": [
+        50,
+        50,
+        50
+      ],
+      "rowsWritten": [
+        3,
+        3,
+        3
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "post get",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        194,
+        367,
+        717
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.94,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "posts list",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        210,
+        385,
+        735
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.9,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "posts search",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        11,
+        11,
+        11
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "publications list, upcoming",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        291,
+        565,
+        1115
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.97,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "publications list, published",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        35,
+        60,
+        110
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.83,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "publications list, cancelled",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        8,
+        8,
+        8
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "publications list, all",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        264,
+        513,
+        1013
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.97,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "publications list, past replaced copies",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        37,
+        62,
+        112
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.8,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "single publication",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        7,
+        7,
+        7
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "wait",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        8,
+        8,
+        8
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "analytics",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        292,
+        567,
+        1117
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.97,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "channels list",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        55,
+        105,
+        205
+      ],
+      "rowsWritten": [
+        0,
+        0,
+        0
+      ],
+      "exponent": 0.95,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "schedule",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        632,
+        1234,
+        2434
+      ],
+      "rowsWritten": [
+        201,
+        401,
+        801
+      ],
+      "exponent": 0.97,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "reschedule",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        1266,
+        2485,
+        4935
+      ],
+      "rowsWritten": [
+        251,
+        501,
+        1001
+      ],
+      "exponent": 0.98,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "patch",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        1569,
+        3086,
+        6136
+      ],
+      "rowsWritten": [
+        252,
+        502,
+        1002
+      ],
+      "exponent": 0.98,
+      "fails": false
+    },
+    {
+      "dimension": "accounts",
+      "endpoint": "cancel",
+      "sizes": [
+        25,
+        50,
+        100
+      ],
+      "rowsRead": [
+        698,
+        1370,
+        2720
+      ],
+      "rowsWritten": [
+        51,
+        101,
+        201
+      ],
+      "exponent": 0.98,
+      "fails": false
+    }
+  ]
+}

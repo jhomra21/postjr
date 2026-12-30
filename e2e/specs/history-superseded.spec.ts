@@ -7,11 +7,19 @@
  * - the rule hides a failed copy that Retry cancelled, so its reason is lost
  * - the list endpoint and History disagree (MCP list_publications, REST), or paging counts hidden rows
  * - the header or the tab still says "deliveries", or the tab is not called "All"
+ *
+ * `returnsToDrafts` answers the same everywhere it appears, for every copy of a post rescheduled many times:
+ * - it is true while another time is still scheduled, or false because of the copies due at the same time as this one
+ * - on a post to many accounts, one account moved to another time changes the answer only for its own copy
+ * - an old cancelled or failed copy counts as something sent, or a copy deleted from its network counts as nothing sent
+ * - it is false on a post whose copies are all cancelled, or true on an occurrence of a repeating post
+ * - the post, the posts list, the publications list and the single publication disagree about one copy
+ * - the publications list shows a replaced copy, or hides one nothing replaced, once a post has many of them
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
-import { Publication } from "../../packages/domain/src/api.ts"
-import { connectFake, CreatedKey, createPost, expect, fake, fakeFor, json, later, schedule, test, unique, untilState } from "../support.ts"
+import { Post, Publication } from "../../packages/domain/src/api.ts"
+import { type APIRequestContext, connectFake, CreatedKey, createPost, expect, fake, fakeFor, json, later, localDb, publication, schedule, test, unique, untilState } from "../support.ts"
 
 const ToolResult = Schema.Struct({ isError: Schema.optional(Schema.Boolean), content: Schema.Array(Schema.Struct({ text: Schema.String })) })
 const Listed = Schema.Array(Schema.Struct({ id: Schema.String, state: Schema.String }))
@@ -85,4 +93,122 @@ test("History and list_publications skip replaced copies, and keep user-cancelle
   expect(viaRest.map((p) => p.postId).toSorted()).toEqual([called.id, both.id, retried.id].toSorted())
   expect(viaMcp.map((p) => p.id).toSorted()).toEqual(viaRest.map((p) => p.id).toSorted())
   expect(viaRest.find((p) => p.postId === retried.id)!.id).toBe(bad!.id)
+})
+
+interface Copy {
+  readonly id: string
+  readonly channel_id: string
+  readonly state: string
+  readonly deletion: string | null
+  readonly due_at: number
+  readonly attempt_count: number
+  readonly error_message: string | null
+}
+
+/** The field's meaning: with the copies scheduled for this one's time cancelled, nothing of the post is sent, on its way or repeating. */
+const becomesDraft = (copy: Copy, copies: ReadonlyArray<Copy>, repeats: boolean) =>
+  !repeats && copies.filter((c) => !(c.state === "scheduled" && c.due_at === copy.due_at)).every((c) => (c.state === "failed" || c.state === "cancelled") && c.deletion === null)
+
+/** Cancelled before it was ever tried, with a newer copy for the same account; `copies` are oldest first. */
+const isReplaced = (copy: Copy, copies: ReadonlyArray<Copy>) =>
+  copy.state === "cancelled" && copy.attempt_count === 0 && copy.error_message === null && copy.deletion === null
+  && copies.slice(copies.indexOf(copy) + 1).some((c) => c.channel_id === copy.channel_id)
+
+/** Reads every copy of the post from every endpoint that shows it and compares each with what the stored rows mean. */
+const checkCopies = async (request: APIRequestContext, stage: string, postId: string, repeats = false) => {
+  const copies = localDb().sql<Copy>(`SELECT id, channel_id, state, deletion, due_at, attempt_count, error_message FROM publication WHERE post_id = '${postId}' ORDER BY created_at, id`)
+  const expected = new Map(copies.map((c) => [c.id, becomesDraft(c, copies, repeats)]))
+  const agrees = (where: string, shown: ReadonlyArray<Publication>) => expect(shown.map((p) => [p.id, p.returnsToDrafts]), `${stage}: ${where}`).toEqual(shown.map((p) => [p.id, expected.get(p.id)]))
+
+  const single = await Promise.all(copies.map((c) => publication(request, c.id)))
+  agrees("single publication", single)
+  expect(single).toHaveLength(copies.length)
+
+  const post = await json(await request.get(`/v1/posts/${postId}`), Post)
+  agrees("post", post.publications)
+  // No stage edits the post, so every copy is of its current revision.
+  expect(post.publications.map((p) => p.id).toSorted()).toEqual(copies.map((c) => c.id).toSorted())
+  const inList = (await json(await request.get("/v1/posts?limit=200"), Schema.Array(Post))).find((p) => p.id === postId)!
+  agrees("posts list", inList.publications)
+  expect(inList.publications).toHaveLength(copies.length)
+
+  const listed = (await json(await request.get("/v1/publications?limit=500"), Schema.Array(Publication))).filter((p) => p.postId === postId)
+  agrees("publications list", listed)
+  expect(listed.map((p) => p.id).toSorted(), `${stage}: the list hides exactly the replaced copies`).toEqual(copies.filter((c) => !isReplaced(c, copies)).map((c) => c.id).toSorted())
+
+  // A wait answers with each copy's state and leaves this field out.
+  const final = copies.filter((c) => c.state !== "scheduled").slice(0, 50)
+
+  if (final.length > 0) {
+    const waited = await json(await request.post("/v1/publications/wait", { data: { ids: final.map((c) => c.id), timeoutMs: 1_000 } }), Schema.Struct({ done: Schema.Boolean, publications: Listed }))
+    expect(waited).toEqual({ done: true, publications: final.map((c) => ({ id: c.id, state: c.state })) })
+  }
+
+  const of = (value: boolean) => copies.filter((c) => expected.get(c.id) === value).length
+
+  return { stage, toDrafts: of(true), stays: of(false), listed: listed.length, copies: copies.map((c) => ({ ...c, returnsToDrafts: expected.get(c.id) })) }
+}
+
+test("returnsToDrafts says the same for every copy on every endpoint, after thirty reschedules and in every state", async ({ request }) => {
+  const [first, second] = [unique("drafts-a"), unique("drafts-b")]
+  const [a, b] = [(await connectFake(request, first)).id, (await connectFake(request, second)).id]
+  const [soon, late] = [later(120), later(240)]
+  const stages: Array<Awaited<ReturnType<typeof checkCopies>>> = []
+  const check = async (stage: string, postId: string, repeats?: boolean) => stages.push(await checkCopies(request, stage, postId, repeats))
+
+  const moved = await createPost(request, "Moved thirty times")
+
+  // The last one puts both accounts at `soon`.
+  for (let i = 0; i < 30; i++) await schedule(request, moved.id, [[a], [b], [a, b]][i % 3]!, i % 2 === 1 ? soon : late)
+  await check("both accounts at one time", moved.id)
+  await schedule(request, moved.id, [b], late)
+  await check("one account at each time", moved.id)
+  expect((await request.post(`/v1/posts/${moved.id}/cancel`)).ok()).toBe(true)
+  await check("every copy cancelled", moved.id)
+
+  const live = (await schedule(request, moved.id, [a])).publications.find((p) => p.state !== "cancelled")!
+  await untilState(request, live.id, ["published"])
+  await schedule(request, moved.id, [b], soon)
+  await check("one published, one scheduled", moved.id)
+  expect((await request.post(`/v1/publications/${live.id}/delete`)).ok()).toBe(true)
+  await expect.poll(async () => (await publication(request, live.id)).deletion).toBe("deleted")
+  expect((await request.post(`/v1/posts/${moved.id}/cancel`)).ok()).toBe(true)
+  await check("one deleted from its network, the rest cancelled", moved.id)
+
+  const accounts = [a, b, ...(await Promise.all(Array.from({ length: 10 }, (_, i) => connectFake(request, unique(`drafts-many-${i}`))))).map((c) => c.id)]
+  const many = await createPost(request, "On twelve accounts")
+  await schedule(request, many.id, accounts, soon)
+  await check("twelve accounts at one time", many.id)
+  await schedule(request, many.id, [accounts[5]!], late)
+  await check("one of twelve accounts moved", many.id)
+
+  await fakeFor(request, first, { publish: "reject" })
+  const refused = await createPost(request, "Refused by one network")
+  await untilState(request, (await schedule(request, refused.id, [a])).publications[0]!.id, ["failed"])
+  await check("one failed", refused.id)
+  await schedule(request, refused.id, [b], soon)
+  await check("one failed, one scheduled", refused.id)
+
+  const response = await request.post("/v1/posts", { data: { body: "Repeats", schedule: { channelIds: [b], dueAt: soon, repeat: { frequency: "daily", time: "09:00", timeZone: "UTC" } } } })
+  expect(response.ok(), await response.text()).toBe(true)
+  const repeating = await json(response, Post)
+  await check("an occurrence of a repeating post", repeating.id, true)
+  expect((await request.post(`/v1/posts/${repeating.id}/cancel`)).ok()).toBe(true)
+  await check("a skipped occurrence", repeating.id, true)
+
+  await test.info().attach("returns-to-drafts.json", { body: JSON.stringify(stages, null, 2), contentType: "application/json" })
+  // The reference itself, by hand: 40 copies, of which the 20 at `soon` go back to drafts; then none, all, and none again.
+  expect(stages.map((s) => [s.stage, s.toDrafts, s.stays])).toEqual([
+    ["both accounts at one time", 20, 20],
+    ["one account at each time", 0, 41],
+    ["every copy cancelled", 41, 0],
+    ["one published, one scheduled", 0, 43],
+    ["one deleted from its network, the rest cancelled", 0, 43],
+    ["twelve accounts at one time", 12, 0],
+    ["one of twelve accounts moved", 0, 13],
+    ["one failed", 1, 0],
+    ["one failed, one scheduled", 1, 1],
+    ["an occurrence of a repeating post", 0, 1],
+    ["a skipped occurrence", 0, 1],
+  ])
 })

@@ -4,7 +4,7 @@ import { type DeletionState, InFlightStates } from "@postjr/domain/publication"
 import { mapLinks, shortUrl } from "@postjr/domain/text"
 import { Effect } from "effect"
 import { decodeCursor, pageOf } from "./cursor.ts"
-import { all, first, run } from "./db.ts"
+import { all, run } from "./db.ts"
 import { announce, armBefore } from "./events.ts"
 import { env } from "./env.ts"
 import { ruleOf } from "./series.ts"
@@ -65,8 +65,6 @@ export interface PublicationRow {
   readonly published_at: number | null
   readonly needs_approval: number
   readonly review_state: Publication["review"]
-  /** 1 when cancelling the copies due at this copy's time leaves its post nothing sent, scheduled or repeating: a draft (see PUBLICATION_SELECT). */
-  readonly to_drafts: number
   /** The first newer copy of this draft's post and account that is published or on its way (see PUBLICATION_SELECT); NULL for any other copy. */
   readonly replaced_by: string | null
   /** The post's first media asset; NULL when it has none. */
@@ -126,11 +124,9 @@ export const partsOf = (snapshot: Snapshot): ReadonlyArray<SnapshotPart> => [sna
 /** InFlightStates as the list inside `state IN (...)`. */
 export const IN_FLIGHT_SQL = [...InFlightStates].map((s) => `'${s}'`).join(", ")
 
-export const PUBLICATION_SELECT =
-  `SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.state AS series_state, s.rule_json AS series_rule_json,
+const PUBLICATION_COLUMNS =
+  `p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.state AS series_state, s.rule_json AS series_rule_json,
      m.id AS media_id, m.kind AS media_kind,
-     (o.series_id IS NULL AND NOT EXISTS (SELECT 1 FROM publication q WHERE q.post_id = p.post_id
-        AND NOT (q.state IN ('failed', 'cancelled') AND q.deletion IS NULL) AND NOT (q.state = 'scheduled' AND q.due_at = p.due_at))) AS to_drafts,
      (SELECT n.id FROM publication n WHERE p.state = 'published' AND p.inbox = 1 AND n.post_id = p.post_id AND n.channel_id = p.channel_id
         AND (n.created_at, n.id) > (p.created_at, p.id) AND n.state IN ('published', ${IN_FLIGHT_SQL}) ORDER BY n.created_at, n.id LIMIT 1) AS replaced_by,
      CASE WHEN json_extract(p.snapshot_json, '$.shorten') IS NOT NULL AND json_extract(p.snapshot_json, '$.settings.tiktok.mode') = 'inbox'
@@ -138,9 +134,13 @@ export const PUBLICATION_SELECT =
      (SELECT COUNT(*) FROM publication_part t WHERE t.publication_id = p.id) AS part,
      (SELECT json_group_array(json_object('index', n.idx + 1, 'externalId', n.external_id, 'externalUrl', n.external_url))
         FROM (SELECT idx, external_id, external_url FROM publication_part WHERE publication_id = p.id ORDER BY idx) n) AS parts_json,
-     ${LATEST_METRIC_JSON} AS metrics_json
-   FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id LEFT JOIN series s ON s.id = o.series_id
+     ${LATEST_METRIC_JSON} AS metrics_json`
+
+const PUBLICATION_FROM =
+  `FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id LEFT JOIN series s ON s.id = o.series_id
    LEFT JOIN media_asset m ON m.id = json_extract(o.media_json, '$[0].assetId') AND m.workspace_id = o.workspace_id`
+
+export const PUBLICATION_SELECT = `SELECT ${PUBLICATION_COLUMNS} ${PUBLICATION_FROM}`
 
 /**
  * TikTok takes no text with a video sent to the inbox, so the person pastes it from here: the copy's words as the network would have received
@@ -156,7 +156,13 @@ const captionToPaste = (r: PublicationRow, snapshot: Snapshot) => {
   return mapLinks(snapshot.text, (url) => (codes.has(url) ? shortUrl(env.APP_URL, codes.get(url)!) : url))
 }
 
-export const toPublication = (r: PublicationRow): Publication => {
+/** A copy as the API answers it: only `readPublications` reads one. */
+interface AnswerRow extends PublicationRow {
+  /** 1 when cancelling the copies due at this copy's time leaves its post nothing sent, scheduled or repeating: a draft. */
+  readonly to_drafts: number
+}
+
+const toPublication = (r: AnswerRow): Publication => {
   const snapshot = snapshotOf(r)
 
   return {
@@ -199,6 +205,28 @@ export const toPublication = (r: PublicationRow): Publication => {
   }
 }
 
+/** Whether a copy leaves nothing sent or on its way once its time is cancelled; `t` is the row's alias with its dot. */
+const leavesNothing = (t: string) => `(${t}state = 'scheduled' OR (${t}state IN ('failed', 'cancelled') AND ${t}deletion IS NULL))`
+
+const SCHEDULED_DUE = "CASE WHEN state = 'scheduled' THEN due_at END"
+
+/**
+ * Copies as the API answers them. `rest` follows PUBLICATION_SELECT and picks them, `posts` selects the ids of their posts, and `page` is a
+ * select both may read by that name. Whether a copy returns to drafts depends on every copy of its post. Asked by each copy that costs the
+ * square of a post's copies, so `drafts` works it out once per post. It sits inside the CASE because SQLite fills it only when a row gets
+ * there: a published copy never does, nor does the only copy of its post.
+ */
+export const readPublications = ({ page, posts, rest }: { readonly page?: string; readonly posts: string; readonly rest: string }, ...params: ReadonlyArray<unknown>) =>
+  all<AnswerRow>(
+    `${page === undefined ? "" : `WITH page AS MATERIALIZED (${page})`} SELECT ${PUBLICATION_COLUMNS},
+       CASE WHEN o.series_id IS NULL AND ${leavesNothing("p.")} THEN NOT EXISTS (SELECT 1 FROM publication n WHERE n.post_id = p.post_id AND n.id <> p.id) OR EXISTS (
+         WITH drafts AS MATERIALIZED (SELECT post_id, MIN(${SCHEDULED_DUE}) AS due_at FROM publication WHERE post_id IN (${posts})
+           GROUP BY post_id HAVING MIN(${leavesNothing("")}) AND MIN(${SCHEDULED_DUE}) IS MAX(${SCHEDULED_DUE}))
+         SELECT 1 FROM drafts d WHERE d.post_id = p.post_id AND IFNULL(d.due_at, p.due_at) = p.due_at) ELSE 0 END AS to_drafts
+     ${PUBLICATION_FROM} ${rest}`,
+    ...params,
+  ).pipe(Effect.map((rows) => rows.map(toPublication)))
+
 /**
  * A copy that rescheduling or editing cancelled before it was ever tried, because a newer copy of the same post and account
  * took its place: it never reached a network and the person did not cancel it. A copy the person cancelled with nothing
@@ -233,27 +261,27 @@ export const listPublications = (
 
     // One row more than the page shows whether another follows.
     const slice = `LIMIT ${bind(limit + 1)} OFFSET ${bind(Math.max(0, q.offset ?? 0))}`
-    const few = (rows: string) => `SELECT p.id, +p.due_at AS due FROM publication p WHERE ${rows} = ?1 AND ${filters}`
+    const few = (rows: string) => `SELECT p.id, p.post_id, p.state, p.deletion, +p.due_at AS due FROM publication p WHERE ${rows} = ?1 AND ${filters}`
 
     // Walking the due order fills a page of published copies at once, but would read a whole history for the few in any other state. Those
     // come from the partial indexes that hold only them (the `+` keeps SQLite on each), and only the page's rows are then read in full.
-    const where = !states || states.includes("published")
-      ? `p.workspace_id = ?1 AND ${filters} ORDER BY p.due_at DESC, p.id DESC ${slice}`
-      : `p.id IN (SELECT id FROM (${few(`${BY_STATE_SQL} AND p.workspace_id`)}
+    const picked = !states || states.includes("published")
+      ? `SELECT p.id, p.post_id, p.state, p.deletion FROM publication p WHERE p.workspace_id = ?1 AND ${filters} ORDER BY p.due_at DESC, p.id DESC ${slice}`
+      : `SELECT id, post_id, state, deletion FROM (${few(`${BY_STATE_SQL} AND p.workspace_id`)}
            ${states.includes("claimed") || states.includes("publishing") ? `UNION ALL ${few("state IN ('claimed', 'publishing') AND +p.workspace_id")}` : ""}
-         ) ORDER BY due DESC, id DESC ${slice}) ORDER BY p.due_at DESC, p.id DESC`
+         ) ORDER BY due DESC, id DESC ${slice}`
 
-    const rows = yield* all<PublicationRow>(`${PUBLICATION_SELECT} WHERE ${where}`, ...params)
+    const rows = yield* readPublications({ page: picked, posts: `SELECT post_id FROM page WHERE ${leavesNothing("")}`, rest: "JOIN page ON page.id = p.id ORDER BY p.due_at DESC, p.id DESC" }, ...params)
 
-    const { page, announce } = pageOf(rows, limit, (row) => row.due_at)
+    const { page, announce } = pageOf(rows, limit, (row) => row.dueAt)
     yield* announce
 
-    return page.map(toPublication)
+    return page
   })
 
 const getPublication = (workspaceId: string, id: string) =>
-  first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, workspaceId, id).pipe(
-    Effect.flatMap((row) => row ? Effect.succeed(toPublication(row)) : Effect.fail(new NotFound({ message: "Publication not found." }))),
+  readPublications({ posts: "SELECT post_id FROM publication WHERE id = ?2", rest: "WHERE p.workspace_id = ?1 AND p.id = ?2" }, workspaceId, id).pipe(
+    Effect.flatMap(([publication]) => publication ? Effect.succeed(publication) : Effect.fail(new NotFound({ message: "Publication not found." }))),
   )
 
 const FINAL_STATES = new Set<Publication["state"]>(["published", "failed", "unconfirmed", "cancelled"])
@@ -271,15 +299,15 @@ export const waitForPublications = (workspaceId: string, input: typeof WaitForPu
     const read = () => all<PublicationRow>(
       `${PUBLICATION_SELECT} WHERE +p.workspace_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))`,
       workspaceId, JSON.stringify(ids),
-    ).pipe(Effect.map((rows) => rows.map(toPublication)))
+    )
 
-    const current = (rows: ReadonlyArray<Publication>) => {
+    const current = (rows: ReadonlyArray<PublicationRow>) => {
       const byId = new Map(rows.map((row) => [row.id, row]))
 
       return ids.map((id) => {
-        const { id: publicationId, postId, channelId, state, inbox, externalUrl, errorMessage } = byId.get(id)!
+        const row = byId.get(id)!
 
-        return { id: publicationId, postId, channelId, state, inbox, externalUrl, error: errorMessage }
+        return { id: row.id, postId: row.post_id, channelId: row.channel_id, state: row.state, inbox: row.inbox === 1, externalUrl: row.external_url, error: row.error_message }
       })
     }
 

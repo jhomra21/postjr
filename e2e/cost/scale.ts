@@ -56,12 +56,12 @@ const Metered = Schema.Struct({ sql: Schema.String, rr: Schema.Finite, rw: Schem
 const decodeQuery = Schema.decodeUnknownSync(Metered)
 
 const median = (values: ReadonlyArray<number>) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
-const sum = (values: ReadonlyArray<number>) => values.reduce((total, value) => total + value, 0)
+export const sum = (values: ReadonlyArray<number>) => values.reduce((total, value) => total + value, 0)
 
 /** A batch is one round trip to D1; the meter logs its statements back to back. */
 const roundTrips = (queries: ReadonlyArray<Query>) => queries.filter((q, i) => !(q.batch && queries[i - 1]?.batch && q.t - queries[i - 1]!.t <= 2)).length
 
-const queriesByRequest = (records: ReadonlyArray<MeterRecord>) => Map.groupBy(records.filter((r) => r.u === "d1"), (r) => r.r ?? "")
+export const queriesByRequest = (records: ReadonlyArray<MeterRecord>) => Map.groupBy(records.filter((r) => r.u === "d1"), (r) => r.r ?? "")
 
 const sent = (records: ReadonlyArray<MeterRecord>) => sum(records.flatMap((r) => (r.u === "queue.send" ? [Schema.decodeUnknownSync(Sizes)(r.sizes).length] : [])))
 
@@ -72,7 +72,7 @@ const State = Schema.Struct({ state: Schema.String })
 const Me = Schema.Struct({ userId: Schema.String, workspaceId: Schema.String })
 const Uploaded = Schema.Struct({ id: Schema.String })
 
-const required = <A>(value: A | undefined | null, what: string): A => {
+export const required = <A>(value: A | undefined | null, what: string): A => {
   if (value === undefined || value === null) throw new Error(`setup failed: ${what}`)
 
   return value
@@ -80,7 +80,7 @@ const required = <A>(value: A | undefined | null, what: string): A => {
 
 const upload = async (session: Session, tag: `step-${string}`) => session.call("POST", "/v1/media", tag, randomJpeg(), "image/jpeg")
 
-const waitPublished = async (session: Session, publicationId: string) =>
+export const waitPublished = async (session: Session, publicationId: string) =>
   until(`publication ${publicationId}`, async () => {
     const got = await session.json(State, "GET", `/v1/publications/${publicationId}?view=brief`, "verify")
 
@@ -618,8 +618,10 @@ const measureAt = async (workspaces: number): Promise<Measured> => {
   }
 }
 
-/** The fake network's address beside this stack (run.ts, ports). */
-const ENV_FAKE = () => `http://127.0.0.1:${7401 + PORT_SHIFT}`
+/** The fake network's address beside a stack (run.ts, ports). */
+export const fakeAddress = (shift: number) => `http://127.0.0.1:${7401 + shift}`
+
+const ENV_FAKE = () => fakeAddress(PORT_SHIFT)
 
 // ---------------------------------------------------------------- report
 
@@ -706,4 +708,4 @@ const main = async () => {
   console.log(`failed requests: ${report.failedRequests}; wrote ${path} after ${report.minutes} min`)
 }
 
-await main()
+if (import.meta.main) await main()

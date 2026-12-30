@@ -70,6 +70,7 @@
     "check": "bun scripts/check.ts",
     "cost": "bun e2e/cost/run.ts",
     "cost:scale": "bun e2e/cost/scale.ts",
+    "cost:growth": "bun e2e/cost/growth.ts",
     "live": "bun run --cwd e2e live",
     "cli": "bun apps/cli/src/main.ts",
     "plugin:chatgpt": "bun tools/pack-chatgpt-plugin.ts"
