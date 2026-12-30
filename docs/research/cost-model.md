@@ -18,6 +18,14 @@ Each profile writes `e2e/cost/results/<date>-<profile>.json` (the receipt) and r
 
 Set `COST_PORT_SHIFT` to run next to other instances (the stack uses ports 7400 and 7401 plus the shift).
 
+## What grows with the number of users
+
+`bun run cost:scale` (`e2e/cost/scale.ts`, default 4,000 workspaces) answers a different question from the profiles: which statements read more rows because other people use PostJr, and which read far more than they return for one large account.
+
+It fills the local D1 file with SQL (`scale-fill.ts`) at a tenth of the size and then at the full size, signs up the same small and large probe accounts in both, calls each endpoint and both scheduled runs, and records every statement's rows read and `EXPLAIN QUERY PLAN`. `full-sql.preload.ts` makes the meter log whole statements for this run only. The receipt is `e2e/cost/results/<date>-scale.json`: the mix and row totals, `growing`, `heavy`, every statement, endpoints, scheduled runs with the work they left behind, storage per table and index, and indexes no measured statement used. Run it before and after a change to a query or an index.
+
+It uses ports 7420 and 7421 and the folders `e2e/.state-cost-scale-<size>`. Billing is on, against the fake Stripe. Rows read is the number to compare. Times come from one machine and a local runtime.
+
 ## How the counting works
 
 One seam, `FAKE_METER=1`. With it set, `apps/worker/src/meter.ts` wraps the Worker's bindings (D1, the Durable Object stub, the queue, R2, Images, AI), the Worker's `fetch`/`scheduled`/`queue` entry points and the Durable Object's handlers. Each billable unit becomes one `[meter] {json}` line on stdout. The harness reads those lines from the dev log afterwards.

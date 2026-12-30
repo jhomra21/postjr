@@ -29,7 +29,7 @@ const SIGN_UP_CONCURRENCY = 8
 const ports = (shift: number) => ({ worker: 7400 + shift, fake: 7401 + shift })
 
 /** Timer justified: the only signal that the stack is ready or has drained its queue is a file the child writes, so it is read on an interval until a deadline. */
-const until = async (what: string, ready: () => boolean | Promise<boolean>, timeoutMs: number, every = 500) => {
+export const until = async (what: string, ready: () => boolean | Promise<boolean>, timeoutMs: number, every = 500) => {
   const deadline = Date.now() + timeoutMs
 
   while (!(await ready())) {
@@ -38,7 +38,7 @@ const until = async (what: string, ready: () => boolean | Promise<boolean>, time
   }
 }
 
-const mapLimit = async <A, B>(items: ReadonlyArray<A>, limit: number, fn: (item: A, index: number) => Promise<B>): Promise<Array<B>> => {
+export const mapLimit = async <A, B>(items: ReadonlyArray<A>, limit: number, fn: (item: A, index: number) => Promise<B>): Promise<Array<B>> => {
   const out: Array<B> = Array.from({ length: items.length })
   let next = 0
 
@@ -52,20 +52,21 @@ const mapLimit = async <A, B>(items: ReadonlyArray<A>, limit: number, fn: (item:
   return out
 }
 
-const commit = () => {
+export const commit = () => {
   const run = (...args: Array<string>) => execFileSync("git", args, { cwd: e2eDir, encoding: "utf8" }).trim()
 
   return `${run("rev-parse", "--short", "HEAD")}${run("status", "--porcelain", "--", "../apps", "../packages", "../infra", ".").length > 0 ? "+dirty" : ""}`
 }
 
-interface Stack {
+export interface Stack {
   readonly base: string
   readonly log: string
   readonly receipts: string
   readonly stop: () => Promise<void>
 }
 
-const startStack = async (name: string, shift: number, meter = true): Promise<Stack> => {
+/** `env` is added to the Worker's environment only. */
+export const startStack = async (name: string, shift: number, meter = true, env: Record<string, string> = {}): Promise<Stack> => {
   const { worker, fake } = ports(shift)
   const state = `.state-cost-${name}`
   const fakeDir = join(e2eDir, `.state-cost-${name}-fake`)
@@ -77,7 +78,7 @@ const startStack = async (name: string, shift: number, meter = true): Promise<St
     spawn("bun", ["fake-provider.ts"], { cwd: e2eDir, env: { ...process.env, FAKE_PROVIDER_PORT: String(fake), RECEIPTS_FILE: receipts }, windowsHide: true, stdio: "ignore" }),
     spawn("bun", ["start-worker.ts", state, String(worker)], {
       cwd: e2eDir,
-      env: { ...process.env, STAGE: "e2e-cost", FAKE_PROVIDER_URL: `http://127.0.0.1:${fake}`, FAKE_METER: meter ? "1" : "" },
+      env: { ...process.env, STAGE: "e2e-cost", FAKE_PROVIDER_URL: `http://127.0.0.1:${fake}`, FAKE_METER: meter ? "1" : "", ...env },
       windowsHide: true,
       stdio: "ignore",
     }),
@@ -106,10 +107,10 @@ const startStack = async (name: string, shift: number, meter = true): Promise<St
   return { base, log, receipts, stop }
 }
 
-/** Runs the maintenance cron as if `time` were now, and waits until every queue message it sent has been consumed. */
-const cron = async (stack: Stack, time: number): Promise<Window> => {
+/** Runs a cron (the maintenance one by default) as if `time` were now, and waits until every queue message it sent has been consumed. */
+export const cron = async (stack: Stack, time: number, { expression = MAINTENANCE_CRON, timeoutMs = 120_000 } = {}): Promise<Window> => {
   const from = Date.now()
-  const response = await fetch(`${stack.base}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${time}`)
+  const response = await fetch(`${stack.base}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(expression)}&time=${time}`)
 
   if (!response.ok) throw new Error(`cron failed: ${response.status}`)
 
@@ -120,7 +121,7 @@ const cron = async (stack: Stack, time: number): Promise<Window> => {
     const last = records.reduce((latest, r) => Math.max(latest, r.t), 0)
 
     return consumed >= sent && Date.now() - last > 2_000
-  }, 120_000, 1_000)
+  }, timeoutMs, 1_000)
 
   return { from, to: Date.now() }
 }
@@ -537,4 +538,4 @@ const main = async () => {
   writeReport(resultsDir, join(import.meta.dirname, "report.html"))
 }
 
-await main()
+if (import.meta.main) await main()
