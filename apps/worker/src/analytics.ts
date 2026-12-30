@@ -1,7 +1,8 @@
 import { type Analytics, Invalid } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { listChannels } from "./channels.ts"
-import { all } from "./db.ts"
+import { stmt } from "./db.ts"
+import { env } from "./env.ts"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const TOP_POSTS = 10
@@ -9,11 +10,11 @@ const SUM = "SUM(m.views) AS views, SUM(m.likes) AS likes, SUM(m.replies) AS rep
 
 /**
  * The posts of the workspace's chosen accounts published in the range, each joined to its latest read. A copy deleted from its
- * network is left out. Always one row per copy, so sums and rankings never count a post twice.
+ * network is left out. Always one row per copy, so sums and rankings never count a post twice. A LEFT JOIN keeps the posts not read yet.
  */
-const LATEST = `
+const latest = (join: "JOIN" | "LEFT JOIN") => `
   FROM publication p
-  JOIN publication_metric m ON m.publication_id = p.id AND m.read_at = (SELECT MAX(read_at) FROM publication_metric WHERE publication_id = p.id)
+  ${join} publication_metric m ON m.publication_id = p.id AND m.read_at = (SELECT MAX(read_at) FROM publication_metric WHERE publication_id = p.id)
   WHERE p.workspace_id = ?1 AND p.state = 'published' AND p.published_at >= ?2 AND p.published_at < ?3
     AND p.channel_id IN (SELECT value FROM json_each(?4)) AND (p.deletion IS NULL OR p.deletion != 'deleted')`
 
@@ -26,7 +27,19 @@ interface MetricColumns {
   readonly saves: number | null
 }
 
-interface TopRow {
+interface TotalRow extends MetricColumns {
+  readonly channel_id: string
+  readonly posts: number
+  readonly read: number
+}
+
+interface FollowerRow {
+  readonly channel_id: string
+  readonly day: string
+  readonly followers: number
+}
+
+interface TopRow extends MetricColumns {
   readonly id: string
   readonly post_id: string
   readonly channel_id: string
@@ -55,33 +68,27 @@ export const getAnalytics = (workspaceId: string, q: { readonly from?: number | 
     const ids = JSON.stringify(chosen.map((c) => c.id))
 
     const top = (metric: "likes" | "views") =>
-      all<TopRow & MetricColumns>(
+      stmt(
         `SELECT p.id, p.post_id, p.channel_id, p.external_url, p.published_at, p.metrics_due_at, m.read_at, json_extract(p.snapshot_json, '$.text') AS text,
-           m.views, m.likes, m.replies, m.reposts, m.quotes, m.saves ${LATEST} AND m.${metric} IS NOT NULL ORDER BY m.${metric} DESC, p.published_at DESC, p.id LIMIT ${TOP_POSTS}`,
+           m.views, m.likes, m.replies, m.reposts, m.quotes, m.saves ${latest("JOIN")} AND m.${metric} IS NOT NULL ORDER BY m.${metric} DESC, p.published_at DESC, p.id LIMIT ${TOP_POSTS}`,
         workspaceId, from, to, ids,
       )
 
-    const [posts, totals, byLikes, byViews, followers] = yield* Effect.all([
-      all<{ channel_id: string; posts: number }>(
-        `SELECT channel_id, COUNT(*) AS posts FROM publication p WHERE p.workspace_id = ?1 AND p.state = 'published' AND p.published_at >= ?2 AND p.published_at < ?3
-           AND p.channel_id IN (SELECT value FROM json_each(?4)) AND (p.deletion IS NULL OR p.deletion != 'deleted') GROUP BY channel_id`,
-        workspaceId, from, to, ids,
-      ),
-      all<MetricColumns & { channel_id: string; read: number }>(`SELECT p.channel_id, COUNT(*) AS read, ${SUM} ${LATEST} GROUP BY p.channel_id`, workspaceId, from, to, ids),
+    const [totals, byLikes, byViews, followers] = (yield* Effect.promise(() => env.DB.batch<TotalRow & TopRow & FollowerRow>([
+      stmt(`SELECT p.channel_id, COUNT(*) AS posts, COUNT(m.publication_id) AS read, ${SUM} ${latest("LEFT JOIN")} GROUP BY p.channel_id`, workspaceId, from, to, ids),
       top("likes"),
       top("views"),
-      all<{ channel_id: string; day: string; followers: number }>(
+      stmt(
         "SELECT channel_id, day, followers FROM channel_daily WHERE channel_id IN (SELECT value FROM json_each(?1)) AND day >= ?2 AND day <= ?3 ORDER BY channel_id, day",
         ids, new Date(from).toISOString().slice(0, 10), new Date(to).toISOString().slice(0, 10),
       ),
-    ])
+    ]))).map((r) => r.results)
 
-    const postsBy = new Map(posts.map((r) => [r.channel_id, r.posts]))
-    const totalsBy = new Map(totals.map((r) => [r.channel_id, r]))
+    const totalsBy = new Map(totals!.map((r) => [r.channel_id, r]))
     const byId = new Map(chosen.map((c) => [c.id, c]))
-    const followersBy = Map.groupBy(followers, (f) => f.channel_id)
+    const followersBy = Map.groupBy(followers!, (f) => f.channel_id)
 
-    const topPosts = (rows: ReadonlyArray<TopRow & MetricColumns>) =>
+    const topPosts = (rows: ReadonlyArray<TopRow>) =>
       rows.map((r) => {
         const channel = byId.get(r.channel_id)!
 
@@ -98,12 +105,12 @@ export const getAnalytics = (workspaceId: string, q: { readonly from?: number | 
         const t = totalsBy.get(c.id)
 
         return {
-          channelId: c.id, network: c.network, handle: c.handle, posts: postsBy.get(c.id) ?? 0, read: t?.read ?? 0,
+          channelId: c.id, network: c.network, handle: c.handle, posts: t?.posts ?? 0, read: t?.read ?? 0,
           views: t?.views ?? null, likes: t?.likes ?? null, replies: t?.replies ?? null, reposts: t?.reposts ?? null, quotes: t?.quotes ?? null, saves: t?.saves ?? null,
         }
       }),
-      topByLikes: topPosts(byLikes),
-      topByViews: topPosts(byViews),
+      topByLikes: topPosts(byLikes!),
+      topByViews: topPosts(byViews!),
       followers: chosen.map((c) => ({ channelId: c.id, points: (followersBy.get(c.id) ?? []).map((f) => ({ day: f.day, followers: f.followers })) })),
     } satisfies typeof Analytics.Type
   })

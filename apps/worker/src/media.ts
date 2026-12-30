@@ -174,7 +174,7 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>, 
   })
 
 export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>
-  all<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, JSON.stringify(ids)).pipe(
+  all<AssetRow>("SELECT * FROM media_asset WHERE +workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, JSON.stringify(ids)).pipe(
     Effect.map((rows) => new Map(rows.map((a) => [a.id, a]))),
   )
 
@@ -205,26 +205,32 @@ export const hasObject = (key: string) => Effect.promise(async () => (await env.
 /** Assets this old with nothing naming them are orphans. A week covers a draft's scratch media between two sittings. */
 export const ORPHAN_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Assets one sweep removes: one D1 statement and one R2 delete call, whatever the backlog. The next week takes the rest. */
+/** Assets one sweep removes from a workspace: one D1 statement and one R2 delete call, whatever the backlog. The next week takes the rest. */
 export const SWEEP_LIMIT = 100
 
+/** The workspaces with files old enough to be orphans. */
+export const sweepableWorkspaces = (now: number) =>
+  Effect.map(
+    all<{ workspace_id: string }>("SELECT DISTINCT workspace_id FROM media_asset WHERE COALESCE(last_used_at, created_at) < ?1", now - ORPHAN_AGE_MS),
+    (rows) => rows.map((r) => r.workspace_id),
+  )
+
 /**
- * The weekly sweep: deletes media_asset rows older than ORPHAN_AGE_MS that no
+ * The weekly sweep of one workspace: deletes media_asset rows older than ORPHAN_AGE_MS that no
  * post's media or canvas and no publication snapshot names, then their R2
  * objects. Posts name assets by id; snapshots name R2 keys (see
  * ORPHAN_ASSETS_SQL). The row goes first, so a failed R2 delete leaves an
  * unreachable file and never a row that points at a missing one.
  */
-export const sweepOrphanMedia = (now: number) =>
+export const sweepOrphanMedia = (workspaceId: string, now: number) =>
   Effect.gen(function* () {
     const { results } = yield* Effect.promise(() =>
-      stmt(ORPHAN_ASSETS_SQL, now - ORPHAN_AGE_MS, SWEEP_LIMIT).all<{ r2_key: string }>(),
+      stmt(ORPHAN_ASSETS_SQL, now - ORPHAN_AGE_MS, SWEEP_LIMIT, workspaceId).all<{ r2_key: string }>(),
     )
 
-    if (results.length > 0) yield* Effect.promise(() => env.MEDIA.delete(results.map((r) => r.r2_key)))
-    console.log(`orphan media sweep removed ${results.length} assets`)
-
-    return results.length
+    if (results.length === 0) return
+    yield* Effect.promise(() => env.MEDIA.delete(results.map((r) => r.r2_key)))
+    console.log(`orphan media sweep removed ${results.length} assets of ${workspaceId}`)
   })
 
 export const fetchObject = async (key: string, range?: R2Range) => {

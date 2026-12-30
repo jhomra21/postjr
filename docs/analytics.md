@@ -46,7 +46,7 @@ The schedule is one table in `packages/domain/src/networks.ts`, next to `PART_CO
 
 ### 3. One hourly sweep, batched per account
 
-An hourly cron runs one indexed query, `metrics_due_at <= now`, grouped by channel, and sends one queue message per channel. The consumer reads that channel's due posts in the network's batch size (100 on X, 25 on Bluesky) and writes the results in one D1 batch. Reads aren't time-critical, so the hourly grouping folds posts that fall due close together into one request.
+An hourly cron asks, for each account PostJr may read, whether it has a copy with `metrics_due_at <= now` (one index lookup each), and sends one queue message per channel that does. The consumer reads that channel's due posts in the network's batch size (100 on X, 25 on Bluesky) and writes the results in one D1 batch. Reads aren't time-critical, so the hourly grouping folds posts that fall due close together into one request.
 
 - No per-post timers, no new state machine and no polling loop. D1 is the source of truth: a lost queue message just means the next sweep finds the same rows again.
 - A read never changes a publication's state. If a read fails, the post stays due and the next sweep tries again. When a channel needs reconnecting, its posts are skipped until it's reconnected. A post the network no longer has (`countsMany` leaves it out) ends its reads; for YouTube its stored numbers are also erased.
@@ -59,7 +59,7 @@ The daily cron already reads each account's profile to check its health. On X th
 ### 5. Storage
 
 - `publication_metric(publication_id, read_at, views, likes, replies, reposts, quotes, saves)`: one row per read, about 3 to 6 per post. Columns are nullable, with fixed types, so totals and top posts are plain SQL.
-- `publication.metrics_due_at` and `publication.metrics_step`: the schedule, indexed on `metrics_due_at`.
+- `publication.metrics_due_at` and `publication.metrics_step`: the schedule, indexed on `(channel_id, metrics_due_at)`.
 - `channel_daily(channel_id, day, followers)`: one row per account per day.
 
 YouTube's rows in both tables are deleted once 30 days old (see the schedule above).

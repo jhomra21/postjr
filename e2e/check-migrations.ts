@@ -7,6 +7,7 @@
 import { Database } from "bun:sqlite"
 import { readdirSync, readFileSync } from "node:fs"
 import { ORPHAN_ASSETS_SQL } from "../apps/worker/src/media-sweep.ts"
+import { BY_STATE_SQL } from "../apps/worker/src/publisher/held.ts"
 
 const dir = `${import.meta.dirname}/../apps/worker/migrations`
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()
@@ -96,6 +97,30 @@ if (unindexed.length > 0) {
 
 console.log("lists read an index in order")
 
+// Reads that would otherwise grow with other workspaces, or with the workspace's whole history: each names the index that holds only its rows.
+const seeks = {
+  "due copies, every workspace": ["SELECT id FROM publication WHERE state = 'scheduled' AND due_at <= 5 ORDER BY due_at LIMIT 25", "publication_due"],
+  "due copies, one workspace": [`SELECT id FROM publication WHERE state = 'scheduled' AND due_at <= 5 AND ${BY_STATE_SQL} AND workspace_id = 'w1' ORDER BY due_at LIMIT 25`, "publication_workspace_state (workspace_id=? AND state=? AND due_at<?)"],
+  "expired copies, every workspace": ["SELECT id FROM publication WHERE state IN ('processing', 'unconfirmed') AND state = 'unconfirmed' AND unconfirmed_since <= 5", "publication_check"],
+  "expired copies, one workspace": [`SELECT id FROM publication WHERE state IN ('processing', 'unconfirmed') AND state = 'unconfirmed' AND unconfirmed_since <= 5 AND ${BY_STATE_SQL} AND workspace_id = 'w1'`, "publication_workspace_state (workspace_id=? AND state=?)"],
+  "a workspace's leases": ["SELECT id FROM publication WHERE state IN ('claimed', 'publishing') AND lease_until < 5 AND +workspace_id = 'w1'", "publication_lease"],
+  "scheduled deadlines": ["SELECT workspace_id, MIN(due_at) FROM publication WHERE state = 'scheduled' GROUP BY +workspace_id", "publication_due"],
+  "an account's due numbers": ["SELECT id FROM publication WHERE channel_id = 'c1' AND metrics_due_at <= 5 ORDER BY metrics_due_at LIMIT 100", "publication_channel_metrics (channel_id=? AND metrics_due_at<?)"],
+  "a post's copies on one account": ["SELECT id FROM publication WHERE post_id = 'p1' AND channel_id = 'c1' AND state = 'failed'", "publication_post (post_id=? AND channel_id=?)"],
+  "a workspace's copies in a few states": [`SELECT id, +due_at AS due FROM publication WHERE ${BY_STATE_SQL} AND workspace_id = 'w1' AND state IN (SELECT value FROM json_each('["failed"]')) ORDER BY due DESC, id DESC LIMIT 101`, "publication_workspace_state (workspace_id=? AND state=?)"],
+  "copies by id": ["SELECT id FROM publication WHERE +workspace_id = 'w1' AND id IN (SELECT value FROM json_each('[]'))", "sqlite_autoindex_publication_1 (id=?)"],
+  "a workspace's API keys": ["SELECT id FROM api_key WHERE workspace_id = 'w1' AND revoked_at IS NULL ORDER BY created_at DESC", "api_key_workspace (workspace_id=?)"],
+} as const
+
+const unsought = Object.entries(seeks).filter(([, [sql, index]]) => !planOf(sql).some((step) => step.includes(index)))
+
+if (unsought.length > 0) {
+  console.error("reads that left their index", Object.fromEntries(unsought.map(([name, [sql, index]]) => [name, { expected: index, plan: planOf(sql) }])))
+  process.exit(1)
+}
+
+console.log("reads of a few rows seek them")
+
 // The weekly sweep builds the set of named assets once; a lookup per candidate asset over every post and publication would not finish on a large instance.
 const correlated = planOf(ORPHAN_ASSETS_SQL).filter((step) => step.includes("CORRELATED"))
 
@@ -105,29 +130,37 @@ if (correlated.length > 0) {
 }
 
 db.exec(`
+  INSERT INTO workspace (id, name, created_at) VALUES ('w2', 'Another', 0);
   INSERT INTO media_asset (id, workspace_id, kind, r2_key, mime, bytes, width, height, sha256, created_at) VALUES
     ('orphan', 'w1', 'image', 'originals/w1/orphan', 'image/png', 1, 1, 1, 's1', 0),
     ('inmedia', 'w1', 'image', 'originals/w1/inmedia', 'image/png', 1, 1, 1, 's2', 0),
     ('oncanvas', 'w1', 'image', 'originals/w1/oncanvas', 'image/png', 1, 1, 1, 's3', 0),
     ('insnapshot', 'w1', 'image', 'originals/w1/insnapshot', 'image/png', 1, 1, 1, 's4', 0),
     ('invideo', 'w1', 'video', 'originals/w1/invideo', 'video/mp4', 1, 1, 1, 's5', 0),
+    ('inthread', 'w1', 'image', 'originals/w1/inthread', 'image/png', 1, 1, 1, 's7', 0),
+    ('onaccount', 'w1', 'image', 'originals/w1/onaccount', 'image/png', 1, 1, 1, 's8', 0),
+    ('initems', 'w1', 'image', 'originals/w1/initems', 'image/png', 1, 1, 1, 's9', 0),
+    ('elsewhere', 'w2', 'image', 'originals/w2/elsewhere', 'image/png', 1, 1, 1, 's1', 0),
     ('young', 'w1', 'image', 'originals/w1/young', 'image/png', 1, 1, 1, 's6', 20);
   INSERT INTO post (id, workspace_id, body, media_json, canvas_json, created_at, updated_at) VALUES
     ('p2', 'w1', 'media', '[{"assetId":"inmedia","alt":"x"}]', '[]', 0, 0),
     ('p3', 'w1', 'canvas', '[]', '[{"assetId":"oncanvas","x":0,"y":0,"w":1,"h":1,"z":0}]', 0, 0);
+  UPDATE post SET thread_json = '[{"body":"","media":[{"assetId":"inthread","alt":"x"}]}]' WHERE id = 'p3';
+  INSERT INTO post_variant (post_id, channel_id, body, media_json, settings_json) VALUES ('p2', 'c1', NULL, '[{"assetId":"onaccount","alt":"x"}]', '{}');
   INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, attempt_count, created_at, updated_at) VALUES
     ('pub2', 'w1', 'p1', 'c1', 1, '{"text":"t","images":[{"key":"originals/w1/insnapshot","alt":"x"}]}', 0, 'published', 1, 0, 0),
-    ('pub3', 'w1', 'p1', 'c1', 1, '{"text":"t","images":[],"video":{"key":"originals/w1/invideo"}}', 0, 'published', 1, 0, 0);`)
+    ('pub3', 'w1', 'p1', 'c1', 1, '{"text":"t","images":[],"video":{"key":"originals/w1/invideo"}}', 0, 'published', 1, 0, 0),
+    ('pub5', 'w1', 'p1', 'c1', 1, '{"text":"t","images":[],"thread":[{"text":"","images":[],"items":[{"key":"originals/w1/initems"}]}]}', 0, 'published', 1, 0, 0);`)
 
 // m1 comes from the seed above: old, and named by nothing.
-const removed = db.query<{ r2_key: string }, [number, number]>(ORPHAN_ASSETS_SQL).all(10, 100).map((r) => r.r2_key).sort()
+const removed = db.query<{ r2_key: string }, [number, number, string]>(ORPHAN_ASSETS_SQL).all(10, 100, "w1").map((r) => r.r2_key).sort()
 
 if (removed.join() !== "originals/w1/abc,originals/w1/orphan") {
   console.error("the orphan sweep removed the wrong assets", removed)
   process.exit(1)
 }
 
-console.log("the orphan sweep removes only what nothing names")
+console.log("the orphan sweep removes only what nothing names, from one workspace")
 
 // A claim must replace its post's mutation token in the same statement; no other transition may.
 db.exec(`

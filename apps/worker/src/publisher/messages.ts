@@ -1,6 +1,6 @@
 /**
- * Queue messages. Every kind names its channel so a batch can be grouped by
- * channel. Each one can be rebuilt from D1 by the sweep (the workspace alarm,
+ * Queue messages. A kind that works on a channel names it, so a batch can be grouped by
+ * channel; the daily run's own kinds name workspaces. Each one can be rebuilt from D1 by the sweep (the workspace alarm,
  * or the cron as a backstop), so losing one
  * only delays work.
  */
@@ -21,11 +21,20 @@ export type Message =
   | { readonly kind: "metrics"; readonly channelId: string; readonly at: number }
   | { readonly kind: "refresh"; readonly channelId: string }
   | { readonly kind: "health"; readonly channelId: string }
+  /** Arm these workspaces' alarms, each at its time. An alarm already set sooner stays, so a duplicate does nothing. */
+  | { readonly kind: "rearm"; readonly alarms: ReadonlyArray<readonly [workspaceId: string, at: number]> }
+  /** Compare with Stripe the subscriptions of these workspaces that are stale as of `at`. A duplicate finds them compared and reads nothing. */
+  | { readonly kind: "reconcile_billing"; readonly workspaceIds: ReadonlyArray<string>; readonly at: number }
+  /** Remove these workspaces' orphan media, as of `at`. A duplicate finds only what is still an orphan. */
+  | { readonly kind: "sweep_media"; readonly workspaceIds: ReadonlyArray<string>; readonly at: number }
 
 /** A Queue sendBatch takes at most this many messages. */
 export const QUEUE_BATCH = 100
 
-/** Queues accept a delay of up to 12 hours; PostJr keeps it short and lets the sweep cover longer waits. */
+/** The longest delay PostJr asks for; Queues accept up to 24 hours. */
+export const MAX_QUEUE_DELAY_SECONDS = 12 * 60 * 60
+
+/** Publishing keeps its delays short and lets the sweep cover longer waits. */
 export const MAX_DELAY_SECONDS = 900
 
 export const delaySeconds = (ms: number) => Math.min(MAX_DELAY_SECONDS, Math.max(0, Math.ceil(ms / 1000)))

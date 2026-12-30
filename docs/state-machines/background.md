@@ -458,7 +458,9 @@ No proposal needed beyond a retention rule (e.g. delete codes with `clicks = 0` 
 
 ## 9. Daily maintenance (cron)
 
-**Purpose.** On the maintenance cron: catch up, re-arm every workspace, delete old rows, queue token refreshes, channel health checks and reconciles, run the weekly orphan sweep, re-seal keys (publisher/cron.ts:133-141).
+**Purpose.** On the maintenance cron: catch up, re-arm every workspace, delete old rows, queue token refreshes, channel health checks, re-arms, billing comparisons and the weekly orphan sweep, re-seal keys (publisher/cron.ts, `maintenance`).
+
+**Work per workspace goes through the queue.** The run only selects workspaces; the consumer does the work, so no run is limited by one invocation and none leaves workspaces for another day. `rearm` names 40 alarms a message; `reconcile_billing` and `sweep_media` name 5 workspaces a message, delivered 2 messages a second. Each can be repeated: an alarm only moves earlier, a compared subscription is no longer stale, and a removed file is gone. One workspace that fails costs the others nothing; its message is then retried, up to 5 times. After that a subscription is still stale tomorrow, and a workspace's orphans wait for next week. A lost arm is not retried until the next daily run.
 
 **State lives in.** `maintenance_task (name, last_run_at)` for `media_sweep` (0025_maintenance_task.sql:3). Everything else is derived from channel and publication columns.
 
@@ -466,7 +468,7 @@ No proposal needed beyond a retention rule (e.g. delete codes with `clicks = 0` 
 
 **States of the sweep task.** idle (`last_run_at` ≥ 7 days ago), claimed (just written), reset (0). Allowed but meaningless: `last_run_at` in the future.
 
-**Transitions.** idle → claimed: the CAS upsert; claimed → reset to 0: only on `Effect.onError` of the sweep; otherwise stays claimed for a week.
+**Transitions.** idle → claimed: the CAS upsert; claimed → reset to 0: only when the run could not queue the sweeps; otherwise stays claimed for a week. The sweep removes at most 100 files (`SWEEP_LIMIT`) per workspace, and reads only that workspace's posts and publications: nothing in another can name its files.
 
 **Concurrency.** Two cron runs: the CAS gives one winner. Cron vs alarm: independent; the cron's `catchUp(now)` (no workspace) and an alarm's `catchUp(now, workspace)` both claim via CAS in `claimStatement` and sweep via `UPDATE … RETURNING`, so they do not double-claim.
 

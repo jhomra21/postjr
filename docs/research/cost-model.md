@@ -26,6 +26,21 @@ It fills the local D1 file with SQL (`scale-fill.ts`) at a tenth of the size and
 
 It uses ports 7420 and 7421 and the folders `e2e/.state-cost-scale-<size>`. Billing is on, against the fake Stripe. Rows read is the number to compare. Times come from one machine and a local runtime.
 
+SQLite uses a partial index only for a query that repeats the index's `WHERE` in the same words: `state IN ('scheduled')` misses an index on `state = 'scheduled'`. `BY_STATE_SQL` (`publisher/held.ts`) is the predicate of `publication_workspace_state`, which holds a workspace's copies in every state but claimed, publishing and published. A unary `+` on a column (`+workspace_id = ?`) keeps SQLite from choosing that column's index, where a known id or a small partial index finds the rows sooner. `e2e/check-migrations.ts` asserts the plans that depend on either.
+
+Measured on 2026-12-30 at 4,000 workspaces, before and after migrations 0062 and 0064 and the queued daily work (`2026-12-30-scale-before.json`, `2026-12-30-scale-after.json`; both daily runs include the weekly media sweep):
+
+| | Before | After |
+|---|---|---|
+| Hourly run, rows read | 1,938,103 | 48,674 |
+| Daily run, rows read | 14,035,997 | 11,498,490, of which the media sweep is 9,067,517 |
+| Daily run, stale subscriptions left | 3,953 | 0 |
+| Schedule a post, large account, rows read | 21,412 | 1,012 |
+| Schedule a post, rows written | 21 | 23 |
+| Queue work for one published copy, rows written | 26 | 28 |
+
+Still growing with the number of workspaces: the token cleanup (1.77 million rows a day; its longest statement took 0.2 s) and the connected agents list. Post search and analytics still read one account's whole history. The local database was 1.6 GB, for 90 days of posts, about 1,400 bytes for each copy with its attempts and numbers; D1 holds 10 GB on the Paid plan.
+
 ## How the counting works
 
 One seam, `FAKE_METER=1`. With it set, `apps/worker/src/meter.ts` wraps the Worker's bindings (D1, the Durable Object stub, the queue, R2, Images, AI), the Worker's `fetch`/`scheduled`/`queue` entry points and the Durable Object's handlers. Each billable unit becomes one `[meter] {json}` line on stdout. The harness reads those lines from the dev log afterwards.

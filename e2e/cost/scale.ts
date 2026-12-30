@@ -94,7 +94,7 @@ const account = async (stack: Stack, db: Database, harness: Harness, index: numb
   const session = required(await signUp(stack.base, index, runId, harness), "sign-up")
   const me = required(await session.json(Me, "GET", "/v1/me", "onboarding"), "me")
   db.query(`INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, current_period_end, trial_used, updated_at, reconciled_at, price_id)
-    VALUES (?1, ?2, ?3, 'active', ?4, 1, ?5, ?5, ?6)`).run(me.workspaceId, `cus_probe_${index}`, `sub_probe_${index}`, Date.now() + 20 * DAY, Date.now(), PRICES.agency.month)
+    VALUES (?1, ?2, ?3, 'active', ?4, 1, ?5, ?5, ?6)`).run(me.workspaceId, `cus_probe_${index}`, `sub_syn_probe_${index}`, Date.now() + 20 * DAY, Date.now(), PRICES.agency.month)
   const ids: Array<string> = []
 
   for (let c = 0; c < channels; c++) ids.push(required(await session.json(Created, "POST", "/v1/channels/fake", "onboarding", { handle: `probe-${index}-${c}` }), "channel").id)
@@ -240,7 +240,8 @@ const count = (db: Database, sql: string, ...params: Array<number>) => db.query<
 /** What each scheduled step has waiting, so a fixed cap shows as work left over. */
 const backlog = (db: Database, now: number) => {
   db.exec("BEGIN")
-  const orphans = db.query(ORPHAN_ASSETS_SQL).all(now - 7 * DAY, -1).length
+  const sweep = db.query<{ r2_key: string }, [number, number, string]>(ORPHAN_ASSETS_SQL)
+  const orphans = sum(db.query<{ id: string }, []>("SELECT id FROM workspace").all().map(({ id }) => sweep.all(now - 7 * DAY, -1, id).length))
   db.exec("ROLLBACK")
 
   return {
@@ -281,38 +282,31 @@ const prepareHourly = (db: Database) => (now: number) => {
 }
 
 /**
- * The daily billing comparison reads the 50 rows compared longest ago. The fake Stripe answers 404 for a row made by SQL, which would cancel
- * it, so those 50 get real subscriptions through the fake's own Checkout, whose webhooks write their rows.
+ * The daily billing comparison reads every row not compared for a day. The fake Stripe answers 404 for a subscription made by SQL, which would
+ * cancel it, so one workspace gets a real one through the fake's own Checkout, whose webhooks write its row, and the fake answers for the others with that one.
  */
-const realSubscriptions = async (stack: Stack, db: Database, now: number) => {
+const staleBilling = async (stack: Stack, db: Database, now: number) => {
   const price = PRICES.starter.month
   const post = (path: string, body: URLSearchParams | string) => fetch(`${ENV_FAKE()}${path}`, { method: "POST", headers: { authorization: `Bearer ${ENV.E2E_STRIPE_SECRET_KEY}` }, body, redirect: "manual" })
   await post("/__stripe/config", JSON.stringify({ webhookUrl: `${stack.base}/v1/billing/webhook`, secret: ENV.E2E_STRIPE_WEBHOOK_SECRET }))
-  const picked = db.query<{ workspace_id: string }, []>("SELECT workspace_id FROM subscription WHERE stripe_subscription_id LIKE 'sub_syn_%' ORDER BY workspace_id LIMIT 50").all()
+  const { workspace_id } = db.query<{ workspace_id: string }, []>("SELECT workspace_id FROM subscription WHERE stripe_subscription_id LIKE 'sub_syn_%' ORDER BY workspace_id LIMIT 1").get()!
+  db.query("DELETE FROM subscription WHERE workspace_id = ?1").run(workspace_id)
 
-  for (const { workspace_id } of picked) {
-    db.query("DELETE FROM subscription WHERE workspace_id = ?1").run(workspace_id)
+  const created = await post("/stripe/v1/checkout/sessions", new URLSearchParams({
+    mode: "subscription", "line_items[0][price]": price, "line_items[0][quantity]": "1", "metadata[price_id]": price, "metadata[workspace_id]": workspace_id,
+    "subscription_data[metadata][workspace_id]": workspace_id, client_reference_id: workspace_id, payment_method_collection: "always",
+    "managed_payments[enabled]": "true", success_url: `${stack.base}/settings`, cancel_url: `${stack.base}/settings`,
+  }))
 
-    const created = await post("/stripe/v1/checkout/sessions", new URLSearchParams({
-      mode: "subscription", "line_items[0][price]": price, "line_items[0][quantity]": "1", "metadata[price_id]": price, "metadata[workspace_id]": workspace_id,
-      "subscription_data[metadata][workspace_id]": workspace_id, client_reference_id: workspace_id, payment_method_collection: "always",
-      "managed_payments[enabled]": "true", success_url: `${stack.base}/settings`, cancel_url: `${stack.base}/settings`,
-    }))
+  const session = Schema.decodeUnknownSync(Uploaded)(await created.json())
+  const paid = await post(`/stripe/pay/${session.id}/complete`, "")
 
-    const session = Schema.decodeUnknownSync(Uploaded)(await created.json())
-    const paid = await post(`/stripe/pay/${session.id}/complete`, "")
-
-    if (paid.status !== 303) throw new Error(`fake checkout failed: ${paid.status}`)
-  }
-
-  // Every other row, the probes' included, was compared more recently than these.
+  if (paid.status !== 303) throw new Error(`fake checkout failed: ${paid.status}`)
   db.query("UPDATE subscription SET event_created = ?1, reconciled_at = 0").run(now - 10 * DAY)
-
-  for (const { workspace_id } of picked) db.query("UPDATE subscription SET event_created = ?2 WHERE workspace_id = ?1").run(workspace_id, now - 11 * DAY)
 }
 
 const prepareDaily = (stack: Stack, db: Database) => async (now: number) => {
-  await realSubscriptions(stack, db, now)
+  await staleBilling(stack, db, now)
   db.query("UPDATE channel SET last_checked_at = ?1 - 86400000 WHERE status = 'active'").run(now)
   // One account in twenty has a token that expires within the week.
   db.exec("UPDATE channel SET access_expires_at = unixepoch() * 1000 + 86400000 WHERE rowid % 20 = 0")

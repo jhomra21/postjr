@@ -59,12 +59,12 @@ const isForeignKeyFailure = (e: Error) => e.message.includes("FOREIGN KEY constr
  */
 const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const posts = "SELECT id FROM post WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))"
+    const posts = "SELECT id FROM post WHERE +workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))"
     const list = JSON.stringify(postIds)
     yield* Effect.promise(() =>
       env.DB.batch([
         // A series cannot go on from a post that is gone.
-        stmt(`UPDATE series SET state = 'stopped', stop_reason = 'The post was deleted.', updated_at = ?3 WHERE state = 'active' AND last_post_id IN (${posts})`, workspaceId, list, Date.now()),
+        stmt(`UPDATE series SET state = 'stopped', stop_reason = 'The post was deleted.', updated_at = ?3 WHERE workspace_id = ?1 AND state = 'active' AND last_post_id IN (${posts})`, workspaceId, list, Date.now()),
         stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST})`, workspaceId, list),
         stmt(`DELETE FROM publication_part WHERE publication_id IN (SELECT id FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST})`, workspaceId, list),
         stmt(`DELETE FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST}`, workspaceId, list),
@@ -85,7 +85,7 @@ const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>) =>
 export const removeWhenDeleted = (workspaceId: string, postIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const ready = (yield* all<{ id: string }>(
-      `SELECT id FROM post WHERE workspace_id = ?1 AND remove_when_deleted = 1 AND id IN (SELECT value FROM json_each(?2))
+      `SELECT id FROM post WHERE +workspace_id = ?1 AND remove_when_deleted = 1 AND id IN (SELECT value FROM json_each(?2))
        AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = post.id AND ${KEEPS_POST})`,
       workspaceId, JSON.stringify(postIds),
     )).map((r) => r.id)
@@ -158,7 +158,7 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
 
     if (ids.length === 0 || ids.length > MAX_BATCH) return yield* new Invalid({ message: `Name between 1 and ${MAX_BATCH} posts.` })
     const list = JSON.stringify(ids)
-    const found = new Set((yield* all<{ id: string }>("SELECT id FROM post WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, list)).map((r) => r.id))
+    const found = new Set((yield* all<{ id: string }>("SELECT id FROM post WHERE +workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, list)).map((r) => r.id))
     const keeping = Map.groupBy(yield* keepers(ids), (p) => p.post_id)
     const published = yield* everPublished(ids)
     const refused = new Map<string, string>()

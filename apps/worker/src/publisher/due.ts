@@ -8,8 +8,8 @@ import { env } from "../env.ts"
 import { advanceSeries } from "../series.ts"
 import type { TestTimings } from "../test-timings.ts"
 import { WEBHOOK_ATTEMPT_LEASE_MS, WEBHOOK_MAX_ATTEMPTS } from "@postjr/domain/webhook"
-import { HELD_SQL } from "./held.ts"
-import { type Message, QUEUE_BATCH } from "./messages.ts"
+import { BY_STATE_SQL, HELD_SQL } from "./held.ts"
+import { MAX_QUEUE_DELAY_SECONDS, type Message, QUEUE_BATCH } from "./messages.ts"
 import { transition } from "./transitions.ts"
 
 /**
@@ -56,10 +56,11 @@ export interface ChangedRow {
 
 const RETURNED = "id, workspace_id, channel_id, post_id, state, updated_at"
 
-export const send = (messages: ReadonlyArray<Message>) =>
+/** Queues the messages. `perSecond` spreads their delivery, for work that should not all reach D1 or a provider at once. */
+export const send = (messages: ReadonlyArray<Message>, perSecond = Infinity) =>
   Effect.forEach(
-    Arr.chunksOf(messages, QUEUE_BATCH),
-    (chunk) => Effect.promise(() => env.PUBLISH_QUEUE.sendBatch(chunk.map((body) => ({ body })))),
+    Arr.chunksOf(messages.map((body, i) => ({ body, delaySeconds: Math.min(MAX_QUEUE_DELAY_SECONDS, Math.floor(i / perSecond)) })), QUEUE_BATCH),
+    (chunk) => Effect.promise(() => env.PUBLISH_QUEUE.sendBatch(chunk)),
     { discard: true },
   )
 
@@ -72,7 +73,7 @@ export const claimStatement = (token: string, now: number, scope: { readonly ids
 
   const where = [
     ...(scope.ids ? [`AND id IN (SELECT value FROM json_each(?${params.push(JSON.stringify(scope.ids))}))`] : []),
-    ...(scope.workspaceId ? [`AND workspace_id = ?${params.push(scope.workspaceId)}`] : []),
+    ...(scope.workspaceId ? [`AND ${BY_STATE_SQL} AND workspace_id = ?${params.push(scope.workspaceId)}`] : []),
   ].join(" ")
 
   const { set, from } = transition("claim")
@@ -99,13 +100,16 @@ const EXPIRED_MESSAGE = "PostJr could not confirm for 2 days whether this post w
  *   and its next_check_at moves to now so the next sweep waits another grace period.
  *
  * Their deadlines are what publicationDeadlines and deadlineOf (packages/domain/src/deadline.ts) read: change them together.
- * The lease sweeps repeat the publication_lease index's own predicate, which
- * SQLite needs before it uses a partial index; without it they scan the table.
+ * Each repeats the predicate of the partial index it reads (publication_lease, publication_check, publication_deletion), which
+ * SQLite needs before it uses one; without it they scan the table. For one workspace, the `+` keeps SQLite on that small index
+ * instead of the workspace's whole history; expiry, whose index holds every unconfirmed copy, reads publication_workspace_state.
  */
 const sweepStatements = (now: number, workspaceId: string | undefined, timings: TestTimings) => {
   /** Binds the statement's own parameters, then the workspace as the next one when scoped. */
   const scoped = (sql: string, ...params: Array<unknown>) =>
-    workspaceId ? stmt(sql.replace("{scope}", `AND workspace_id = ?${params.length + 1}`), ...params, workspaceId) : stmt(sql.replace("{scope}", ""), ...params)
+    workspaceId
+      ? stmt(sql.replace("{scope}", `AND +workspace_id = ?${params.length + 1}`).replace("{state scope}", `AND ${BY_STATE_SQL} AND workspace_id = ?${params.length + 1}`), ...params, workspaceId)
+      : stmt(sql.replace(/\{(state )?scope\}/, ""), ...params)
 
   const release = transition("release")
   const unconfirm = transition("unconfirm")
@@ -126,7 +130,7 @@ const sweepStatements = (now: number, workspaceId: string | undefined, timings: 
     ),
     expired: scoped(
       `${expire.set}, updated_at = ?1, error_code = 'unconfirmed_expired', error_message = ?3, content_rejected = 0
-       WHERE ${expire.from} AND unconfirmed_since <= ?2 {scope} RETURNING ${RETURNED}`,
+       WHERE state IN ('processing', 'unconfirmed') AND ${expire.from} AND unconfirmed_since <= ?2 {state scope} RETURNING ${RETURNED}`,
       now, now - patienceMs(timings), EXPIRED_MESSAGE,
     ),
     stalled: scoped(
@@ -170,15 +174,17 @@ const webhookUnfinishedStatement = (now: number, workspaceId?: string) =>
 /**
  * The earliest time each workspace's publications need the sweep, as `workspace_id, t` rows: the one rule that the alarm
  * (nextDeadlineStatement), the cron's re-arming (cron.ts) and deadlineOf (packages/domain/src/deadline.ts) all follow. `scope` limits it to the workspace bound as ?1.
- * Four SELECTs, so the caller may add one: D1 allows five in a compound query.
+ * Four SELECTs, so the caller may add one: D1 allows five in a compound query. Each reads a partial index that holds only the rows waiting
+ * on it, and the `+` keeps SQLite from walking whole histories for their workspace order.
  */
 export const publicationDeadlines = (scope: boolean) => {
-  const only = scope ? "AND workspace_id = ?1" : ""
+  const only = scope ? "AND +workspace_id = ?1" : ""
+  const byState = scope ? `AND ${BY_STATE_SQL} AND workspace_id = ?1` : ""
 
-  return `SELECT workspace_id, MIN(due_at) AS t FROM publication WHERE state = 'scheduled' AND NOT ${HELD_SQL} ${only} GROUP BY workspace_id
-    UNION ALL SELECT workspace_id, MIN(lease_until) FROM publication WHERE state IN ('claimed', 'publishing') ${only} GROUP BY workspace_id
-    UNION ALL SELECT workspace_id, MIN(next_check_at) + ${CHECK_GRACE_MS} FROM publication WHERE state IN ('processing', 'unconfirmed') ${only} GROUP BY workspace_id
-    UNION ALL SELECT workspace_id, MIN(deletion_requested_at) + ${DELETION_GRACE_MS} FROM publication WHERE deletion = 'pending' ${only} GROUP BY workspace_id`
+  return `SELECT workspace_id, MIN(due_at) AS t FROM publication WHERE state = 'scheduled' AND NOT ${HELD_SQL} ${byState} GROUP BY +workspace_id
+    UNION ALL SELECT workspace_id, MIN(lease_until) FROM publication WHERE state IN ('claimed', 'publishing') ${only} GROUP BY +workspace_id
+    UNION ALL SELECT workspace_id, MIN(next_check_at) + ${CHECK_GRACE_MS} FROM publication WHERE state IN ('processing', 'unconfirmed') ${byState} GROUP BY +workspace_id
+    UNION ALL SELECT workspace_id, MIN(deletion_requested_at) + ${DELETION_GRACE_MS} FROM publication WHERE deletion = 'pending' ${only} GROUP BY +workspace_id`
 }
 
 /** A pending webhook delivery is due at its next attempt, a retry's backoff or a claim's lease: every one has a deadline, so none can wait with no wake-up. */

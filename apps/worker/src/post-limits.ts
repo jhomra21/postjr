@@ -6,6 +6,7 @@ import { isEntitled, trialOf } from "./billing.ts"
 import type { ChannelRow } from "./channels.ts"
 import { all, first } from "./db.ts"
 import { DAY_MS, limits, postsPerDayFor, secondsUntil, waitWords } from "./limits.ts"
+import { BY_STATE_SQL } from "./publisher/held.ts"
 
 /**
  * The abuse limits on posts (docs/research/abuse-limits-plan.md): how many a workspace may create in a day, how many
@@ -158,7 +159,7 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
       }
     }
 
-    const waiting = (yield* first<{ n: number }>("SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND state = 'scheduled' AND post_id <> ?2", o.workspaceId, own))!.n
+    const waiting = (yield* first<{ n: number }>(`SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND ${BY_STATE_SQL} AND state = 'scheduled' AND post_id <> ?2`, o.workspaceId, own))!.n
 
     return {
       channels,

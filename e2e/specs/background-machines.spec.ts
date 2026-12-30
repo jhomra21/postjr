@@ -15,10 +15,10 @@
 import { Media, Post, Series, WebhookEndpoint } from "../../packages/domain/src/api.ts"
 import { Schema } from "effect"
 import { readFileSync } from "node:fs"
-import { LANDSCAPE_PNG, uploadImage, uploadRaw } from "../fixtures.ts"
+import { CLIP_MP4, LANDSCAPE_PNG, uploadImage, uploadRaw, uploadVideo } from "../fixtures.ts"
 import { maintenance } from "../feed-fixtures.ts"
 import { localState } from "../local-state.ts"
-import { localDb, armedAlarm, connectFake, createPost, expect, FAKE, fireAlarm, json, later, MINUTE, pause, publication, schedule, setTimings, stateDir, test, tick, unique, untilState } from "../support.ts"
+import { localDb, armedAlarm, connectFake, createPost, expect, FAKE, fireAlarm, json, later, MINUTE, publication, schedule, setTimings, stateDir, test, tick, unique, untilState } from "../support.ts"
 import type { APIRequestContext } from "../support.ts"
 
 const DAY = 24 * MINUTE * 60
@@ -127,10 +127,13 @@ test("uploading an old orphan again keeps it through the next sweep", async ({ r
   sql(`UPDATE media_asset SET created_at = ${Date.now() - 8 * DAY} WHERE id = '${first.id}'`)
   const again = await uploadImage(request, LANDSCAPE_PNG, "image/png")
   expect(again.id).toBe(first.id)
+  // As old, and not uploaded again: once it is gone the sweep has been through this workspace.
+  const orphan = await uploadVideo(request, CLIP_MP4, { width: 640, height: 360, durationMs: 3000 })
+  sql(`UPDATE media_asset SET created_at = ${Date.now() - 8 * DAY} WHERE id = '${orphan.id}'`)
 
   localDb().setSweep(null)
   await maintenance(request, Date.now())
-  await pause(1000)
+  await expect.poll(async () => (await request.get(`/v1/media/${orphan.id}`)).status(), { timeout: 60_000 }).toBe(404)
   expect((await request.get(`/v1/media/${first.id}`)).status()).toBe(200)
 })
 

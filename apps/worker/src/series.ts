@@ -93,17 +93,18 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
   Effect.gen(function* () {
     // A scheduled copy keeps the series waiting, except one that is held for approval and past its time: it is not going out on its own,
     // so the series goes on, and one overdue held copy at most is left behind each time.
-    const waiting = `s.state = 'active' AND (?1 IS NULL OR s.workspace_id = ?1) AND NOT EXISTS (
+    const waiting = `s.state = 'active' ${workspaceId ? "AND s.workspace_id = ?1" : ""} AND NOT EXISTS (
       SELECT 1 FROM publication WHERE post_id = s.last_post_id AND state = 'scheduled' AND NOT (due_at <= ${Math.trunc(now)} AND ${HELD_SQL}))`
 
-    const candidates = yield* all<{ workspace_id: string }>(`SELECT DISTINCT s.workspace_id FROM series s WHERE ${waiting}`, workspaceId ?? null)
+    const scope = workspaceId ? [workspaceId] : []
+    const candidates = yield* all<{ workspace_id: string }>(`SELECT DISTINCT s.workspace_id FROM series s WHERE ${waiting}`, ...scope)
     // Left out in SQL rather than skipped after the fetch, so lapsed workspaces cannot fill the limit and starve the others.
     const lapsed = yield* lapsedWorkspaces(candidates.map((c) => c.workspace_id))
 
     const due = yield* all<SeriesRow>(
-      `SELECT * FROM series s WHERE ${waiting} AND s.workspace_id NOT IN (SELECT value FROM json_each(?2))
+      `SELECT * FROM series s WHERE ${waiting} AND s.workspace_id NOT IN (SELECT value FROM json_each(?${scope.length + 1}))
        ORDER BY s.last_at LIMIT ${ADVANCE_LIMIT}`,
-      workspaceId ?? null, JSON.stringify(lapsed),
+      ...scope, JSON.stringify(lapsed),
     )
 
     const created: Array<Created> = []

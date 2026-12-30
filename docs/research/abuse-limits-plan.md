@@ -22,7 +22,7 @@ Its file and line references are accurate. Four claims need correcting:
 | --- | --- |
 | Sign-up falls under Better Auth's 100 per 10 seconds default. | Better Auth 1.7.17 already holds `/sign-up*`, `/sign-in*`, `/change-password*` and `/change-email*` to 3 per 10 seconds, and `/request-password-reset` and `/send-verification-email` to 3 per 60 seconds (`better-auth/dist/api/rate-limiter/index.mjs`, `getDefaultSpecialRules`). That is still 1,080 sign-ups an hour from one address. |
 | PostJr sends `Retry-After` on the review and support 429. | No route sets that header (a search of `apps/worker/src` finds none). Both put the wait in the message text only. Better Auth sends `X-Retry-After`, not `Retry-After`. |
-| Unreferenced media is removed after a week. | The weekly sweep removes at most 100 files a run (`media.ts`, `SWEEP_LIMIT`), so a large backlog drains at 100 a week. |
+| Unreferenced media is removed after a week. | The weekly sweep removes at most 100 files a run from each workspace (`media.ts`, `SWEEP_LIMIT`), so one workspace's large backlog drains at 100 a week. |
 | Stripe Radar can give one trial per card without code. | Not confirmed. Radar has a `card_fingerprint` attribute, but I found no attribute that means "this card had a trial before", and custom rules need Radar for Fraud Teams. Treat it as code (item 9). |
 
 External facts checked:
@@ -123,7 +123,7 @@ The suite shares one owner workspace across parallel tests, so production number
 ### 3. Posts created per 24 hours, and posts waiting
 
 - **Numbers.** 300 posts created per workspace per 24 hours (drafts and scheduled alike; six accounts at 50 a day). 25 for a workspace with no plan (see owner decision A). 3,000 scheduled publications waiting per workspace.
-- **Storage.** D1 counts. New migration `0040_abuse_limits.sql` with `CREATE INDEX post_workspace_created ON post (workspace_id, created_at)`. The waiting count uses the existing partial index `publication_workspace_due`.
+- **Storage.** D1 counts. New migration `0040_abuse_limits.sql` with `CREATE INDEX post_workspace_created ON post (workspace_id, created_at)`. The waiting count uses the partial index `publication_workspace_state` (migration 0064).
 - **Where.** `apps/worker/src/posts.ts`: a `requirePostRoom(workspaceId, adding)` called at the top of `createPost` and once in `createPosts` with the item count, before any item runs. A retry of a post that already exists (same `id`) must not be refused: check for the existing id first, as `createPost` does today. The waiting count goes in `planPublications` with item 2's read. Feed drafts are made by the feed check, not `createPost`; give `feed-check.ts` the same call so 20 feeds cannot pass the cap, and have it skip the item (the feed tries again at its next check).
 - **Plan lookup.** `isEntitled(workspaceId)` in `billing.ts` already answers whether a workspace has a plan, and answers true when billing is off, so a self-hosted instance gets the full numbers.
 - **Error.** Created per day: 429 `TooManyRequests` with `retryAfter` (seconds until the oldest post in the window is 24 hours old). Waiting: 422 `Invalid`, since waiting does not fix it.
@@ -144,7 +144,7 @@ The suite shares one owner workspace across parallel tests, so production number
   - "This workspace has uploaded 5 GB in the last 24 hours. Try again in 2 hours."
   - No plan: "Without a plan you can upload 250 MB a day. Start your 7-day free trial to upload more."
 - **Composer.** Nothing new; the attach error shows the message.
-- **Follow-up, not in this plan.** `SWEEP_LIMIT = 100` a week is too slow once uploads can reach 500 a day. Raise it in its own change.
+- **Follow-up, not in this plan.** `SWEEP_LIMIT = 100` a week for one workspace is too slow once uploads can reach 500 a day. Raise it in its own change.
 
 ### 5. Sign-up and mail rules
 

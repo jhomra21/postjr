@@ -35,10 +35,11 @@
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
-import { Conflict, CreateFeedInput, Feed, FeedBrief, FeedPreview, FEED_INTERVAL_MS, FEED_PAUSE_AFTER, Group, Invalid } from "../../packages/domain/src/api.ts"
+import { Conflict, CreateFeedInput, Feed, FeedBrief, FeedPreview, FEED_INTERVAL_MS, FEED_PAUSE_AFTER, Group, Invalid, Me } from "../../packages/domain/src/api.ts"
 import { backdate, entries, feedDrafts, feedHits, feedUrl, maintenance, rss, runDue, setFeed } from "../feed-fixtures.ts"
+import { localState } from "../local-state.ts"
 import type { APIRequestContext } from "../support.ts"
-import { localDb, armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, receiptsFor, schedule, SIGNED_OUT, test, tick, unique, untilIdle, untilState, signUp, newAccount, runCli } from "../support.ts"
+import { localDb, armedAlarm, connectFake, createPost, CreatedKey, expect, fireAlarm, fakePosts, json, MINUTE, pause, receiptsFor, schedule, SIGNED_OUT, stateDir, test, tick, unique, untilIdle, untilState, signUp, newAccount, runCli } from "../support.ts"
 
 const Feeds = Schema.Array(Feed)
 
@@ -61,6 +62,13 @@ const readDue = async (request: APIRequestContext, ids: ReadonlyArray<string>) =
   for (const id of ids) {
     await expect.poll(async () => (await feedOf(request, id)).lastSuccessAt ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(since)
   }
+}
+
+/** The daily run, and time for the alarms it queues to be armed and fire: for asserting that a feed was left alone. */
+const maintained = async (request: APIRequestContext) => {
+  await maintenance(request)
+  await pause(3000)
+  await untilIdle(request)
 }
 
 const titles = async (request: APIRequestContext) => (await feedDrafts(request)).map((p) => p.body).sort()
@@ -228,8 +236,7 @@ test("the alarm reads a due feed with the validators; a feed not due is left alo
   expect(await feedHits(request, name)).toHaveLength(1)
 
   // Not due: the daily run arms nothing for it and no request is made.
-  await maintenance(request)
-  await untilIdle(request)
+  await maintained(request)
   expect(await feedHits(request, name)).toHaveLength(1)
 
   // Due with its alarm lost: nothing reads it, there is no cron and no timer, until the daily run re-arms the workspace.
@@ -271,6 +278,29 @@ test("the alarm reads a due feed with the validators; a feed not due is left alo
   expect(await titles(request)).toContain("c 7 https://example.com/c/7")
   expect(await feedDrafts(request)).toHaveLength(5)
   await test.info().attach("alarm-hits.json", { body: JSON.stringify({ hits: await feedHits(request, name), feed: await feedOf(request, feed.id) }, null, 2), contentType: "application/json" })
+})
+
+test("the daily run arms every workspace with a deadline, however many are due sooner", async ({ request }) => {
+  const name = unique("rearm")
+  await setFeed(request, name, { body: rss("Rearm", entries("r", 1, 1)) })
+  const feed = await follow(request, { url: feedUrl(name) })
+  const { workspaceId } = await json(await request.get("/v1/me"), Me)
+  const d1 = localState(stateDir())
+
+  // Sooner than the alarm the follow armed, which knows nothing of it; and 700 workspaces, each with a delivery to retry, sooner still.
+  const at = Date.now() + 20 * MINUTE
+  await backdate(request, [feed.id], at)
+  d1.sql(`INSERT INTO webhook_endpoint (id, workspace_id, url, secret_ct, secret_hint, status, created_at) VALUES ('${name}', '${workspaceId}', 'https://rearm.example', x'00', '', 'active', 0)`)
+
+  try {
+    d1.sql(`INSERT INTO webhook_delivery (id, endpoint_id, workspace_id, type, dedupe_key, body, state, next_attempt_at, created_at)
+      SELECT '${name}-' || value, '${name}', '${name}-' || value, 'publication.published', value, '{}', 'pending', ${at - 10 * MINUTE}, ${Date.now()} FROM json_each('${JSON.stringify(Array.from({ length: 700 }, (_, i) => i))}')`)
+    expect(await armedAlarm(request)).toBeGreaterThan(at)
+    await maintenance(request)
+    await expect.poll(() => armedAlarm(request), { timeout: 30_000 }).toBe(at)
+  } finally {
+    d1.sql(`DELETE FROM webhook_endpoint WHERE id = '${name}'`)
+  }
 })
 
 test("a manual check is once a minute, and racing the alarm still reads once and drafts an item once", async ({ request }) => {
@@ -346,8 +376,7 @@ test("a failing feed shows its error, backs off to a day, recovers, a paused fee
   const { publications } = await schedule(request, post.id, [channel.id], wake)
   await fireAlarm(request, wake)
   await untilState(request, publications[0]!.id, ["published"])
-  await maintenance(request)
-  await untilIdle(request)
+  await maintained(request)
   expect(await feedHits(request, name)).toHaveLength(hitsBefore)
 
   // Paused: due, and not read, even when the daily run re-arms the workspace for everything else.
@@ -355,8 +384,8 @@ test("a failing feed shows its error, backs off to a day, recovers, a paused fee
   expect(stale.status()).toBe(409)
   const paused = await json(await request.patch(`/v1/feeds/${feed.id}`, { data: { status: "paused", expectedRevision: 1 } }), Feed)
   expect(paused).toMatchObject({ status: "paused", revision: 2, failures: 8 })
-  await runDue(request, [feed.id])
-  await untilIdle(request)
+  await backdate(request, [feed.id])
+  await maintained(request)
   expect(await feedHits(request, name)).toHaveLength(hitsBefore)
 
   // Resumed and recovered with a new item: resuming arms the alarm itself (no maintenance run here) for about a minute on,

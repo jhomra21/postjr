@@ -1,11 +1,11 @@
 import { YOUTUBE_STATS_KEEP_MS } from "@postjr/domain/networks"
-import { Effect } from "effect"
+import { Array as Arr, Effect } from "effect"
 import { ulid } from "ulid"
-import { reconcileBilling } from "../billing-reconcile.ts"
+import { staleSubscriptions } from "../billing-reconcile.ts"
 import { purgeStaleChannels } from "../channels.ts"
 import { all, run } from "../db.ts"
-import { announce, arm } from "../events.ts"
-import { sweepOrphanMedia } from "../media.ts"
+import { announce } from "../events.ts"
+import { sweepableWorkspaces } from "../media.ts"
 import { sweepMetrics } from "../metrics.ts"
 import { deadTokensSql, deleteTokensSql, TOKEN_CLEANUP_LIMIT, type TokenCleanup, tokenCleanups } from "../oauth-token-cleanup.ts"
 import { reseal } from "../rotation.ts"
@@ -18,8 +18,12 @@ const HOUR = 60 * 60 * 1000
 
 const WEBHOOK_KEEP_MS = 7 * 24 * HOUR
 
-/** Most workspaces one maintenance run re-arms: each is a Durable Object call, and a Free invocation may make 1,000. */
-const REARM_LIMIT = 500
+/** Workspaces one message re-arms: each is a Durable Object call, and one consumer invocation takes a few messages. At about 45 bytes each, a full sendBatch (QUEUE_BATCH) stays under the 256 KB Queues accepts. */
+const REARM_CHUNK = 40
+
+/** Workspaces one message sweeps or compares with Stripe, and how many such messages are delivered a second: 10 workspaces a second, which leaves D1 and Stripe free for everything else. */
+const WORKSPACE_CHUNK = 5
+const CHUNKS_PER_SECOND = 2
 
 /**
  * Claims due publications and queues one message each. `ids` limits the
@@ -37,7 +41,7 @@ export const claim = (now: number, ids?: ReadonlyArray<string>) =>
   })
 
 /**
- * Arms the alarm of every workspace with a deadline, and of every workspace
+ * Queues arming the alarm of every workspace with a deadline, and of every workspace
  * with an active feed already due, so a lost alarm delays a feed a day at
  * most. Deadlines are armed before they are committed, so this is a last
  * resort, and it arms posts scheduled before the alarms existed after the
@@ -47,27 +51,29 @@ const rearm = () =>
   Effect.gen(function* () {
     // D1 allows five SELECTs in one compound query, so the publications' four are read apart from the rest.
     const [posts, others] = yield* Effect.all([
-      all<{ workspace_id: string; at: number }>(`SELECT workspace_id, MIN(t) AS at FROM (${publicationDeadlines(false)}) GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`),
-      all<{ workspace_id: string; at: number }>(
-        `SELECT workspace_id, MIN(t) AS at FROM (${feedDeadlines(false)} UNION ALL ${webhookDeadlines(false)}) GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
-      ),
+      all<{ workspace_id: string; at: number }>(`SELECT workspace_id, MIN(t) AS at FROM (${publicationDeadlines(false)}) GROUP BY workspace_id`),
+      all<{ workspace_id: string; at: number }>(`SELECT workspace_id, MIN(t) AS at FROM (${feedDeadlines(false)} UNION ALL ${webhookDeadlines(false)}) GROUP BY workspace_id`),
     ])
 
     const soonest = new Map<string, number>()
 
     for (const r of [...posts, ...others]) soonest.set(r.workspace_id, Math.min(r.at, soonest.get(r.workspace_id) ?? r.at))
 
-    if (posts.length === REARM_LIMIT || others.length === REARM_LIMIT) console.warn(`re-armed only the ${REARM_LIMIT} workspaces with the earliest deadlines`)
-    yield* Effect.forEach(soonest, ([workspaceId, at]) => arm(workspaceId, at), { concurrency: 10, discard: true })
+    // The earliest deadlines first.
+    yield* send(Arr.chunksOf([...soonest].sort((a, b) => a[1] - b[1]), REARM_CHUNK).map((alarms): Message => ({ kind: "rearm", alarms })))
   })
+
+const sendByWorkspace = (kind: "reconcile_billing" | "sweep_media", ids: ReadonlyArray<string>, at: number) =>
+  send(Arr.chunksOf(ids, WORKSPACE_CHUNK).map((workspaceIds): Message => ({ kind, workspaceIds, at })), CHUNKS_PER_SECOND)
 
 const SWEEP_EVERY_MS = 7 * 24 * HOUR
 
 /**
  * The orphan media sweep reads every post and publication, so it runs weekly: the first daily run at least a
  * week after the last. The claim moves the recorded time forward in one statement, so a repeated or concurrent
- * run finds the task not due and the sweep never runs twice in a week. A failed sweep puts the record back to
- * never, so tomorrow's run tries again instead of the week passing without one.
+ * run finds the task not due and the sweep is never queued twice in a week. A run that could not queue it puts
+ * the record back to never, so tomorrow's run tries again instead of the week passing without one; once queued,
+ * the queue retries what fails.
  */
 const sweepIfDue = (now: number) =>
   Effect.gen(function* () {
@@ -78,7 +84,7 @@ const sweepIfDue = (now: number) =>
     )
 
     if (claimed.length === 0) return
-    yield* sweepOrphanMedia(now).pipe(Effect.onError(() => run("UPDATE maintenance_task SET last_run_at = 0 WHERE name = 'media_sweep'").pipe(Effect.ignore)))
+    yield* Effect.flatMap(sweepableWorkspaces(now), (ids) => sendByWorkspace("sweep_media", ids, now)).pipe(Effect.onError(() => run("UPDATE maintenance_task SET last_run_at = 0 WHERE name = 'media_sweep'").pipe(Effect.ignore)))
   })
 
 /** Every token renewal leaves a dead access and refresh token behind; see oauth-token-cleanup.ts for which of them may go. */
@@ -149,7 +155,7 @@ const maintenance = (now: number) =>
     yield* step("delete old Telegram messages", run("DELETE FROM telegram_post WHERE posted_at < ?1", now - 7 * 24 * HOUR))
     yield* step("point Telegram's webhook at this instance", ensureTelegramWebhook)
     yield* step("orphan media sweep", sweepIfDue(now))
-    yield* step("billing reconcile", reconcileBilling(now))
+    yield* step("billing reconcile", Effect.flatMap(staleSubscriptions(now), (rows) => sendByWorkspace("reconcile_billing", rows.map((r) => r.workspace_id), now)))
 
     // Near the end, since a backlog is the run's largest number of writes.
     for (const cleanup of tokenCleanups(now)) yield* step(`delete dead rows of ${cleanup.table}`, deleteDeadTokens(cleanup))

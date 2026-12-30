@@ -1,13 +1,14 @@
 import { gateGapMs, gateGivenUp, gateReason, hasGate, ownRepliesOnFirst } from "@postjr/domain/networks"
 import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs, RATE_LIMIT_PATIENCE_MS } from "@postjr/domain/publication"
 import { type Counts, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
-import { Effect, Match, Result } from "effect"
+import { Effect, Exit, Match, Result } from "effect"
 import { ulid } from "ulid"
 import { adapterFor, adapterOf, applyChannelEvent, channelById, type ChannelRow, checkWithFreshCredentials, freshCredentials } from "../channels.ts"
 import { all, batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
-import { announce, armBefore } from "../events.ts"
-import { hasObject, imagesOf, mixedOf, videoOf } from "../media.ts"
+import { reconcileOne, staleSubscriptions } from "../billing-reconcile.ts"
+import { announce, arm, armBefore } from "../events.ts"
+import { hasObject, imagesOf, mixedOf, sweepOrphanMedia, videoOf } from "../media.ts"
 import { metricRow, readDueMetrics } from "../metrics.ts"
 import { removeWhenDeleted } from "../post-deletion.ts"
 import { PUBLICATION_SELECT, partsOf, type PublicationRow, snapshotOf } from "../publications.ts"
@@ -634,28 +635,47 @@ const health = (channelId: string, lease: string) =>
     if (channel?.status === "active") yield* checkWithFreshCredentials(channelId, lease)
   })
 
-/** Every channel message holds the channel lease, so a health check never judges credentials a refresh is replacing. A webhook delivery touches no channel. */
+/** Runs `work` for every item, so one that fails costs no other its turn, then fails the message if any did: the queue delivers it again, and the work can be repeated. */
+const each = <T, A, E, R>(items: ReadonlyArray<T>, concurrency: number, work: (item: T) => Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const failed = (yield* Effect.forEach(items, (item) => Effect.exit(work(item)), { concurrency })).find(Exit.isFailure)
+
+    if (failed) return yield* Effect.failCause(failed.cause)
+  })
+
+/** Every channel message holds the channel lease, so a health check never judges credentials a refresh is replacing. The other kinds touch no channel. */
 const consume = (message: Message) =>
-  message.kind === "webhook"
-    ? attemptWebhook(message.deliveryId, message.attempt)
-    : withChannelLease(message.channelId, (lease) => {
-        switch (message.kind) {
-          case "publish":
-            return publish(message.publicationId, message.claimToken, lease)
-          case "check":
-            return check(message.publicationId, message.checkCount, message.at ?? 0, lease)
-          case "reconcile":
-            return reconcile(message.publicationId, message.attemptId, message.at ?? 0, lease)
-          case "delete":
-            return deleteFromNetwork(message.publicationId, lease)
-          case "metrics":
-            return readDueMetrics(message.channelId, message.at, lease)
-          case "refresh":
-            return refresh(message.channelId, lease)
-          case "health":
-            return health(message.channelId, lease)
-        }
-      }, "at" in message ? message.at : undefined)
+  Effect.gen(function* () {
+    switch (message.kind) {
+      case "webhook":
+        return yield* attemptWebhook(message.deliveryId, message.attempt)
+      case "rearm":
+        return yield* Effect.forEach(message.alarms, ([workspaceId, at]) => arm(workspaceId, at), { concurrency: 10, discard: true })
+      case "reconcile_billing":
+        return yield* each(yield* staleSubscriptions(message.at, message.workspaceIds), 5, reconcileOne)
+      case "sweep_media":
+        return yield* each(message.workspaceIds, 1, (workspaceId) => sweepOrphanMedia(workspaceId, message.at))
+    }
+
+    return yield* withChannelLease(message.channelId, (lease) => {
+      switch (message.kind) {
+        case "publish":
+          return publish(message.publicationId, message.claimToken, lease)
+        case "check":
+          return check(message.publicationId, message.checkCount, message.at ?? 0, lease)
+        case "reconcile":
+          return reconcile(message.publicationId, message.attemptId, message.at ?? 0, lease)
+        case "delete":
+          return deleteFromNetwork(message.publicationId, lease)
+        case "metrics":
+          return readDueMetrics(message.channelId, message.at, lease)
+        case "refresh":
+          return refresh(message.channelId, lease)
+        case "health":
+          return health(message.channelId, lease)
+      }
+    }, "at" in message ? message.at : undefined)
+  })
 
 /** A publish whose channel stayed busy goes back to scheduled; no attempt has started for it. */
 const unclaim = (message: Message) =>
@@ -692,11 +712,12 @@ const settle = (message: globalThis.Message<Message>) =>
 /**
  * Processes a batch so each publication finishes on its own: channels run
  * concurrently, one channel's messages run in order, and a slow or failing
- * channel never holds up the rest. A webhook delivery is its own group.
+ * channel never holds up the rest. A webhook delivery is its own group,
+ * and each kind of the daily run's work is one.
  */
 export const consumeBatch = (messages: ReadonlyArray<globalThis.Message<Message>>) =>
   Effect.forEach(
-    Map.groupBy(messages, (m) => (m.body.kind === "webhook" ? m.body.deliveryId : m.body.channelId)).values(),
+    Map.groupBy(messages, ({ body }) => ("channelId" in body ? body.channelId : body.kind === "webhook" ? body.deliveryId : body.kind)).values(),
     (group) => Effect.forEach(group, settle, { discard: true }),
     { concurrency: "unbounded", discard: true },
   )

@@ -10,6 +10,7 @@ import { env } from "./env.ts"
 import { ruleOf } from "./series.ts"
 import { DELETION_GRACE_MS } from "@postjr/domain/deadline"
 import { send } from "./publisher/due.ts"
+import { BY_STATE_SQL } from "./publisher/held.ts"
 import { QUEUE_BATCH } from "./publisher/messages.ts"
 import type { SnapshotImage, SnapshotItem, SnapshotVideo } from "./media.ts"
 
@@ -216,19 +217,33 @@ export const listPublications = (
     // SQLite reads a negative LIMIT as no limit.
     const limit = Math.max(1, Math.min(q.limit ?? PUBLICATIONS_PAGE.default, PUBLICATIONS_PAGE.max))
 
+    const params: Array<string | number> = [workspaceId]
+    const bind = (value: string | number) => `?${params.push(value)}`
+    const states = q.state ? q.state.split(",") : undefined
+
+    // Only the filters that are set: an `?n IS NULL OR` around one keeps SQLite from seeking by it.
+    const filters = [
+      ...(states ? [`p.state IN (SELECT value FROM json_each(${bind(JSON.stringify(states))}))`] : []),
+      ...(q.channelId === undefined ? [] : [`p.channel_id = ${bind(q.channelId)}`]),
+      ...(q.from === undefined ? [] : [`p.due_at >= ${bind(q.from)}`]),
+      ...(q.to === undefined ? [] : [`p.due_at < ${bind(q.to)}`]),
+      ...(after ? [`(p.due_at, p.id) < (${bind(after.time)}, ${bind(after.id)})`] : []),
+      `NOT ${SUPERSEDED}`,
+    ].join(" AND ")
+
     // One row more than the page shows whether another follows.
-    const rows = yield* all<PublicationRow>(
-      `${PUBLICATION_SELECT} WHERE p.workspace_id = ?1
-         AND (?2 IS NULL OR p.state IN (SELECT value FROM json_each(?2)))
-         AND (?3 IS NULL OR p.channel_id = ?3)
-         AND (?4 IS NULL OR p.due_at >= ?4)
-         AND (?5 IS NULL OR p.due_at < ?5)
-         AND NOT ${SUPERSEDED}
-         ${after ? "AND (p.due_at, p.id) < (?8, ?9)" : ""}
-       ORDER BY p.due_at DESC, p.id DESC LIMIT ?6 OFFSET ?7`,
-      workspaceId, q.state ? JSON.stringify(q.state.split(",")) : null, q.channelId ?? null, q.from ?? null, q.to ?? null,
-      limit + 1, Math.max(0, q.offset ?? 0), ...(after ? [after.time, after.id] : []),
-    )
+    const slice = `LIMIT ${bind(limit + 1)} OFFSET ${bind(Math.max(0, q.offset ?? 0))}`
+    const few = (rows: string) => `SELECT p.id, +p.due_at AS due FROM publication p WHERE ${rows} = ?1 AND ${filters}`
+
+    // Walking the due order fills a page of published copies at once, but would read a whole history for the few in any other state. Those
+    // come from the partial indexes that hold only them (the `+` keeps SQLite on each), and only the page's rows are then read in full.
+    const where = !states || states.includes("published")
+      ? `p.workspace_id = ?1 AND ${filters} ORDER BY p.due_at DESC, p.id DESC ${slice}`
+      : `p.id IN (SELECT id FROM (${few(`${BY_STATE_SQL} AND p.workspace_id`)}
+           ${states.includes("claimed") || states.includes("publishing") ? `UNION ALL ${few("state IN ('claimed', 'publishing') AND +p.workspace_id")}` : ""}
+         ) ORDER BY due DESC, id DESC ${slice}) ORDER BY p.due_at DESC, p.id DESC`
+
+    const rows = yield* all<PublicationRow>(`${PUBLICATION_SELECT} WHERE ${where}`, ...params)
 
     const { page, announce } = pageOf(rows, limit, (row) => row.due_at)
     yield* announce
@@ -254,7 +269,7 @@ export const waitForPublications = (workspaceId: string, input: typeof WaitForPu
     const object = env.EVENTS.getByName(workspaceId)
 
     const read = () => all<PublicationRow>(
-      `${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))`,
+      `${PUBLICATION_SELECT} WHERE +p.workspace_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))`,
       workspaceId, JSON.stringify(ids),
     ).pipe(Effect.map((rows) => rows.map(toPublication)))
 
@@ -369,7 +384,7 @@ const DELETABLE = `${LIVE_ON_NETWORK} AND (deletion IS NULL OR deletion = 'faile
 const networksOf = (workspaceId: string, ids: ReadonlyArray<string>) =>
   Effect.map(
     all<{ id: string; network: Network }>(
-      "SELECT p.id, c.network FROM publication p JOIN channel c ON c.id = p.channel_id WHERE p.workspace_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))",
+      "SELECT p.id, c.network FROM publication p JOIN channel c ON c.id = p.channel_id WHERE +p.workspace_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))",
       workspaceId, JSON.stringify(ids),
     ),
     (rows) => new Map(rows.map((r) => [r.id, r.network])),
@@ -394,13 +409,13 @@ export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyAr
     // nothing would be, so the thread is left to go on.
     yield* run(
       `UPDATE publication SET state = 'cancelled', error_message = 'Cancelled before every part was sent.', updated_at = ?3
-       WHERE id IN (SELECT value FROM json_each(?2)) AND workspace_id = ?1 AND state = 'scheduled' AND ${HAS_SENT_PARTS} AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`,
+       WHERE id IN (SELECT value FROM json_each(?2)) AND +workspace_id = ?1 AND state = 'scheduled' AND ${HAS_SENT_PARTS} AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`,
       workspaceId, JSON.stringify(publicationIds), now,
     )
 
     const rows = yield* all<{ id: string; channel_id: string }>(
       `UPDATE publication SET deletion = 'pending', deletion_requested_at = ?3, error_code = NULL, error_message = NULL, updated_at = ?3
-       WHERE id IN (SELECT value FROM json_each(?2)) AND workspace_id = ?1 AND ${DELETABLE}
+       WHERE id IN (SELECT value FROM json_each(?2)) AND +workspace_id = ?1 AND ${DELETABLE}
        RETURNING id, channel_id`,
       workspaceId, JSON.stringify(publicationIds), now,
     )
@@ -458,7 +473,7 @@ export const deleteFromNetworks = (workspaceId: string, input: { readonly public
     const named = [...new Set(input.publicationIds ?? [])]
 
     const ofPosts = (input.postIds ?? []).length === 0 ? [] : (yield* all<{ id: string }>(
-      `SELECT id FROM publication WHERE workspace_id = ?1 AND post_id IN (SELECT value FROM json_each(?2)) AND ${DELETABLE} ORDER BY due_at`,
+      `SELECT id FROM publication WHERE +workspace_id = ?1 AND post_id IN (SELECT value FROM json_each(?2)) AND ${DELETABLE} ORDER BY due_at`,
       workspaceId, JSON.stringify(input.postIds),
     )).map((r) => r.id)
 

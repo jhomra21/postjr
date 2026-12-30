@@ -43,7 +43,7 @@ const endMissingPost = (id: string) => [
 ]
 
 /**
- * The hourly sweep: one indexed query for the copies whose read is due, and one message per channel. A channel that needs
+ * The hourly sweep: one message per channel with a copy whose read is due, found by one index lookup each. A channel that needs
  * reconnecting is left out, so its posts stay due until it is connected again; so is one that lacks the permission to read
  * (`reads_numbers`), which a reconnect gives it. D1 holds the schedule, so a lost message
  * only means the next sweep finds the same rows.
@@ -51,8 +51,8 @@ const endMissingPost = (id: string) => [
 export const sweepMetrics = (now: number) =>
   Effect.gen(function* () {
     const channels = yield* all<{ channel_id: string }>(
-      `SELECT DISTINCT p.channel_id FROM publication p JOIN channel c ON c.id = p.channel_id
-       WHERE p.metrics_due_at <= ?1 AND c.status != 'needs_reconnect' AND c.reads_numbers = 1
+      `SELECT c.id AS channel_id FROM channel c
+       WHERE EXISTS (SELECT 1 FROM publication p WHERE p.channel_id = c.id AND p.metrics_due_at <= ?1) AND c.status != 'needs_reconnect' AND c.reads_numbers = 1
          AND NOT (c.network IN (SELECT value FROM json_each(?2)) AND c.workspace_id IN (SELECT workspace_id FROM subscription WHERE status = 'trialing'))`,
       now, JSON.stringify(TRIAL_UNREAD_NETWORKS),
     )

@@ -10,6 +10,7 @@
  * - after the grace the API and the web app still say "you can schedule posts until <a past day>"
  * - a cancelled plan shows the pages as if it could schedule, with no word that it cannot
  * - a subscription cancelled at Stripe whose webhook never arrived stays entitled for ever; a row compared a minute ago is read again
+ * - with many stale rows, one is left for another day; a read Stripe fails stops the others, or cancels a customer who still pays
  * - an old event for a refused-trial subscription brings it back to trialing (the refusal wrote event time 0)
  * - a person who chooses another plan while a Checkout is open is sent to the open one (the old plan), or the same choice opens a second session
  *
@@ -23,9 +24,10 @@ import { BillingStatus, BillingUrl, Me } from "../../packages/domain/src/api.ts"
 import { DAY_MS } from "../../packages/domain/src/billing.ts"
 import type { ReceiptEntry } from "../fake/meta.ts"
 import { type Instance, instance } from "../instance.ts"
+import { localState } from "../local-state.ts"
 import { maintain } from "../oauth.ts"
 import { change, PRICE_ENV, releaseWebhooks, setupStripe, STARTER, startsTrial, subscribesAgain, type StripeSetup } from "../stripe.ts"
-import { type APIRequestContext, expect, FAKE, freshUser, json, jsonLine, parallelIndex, passwordAccount, type Playwright, Receipt, receiptsFile, SIGNED_OUT, test, signUp, newAccount } from "../support.ts"
+import { type APIRequestContext, expect, FAKE, freshUser, json, jsonLine, parallelIndex, passwordAccount, pause, type Playwright, Receipt, receiptsFile, SIGNED_OUT, test, signUp, newAccount } from "../support.ts"
 
 const SECRET = "whsec_e2e_billing_machine"
 
@@ -66,6 +68,13 @@ test.describe.serial("the subscription machine", () => {
   /** The calls PostJr made to Stripe for one subscription, from the fake's receipts. */
   const calls = (subscriptionId: string) =>
     readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Call)).filter((r) => r.handle === subscriptionId && r.path.startsWith("/v1/subscriptions")).map((r) => `${r.method} ${r.path} ${r.status}`)
+
+  const reads = (subscriptionId: string) => calls(subscriptionId).filter((c) => c.startsWith("GET")).length
+  const sql = <T>(statement: string) => localState(inst.state).sql<T>(statement)
+
+  /** The daily run queues the comparisons, a few workspaces to a message. */
+  const compared = (workspaceId: string) =>
+    expect.poll(() => sql<{ at: number | null }>(`SELECT reconciled_at AS at FROM subscription WHERE workspace_id = '${workspaceId}'`)[0]!.at, { timeout: 60_000, intervals: [100] }).not.toBeNull()
 
   const sessionsOf = (workspaceId: string) =>
     readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Call)).filter((r) => r.handle === workspaceId && r.path === "/v1/checkout/sessions")
@@ -171,23 +180,51 @@ test.describe.serial("the subscription machine", () => {
     const { api, workspaceId } = await newTenant(playwright, "reconcile")
     await startsTrial(api, request)
     const sub = (await stripeState(request)).subscriptions.find((s) => s.workspaceId === workspaceId)!
-    const reads = () => calls(sub.id).filter((c) => c.startsWith("GET")).length
 
     // Cancelled on Stripe's side; the webhook never comes.
     await change(request, workspaceId, { status: "canceled" })
     expect(await billing(api, "P-M1-4", "cancelled, no webhook")).toMatchObject({ status: "trialing", canSchedule: true })
 
     // The run of today finds the row too new to compare.
-    const before = reads()
+    const before = reads(sub.id)
     await maintain(api, Date.now())
-    expect(reads(), "a row with an event from today is not read").toBe(before)
+    await pause(3000)
+    expect(reads(sub.id), "a row with an event from today is not read").toBe(before)
     expect((await billing(api, "P-M1-4", "daily run, same day")).status).toBe("trialing")
 
     // Two days on, the row is old: it is read and follows Stripe.
     await maintain(api, Date.now() + 2 * DAY_MS)
-    history.push({ test: "P-M1-4", step: "daily run, two days on", reads: reads() - before })
-    expect(reads() - before, "the stale row is read once").toBe(1)
+    await compared(workspaceId)
+    history.push({ test: "P-M1-4", step: "daily run, two days on", reads: reads(sub.id) - before })
+    expect(reads(sub.id) - before, "the stale row is read once").toBe(1)
     expect(await billing(api, "P-M1-4", "reconciled")).toMatchObject({ status: "canceled", canSchedule: false })
+  })
+
+  test("P-M1-4: one daily run compares every stale subscription, and a read Stripe fails holds up no other and cancels nobody", async ({ playwright, request }) => {
+    const { api, workspaceId } = await newTenant(playwright, "last-in-line")
+    await startsTrial(api, request)
+    await change(request, workspaceId, { status: "canceled" })
+
+    // 60 rows compared longer ago than this one. Stripe knows none of the first 57 (so they end), and fails to answer for the other 3.
+    sql(`INSERT INTO workspace (id, name, created_at) SELECT 'many-' || value, 'Many', 0 FROM json_each('${JSON.stringify(Array.from({ length: 60 }, (_, i) => i + 1))}')`)
+    sql(`INSERT INTO subscription (workspace_id, stripe_customer_id, stripe_subscription_id, status, trial_used, event_created, updated_at)
+         SELECT id, 'cus_' || id, CASE WHEN CAST(substr(id, 6) AS INTEGER) > 57 THEN 'sub_unreadable_' ELSE 'sub_' END || id, 'active', 1, 0, 0 FROM workspace WHERE id LIKE 'many-%'`)
+
+    try {
+      await maintain(api, Date.now() + 2 * DAY_MS)
+      await compared(workspaceId)
+      expect(await billing(api, "P-M1-4 many", "the 61st row")).toMatchObject({ status: "canceled", canSchedule: false })
+      const states = () => sql<{ status: string; n: number }>("SELECT status, COUNT(*) AS n FROM subscription WHERE workspace_id LIKE 'many-%' GROUP BY status ORDER BY status")
+      await expect.poll(states, { timeout: 60_000 }).toEqual([{ status: "active", n: 3 }, { status: "canceled", n: 57 }])
+
+      for (const n of [58, 59, 60]) await expect.poll(() => calls(`sub_unreadable_many-${n}`), { timeout: 60_000 }).toContain("GET /v1/subscriptions/read 500")
+      expect(states(), "a failed read changes nothing").toEqual([{ status: "active", n: 3 }, { status: "canceled", n: 57 }])
+      expect(sql("SELECT 1 FROM subscription WHERE workspace_id LIKE 'many-%' AND status = 'active' AND reconciled_at IS NOT NULL"), "and leaves the row stale, for a retry or tomorrow").toEqual([])
+      history.push({ test: "P-M1-4 many", step: "one daily run", states: states() })
+    } finally {
+      sql("DELETE FROM subscription WHERE workspace_id LIKE 'many-%'")
+      sql("DELETE FROM workspace WHERE id LIKE 'many-%'")
+    }
   })
 
   test("P-M1-3: after the grace the plan is lapsed, in the API and in the web app's words", async ({ browser, request }) => {
@@ -309,12 +346,20 @@ test.describe.serial("the subscription machine", () => {
     await startsTrial(api, request)
     await change(request, workspaceId, { status: "active" })
 
-    // Start of a second, so the reconcile and the event below share it.
-    await new Promise((resolve) => setTimeout(resolve, 1000 - (Date.now() % 1000) + 20))
     await maintain(api, Date.now() + 2 * DAY_MS)
+    await compared(workspaceId)
     expect(await billing(api, "P-M1-4 second", "reconciled")).toMatchObject({ status: "active" })
-    await change(request, workspaceId, { status: "canceled" }, "subscription.deleted")
-    expect(await billing(api, "P-M1-4 second", "cancelled in the same second")).toMatchObject({ status: "canceled", canSchedule: false })
+    const [row] = sql<{ at: number }>(`SELECT reconciled_at AS at FROM subscription WHERE workspace_id = '${workspaceId}'`)
+
+    // Stripe's clock is set back to the comparison's second, so the event below shares it.
+    await setStripe(request, { clockBehindMs: Date.now() - row!.at })
+
+    try {
+      await change(request, workspaceId, { status: "canceled" }, "subscription.deleted")
+      expect(await billing(api, "P-M1-4 second", "cancelled in the same second")).toMatchObject({ status: "canceled", canSchedule: false })
+    } finally {
+      await setStripe(request, { clockBehindMs: 0 })
+    }
   })
 
   test("P-M1-5: the subscription's created event arriving after the refusal cannot bring it back", async ({ playwright, request }) => {

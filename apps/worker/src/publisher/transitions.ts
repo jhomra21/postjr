@@ -20,7 +20,8 @@ export const transition = (event: PublicationEvent) => {
 
   return {
     set: [`UPDATE publication SET state = '${to}'`, ...clears].join(", "),
-    from: `state IN (${from.map((s) => `'${s}'`).join(", ")})`,
+    // SQLite matches a partial index on `state = '…'` only to the same words, not to an IN list of one.
+    from: from.length === 1 ? `state = '${from[0]}'` : `state IN (${from.map((s) => `'${s}'`).join(", ")})`,
   }
 }
 

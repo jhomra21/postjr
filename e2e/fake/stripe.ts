@@ -13,7 +13,7 @@
  * - Six Prices are known (`PRICES`); a Checkout or update for any other is refused. A session and a subscription carry theirs, and subscription objects list it under `items`.
  * - GET /stripe/v1/subscriptions/:id answers `trial_end` and the default payment method's card fingerprint (404 for an unknown id). Each call is a receipt (path `/v1/subscriptions/read`) whose `handle` is the subscription id.
  * - GET /stripe/v1/checkout/sessions/:id answers `status` ("open", or "complete" once paid) and the pay `url` (404 for an unknown id). Each call is a receipt (path `/v1/checkout/sessions/read`) whose `handle` is the session id.
- * - GET /stripe/v1/subscriptions/:id answers the whole subscription (status, dates, metadata) as well as the card, so PostJr can reconcile a row against it.
+ * - GET /stripe/v1/subscriptions/:id answers the whole subscription (status, dates, metadata) as well as the card, so PostJr can reconcile a row against it. An id that starts with `sub_unreadable` is a 500, as in an outage, and one that starts with `sub_syn_` (the scale test's rows, made by SQL) answers as the first subscription does, with a customer of its own.
  * - POST /__stripe/config { hold? } holds a paid Checkout's webhooks back (Stripe delivers late) until POST /__stripe/release { reverse? } sends them, the Checkout's event first when `reverse` (Stripe keeps no order). Held events carry the time they were made.
  * - POST /stripe/v1/subscriptions/:id with `trial_end=now` ends a trial: the subscription turns active, a charge that fails fails the call (402 while `declineChange` is on).
  * - POST /stripe/v1/checkout/sessions honours an Idempotency-Key header: the same key answers the session the first call made (each call is still a receipt).
@@ -277,8 +277,9 @@ export const stripeFake = (deps: Deps) => {
 
   /** What PostJr reads to compare cards: whether the subscription began with a trial, and its default payment method's fingerprint. */
   const readSubscription = async (req: Request, id: string) => {
-    const sub = subs.get(id)
-    const status = !req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`) ? 401 : sub ? 200 : 404
+    const [first] = subs.values()
+    const sub = subs.get(id) ?? (first && id.startsWith("sub_syn_") ? { ...first, id, customer: id.replace("sub", "cus") } : undefined)
+    const status = !req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`) ? 401 : id.startsWith("sub_unreadable") ? 500 : sub ? 200 : 404
 
     deps.receipt({ method: "GET", path: "/v1/subscriptions/read", handle: id, status })
     await gate
