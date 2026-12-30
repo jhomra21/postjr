@@ -19,7 +19,7 @@ export const MCP_SCOPES = ["mcp", "offline_access"]
 
 /**
  * An authorization request for "mcp" alone also gets offline_access. A client that kept the scope it saw before the
- * challenge named offline_access (OpenAI's plugin scanner, registered 2026-11-15) otherwise gets a five-minute token
+ * challenge named offline_access (OpenAI's plugin scanner, registered 2026-11-15) otherwise gets a one-hour token
  * and no refresh token, and loses access a day later.
  */
 export const withOfflineAccess = (request: Request) => {
@@ -54,7 +54,8 @@ export const mcpAuthPlugin = (appUrl: string, db?: D1Database) => mcp({
   disableJwtPlugin: true,
   scopes: MCP_SCOPES,
   grantTypes: ["authorization_code", "refresh_token"],
-  accessTokenExpiresIn: 300,
+  // Every renewal writes an access and a refresh row, so a short life costs writes for each connected agent; revoking takes effect on the next call at any life.
+  accessTokenExpiresIn: 60 * 60,
   refreshTokenExpiresIn: 30 * 24 * 60 * 60,
   codeExpiresIn: 120,
   refreshTokenReuseInterval: 0,

@@ -7,6 +7,7 @@ import { all, run } from "../db.ts"
 import { announce, arm } from "../events.ts"
 import { sweepOrphanMedia } from "../media.ts"
 import { sweepMetrics } from "../metrics.ts"
+import { deadTokensSql, deleteTokensSql, TOKEN_CLEANUP_LIMIT, type TokenCleanup, tokenCleanups } from "../oauth-token-cleanup.ts"
 import { reseal } from "../rotation.ts"
 import { advanceSeries } from "../series.ts"
 import { ensureTelegramWebhook } from "../telegram.ts"
@@ -80,6 +81,17 @@ const sweepIfDue = (now: number) =>
     yield* sweepOrphanMedia(now).pipe(Effect.onError(() => run("UPDATE maintenance_task SET last_run_at = 0 WHERE name = 'media_sweep'").pipe(Effect.ignore)))
   })
 
+/** Every token renewal leaves a dead access and refresh token behind; see oauth-token-cleanup.ts for which of them may go. */
+const deleteDeadTokens = (cleanup: TokenCleanup) =>
+  Effect.gen(function* () {
+    const chunks = yield* all<{ pairs: string; n: number }>(deadTokensSql(cleanup), ...cleanup.cutoffs)
+
+    // One statement at a time, so requests get their turn on D1 between chunks.
+    yield* Effect.forEach(chunks, ({ pairs }) => run(deleteTokensSql(cleanup), ...cleanup.cutoffs, pairs), { discard: true })
+
+    if (chunks.reduce((sum, { n }) => sum + n, 0) === TOKEN_CLEANUP_LIMIT) console.warn(`deleted only the ${TOKEN_CLEANUP_LIMIT} oldest dead rows of ${cleanup.table}`)
+  })
+
 /** Runs one step of a scheduled run on its own: a failure is logged and the steps after it still run. */
 const step = <A, E, R>(name: string, work: Effect.Effect<A, E, R>) =>
   work.pipe(Effect.catchCause((cause) => Effect.sync(() => console.error(`Scheduled step failed: ${name}`, cause))))
@@ -138,6 +150,10 @@ const maintenance = (now: number) =>
     yield* step("point Telegram's webhook at this instance", ensureTelegramWebhook)
     yield* step("orphan media sweep", sweepIfDue(now))
     yield* step("billing reconcile", reconcileBilling(now))
+
+    // Near the end, since a backlog is the run's largest number of writes.
+    for (const cleanup of tokenCleanups(now)) yield* step(`delete dead rows of ${cleanup.table}`, deleteDeadTokens(cleanup))
+
     // Last, so a failed re-seal never costs the rest.
     yield* step("master key rotation", reseal)
   })

@@ -17,6 +17,9 @@ const COALESCE_MS = 100
 
 /** Keeps intermediaries from closing an idle socket. The server answers without waking up. */
 const PING_MS = 30_000
+
+/** The longest first wait. Every deploy closes every socket at once, so each tab waits a random part of its turn instead of all returning together. */
+const FIRST_BACKOFF_MS = 4_000
 const MAX_BACKOFF_MS = 30_000
 
 /**
@@ -152,8 +155,8 @@ export const useLiveEvents = () => {
       setLive(false)
 
       if (closed) return
-      // Timer justified: reconnect with capped exponential backoff; cleared on cleanup.
-      reconnect = setTimeout(connect, Math.min(MAX_BACKOFF_MS, 500 * 2 ** failures++))
+      // Timer justified: reconnect with capped, randomized exponential backoff; cleared on cleanup.
+      reconnect = setTimeout(connect, Math.random() * Math.min(MAX_BACKOFF_MS, FIRST_BACKOFF_MS * 2 ** failures++))
     }
   }
 
