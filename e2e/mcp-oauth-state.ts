@@ -64,11 +64,11 @@ if (action === "cap-fill") {
   console.log(JSON.stringify({ aged: true }))
 } else if (action === "explain-connected-agents") {
   const plan = db.query(`EXPLAIN QUERY PLAN SELECT a.id, c.name, a.createdAt,
-    (SELECT MAX(token_created_at) FROM (
-      SELECT t.createdAt AS token_created_at FROM oauthAccessToken t INDEXED BY oauthAccessToken_clientId_idx
+    (SELECT MAX(at) FROM (
+      SELECT MAX(t.createdAt) AS at FROM oauthAccessToken t INDEXED BY oauthAccessToken_clientId_idx
       WHERE t.clientId = a.clientId AND t.userId = a.userId AND t.referenceId = a.referenceId
       UNION ALL
-      SELECT t.createdAt AS token_created_at FROM oauthRefreshToken t INDEXED BY oauthRefreshToken_clientId_idx
+      SELECT MAX(t.createdAt) FROM oauthRefreshToken t INDEXED BY oauthRefreshToken_clientId_idx
       WHERE t.clientId = a.clientId AND t.userId = a.userId AND t.referenceId = a.referenceId
     )) AS last_used_at
     FROM oauthConsent a JOIN oauthClient c ON c.clientId = a.clientId
@@ -77,6 +77,9 @@ if (action === "cap-fill") {
     .all("e2e-user", "e2e-workspace")
 
   console.log(JSON.stringify(plan))
+} else if (action === "count-dead") {
+  const count = (table: string) => db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table} WHERE id LIKE 'e2e-dead-%'`).get()!.n
+  console.log(JSON.stringify({ access: count("oauthAccessToken"), refresh: count("oauthRefreshToken") }))
 } else if (action === "cap-clean") {
   db.query("DELETE FROM oauthClient WHERE id LIKE 'e2e-cap-%'").run()
   console.log(JSON.stringify({ cleaned: true }))
@@ -107,6 +110,28 @@ if (action === "cap-fill") {
     if (row.sessionId) db.query("DELETE FROM session WHERE id = ?").run(row.sessionId)
 
     console.log(JSON.stringify({ deleted: Boolean(row.sessionId) }))
+  } else if (action === "stored") {
+    console.log(JSON.stringify({ access: Boolean(db.query("SELECT 1 FROM oauthAccessToken WHERE token = ?").get(access)), refresh: Boolean(db.query("SELECT 1 FROM oauthRefreshToken WHERE token = ?").get(refresh)) }))
+  } else if (action === "age-pair") {
+    // Hours from now, negative for the past.
+    const at = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ created: Schema.Finite, accessExpires: Schema.Finite, refreshExpires: Schema.Finite, revoked: Schema.NullOr(Schema.Finite) })))(Bun.argv[3])
+    const date = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
+    const revoked = at.revoked === null ? null : date(at.revoked)
+    db.query("UPDATE oauthAccessToken SET createdAt = ?1, expiresAt = ?2 WHERE token = ?3").run(date(at.created), date(at.accessExpires), access)
+    db.query("UPDATE oauthRefreshToken SET createdAt = ?1, expiresAt = ?2, revoked = ?3, rotatedAt = ?3 WHERE token = ?4").run(date(at.created), date(at.refreshExpires), revoked, refresh)
+    console.log(JSON.stringify({ aged: true }))
+  } else if (action === "fill-dead") {
+    // Copies of a grant's token pair that died 60 days ago, so the cleanup needs more than one chunk.
+    const died = new Date(Date.now() - 60 * 86_400_000).toISOString()
+    const copies = "WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < ?1)"
+    const count = Number(Bun.argv[3])
+    db.transaction(() => {
+      db.query(`${copies} INSERT INTO oauthRefreshToken (id, token, clientId, userId, referenceId, scopes, createdAt, expiresAt)
+        SELECT 'e2e-dead-' || i.n, 'e2e-dead-' || i.n, t.clientId, t.userId, t.referenceId, t.scopes, ?2, ?2 FROM i JOIN oauthRefreshToken t ON t.token = ?3`).run(count, died, refresh)
+      db.query(`${copies} INSERT INTO oauthAccessToken (id, token, clientId, userId, referenceId, scopes, createdAt, expiresAt, refreshId)
+        SELECT 'e2e-dead-' || i.n, 'e2e-dead-' || i.n, t.clientId, t.userId, t.referenceId, t.scopes, ?2, ?2, 'e2e-dead-' || i.n FROM i JOIN oauthAccessToken t ON t.token = ?3`).run(count, died, access)
+    })()
+    console.log(JSON.stringify({ filled: true }))
   } else if (action === "revocation-fence") {
     const row = db.query<{ clientId: string; userId: string; referenceId: string; sessionId: string }, [string]>("SELECT clientId, userId, referenceId, sessionId FROM oauthAccessToken WHERE token = ?").get(access)!
     db.query("DELETE FROM oauthConsent WHERE clientId = ?1 AND userId = ?2 AND referenceId = ?3").run(row.clientId, row.userId, row.referenceId)

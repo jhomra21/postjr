@@ -83,6 +83,8 @@ const lists = {
   "posts after a cursor": "SELECT * FROM post WHERE workspace_id = 'w1' AND (updated_at, id) < (5, 'p1') ORDER BY updated_at DESC, id DESC LIMIT 51",
   "publications by due time, any state": "SELECT * FROM publication WHERE workspace_id = 'w1' ORDER BY due_at DESC, id DESC LIMIT 101 OFFSET 0",
   "publications after a cursor": "SELECT * FROM publication WHERE workspace_id = 'w1' AND (due_at, id) < (5, 'pub1') ORDER BY due_at DESC, id DESC LIMIT 101",
+  "a publication's attempts": "SELECT * FROM publish_attempt WHERE publication_id = 'pub1' ORDER BY started_at",
+  "a user's workspace": "SELECT workspace_id FROM workspace_member WHERE user_id = 'u1'",
 }
 
 const unindexed = Object.entries(lists).filter(([, sql]) => planOf(sql).some((step) => step.includes("TEMP B-TREE") || step.startsWith("SCAN")))

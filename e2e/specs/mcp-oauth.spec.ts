@@ -15,12 +15,17 @@
  * 13. Static SPA HTML can be framed, exposing consent/sign-in to clickjacking.
  * 14. Duplicate client names collapse together, use dates sort incorrectly, or bulk revoke includes a recently used grant.
  * 15. A delayed Developer access card hides the other cards or the list makes per-consent client lookups.
- * 16. A client that asks for "mcp" alone (OpenAI's plugin scanner) gets a five-minute token and no refresh token, so it loses access the next day.
+ * 16. A client that asks for "mcp" alone (OpenAI's plugin scanner) gets a one-hour token and no refresh token, so it loses access the next day.
+ * 17. The daily cleanup deletes a live access token, directly or through the cascade from its dead refresh token.
+ * 18. The cleanup deletes a recently rotated refresh token, so replaying it no longer signs the agent out.
+ * 19. The cleanup deletes an idle grant's newest token, so Settings shows an earlier last use or "Never used".
+ * 20. The cleanup never runs, or stops after its first chunk, and dead tokens pile up.
  */
 import { auth, Client, type FetchLike, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client"
 import { execFileSync } from "node:child_process"
 import { Schema } from "effect"
 import { type APIRequestContext, connectFake, CreatedKey, designShot, expect, fakePosts, FAKE, freshUser, json, OWNER, type Page, SIGNED_OUT, stateDir, test, unique, untilState, signUp } from "../support.ts"
+import { maintain } from "../oauth.ts"
 
 const callback = "http://127.0.0.1:19876/callback"
 const Token = Schema.Struct({ access_token: Schema.String, refresh_token: Schema.String, token_type: Schema.String, expires_in: Schema.Finite })
@@ -33,6 +38,9 @@ const ConnectedAgents = Schema.Array(Schema.Struct({
   approvedAt: Schema.Finite,
   lastUsedAt: Schema.NullOr(Schema.Finite),
 }))
+
+/** Whether each token of a pair still has its row. */
+const StoredPair = Schema.Struct({ access: Schema.Boolean, refresh: Schema.Boolean })
 
 const QueryPlan = Schema.Array(Schema.Struct({ id: Schema.Finite, parent: Schema.Finite, notused: Schema.Finite, detail: Schema.String }))
 
@@ -122,7 +130,7 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
     const denied = await mcpRequest(anonymous)
     expect(denied.status()).toBe(401)
     expect(denied.headers()["www-authenticate"]).toContain(`resource_metadata="${baseURL}/.well-known/oauth-protected-resource"`)
-    // ChatGPT requests exactly the challenge's scope; without offline_access it gets no refresh token and asks to reconnect every five minutes.
+    // ChatGPT requests exactly the challenge's scope; without offline_access it gets no refresh token and asks to reconnect every hour.
     expect(denied.headers()["www-authenticate"]).toContain('scope="mcp offline_access"')
     const metadata = await (await anonymous.get("/.well-known/oauth-protected-resource")).json()
     expect(metadata.resource).toBe(`${baseURL}/mcp`)
@@ -151,7 +159,7 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
     await expect(page.getByText("Owner's workspace", { exact: true })).toBeVisible()
     await designShot(page, "mcp-oauth", "consent.png")
     const tokens = await exchange(page, flow)
-    expect(tokens.expires_in).toBe(300)
+    expect(tokens.expires_in).toBe(3600)
     const channel = await connectFake(request, unique("oauth"))
     const client = new Client({ name: "oauth-e2e", version: "1" })
     await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { authProvider: flow.provider }))
@@ -493,6 +501,74 @@ test("OAuth exchanges bind code, redirect, verifier and resource; refresh tokens
     expect((await mcpRequest(anonymous, rotated.access_token)).status()).toBe(401)
     expect((await anonymous.post("/api/auth/oauth2/token", { form: valid })).status()).toBe(400)
     expect((await mcpRequest(request)).status()).toBe(401)
+  } finally {
+    await anonymous.dispose()
+  }
+})
+
+test("OAuth daily cleanup deletes dead tokens and keeps live ones, reuse detection and each agent's last use", async ({ page, request, baseURL, playwright }) => {
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.244" } })
+  const stored = (tokens: StoredOAuthTokens) => Schema.decodeUnknownSync(StoredPair)(JSON.parse(localState("stored", tokens)))
+  const agents = async () => Schema.decodeUnknownSync(ConnectedAgents)(await (await request.get("/v1/connected-agents")).json())
+
+  /** Hours from now, negative for the past. */
+  const age = (tokens: StoredOAuthTokens, hours: { created: number; accessExpires: number; refreshExpires: number; revoked: number | null }) =>
+    localState("age-pair", tokens, [JSON.stringify(hours)])
+
+  try {
+    const busy = await sdkFlow(baseURL!, unique("cleanup-busy"))
+
+    const renew = (flow: typeof busy, tokens: StoredOAuthTokens) =>
+      anonymous.post("/api/auth/oauth2/token", { form: { grant_type: "refresh_token", client_id: flow.client().client_id, refresh_token: tokens.refresh_token!, resource: `${baseURL}/mcp` } })
+
+    const longRevoked = await exchange(page, busy)
+    const liveAccess = await json(await renew(busy, longRevoked), Token)
+    const revokedDaysAgo = await json(await renew(busy, liveAccess), Token)
+    const revokedHourAgo = await json(await renew(busy, revokedDaysAgo), Token)
+    const live = await json(await renew(busy, revokedHourAgo), Token)
+
+    age(longRevoked, { created: -9 * 24, accessExpires: -9 * 24, refreshExpires: 21 * 24, revoked: -8 * 24 })
+    // Its refresh token is due to go, but deleting that would take this usable access token with it.
+    age(liveAccess, { created: -9 * 24, accessExpires: 1, refreshExpires: 21 * 24, revoked: -8 * 24 })
+    age(revokedDaysAgo, { created: -3 * 24, accessExpires: -3 * 24, refreshExpires: 27 * 24, revoked: -2 * 24 })
+    age(revokedHourAgo, { created: -2, accessExpires: -2, refreshExpires: 30 * 24, revoked: -1 })
+
+    const idleName = unique("cleanup-idle")
+    const idle = await sdkFlow(baseURL!, idleName)
+    const idleOlder = await exchange(page, idle)
+    const idleNewest = await json(await renew(idle, idleOlder), Token)
+    age(idleOlder, { created: -41 * 24, accessExpires: -41 * 24, refreshExpires: -11 * 24, revoked: null })
+    age(idleNewest, { created: -40 * 24, accessExpires: -40 * 24, refreshExpires: -10 * 24, revoked: null })
+    localState("fill-dead", idleOlder, ["2500"])
+    expect(JSON.parse(localState("count-dead"))).toEqual({ access: 2500, refresh: 2500 })
+
+    const before = await agents()
+    expect(before.find((agent) => agent.name === idleName)!.lastUsedAt).toBeLessThan(Date.now() - 39 * 24 * 60 * 60 * 1000)
+
+    await maintain(request, Date.now())
+
+    expect(JSON.parse(localState("count-dead"))).toEqual({ access: 0, refresh: 0 })
+    expect(stored(longRevoked)).toEqual({ access: false, refresh: false })
+    expect(stored(liveAccess)).toEqual({ access: true, refresh: true })
+    expect(stored(revokedDaysAgo)).toEqual({ access: false, refresh: true })
+    expect(stored(revokedHourAgo)).toEqual({ access: true, refresh: true })
+    expect(stored(live)).toEqual({ access: true, refresh: true })
+    expect(stored(idleOlder)).toEqual({ access: false, refresh: false })
+    expect(stored(idleNewest)).toEqual({ access: true, refresh: true })
+    expect(await agents()).toEqual(before)
+
+    // A replay of a token whose row is gone is refused, and signs nobody out.
+    expect((await renew(busy, longRevoked)).status()).toBe(400)
+    expect((await mcpRequest(anonymous, liveAccess.access_token)).status()).toBe(200)
+    expect((await mcpRequest(anonymous, live.access_token)).status()).toBe(200)
+    const renewed = await json(await renew(busy, live), Token)
+    expect((await mcpRequest(anonymous, renewed.access_token)).status()).toBe(200)
+
+    // A replay of one revoked an hour ago still signs the whole family out.
+    expect((await renew(busy, revokedHourAgo)).status()).toBe(400)
+    expect((await mcpRequest(anonymous, renewed.access_token)).status()).toBe(401)
+    expect((await renew(busy, renewed)).status()).toBe(400)
+    await test.info().attach("oauth-cleanup.json", { body: JSON.stringify({ deadPairsDeleted: 2500, lastUsedUnchanged: true, recentReplaySignedOut: true }), contentType: "application/json" })
   } finally {
     await anonymous.dispose()
   }

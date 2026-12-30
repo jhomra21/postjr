@@ -150,11 +150,11 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
           uri: string | null
         }>(
           `SELECT a.id, c.name, a.createdAt AS approved_at, c.softwareVersion AS software_version, c.uri,
-             (SELECT MAX(token_created_at) FROM (
-               SELECT t.createdAt AS token_created_at FROM oauthAccessToken t INDEXED BY oauthAccessToken_clientId_idx
+             (SELECT MAX(at) FROM (
+               SELECT MAX(t.createdAt) AS at FROM oauthAccessToken t INDEXED BY oauthAccessToken_clientId_idx
                WHERE t.clientId = a.clientId AND t.userId = a.userId AND t.referenceId = a.referenceId
                UNION ALL
-               SELECT t.createdAt AS token_created_at FROM oauthRefreshToken t INDEXED BY oauthRefreshToken_clientId_idx
+               SELECT MAX(t.createdAt) FROM oauthRefreshToken t INDEXED BY oauthRefreshToken_clientId_idx
                WHERE t.clientId = a.clientId AND t.userId = a.userId AND t.referenceId = a.referenceId
              )) AS last_used_at
            FROM oauthConsent a

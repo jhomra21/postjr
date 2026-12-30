@@ -42,11 +42,12 @@ Paths below are relative to `APP_URL`. The issuer is `<APP_URL>/api/auth`, and t
 
 ## Tokens and persistence
 
-- Access tokens last 300 seconds.
+- Access tokens last 1 hour. They are opaque and looked up in D1 on every call, so a revoked one stops working at once.
 - Refresh tokens last 30 days and rotate on every use. There is no overlap window. Reusing a consumed refresh token invalidates the client's token family.
 - Authorization codes and signed browser requests last 120 seconds. Codes are single-use.
 - Scopes are `mcp` and `offline_access`. The latter permits refresh while the browser is closed.
 - SHA-256 hashes of opaque access tokens, refresh tokens, and authorization codes are stored in D1, never their plaintext. Refresh-response recovery is disabled.
+- The daily maintenance run deletes access tokens a day after they expire, and refresh tokens once expired or 7 days after rotation (`apps/worker/src/oauth-token-cleanup.ts`). A consumed refresh token reused after its row is gone is refused, but no longer invalidates the family. Each grant's newest token of both kinds stays, since Settings reads the last use from it. One run deletes at most 15,000 rows per table.
 - Consent and token records carry the workspace ID as `referenceId`. Each call checks owner membership, consent, token expiry and revocation, client status, scope, and the `/mcp` audience. Access tokens do not depend on the browser session remaining alive. Tokens for another audience are refused.
 
 Migration `0020_mcp_oauth.sql` adds seven provider tables and their indexes. A consent-deletion trigger removes access and refresh tokens atomically. Insertion triggers prevent an in-flight refresh from rebuilding tokens after revocation. Password reset/change and revoke-all-sessions clear OAuth consent and credentials. The provider revokes session-bound access tokens on individual sign-out while preserving `offline_access` refresh tokens; account deletion cascades through provider user foreign keys.
@@ -80,3 +81,4 @@ All tests below are in `e2e/specs/mcp-oauth.spec.ts`; their full names begin wit
 | Revoke leaves credentials usable, or late issuance rebuilds a connection | `OAuth discovery, real consent...`; `OAuth stores only hashes...` checks both insertion fences |
 | API keys regress, cookies authorize MCP, or bearer tokens manage credentials | `OAuth discovery, real consent...`; existing `agents.spec.ts` and `api-keys.spec.ts` |
 | Expired tokens work, or storage contains plaintext credentials | `OAuth stores only hashes...` |
+| Daily cleanup removes a live token, reuse detection or an agent's last use, or leaves dead tokens | `OAuth daily cleanup deletes dead tokens...` |

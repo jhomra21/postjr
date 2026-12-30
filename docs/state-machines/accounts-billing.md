@@ -520,7 +520,7 @@ Create and revoke are compare-and-set. Good. A key resolves its caller through t
 
 ## M11. MCP OAuth client, consent and tokens
 
-Better Auth OAuth provider tables (`0020`): `oauthClient`, `oauthConsent(referenceId = workspace)`, `oauthAccessToken` (300 s), `oauthRefreshToken` (30 days), `oauthClientAssertion`. Config: `mcp-auth-options.ts:17-53`.
+Better Auth OAuth provider tables (`0020`): `oauthClient`, `oauthConsent(referenceId = workspace)`, `oauthAccessToken` (1 h), `oauthRefreshToken` (30 days), `oauthClientAssertion`. Config: `mcp-auth-options.ts:17-53`.
 
 | From | Event | To | Guard | Writer |
 |---|---|---|---|---|
