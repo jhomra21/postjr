@@ -79,7 +79,7 @@ test("an upload link takes a raw file with no credentials, for a few minutes, an
 
   // An altered, cut or invented link is a plain 404 and stores nothing.
   const { pathname } = new URL(link.uploadUrl)
-  const flip = (s: string) => s.slice(0, -2) + (s.endsWith("A") ? "B" : "A") + s.slice(-1)
+  const flip = (s: string) => s.slice(0, -2) + (s.at(-2) === "A" ? "B" : "A") + s.slice(-1)
 
   const bad = [
     flip(pathname),
