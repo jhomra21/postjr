@@ -86,6 +86,8 @@ Of the 1,222 rows an edit to 100 accounts still reads, 401 update the 100 copies
 
 An index on `post_id` for failed copies only would let a save skip the cancelled copies an older post has piled up, about one row each. It would write one more row when a copy fails and one more when that copy is retried, and none for a copy that publishes. It is not built.
 
+A move could write three rows per copy instead of four if `publication_workspace_due_all` held only published copies. Scheduling and publishing a copy would write 17 rows together either way. It was tried on a scratch database on 2026-12-31 and is not built: SQLite checks `publication.workspace_id` when a workspace is deleted, and without an index on every copy that read 24,735 rows instead of 4, more with every customer. The weekly media sweep would read every workspace's copies too unless rewritten, and the unfiltered list read 610 rows instead of 524.
+
 No dimension grows faster than its data any more. The queue work for one published copy still writes 12 rows (this run has no webhook endpoint, whose deliveries add the rest of the 28 above).
 
 `returnsToDrafts` depends on every copy of a post, and each copy used to ask it of all the others. `readPublications` (`publications.ts`) now works it out once per post, in the statement that reads the copies, so the answer comes from one snapshot and costs no extra round trip. Two shortcuts keep small reads at their old cost: a published copy and the only copy of a post never need it. Indexes for each copy to seek by were tried first; they cost up to three more rows written per published copy, and D1 charges 1,000 times more for a row written than for one read.
