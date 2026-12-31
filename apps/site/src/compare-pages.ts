@@ -128,6 +128,8 @@ const POST_BRIDGE_FAQ: Faq = [
 
 interface Comparison {
   readonly path: string
+  /** The day the page last changed, when that is later than CHECKED. */
+  readonly updated?: string
   readonly other: string
   readonly title: string
   readonly description: string
@@ -151,7 +153,7 @@ export const page = (c: Comparison): Page => ({
   crumbs: [["Alternatives", "/alternatives"]],
   card: [`PostJr vs ${c.other}`, `Prices and features, checked ${CHECKED}.`],
   faq: c.faq,
-  updated: CHECKED,
+  updated: c.updated ?? CHECKED,
   imageAlt: `PostJr compared with ${c.other}`,
   body: `<h1>${esc(c.heading)}</h1>
       <div class="wave" aria-hidden="true"></div>

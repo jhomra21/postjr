@@ -113,7 +113,7 @@ const S = {
   zernio: ["Zernio pricing", "https://zernio.com/pricing"],
   zernioDocs: ["Zernio API documentation", "https://docs.zernio.com/"],
   ayrshare: ["Ayrshare pricing", "https://www.ayrshare.com/pricing/"],
-  publer: ["Publer plans", "https://publer.com/plans"],
+  publer: ["Publer plans, with its price calculator, read again on 31 December 2026", "https://publer.com/plans"],
   typefully: ["Typefully pricing and plan table", "https://typefully.com/pricing"],
   typefullyMcp: ["Typefully MCP server help article", "https://support.typefully.com/en/articles/13128440-typefully-mcp-server"],
   metricool: ["Metricool pricing", "https://metricool.com/pricing/"],
@@ -140,12 +140,13 @@ const AGENCY_FAQ: Faq = [
   ["Can clients approve posts in PostJr?", "Yes. You share a review link, and the client opens it without an account to see the previews, comment, approve or request changes. You can hold a post's scheduled copies until the client approves."],
   ["Can PostJr keep each client's accounts together?", "Yes. An account group holds the accounts you choose, such as one client's, with starting text and per-account variants for new posts."],
   ["Does PostJr have team seats?", "No. PostJr has one workspace owner and no team logins. If colleagues must sign in, pick Postiz, SocialPilot, OneUp, Buffer Team, Publer with extra members, or Metricool Advanced."],
-  ["How much do agency schedulers cost for 30 accounts?", `On monthly billing: PostJr ${PRICE.pro}, Postiz $49, SocialPilot $120, OneUp $120, Buffer $135 on Essentials or $195 on Team, Publer $135 on Professional or $270 on Business, and Metricool $210 for up to 50 brands. Read ${AGENCY_READ[1]}.`],
+  ["How much do agency schedulers cost for 30 accounts?", `On monthly billing: PostJr ${PRICE.pro}, Postiz $49, SocialPilot $120, OneUp $120, Buffer $135 on Essentials or $195 on Team, Publer $120 on Professional or $210 on Business, and Metricool $210 for up to 50 brands. Read ${AGENCY_READ[1]}, and Publer a day later.`],
 ]
 
 export const agencyBestPage = (): Page =>
   best({
     readDate: AGENCY_READ,
+    updated: "2026-12-31",
     path: "/best/social-media-scheduler-for-agencies",
     title: "Social Media Scheduler for Agencies: 7 Compared by Price (2026)",
     description: `Choosing a social media scheduler for agencies: 7 tools at 30 client accounts, by monthly cost, team logins and client approvals. Read ${AGENCY_READ[1]}.`,
@@ -167,10 +168,10 @@ export const agencyBestPage = (): Page =>
       ["SocialPilot", "$120 (Premium, 25 accounts plus 5 at $4)", "6 users, more at $5 each", "Client approval workflows on Premium", "MCP on every paid plan, API on Enterprise only"],
       ["OneUp", "$120 (Growth, 30 accounts), or $84 billed yearly", "8 additional team members", "Post approvals, and a client link to approve or reject", "Both listed"],
       ["Buffer", "$135 on Essentials, $195 on Team", "Unlimited on Team only", "Approval workflows on Team only", "API on every plan"],
-      ["Publer", "$135 on Professional, $270 on Business", "Extra members cost more", "Approval workflows with extra members", "API and MCP on Business"],
+      ["Publer", "$120 on Professional, $210 on Business", "Extra members cost more", "Approval workflows with extra members", "API and MCP on Business"],
       ["Metricool", "$210 (Advanced, up to 50 brands), or $159 billed yearly", "Team and client management", "Post approval system", "API and MCP listed"],
     ],
-    tableNote: "Monthly billing unless the cell says otherwise. Buffer charges $6 a channel for the first 10, $4 for the next 15 and $3 after that on Essentials, and $12, $4 and $3 on Team. Publer makes every 10th account free, so 30 accounts bill as 27. Metricool counts brands, and 30 brands need its 50-brand tier.",
+    tableNote: "Monthly billing unless the cell says otherwise. Buffer charges $6 a channel for the first 10, $4 for the next 15 and $3 after that on Essentials, and $12, $4 and $3 on Team. Publer's figures are what its price calculator shows for 30 accounts. Its FAQ says every 10th account is free, and its yearly prices show that. Metricool counts brands, and 30 brands need its 50-brand tier.",
     tools: [
       {
         name: "PostJr",
@@ -219,9 +220,9 @@ export const agencyBestPage = (): Page =>
         vs: "/vs/publer",
         verdict: "Priced per account, with the API and MCP on Business.",
         pickIf: "you want a long network list, including Facebook groups by reminder, and can pay per account.",
-        strengths: "Every 10th account is free. Extra members bring collaboration and approval workflows. Business adds analytics, the API and MCP.",
-        tradeoffs: "Thirty accounts cost $135 a month on Professional and $270 on Business, before extra members.",
-        price: "Professional $5 an account a month, Business $10, or $4 and $8 billed yearly.",
+        strengths: "An account costs $5 a month on its own and $4 from three accounts up on Professional. Extra members bring collaboration and approval workflows. Business adds analytics, the API and MCP.",
+        tradeoffs: "Thirty accounts cost $120 a month on Professional and $210 on Business, before extra members.",
+        price: "At 30 accounts, Professional is $120 a month and Business $210, or $86.40 and $151.20 billed yearly.",
       },
       {
         name: "Metricool",
@@ -248,6 +249,7 @@ const API_FAQ: Faq = [
 export const apiBestPage = (): Page =>
   best({
     path: "/best/social-media-scheduler-api",
+    updated: "2026-12-31",
     title: "Best Social Media Schedulers With an API (2026)",
     description: `The best social media schedulers with an API, ranked: PostJr, Buffer, Postiz, Zernio, Post Bridge, Publer and Ayrshare. Prices and limits read ${READ_LONG}.`,
     heading: "Best social media schedulers with an API (2026)",
@@ -268,7 +270,7 @@ export const apiBestPage = (): Page =>
       ["Postiz", "$29 a month for 5 channels", "Every plan", "X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord, Bluesky, Mastodon and more", "Every plan"],
       ["Zernio", "First 2 accounts free, then $6 each for accounts 3 to 10", "Every account", "68 platforms by its docs", "Yes"],
       ["Post Bridge", "$39 a month for 15 accounts", "Marketer and Operator", "X, Instagram, LinkedIn, Facebook, TikTok, YouTube, Bluesky, Threads, Pinterest and Google Business Profile", "Marketer and Operator"],
-      ["Publer", "Free for 3 accounts. Business $10 an account a month", "Business only", "Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Mastodon, Google Business Profile, YouTube, Telegram, Bluesky and WordPress", "Business only"],
+      ["Publer", "Free for 3 accounts. Business $10 a month for 1 account, $21 for 3", "Business only", "Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Mastodon, Google Business Profile, YouTube, Telegram, Bluesky and WordPress", "Business only"],
       ["Ayrshare", "$149 a month for 1 social profile", "Every plan", "14 or more networks", "Not listed on the page we read"],
     ],
     tableNote: "Prices are monthly billing unless the entry says otherwise. Buffer, Zernio and Publer price by channel or account, so their cost grows as you connect more.",
@@ -323,8 +325,8 @@ export const apiBestPage = (): Page =>
         verdict: "Cheap per account, with the API held back for its top self-serve plan.",
         pickIf: "you already need Publer's calendar and analytics and will pay for Business to get the API and MCP.",
         strengths: "A free plan for 3 accounts, 13 networks including Mastodon and Bluesky, and a 14-day trial on Business.",
-        tradeoffs: "Professional has no API. Access to the API and MCP is listed on Business, at $10 an account a month, so 6 accounts cost $60. The free plan cannot connect X.",
-        price: "Professional $5 an account a month, or $4 billed yearly. Business $10 an account a month, or $8 billed yearly.",
+        tradeoffs: "Professional has no API. Access to the API and MCP is listed on Business, where 6 accounts cost $42 a month. The free plan cannot connect X.",
+        price: "Business is $10 a month for 1 account, $21 for 3 and $42 for 6. Professional is $5, $12 and $24. Both cost 20% less billed yearly.",
       },
       {
         name: "Ayrshare",
@@ -351,7 +353,7 @@ const BSKY_FAQ: Faq = [
 export const blueskyMastodonBestPage = (): Page =>
   best({
     path: "/best/bluesky-mastodon-scheduler",
-    updated: "2026-12-29",
+    updated: "2026-12-31",
     title: "Best Tools to Schedule Posts to Bluesky and Mastodon (2026)",
     description: `Best tools to schedule posts to Bluesky and Mastodon, ranked: PostJr, Typefully, Buffer, Postiz, Publer, PostDaily. Prices and limits read ${READ_LONG}.`,
     heading: "Best tools to schedule posts to Bluesky and Mastodon (2026)",
@@ -371,7 +373,7 @@ export const blueskyMastodonBestPage = (): Page =>
       ["Typefully", "Free, then paid plans on its pricing page", "Yes. 10 posts a month, 1 social set", "X, LinkedIn, Threads and Substack", "Listed on Free"],
       ["Buffer", "Free for 3 channels. Essentials from $6 a channel a month", "Yes. 3 channels, 10 scheduled posts each", "Instagram, Facebook, LinkedIn, X, Threads, TikTok, YouTube, Pinterest, Google Business Profile and Substack", "Every plan, Free included"],
       ["Postiz", "$29 a month for 5 channels", "No free plan. 7-day trial. You can self-host it", "X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord and more", "Every plan"],
-      ["Publer", "Free for 3 accounts. Professional $5 an account a month", "Yes. 3 accounts, no X, 10 scheduled posts each", "Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Google Business Profile, YouTube, Telegram and WordPress", "Business only"],
+      ["Publer", "Free for 3 accounts. Professional $5 a month for 1 account, $12 for 3", "Yes. 3 accounts, no X, 10 scheduled posts each", "Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Google Business Profile, YouTube, Telegram and WordPress", "Business only"],
       ["PostDaily", "Free for 1 channel, then paid plans by channel allowance", "Yes. 1 channel, no X, 5 scheduled posts a month", "Instagram, TikTok, YouTube, Facebook, Threads, Pinterest, X and LinkedIn", "Every plan"],
     ],
     tableNote: "Every tool here lists both Bluesky and Mastodon. The columns show what else you get and what it costs.",
@@ -418,7 +420,7 @@ export const blueskyMastodonBestPage = (): Page =>
         pickIf: "you want to pay per account, and you do not need the API on a low plan.",
         strengths: "Free covers 3 accounts. Professional adds unlimited scheduling and drafts and scheduled first comments and threads, and has a 7-day trial.",
         tradeoffs: "The free plan cannot connect X. Free keeps only 24 hours of post history. API and MCP access is listed on Business only.",
-        price: "Professional $5 an account a month, or $4 billed yearly. Business $10, or $8 billed yearly.",
+        price: "Professional is $5 a month for 1 account, $12 for 3 and $24 for 6. Business is $10, $21 and $42. Both cost 20% less billed yearly.",
       },
       {
         name: "PostDaily",
@@ -435,8 +437,8 @@ export const blueskyMastodonBestPage = (): Page =>
   })
 
 const CHEAP_FAQ: Faq = [
-  ["What is the cheapest social media scheduler with MCP?", `Buffer, Typefully, Metricool and PostDaily list MCP on their free plans, and Zernio includes it with your first 2 accounts free, so they cost $0. PostJr includes it in every plan from ${PRICE.starter} a month. Postiz includes it from $29. Publer lists MCP on Business only, at $10 an account.`],
-  ["What is the cheapest social media scheduler for 6 accounts?", `Zernio and PostDaily cost $24 a month for 6 accounts. Publer Professional is $30 monthly or $24 billed yearly. PostJr Starter is ${PRICE.starter} flat. Buffer Essentials is $36 monthly or $30 billed yearly. Free plans cover 3 accounts at most. Read ${READ_LONG}.`],
+  ["What is the cheapest social media scheduler with MCP?", `Buffer, Typefully, Metricool and PostDaily list MCP on their free plans, and Zernio includes it with your first 2 accounts free, so they cost $0. PostJr includes it in every plan from ${PRICE.starter} a month. Postiz includes it from $29. Publer lists MCP on Business only, from $10 a month for 1 account.`],
+  ["What is the cheapest social media scheduler for 6 accounts?", `Zernio, PostDaily and Publer Professional cost $24 a month for 6 accounts, and Publer is $19.20 billed yearly. PostJr Starter is ${PRICE.starter} flat. Buffer Essentials is $36 monthly or $30 billed yearly. Free plans cover 3 accounts at most. Read ${READ_LONG}, and Publer on 31 December 2026.`],
   ["Is there a free social media scheduler?", "Yes, with limits. Buffer Free covers 3 channels with 10 scheduled posts each. Publer Free covers 3 accounts without X. Typefully Free allows 10 posts a month. Metricool Free covers 1 brand with 20 posts a month. PostJr has no free plan, only a 7-day trial."],
   ["What is cheaper than Hootsuite for scheduling posts?", `Every other tool in the table. Hootsuite Essentials is $69 a month for 5 accounts and 1 user, on annual billing. Five Buffer channels cost $30 monthly, and PostJr Starter is ${PRICE.starter} for ${PLANS.starter.accounts} accounts. Hootsuite adds an inbox from Standard and approvals on Advanced.`],
 ]
@@ -444,10 +446,11 @@ const CHEAP_FAQ: Faq = [
 export const cheapBestPage = (): Page =>
   best({
     path: "/best/cheap-social-media-scheduler",
+    updated: "2026-12-31",
     title: "Cheapest Social Media Schedulers With MCP (2026)",
     description: `The cheapest social media schedulers with MCP, ranked for 3 to 6 accounts: free plans and the monthly cost at 3 and 6 accounts. Prices read ${READ_LONG}.`,
     heading: "Cheapest social media schedulers with MCP, for a few accounts (2026)",
-    lede: `PostJr includes MCP in every plan from ${PRICE.starter} a month for up to ${PLANS.starter.accounts} accounts, but the cheapest social media scheduler with MCP costs $0: Buffer, Metricool, Typefully and PostDaily include MCP on a free plan for 1 to 3 accounts, and Zernio with your first 2 accounts free. At 6 accounts Zernio and PostDaily cost $24 a month, while PostJr's price stays flat as you add accounts, with the API and webhooks included.`,
+    lede: `PostJr includes MCP in every plan from ${PRICE.starter} a month for up to ${PLANS.starter.accounts} accounts, but the cheapest social media scheduler with MCP costs $0: Buffer, Metricool, Typefully and PostDaily include MCP on a free plan for 1 to 3 accounts, and Zernio with your first 2 accounts free. At 6 accounts Zernio, PostDaily and Publer cost $24 a month, though Publer has MCP only on its $42 plan, while PostJr's price stays flat as you add accounts, with the API and webhooks included.`,
     cardHeadline: "Best cheap schedulers",
     question: "Which cheap social media scheduler should you pick for a few accounts?",
     cardLine: `Priced at 3 and 6 accounts. Read ${READ}.`,
@@ -461,7 +464,7 @@ export const cheapBestPage = (): Page =>
     tableRows: [
       ["PostJr", `${PRICE.starter}`, `${PRICE.starter}`, "No. 7-day trial, card required", "Every plan"],
       ["Buffer", "$18, or $15 billed yearly", "$36, or $30 billed yearly", "Yes. 3 channels", "Every plan, Free included"],
-      ["Publer", "$15, or $12 billed yearly", "$30, or $24 billed yearly", "Yes. 3 accounts, no X", "Business only"],
+      ["Publer", "$12, or $9.60 billed yearly", "$24, or $19.20 billed yearly", "Yes. 3 accounts, no X", "Business only"],
       ["PostDaily", "$9", "$24", "Yes. 1 channel, no X", "Every plan"],
       ["Zernio", "$6", "$24", "First 2 accounts free", "Yes"],
       ["Metricool", "Priced by brand, from $25 for up to 5 brands", "Priced by brand, from $25 for up to 5 brands", "Yes. 1 brand, 20 posts a month", "Listed on Free"],
@@ -490,7 +493,7 @@ export const cheapBestPage = (): Page =>
       {
         name: "Buffer",
         vs: "/vs/buffer",
-        verdict: "The cheapest at 3 channels because it is free, and the cheapest at 4 or 5 if you want paid features.",
+        verdict: "Free for 3 channels, then priced per channel.",
         pickIf: "you connect 3 or fewer channels, or need Facebook, Instagram, Pinterest or direct TikTok posts.",
         strengths: "A free plan for 3 channels with an AI assistant, 30 days of insights and API access. Essentials is $6 a channel a month for the first 10, so 5 channels cost $30.",
         tradeoffs: "Free allows 10 scheduled posts per channel. Per-channel pricing makes 6 channels $36 a month, above PostJr's flat price.",
@@ -500,15 +503,15 @@ export const cheapBestPage = (): Page =>
         name: "Publer",
         vs: "/vs/publer",
         verdict: "The lowest per-account price among the established tools, if you can do without the API.",
-        pickIf: "you want paid features at $4 to $5 an account and do not need the API.",
-        strengths: "Free covers 3 accounts. Professional adds unlimited scheduling and drafts and has a 7-day trial. Six accounts cost $30 a month, or $24 billed yearly.",
-        tradeoffs: "The free plan cannot connect X and keeps 24 hours of post history. API and MCP access is on Business, at $10 an account, so 6 accounts cost $60.",
-        price: "Professional $5 an account a month, or $4 billed yearly.",
+        pickIf: "you want paid features at $4 an account from 3 accounts, and do not need the API.",
+        strengths: "Free covers 3 accounts. Professional adds unlimited scheduling and drafts and has a 7-day trial. Six accounts cost $24 a month, or $19.20 billed yearly.",
+        tradeoffs: "The free plan cannot connect X and keeps 24 hours of post history. API and MCP access is on Business, where 6 accounts cost $42 a month.",
+        price: "Professional is $5 a month for 1 account, $12 for 3 and $24 for 6, or 20% less billed yearly.",
       },
       {
         name: "Zernio",
         vs: "/vs/zernio",
-        verdict: "The lowest price at 6 accounts in this list, billed by usage with a card on file.",
+        verdict: "The lowest paid price at 3 accounts in this list, billed by usage with a card on file.",
         pickIf: "you are comfortable with an API-first tool and want the first 2 accounts free.",
         strengths: "Accounts 1 and 2 are free with no card, then $6 for accounts 3 to 10 and $3 for 11 to 100. It also includes comments, reviews and direct messages and an MCP server.",
         tradeoffs: "It is a developer platform, with phone numbers, SMS and ads on the same pricing page. X API usage is passed through at X's rates. Billing is usage-based.",
@@ -550,20 +553,21 @@ export const cheapBestPage = (): Page =>
 const UNDER30_READ = ["2026-12-22", "22 December 2026"] as const
 
 const UNDER30_FAQ: Faq = [
-  ["What is the best social media scheduler under $30 a month for 6 accounts?", `PostJr is a fit if you want a flat price for six accounts, with the API and MCP server in every plan. It is not the cheapest: Zoho Social is $15 for one brand, and PostDaily and Zernio are $24 for six accounts. Read ${UNDER30_READ[1]}.`],
-  ["Which scheduler is cheapest for 6 accounts?", "Zoho Social is $15 if the six accounts are one brand with one account per network; otherwise PostDaily or Zernio costs $24."],
-  ["Can I manage 6 accounts on the same network for under $30?", "PostJr, PostDaily and Zernio count accounts, so six on one network fit under $30. Zoho Social and Later allow one account per network, while Metricool allows one per brand and up to five brands, so it allows five on one network."],
-  ["Is Buffer or Publer under $30 for 6 accounts?", "Not on monthly billing. Publer costs $30 and Buffer costs $36 for six accounts. Billed yearly, Publer drops to $24 a month and Buffer to $30."],
+  ["What is the best social media scheduler under $30 a month for 6 accounts?", `PostJr is a fit if you want a flat price for six accounts, with the API and MCP server in every plan. It is not the cheapest: Zoho Social is $15 for one brand, and PostDaily, Zernio and Publer are $24 for six accounts. Read ${UNDER30_READ[1]}, and Publer on 31 December 2026.`],
+  ["Which scheduler is cheapest for 6 accounts?", "Zoho Social is $15 if the six accounts are one brand with one account per network; otherwise PostDaily, Zernio or Publer costs $24."],
+  ["Can I manage 6 accounts on the same network for under $30?", "PostJr, PostDaily, Zernio and Publer count accounts, so six on one network fit under $30. Zoho Social and Later allow one account per network, while Metricool allows one per brand and up to five brands, so it allows five on one network."],
+  ["Is Buffer or Publer under $30 for 6 accounts?", "Publer is: six accounts cost $24 a month on Professional, or $19.20 billed yearly. Buffer is not: six channels cost $36 a month, or $30 billed yearly."],
 ]
 
 export const under30BestPage = (): Page =>
   best({
     readDate: UNDER30_READ,
+    updated: "2026-12-31",
     path: "/best/social-media-scheduler-under-30",
     title: "Best Social Media Schedulers Under $30 for 6 Accounts (2026)",
     description: "Social media schedulers under $30 a month for 6 accounts, ranked, with what 6 accounts cost on monthly billing. Prices read 22 December 2026.",
     heading: "Best social media schedulers under $30 a month for 6 accounts (2026)",
-    lede: `PostJr is a social media scheduler under $30 a month for 6 accounts: Starter is ${PRICE.starter} flat for up to ${PLANS.starter.accounts} accounts on ${NETWORKS}, with the API and MCP server included. Zoho Social is $15 for one brand, and PostDaily and Zernio are $24, so pick one of those if price decides it. If you need Instagram or Facebook today, pick Zoho Social, PostDaily, Metricool or Later, since PostJr does not post to them yet. PostJr sends TikTok posts as drafts you finish in the TikTok app.`,
+    lede: `PostJr is a social media scheduler under $30 a month for 6 accounts: Starter is ${PRICE.starter} flat for up to ${PLANS.starter.accounts} accounts on ${NETWORKS}, with the API and MCP server included. Zoho Social is $15 for one brand, and PostDaily, Zernio and Publer are $24, so pick one of those if price decides it. If you need Instagram or Facebook today, pick Zoho Social, PostDaily, Publer, Metricool or Later, since PostJr does not post to them yet. PostJr sends TikTok posts as drafts you finish in the TikTok app.`,
     cardHeadline: "Best under $30",
     cardLine: "6 accounts, priced on monthly billing. Read 2026-12-22.",
     question: "Which scheduler under $30 a month fits 6 accounts?",
@@ -581,11 +585,11 @@ export const under30BestPage = (): Page =>
       ["Zoho Social", "$15", "$10", "1 brand, 1 team member and 14 channels, one of each network", "Two accounts on the same network do not fit; bulk scheduling starts at $40 monthly"],
       ["Metricool", "$25", "$20", "Up to 5 brands, one profile per network per brand", "X costs another $10 monthly per connected account; API starts at $67"],
       ["Later", "$25", "$18.75", "1 social set, 8 profiles, one per listed network", "30 scheduled posts per profile monthly; no X, Bluesky or Mastodon"],
-      ["Publer", "$30", "$24", "$5 per account monthly, or $4 yearly", "API and MCP only on Business"],
+      ["Publer", "$24", "$19.20", "Accounts, at $4 each once you have 3 or more", "API and MCP only on Business, $42 for 6 accounts"],
       ["SocialPilot", "$30", "$25.50", "7 accounts and 1 user", "Monthly price is exactly $30"],
       ["Buffer", "$36", "$30", "$6 per channel monthly, or $5 yearly", "Free covers 3 channels"],
     ],
-    tableNote: "Publer and SocialPilot cost exactly $30 billed monthly and drop under $30 only when billed yearly. Buffer reaches $30 only when billed yearly.",
+    tableNote: "Publer's price was read on 31 December 2026. SocialPilot costs exactly $30 billed monthly and drops under $30 only when billed yearly. Buffer reaches $30 only when billed yearly.",
     tools: [
       {
         name: "PostJr",
@@ -611,6 +615,15 @@ export const under30BestPage = (): Page =>
         strengths: "The first two accounts are free, then accounts 3 to 10 cost $6 each. Every feature is available on every account, with unlimited posts and a full API.",
         tradeoffs: "X API usage is passed through at X's rates and paid from a prepaid balance. Its FAQ says it is built for developers and teams with technical resources.",
         price: "Six accounts cost $24 monthly by usage. No yearly price is shown.",
+      },
+      {
+        name: "Publer",
+        vs: "/vs/publer",
+        verdict: "Priced per account at $24 for six, with a long network list and no API at that price.",
+        pickIf: "you need Instagram, Facebook or direct TikTok posts and do not need an API or MCP server.",
+        strengths: "Professional is $24 a month for six accounts, or $19.20 billed yearly, with unlimited scheduling and drafts, first comments and threads. Its list includes Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Mastodon, Bluesky, YouTube and Telegram.",
+        tradeoffs: "The API and MCP server are on Business, which is $42 a month for six accounts. The price goes up with each account you add.",
+        price: "Professional is $24 monthly or $19.20 a month billed yearly for six accounts.",
       },
       {
         name: "Zoho Social",

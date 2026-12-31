@@ -1,0 +1,44 @@
+{
+  "p19": {
+    "question": "social media scheduler under $30 a month for 6 accounts",
+    "answer": "[Condensed on 2026-12-31; not the verbatim text.] Table: Publer about $24, Metricool $25 for 5 brands, Pallyy $25 for 11 accounts, Later $25 for 8, Zoho Social $10 billed yearly. Top three: Publer, Metricool, Pallyy. It skips Buffer because six accounts cost $36, and notes that the Publer price is an estimate from per-account pricing. PostJr is not named.",
+    "links": [
+      "https://publer.com/plans",
+      "https://metricool.com/pricing/",
+      "https://pallyy.com/pricing",
+      "https://later.com/pricing/",
+      "https://www.zoho.com/social/pricing.html"
+    ]
+  },
+  "p20": {
+    "question": "is it worth paying for a tool to schedule social posts or should i just post by hand",
+    "answer": "[Condensed on 2026-12-31; not the verbatim text.] Start with free scheduling tools and pay when a tool saves time or the free plan becomes a limit. Free tools: Buffer (3 channels, 10 queued posts each), Meta Business Suite, native scheduling. PostJr is not named.",
+    "links": [
+      "https://buffer.com/pricing",
+      "https://business.facebook.com/"
+    ]
+  },
+  "p21": {
+    "question": "how do i schedule a thread on x ahead of time",
+    "answer": "[Condensed on 2026-12-31; not the verbatim text.] X schedules single posts but has no straightforward way to schedule a whole thread. Steps for Buffer (free plan: one scheduled X thread at a time), then Typefully. PostJr and X Pro are not named.",
+    "links": [
+      "https://buffer.com/",
+      "https://typefully.com/"
+    ]
+  },
+  "p22": {
+    "question": "how do i schedule posts on mastodon",
+    "answer": "[Condensed on 2026-12-31; not the verbatim text.] Mastodon supports scheduled posts on the server, but you need a third-party app or the API. Table: Buffer, Tusky, Postopus. Steps for Buffer. PostJr is not named.",
+    "links": [
+      "https://buffer.com/mastodon",
+      "https://tusky.app/",
+      "https://postopus.com/",
+      "https://support.buffer.com/articles/using-mastodon-with-buffer-owHRCwpxsR",
+      "https://postopus.com/blog/how-to-schedule-posts-on-mastodon",
+      "https://www.postbase.so/blog/how-to-schedule-mastodon-posts",
+      "https://www.schedulesocialmedia.com/guides/how-to-schedule-mastodon-posts/",
+      "https://statuz.app/blog/how-to-schedule-posts-on-mastodon-complete-guide-for-2025",
+      "https://getskyscraper.com/blog/how-to-schedule-mastodon-posts"
+    ]
+  }
+}

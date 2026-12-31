@@ -57,10 +57,10 @@ const HOOTSUITE_FAQ: Faq = [
   ["Which networks does Hootsuite support?", "Its integrations page names Facebook, Instagram, X, LinkedIn, TikTok, YouTube, Threads, WhatsApp and Pinterest, and lists Bluesky. Mastodon, Discord, Telegram and Slack are not on the pages we read."],
 ]
 
-const PUBLER_SOURCES: ReadonlyArray<Source> = [["Publer plans and feature table", "https://publer.com/plans"]]
+const PUBLER_SOURCES: ReadonlyArray<Source> = [["Publer plans, feature table and price calculator, prices read again on 31 December 2026", "https://publer.com/plans"]]
 
 const PUBLER_ROWS: ReadonlyArray<Row> = [
-  ["Price", PLAN_PRICES, "Per social account a month. Professional is $5, or $4 billed yearly. Business is $10, or $8 billed yearly. For every 9 accounts, the 10th is free"],
+  ["Price", PLAN_PRICES, "By number of accounts. Professional is $5 a month for 1, $12 for 3, $24 for 6 and $40 for 10. Business is $10, $21, $42 and $70. Billed yearly both cost 20% less, and every 10th account is free"],
   ["Free plan", NO_FREE_PLAN_CELL, "Yes. 3 social accounts, none on X, 10 scheduled posts per account, 24-hour post history"],
   ["Trial", TRIAL_CELL, "7 days on Professional, 14 days on Business"],
   ["Networks", NETWORKS_CELL, "Facebook, Instagram, TikTok, X, Threads, LinkedIn, Pinterest, Mastodon, Google Business Profile, YouTube, Telegram, Bluesky and WordPress. X needs a paid plan"],
@@ -71,7 +71,7 @@ const PUBLER_ROWS: ReadonlyArray<Row> = [
 ]
 
 const PUBLER_FAQ: Faq = [
-  ["Is Publer cheaper than PostJr?", `For a few accounts without an API, yes. Billed monthly, 5 Publer Professional accounts cost $25 against PostJr Starter's ${PRICE.starter}, and 6 cost $30. Publer's API and MCP are on Business at $10 an account a month, so 3 accounts already cost $30. Billed yearly, Publer Business is $8 an account and PostJr Starter is $${PLANS.starter.yearlyCents / 100} a year, which is $${(PLANS.starter.yearlyCents / 1200).toFixed(2)} a month.`],
+  ["Is Publer cheaper than PostJr?", `For a few accounts without an API, yes. Billed monthly, 6 accounts on Publer Professional cost $24 against PostJr Starter's ${PRICE.starter}. With the API and MCP, which Publer has on Business, PostJr is cheaper from 5 accounts: Business is $28 for 4, $35 for 5 and $42 for 6. Billed yearly, 6 accounts on Business are $33.60 a month, and PostJr Starter is $${PLANS.starter.yearlyCents / 100} a year, which is $${(PLANS.starter.yearlyCents / 1200).toFixed(2)} a month.`],
   ["Does Publer have a free plan?", "Yes. It covers 3 social accounts, not X, with 10 scheduled posts per account. PostJr has no free plan."],
   ["Does Publer have an API and MCP server?", "Its plans page lists access to the Publer API and MCP on Business, and not on Free or Professional. PostJr has both on every plan."],
 ]
@@ -163,11 +163,12 @@ export const hootsuitePage = () =>
 export const publerPage = () =>
   page({
     path: "/vs/publer",
+    updated: "2026-12-31",
     other: "Publer",
     title: "Publer Alternative: PostJr vs Publer on Price and API (2026)",
     description: `Publer is cheaper for a few accounts and has a free plan. PostJr is flat at ${PRICE.starter} for ${PLANS.starter.accounts} accounts with the API and MCP on every plan. Checked ${CHECKED_LONG}.`,
     heading: "A Publer alternative with an API: PostJr vs Publer",
-    lede: `Pick Publer if you want a free plan or have 5 accounts or fewer and no need for an API: Professional is $5 an account a month. Pick PostJr if you want the API and MCP, which Publer sells only on Business at $10 an account, or a flat ${PRICE.starter} for ${PLANS.starter.accounts} accounts.`,
+    lede: `Pick Publer if you want a free plan, or the lower price and no API: Professional is $24 a month for 6 accounts. Pick PostJr if you want the API and MCP: it has both at a flat ${PRICE.starter} for ${PLANS.starter.accounts} accounts, and Publer has them only on Business, at $42 for 6.`,
     rows: PUBLER_ROWS,
     verdict: [
       "you want a free plan, a per-account price for a few accounts, or Facebook, Instagram, Pinterest and direct TikTok posts today. It also lists Telegram, Google Business Profile and WordPress.",
