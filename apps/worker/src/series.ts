@@ -33,15 +33,19 @@ const ADVANCE_LIMIT = 50
 /** A publication created by an advance, with the columns an alarm needs to announce it and read its deadline. */
 type Created = ChangedRow & { readonly due_at: number; readonly channel_id: string }
 
-const stop = (row: SeriesRow, state: "ended" | "stopped", reason: string | null) =>
-  stmt("UPDATE series SET state = ?3, stop_reason = ?4, updated_at = ?5 WHERE id = ?1 AND created_count = ?2 AND state = 'active'", row.id, row.created_count, state, reason, Date.now())
-
 /**
  * An active series with nothing waiting, `s` being its row. A scheduled copy keeps the series waiting, except one that is held for approval
  * and past its time: it is not going out on its own, so the series goes on, and one overdue held copy at most is left behind each time.
  */
 const readyAt = (now: number) => `s.state = 'active' AND NOT EXISTS (
   SELECT 1 FROM publication WHERE post_id = s.last_post_id AND state = 'scheduled' AND NOT (due_at <= ${Math.trunc(now)} AND ${HELD_SQL}))`
+
+/** Ends a series the pass found ready, unless a save has since put its newest occurrence back to waiting or changed its accounts. */
+const stop = (row: SeriesRow, ready: string, state: "ended" | "stopped", reason: string | null) =>
+  stmt(
+    `UPDATE series AS s SET state = ?3, stop_reason = ?4, updated_at = ?5 WHERE s.id = ?1 AND s.created_count = ?2 AND s.channel_ids_json IS ?6 AND ${ready}`,
+    row.id, row.created_count, state, reason, Date.now(), row.channel_ids_json,
+  )
 
 /**
  * The statements that create occurrence `row.created_count` of a series: a copy of
@@ -151,14 +155,14 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
       const next = rule.count !== undefined && row.created_count >= rule.count ? null : nextOccurrence(rule, Math.max(row.last_at, now))
 
       if (next === null) {
-        yield* Effect.promise(() => stop(row, "ended", null).run())
+        yield* Effect.promise(() => stop(row, ready, "ended", null).run())
         continue
       }
 
       const accounts = yield* accountsOf(row)
 
       if (accounts.length === 0) {
-        yield* Effect.promise(() => stop(row, "stopped", "The post has no connected account left.").run())
+        yield* Effect.promise(() => stop(row, ready, "stopped", "The post has no connected account left.").run())
         continue
       }
 
@@ -166,7 +170,7 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
       const cap = caps.get(row.workspace_id)!
 
       if (accounts.length > cap) {
-        yield* Effect.promise(() => stop(row, "stopped", `Your plan sends a post to up to ${cap} accounts and this one goes to ${accounts.length}. Repeat it again with fewer accounts, or upgrade.`).run())
+        yield* Effect.promise(() => stop(row, ready, "stopped", `Your plan sends a post to up to ${cap} accounts and this one goes to ${accounts.length}. Repeat it again with fewer accounts, or upgrade.`).run())
         continue
       }
 
@@ -174,7 +178,7 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
       const trial = yield* trialOf(row.workspace_id)
 
       if (trial && next < trial.end && (yield* trialDayCopies(row.workspace_id, next, trial.end, "")) + accounts.length > TRIAL_POSTS_PER_DAY) {
-        yield* Effect.promise(() => stop(row, "stopped", `${TRIAL_POSTS_MESSAGE} The day of the next occurrence is full, so this series stopped. Repeat it again.`).run())
+        yield* Effect.promise(() => stop(row, ready, "stopped", `${TRIAL_POSTS_MESSAGE} The day of the next occurrence is full, so this series stopped. Repeat it again.`).run())
         continue
       }
 

@@ -14,6 +14,7 @@
  * - the series list names an account the series no longer goes to
  * - a series made by a Worker that did not know of the stored accounts stops, or loses accounts
  * - an occurrence is made although its source was moved to the future since it was found overdue, so two wait
+ * - a series is stopped although a save put its occurrence back to waiting since it was found ready
  * - a copy whose claim's message was lost goes out after the person cancelled it, its series or its account
  * - a copy the network may already have is cancelled
  */
@@ -293,6 +294,19 @@ test("an overdue occurrence moved to the future while the next one is being made
   // Overdue again, the series goes on.
   await tick(request, at + 6 * 60 * MINUTE)
   expect((await seriesOf(request, post.id)).createdCount).toBe(2)
+})
+
+test("a series is not stopped for having no account when a save put its occurrence back to waiting meanwhile", async ({ request }) => {
+  const [account] = await accounts(request, "back")
+  const post = await create(request, { body: "Back", needsApproval: true, schedule: { channelIds: [account!.id], dueAt: at + MINUTE, repeat: { ...repeat, time: "09:01" } } })
+  const status = (value: string) => localDb().sql(`UPDATE channel SET status = '${value}' WHERE id = '${account!.id}'`)
+  const [before] = localDb().sql<{ status: string }>(`SELECT status FROM channel WHERE id = '${account!.id}'`)
+  status("disconnected")
+  const series = await betweenTwo(request, post, `UPDATE publication SET due_at = ${at + 5 * 60 * MINUTE} WHERE post_id = '${post.id}'`)
+  status(before!.status)
+  expect(series.state).toBe("active")
+  await tick(request, at + 6 * 60 * MINUTE)
+  expect(await nextAccounts(request, post.id)).toEqual([account!.id])
 })
 
 test("an account removed while the next occurrence is being made gets no copy of it", async ({ request }) => {
