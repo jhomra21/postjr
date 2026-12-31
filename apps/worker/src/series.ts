@@ -39,8 +39,9 @@ const stop = (row: SeriesRow, state: "ended" | "stopped", reason: string | null)
  * the newest occurrence's post, variants and each account's latest snapshot, due at
  * `due`. Every one after the post insert is fenced on that insert having won the
  * unique (series_id, series_index), so two advances that race create one occurrence.
+ * The snapshots are read here, with the post: an edit may have changed both since the accounts were read, and a disconnect the accounts.
  */
-const occurrence = (row: SeriesRow, due: number, copies: ReadonlyArray<{ readonly channel_id: string; readonly snapshot_json: string }>) => {
+const occurrence = (row: SeriesRow, due: number, channelIds: ReadonlyArray<string>) => {
   const postId = ulid()
   const now = Date.now()
   const created = "EXISTS (SELECT 1 FROM post WHERE id = ?1)"
@@ -54,12 +55,14 @@ const occurrence = (row: SeriesRow, due: number, copies: ReadonlyArray<{ readonl
       postId, now, ulid(), row.id, row.created_count, row.last_post_id,
     ),
     stmt(`INSERT INTO post_variant (post_id, channel_id, body, media_json, settings_json) SELECT ?1, channel_id, body, media_json, settings_json FROM post_variant WHERE post_id = ?2 AND ${created}`, postId, row.last_post_id),
-    ...copies.map((copy) =>
+    ...channelIds.map((channelId) =>
       stmt(
         `INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
-         SELECT ?2, workspace_id, ?1, id, 1, ?3, ?4, 'scheduled', ?5, ?5 FROM channel WHERE id = ?6 AND ${created}
+         SELECT ?2, workspace_id, ?1, channel_id, 1, snapshot_json, ?4, 'scheduled', ?5, ?5 FROM publication
+         WHERE post_id = ?3 AND channel_id = ?6 AND ${created} AND EXISTS (SELECT 1 FROM channel WHERE id = ?6 AND status <> 'disconnected')
+         ORDER BY created_at DESC, id DESC LIMIT 1
          RETURNING id, workspace_id, channel_id, post_id, state, updated_at, due_at`,
-        postId, ulid(), copy.snapshot_json, due, now, copy.channel_id,
+        postId, ulid(), row.last_post_id, due, now, channelId,
       )),
     stmt(
       `UPDATE series SET created_count = created_count + 1, last_at = ?2, last_post_id = ?3, updated_at = ?4 WHERE id = ?1 AND created_count = ?5 AND state = 'active' AND EXISTS (SELECT 1 FROM post WHERE id = ?3)`,
@@ -68,15 +71,11 @@ const occurrence = (row: SeriesRow, due: number, copies: ReadonlyArray<{ readonl
   ]
 }
 
-/** Each account's newest copy of a post, which a channel that is gone or disconnected does not have. */
-const latestCopies = (postId: string) =>
+/** The accounts a post has copies for, without those disconnected since. */
+const accountsOf = (postId: string) =>
   Effect.map(
-    all<{ channel_id: string; snapshot_json: string }>(
-      `SELECT p.channel_id, p.snapshot_json FROM publication p JOIN channel c ON c.id = p.channel_id AND c.status <> 'disconnected'
-       WHERE p.post_id = ?1 ORDER BY p.created_at DESC, p.id DESC`,
-      postId,
-    ),
-    (rows) => [...new Map(rows.toReversed().map((r) => [r.channel_id, r])).values()],
+    all<{ channel_id: string }>("SELECT DISTINCT p.channel_id FROM publication p JOIN channel c ON c.id = p.channel_id AND c.status <> 'disconnected' WHERE p.post_id = ?1", postId),
+    (rows) => rows.map((r) => r.channel_id),
   )
 
 /**
@@ -119,9 +118,9 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
         continue
       }
 
-      const copies = yield* latestCopies(row.last_post_id)
+      const accounts = yield* accountsOf(row.last_post_id)
 
-      if (copies.length === 0) {
+      if (accounts.length === 0) {
         yield* Effect.promise(() => stop(row, "stopped", "The post has no connected account left.").run())
         continue
       }
@@ -129,38 +128,42 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
       // A plan that was lowered sends a post to fewer accounts than this series has: it stops instead of posting to some of them.
       const cap = caps.get(row.workspace_id)!
 
-      if (copies.length > cap) {
-        yield* Effect.promise(() => stop(row, "stopped", `Your plan sends a post to up to ${cap} accounts and this one goes to ${copies.length}. Repeat it again with fewer accounts, or upgrade.`).run())
+      if (accounts.length > cap) {
+        yield* Effect.promise(() => stop(row, "stopped", `Your plan sends a post to up to ${cap} accounts and this one goes to ${accounts.length}. Repeat it again with fewer accounts, or upgrade.`).run())
         continue
       }
 
       // The trial's daily cap holds for occurrences too. Scheduling refuses a full day; a series has nobody to refuse to, so it stops and says why.
       const trial = yield* trialOf(row.workspace_id)
 
-      if (trial && next < trial.end && (yield* trialDayCopies(row.workspace_id, next, trial.end, "")) + copies.length > TRIAL_POSTS_PER_DAY) {
+      if (trial && next < trial.end && (yield* trialDayCopies(row.workspace_id, next, trial.end, "")) + accounts.length > TRIAL_POSTS_PER_DAY) {
         yield* Effect.promise(() => stop(row, "stopped", `${TRIAL_POSTS_MESSAGE} The day of the next occurrence is full, so this series stopped. Repeat it again.`).run())
         continue
       }
 
-      const results = yield* Effect.promise(() => env.DB.batch<Created>([...occurrence(row, next, copies)]))
+      const results = yield* Effect.promise(() => env.DB.batch<Created>([...occurrence(row, next, accounts)]))
       created.push(...results.flatMap((r) => r.results))
     }
 
     return created
   })
 
+/** The posts of the series bound as ?1 that have a scheduled copy: its next occurrence, and any before it still held for approval. */
+export const WAITING_POSTS = "SELECT post_id FROM publication WHERE state = 'scheduled' AND post_id IN (SELECT id FROM post WHERE series_id = ?1)"
+
 /**
- * Ends a series and cancels the copies it still has scheduled. `guard` makes it a no-op unless that post's save still holds its token
- * and the series belongs to that workspace, and spares the copies in `keep`, which the save updates in place.
+ * Ends a series and cancels the copies it still has scheduled, in a post's save: a no-op unless the save still holds its token and the
+ * series belongs to that workspace. It spares the copies in `keep`, which the save updates in place.
  */
-export const endSeries = (seriesId: string, now: number, guard?: { readonly postId: string; readonly token: string; readonly workspaceId: string; readonly keep: ReadonlyArray<string> }) => {
-  const fence = guard ? " AND EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?4) AND EXISTS (SELECT 1 FROM series WHERE id = ?1 AND workspace_id = ?5)" : ""
-  const args = guard ? [guard.postId, guard.token, guard.workspaceId] : []
-  const spared = guard ? " AND +id NOT IN (SELECT value FROM json_each(?6))" : ""
+export const endSeries = (seriesId: string, now: number, save: { readonly postId: string; readonly token: string; readonly workspaceId: string; readonly keep: ReadonlyArray<string> }) => {
+  const fence = "EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?4) AND EXISTS (SELECT 1 FROM series WHERE id = ?1 AND workspace_id = ?5)"
+  const args = [save.postId, save.token, save.workspaceId]
 
   return [
-    stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE state = 'scheduled' AND post_id IN (SELECT id FROM post WHERE series_id = ?1)${fence}${spared}`, seriesId, now, ...args, ...(guard ? [JSON.stringify(guard.keep)] : [])),
-    stmt(`UPDATE series SET state = 'cancelled', updated_at = ?2 WHERE id = ?1 AND state = 'active'${fence}`, seriesId, now, ...args),
+    // A save of another of the series' posts that read the copies cancelled below must lose.
+    stmt(`UPDATE post SET mutation_token = ?2 WHERE id <> ?3 AND id IN (${WAITING_POSTS}) AND ${fence}`, seriesId, ulid(), ...args),
+    stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE state = 'scheduled' AND post_id IN (SELECT id FROM post WHERE series_id = ?1) AND ${fence} AND +id NOT IN (SELECT value FROM json_each(?6))`, seriesId, now, ...args, JSON.stringify(save.keep)),
+    stmt(`UPDATE series SET state = 'cancelled', updated_at = ?2 WHERE id = ?1 AND state = 'active' AND ${fence}`, seriesId, now, ...args),
   ]
 }
 

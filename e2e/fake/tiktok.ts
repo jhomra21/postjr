@@ -254,7 +254,9 @@ export const tiktokFake = (deps: Deps) => {
   const lacks = (scopes: string, scope: "video.publish" | "video.upload" | "video.list" | "user.info.stats") =>
     scopes.split(",").includes(scope) ? null : apiError("scope_not_authorized", "The user did not authorize the scope required for completing this request.", 401)
 
-  const creator = (handle: string, b: TikTokBehavior) => {
+  const creator = async (handle: string, b: TikTokBehavior) => {
+    await deps.holdRead(b.readsHold)
+
     if (b.creatorError) return Response.json({ data: {}, error: { code: b.creatorError, message: `Fake ${b.creatorError}`, log_id: "fake" } })
     const isPrivate = b.account === "private"
 

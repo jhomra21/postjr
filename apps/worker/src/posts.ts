@@ -468,14 +468,14 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     const [won] = yield* batch([
       stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval, series_id, series_index, thread_json, shorten_links)
-            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) ON CONFLICT (id) DO NOTHING`,
-        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0),
+            SELECT ?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17 WHERE ${allConnected("?2", "?18")} ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0, JSON.stringify(content.schedule?.channelIds ?? [])),
       ...(repeat && seriesId ? [insertSeries({ id: seriesId, workspaceId, postId: id, rule: repeat, at: dueAt, now })] : []),
       ...variantStatements(id, content.variants, media, token),
       ...plan.statements,
     ])
 
-    // Another request made this id first: the same one sent twice gets the post it made.
+    // Another request made this id first, and the same one sent twice gets the post it made; or an account was disconnected, and nothing was made.
     if (won === 0) {
       const saved = yield* first<PostRow>("SELECT * FROM post WHERE id = ?1", id)
 
@@ -798,6 +798,12 @@ const openCopies = (postId: string) =>
   all<OpenCopy>(`SELECT id, channel_id, revision, state, due_at, snapshot_json, (${UNTRIED}) AS untried FROM publication WHERE post_id = ?1 AND state NOT IN ('published', 'cancelled')`, postId)
 
 /**
+ * For the post's own write: no account in the JSON list was disconnected since the save read it. The post's token says that no copy the
+ * save read has changed, but an account may have no copy yet. It leads with the workspace's disconnected accounts, which are few.
+ */
+const allConnected = (workspace: string, list: string) => `NOT EXISTS (SELECT 1 FROM channel WHERE workspace_id = ${workspace} AND status = 'disconnected' AND id IN (SELECT value FROM json_each(${list})))`
+
+/**
  * For the post's own update: every copy the save changes in place still qualifies. A claim changes the post's token, but an account that
  * is disconnected cancels its copies without touching the post; the save is then refused whole, not left half done.
  */
@@ -954,8 +960,8 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const [won] = yield* batch([
       // Scheduling again means the owner no longer wants a pending "delete everywhere". Alt text found on the way is kept with the post.
       stmt(
-        `UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6 AND ${allUntried("?8")}`,
-        postId, workspaceId, row.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)), JSON.stringify(inPlace),
+        `UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6 AND ${allUntried("?8")} AND ${allConnected("?2", "?9")}`,
+        postId, workspaceId, row.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)), JSON.stringify(inPlace), JSON.stringify(unique),
       ),
       ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, at: due, now, token }) : []),
       ...endNamedSeries({ workspaceId, postId, endSeries: schedule.endSeries, keep: inPlace, now, token }),
@@ -1040,8 +1046,8 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
       stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16, shorten_links = ?17,
               review_state = CASE WHEN review_state IN ('approved', 'changes_requested') THEN 'waiting' ELSE review_state END
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
-            AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND ${LIVE_SQL} AND state IN (${IN_FLIGHT_SQL})) AND ${allUntried("?18")}`,
-        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0, JSON.stringify(inPlace)),
+            AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND ${LIVE_SQL} AND state IN (${IN_FLIGHT_SQL})) AND ${allUntried("?18")} AND ${allConnected("?6", "?19")}`,
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0, JSON.stringify(inPlace), JSON.stringify([...chosen])),
       ...variantStatements(postId, content.variants, media, token),
       ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, at: scheduledDue!, now, token }) : []),
       ...endNamedSeries({ workspaceId, postId, endSeries: content.schedule?.endSeries, keep: inPlace, now, token }),

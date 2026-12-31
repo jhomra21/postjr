@@ -119,6 +119,9 @@ const seeks = {
   "a post's copies on their way": [`SELECT 1 FROM publication WHERE post_id = 'p1' AND ${LIVE_SQL} AND state IN ('claimed', 'publishing')`, "publication_live (post_id=?)"],
   "the copies a save replaces": ["UPDATE publication SET state = 'cancelled' WHERE id IN (SELECT value FROM json_each('[]')) AND state IN ('scheduled', 'failed')", "sqlite_autoindex_publication_1 (id=?)"],
   "the copies a save updates in place": ["UPDATE publication SET revision = 2 WHERE id IN (SELECT value FROM json_each('[]')) AND +post_id = 'p1' AND state = 'scheduled' AND attempt_id IS NULL", "sqlite_autoindex_publication_1 (id=?)"],
+  "whether an account of a save was disconnected": ["SELECT NOT EXISTS (SELECT 1 FROM channel WHERE workspace_id = 'w1' AND status = 'disconnected' AND id IN (SELECT value FROM json_each('[]')))", "channel_disconnected (workspace_id=?)"],
+  "the posts with a copy waiting on an account": ["UPDATE post SET mutation_token = 't' WHERE id IN (SELECT post_id FROM publication WHERE channel_id = 'c1' AND state = 'scheduled')", "publication_channel_metrics (channel_id=?)"],
+  "the posts of a series with a waiting copy": ["UPDATE post SET mutation_token = 't' WHERE id IN (SELECT post_id FROM publication WHERE state = 'scheduled' AND post_id IN (SELECT id FROM post WHERE series_id = 's1'))", "post_series_index (series_id=?)"],
   "a workspace's API keys": ["SELECT id FROM api_key WHERE workspace_id = 'w1' AND revoked_at IS NULL ORDER BY created_at DESC", "api_key_workspace (workspace_id=?)"],
 } as const
 
@@ -172,7 +175,7 @@ if (removed.join() !== "originals/w1/abc,originals/w1/orphan") {
 
 console.log("the orphan sweep removes only what nothing names, from one workspace")
 
-// A claim must replace its post's mutation token in the same statement; no other transition may.
+// A claim must replace its post's mutation token in the same statement. No other transition may: a cancel replaces it itself, in the same batch.
 db.exec(`
   UPDATE post SET mutation_token = 'before' WHERE id = 'p1';
   INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)

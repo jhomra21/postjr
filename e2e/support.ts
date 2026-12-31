@@ -387,7 +387,7 @@ export interface FakeBehavior {
   readonly refreshTtlS?: number
   readonly urlOwnership?: "verified" | "unverified"
   readonly readsRefused?: boolean
-  /** TikTok: hold video reads under this id until `releaseRead`. */
+  /** TikTok: hold video and creator reads under this id until `releaseRead`. */
   readonly readsHold?: string
   /** X: see e2e/fake/x.ts. */
   readonly lagMs?: number

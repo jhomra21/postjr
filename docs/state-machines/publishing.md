@@ -136,7 +136,7 @@ Terminal rows never move again. A retry of `failed` is a new row (`posts.ts:733`
 
 - Claim vs cancel, edit, replan: both CAS on `state='scheduled'`; the trigger `M/0017:4-9` rotates `post.mutation_token` inside the claim, so a save that read the post earlier loses (`posts.ts:778`). Good.
 - Edit in place vs messages already queued: a `publish` message acts only on a `claimed` row with its own claim token, and a copy that is edited in place is `scheduled` with none. A copy whose claim ran out before its attempt goes back to `scheduled`, may be edited, and gets a new token with its next claim, so the old message finds nothing.
-- Edit in place vs disconnect: a disconnect cancels the account's copies without touching the post's token, so the token alone would let a save win while its copy stayed cancelled. `allUntried` in the post's update refuses that save whole. `e2e/tear/publisher.tear.ts` interleaves the real saves with claims, messages, evictions and a disconnect.
+- Save vs disconnect: a disconnect changes the token of every post with a copy waiting on the account, before it cancels those copies, so a save that read them loses whole. An account that had no waiting copy leaves no such trace, so the post's own write also requires that none of the accounts it schedules to is disconnected (`allConnected`, from the partial index of migration 0066). `e2e/tear/publisher.tear.ts` interleaves the real saves with claims, messages, evictions and a disconnect.
 - Claim vs `deletePosts` marking `deletion='deleted'` for undeletable copies: the marking write has no state guard (`post-deletion.ts:191-197`).
 - Two queue deliveries of one `publish`: the read at `consume.ts:383-386` fences, then the batch at `:395-405`. The ownership test is `inserted === 1` (`:407`), but the insert's `EXISTS (state='publishing' AND claim_token=?)` is also true after another delivery already moved the row (P1.4).
 - `record`, `landed`, `retryOrFail`, `failPublication`, `toUnconfirmed` fence on `state` only. No `attempt_id` or `claim_token` on the row. A late writer from attempt N lands on attempt N+1's `publishing` row. Safe today only because `MESSAGE_BUDGET_MS` (90 s, `D/publication.ts:32`) < `CHANNEL_LEASE_MS` (120 s, `:35`) < `LEASE_MS` (5 min, `:24`), so the channel lease serializes consumers and a row's lease outlives its message.
@@ -466,7 +466,7 @@ One `ApprovalHold = "none" | "open" | "approved" | "changes"` derived function `
 
 ## 9. Post mutation fence
 
-State: `post.revision`, `mutation_key` (replay id for the same intent, `posts.ts:311-332`), `mutation_token` (rotated by every save, schedule, cancel, claim, and `deletePosts`; `posts.ts:778`, `846`, `878`; `M/0017:4-9`; `post-deletion.ts:206`). Writers fence their children on the token (`posts.ts:730`, `736`, `855`, `859`), and the post update on revision plus in-flight absence (`posts.ts:846-849`).
+State: `post.revision`, `mutation_key` (replay id for the same intent, `posts.ts:311-332`), `mutation_token` (rotated by every save, schedule, cancel, claim, `deletePosts`, an account's disconnect and the end of a series, the last two for each post that loses a waiting copy; `posts.ts:778`, `846`, `878`; `M/0017:4-9`; `post-deletion.ts:206`). Writers fence their children on the token (`posts.ts:730`, `736`, `855`, `859`), and the post update on revision plus in-flight absence (`posts.ts:846-849`).
 
 This is the only machine here with a deliberate CAS design. Gaps:
 

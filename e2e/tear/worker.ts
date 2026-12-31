@@ -49,6 +49,8 @@ interface Job {
   dead: boolean
   /** A save's: how its commit goes, once the test lets it. */
   readonly commit?: Promise<Commit>
+  /** Runs when the save has read everything and is about to wait for its commit. */
+  readonly read?: () => void
   /** Runs when the save's commit has won the post. */
   readonly won?: () => void
 }
@@ -82,6 +84,7 @@ const bindings = {
     return {
       ...db,
       batch: async (statements: Parameters<typeof db.batch>[0]) => {
+        job.read?.()
         const how = await job.commit
         const results = await trial().db.batch(statements)
 
@@ -133,7 +136,7 @@ export const openPublisher = async () => {
   const jobs = new Set<Job>()
   const now = Date.now()
 
-  const start = <A>(work: () => Promise<A>, own: Pick<Job, "message" | "commit" | "won"> = {}) => {
+  const start = <A>(work: () => Promise<A>, own: Pick<Job, "message" | "commit" | "read" | "won"> = {}) => {
     const job: Job = { trial: state, dead: false, ...own }
     jobs.add(job)
 
@@ -177,12 +180,16 @@ export const openPublisher = async () => {
     )
   }
 
+  const connected = () => state.db.query("SELECT 1 FROM channel WHERE status = 'active'").length > 0
+
   const save = (what: Save) => {
     const id = ++saves
     const before = accepted.get(what.post)!
     const asked = what.kind === "edit" ? { ...before, text: textOf(what.post, id) } : { ...before, dueAt: Date.now() + what.dueInMs }
     const { promise, resolve } = Promise.withResolvers<Commit>()
     let won = false
+    let hadCopy = false
+    const waiting = () => state.db.query<{ text: string; due_at: number }>(`SELECT json_extract(snapshot_json, '$.text') AS text, due_at FROM publication WHERE post_id = '${what.post}' AND state = 'scheduled'`)
 
     held.set(id, (how) => {
       held.delete(id)
@@ -204,19 +211,25 @@ export const openPublisher = async () => {
       if (Result.isFailure(answer) && !["Conflict", "Invalid"].includes(answer.failure._tag)) wrong.push(`save ${id} of ${what.post} failed with ${answer.failure._tag}`)
     }, {
       commit: promise,
+      read: () => {
+        hadCopy = waiting().length > 0
+      },
       won: () => {
         won = true
         // An edit takes over the time as it is now, and a reschedule the text.
         accepted.set(what.post, { ...accepted.get(what.post)!, ...(what.kind === "edit" ? { text: asked.text } : { dueAt: asked.dueAt }) })
-        const [copy, ...others] = state.db.query<{ text: string; due_at: number }>(`SELECT json_extract(snapshot_json, '$.text') AS text, due_at FROM publication WHERE post_id = '${what.post}' AND state = 'scheduled'`)
+        const [copy, ...others] = waiting()
         const { text } = accepted.get(what.post)!
 
-        // An edit of a post whose account was disconnected before has no waiting copy to change; a reschedule always leaves one.
-        const right = copy ? others.length === 0 && copy.text === text && (what.kind === "edit" || copy.due_at === asked.dueAt) : what.kind === "edit"
+        // An edit that found no waiting copy, as after its account was disconnected, has none to change; any other save leaves one.
+        const right = copy ? others.length === 0 && copy.text === text && (what.kind === "edit" || copy.due_at === asked.dueAt) : what.kind === "edit" && !hadCopy
 
         if (!right) {
           wrong.push(`save ${id} won ${what.post} with ${text}, whose waiting copy is ${copy ? `${copy.text} at ${copy.due_at}` : "gone"}`)
         }
+
+        // The copy it read may have been a tried one, which it replaces with a new one instead of changing it.
+        if (copy && !connected()) wrong.push(`save ${id} won ${what.post} and left a copy waiting on a disconnected account`)
       },
     })
   }
@@ -285,8 +298,8 @@ export const openPublisher = async () => {
     save,
     held: () => [...held.keys()],
     commit: (id: number, how: Commit) => held.get(id)?.(how),
-    connected: () => state.db.query("SELECT 1 FROM channel WHERE status = 'active'").length > 0,
-    /** The person disconnects the account: its waiting copies are cancelled, and the posts are not touched. */
+    connected,
+    /** The person disconnects the account: its waiting copies are cancelled, and a save that read them loses. */
     disconnect: () => start(() => Effect.runPromise(app.batch(app.disconnectStatements("ch", Date.now())))),
     running: () => [...jobs].filter((job) => !job.dead).length,
     /** A send that never arrives. */

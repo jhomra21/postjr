@@ -18,6 +18,8 @@
  * - the series is lost when the Worker restarts
  * - "this occurrence" cancels the whole series, or "the whole series" leaves a copy scheduled or fails when repeated
  * - an edit rewrites an occurrence that already published, or does not reach the next one
+ * - an edit that lands while the next occurrence is being made: it shows the new text and publishes the old
+ * - an account disconnected while the next occurrence is being made gets a copy of it, which goes out once it is connected again
  * - deleting the post that carries the next occurrence leaves a series that creates occurrences from nothing
  * - a bad rule is accepted (unknown zone, weekly with no days, a count over the limit, until with count, a rule with no occurrence), or a retry with the same id creates a second series
  * - the alarm is not armed at an occurrence's time, so only a real wait would publish it (the alarm is moved there with fireAlarm)
@@ -30,7 +32,7 @@ import { Post, Series } from "@postjr/domain/api"
 import type { RepeatRule } from "@postjr/domain/recurrence"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect, Schema } from "effect"
-import { addAccounts, armedAlarm, attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, FAKE, fakePosts, fireAlarm, freshUser, json, MINUTE, parallelIndex, pause, scheduleAt, SIGNED_OUT, test, tick, unique, untilState, signUp, runCli } from "../support.ts"
+import { addAccounts, armedAlarm, attachReceipts, clientId, connectFake, CreatedKey, designShot, expect, FAKE, fakePosts, fireAlarm, freshUser, json, localDb, MINUTE, parallelIndex, pause, scheduleAt, SIGNED_OUT, test, tick, unique, untilState, signUp, runCli } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 import { instance } from "../instance.ts"
 import type { ChildProcess } from "node:child_process"
@@ -205,6 +207,52 @@ test("an edit reaches the next occurrence only: published ones keep their text",
   } finally {
     await cancelSeries(request, seriesId)
   }
+})
+
+/**
+ * Series that wait for approval, each on its own account: an occurrence is still waiting, and can be edited, when its time comes and the
+ * next one is made from it. One run makes the next of every series in turn, so what happens during the run lands in between the steps of some.
+ */
+const heldSeries = (request: APIRequestContext, at: number) =>
+  Promise.all(Array.from({ length: 24 }, async (_, i) => {
+    const channel = await connectFake(request, unique("made"))
+    const response = await request.post("/v1/posts", { data: { body: `Before ${i}`, needsApproval: true, schedule: { channelIds: [channel.id], dueAt: at, repeat: daily("09:00", "UTC") } } })
+    expect(response.ok(), await response.text()).toBe(true)
+
+    return { id: (await json(response, Post)).seriesId!, channelId: channel.id }
+  }))
+
+test("an occurrence made while its source is being edited publishes the text it shows", async ({ request }) => {
+  const at = Date.parse("2030-09-02T09:00:00Z")
+  const ids = (await heldSeries(request, at)).map((s) => s.id)
+
+  for (let day = 0; day < 6; day++) {
+    const sources = (await json(await request.get("/v1/series"), SeriesList)).filter((s) => ids.includes(s.id))
+    let running = true
+    const run = tick(request, at + day * 24 * 60 * MINUTE + 1000).finally(() => { running = false })
+
+    await Promise.all(Array.from({ length: 8 }, async (_, editor) => {
+      for (let n = editor; running; n++) await request.patch(`/v1/posts/${sources[n % sources.length]!.postId}`, { data: { body: `Day ${day}, edit ${n} by ${editor}` } })
+    }))
+    await run
+  }
+
+  const made = localDb().sql<{ body: string; sends: string }>(`SELECT o.body, json_extract(p.snapshot_json, '$.text') AS sends FROM post o JOIN publication p ON p.post_id = o.id
+    WHERE o.series_id IN (${ids.map((id) => `'${id}'`).join()}) AND p.state = 'scheduled'`)
+
+  expect(made).toHaveLength(24 * 7)
+  expect(made.filter((copy) => copy.sends !== copy.body)).toEqual([])
+})
+
+test("an account disconnected while its next occurrence is being made gets no copy of it", async ({ request }) => {
+  const at = Date.parse("2030-09-03T09:00:00Z")
+  const channelIds = (await heldSeries(request, at)).map((s) => s.channelId)
+  const run = tick(request, at + 1000)
+
+  // One after another, so they are spread over the run.
+  for (const id of channelIds) expect((await request.delete(`/v1/channels/${id}`)).ok()).toBe(true)
+  await run
+  expect(localDb().sql(`SELECT id, due_at FROM publication WHERE state = 'scheduled' AND channel_id IN (${channelIds.map((id) => `'${id}'`).join()})`)).toEqual([])
 })
 
 test("cancelling this occurrence moves the series on; cancelling the series ends it, and does so again safely", async ({ request }) => {

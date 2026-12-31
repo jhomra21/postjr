@@ -11,6 +11,9 @@
  * - a copy with nothing out is kept although an older copy of its account has a part out that the new text resumes from
  * - an edit or a reschedule that read the post before a claim commits over it
  * - an account disconnected while a save is under way: the save wins the post while the account's copy silently stays as it was
+ * - the same when the account's copy was tried, or it had none yet: the save adds a copy for the disconnected account, which goes out once it is connected again
+ * - the account is connected again before the save commits, so only the copy the disconnect cancelled tells
+ * - a series stopped while an occurrence before its last one is being saved: the save schedules that occurrence again
  * - stopping a series from its own post cancels the copy the same save keeps
  * - a wait on the id ends at the edit, or REST, MCP and CLI answer different ids
  * - the second post.scheduled event for the same id is dropped as a repeat, or names the old time
@@ -25,10 +28,11 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { Schema } from "effect"
 import { Channel, Media, type PatchPostInput, Post, Series, WebhookEndpoint } from "../../packages/domain/src/api.ts"
 import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
+import { connectVia } from "../oauth.ts"
 import { maintenance } from "../feed-fixtures.ts"
 import {
-  armedAlarm, connectFake, CreatedKey, createPost, describeArrived, expect, FAKE, fakeFor, fakePosts, fakePostsOf, fireAlarm, holdDescribe, json, later, localDb, MINUTE,
-  publication, releaseDescribe, runCli, schedule, test, tick, unique, untilState, type APIRequestContext,
+  armedAlarm, clientId, connectFake, CreatedKey, createPost, describeArrived, expect, FAKE, fakeFor, fakePosts, fakePostsOf, fireAlarm, holdDescribe, json, later, localDb, MINUTE,
+  publication, readArrived, releaseDescribe, releaseRead, runCli, schedule, test, tick, unique, untilState, type APIRequestContext,
 } from "../support.ts"
 
 declare global {
@@ -257,6 +261,114 @@ for (const kind of ["edit", "reschedule"] as const) {
     expect(await json(await request.get(`/v1/posts/${post.id}`), Post)).toMatchObject({ body: "Accepted", revision: post.revision })
     expect(await publication(request, copyFor(before, stays.id).id)).toMatchObject({ state: "scheduled", dueAt: due, text: "Accepted" })
     expect(rowsOf(post.id)).toHaveLength(2)
+  })
+}
+
+for (const kind of ["tried", "new", "reconnected"] as const) {
+  test(`a schedule whose ${{ tried: "account's copy was tried and", new: "account had no copy yet and", reconnected: "account was connected again after it" }[kind]} was disconnected meanwhile is refused whole`, async ({ request }) => {
+    const [stays, leaves] = [await connectFake(request, unique("stays")), await connectFake(request, unique("leaves"))]
+    const image = await uploadImage(request, SQUARE_JPG, "image/jpeg")
+    const post = await createPost(request, "Accepted", [{ assetId: image.id, alt: "Alt" }])
+    const due = later(60)
+    await schedule(request, post.id, [stays.id, ...(kind === "reconnected" ? [leaves.id] : [])], due)
+
+    if (kind === "tried") {
+      await fakeFor(request, leaves.handle, { publish: "rate-limit", retryInMs: 90 * MINUTE })
+      const { id } = (await schedule(request, post.id, [leaves.id])).publications.find((p) => p.channelId === leaves.id)!
+      await expect.poll(() => publication(request, id)).toMatchObject({ state: "scheduled", attemptCount: 1 })
+      await fakeFor(request, leaves.handle, { publish: "ok" })
+    }
+
+    forgetAlt(post.id, image.id)
+    const before = rowsOf(post.id)
+
+    const refused = await whileSaving(
+      request,
+      () => request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [stays.id, leaves.id], dueAt: later(240) } }),
+      async () => {
+        expect((await request.delete(`/v1/channels/${leaves.id}`)).ok()).toBe(true)
+
+        if (kind === "reconnected") await connectFake(request, leaves.handle)
+      },
+    )
+
+    expect(refused.status(), await refused.text()).toBe(409)
+    // Only the disconnect changed anything: it cancelled the account's waiting copy, if it had one.
+    expect(rowsOf(post.id).map((r) => [r.id, r.state, r.due_at])).toEqual(before.map((r) => [r.id, r.channel_id === leaves.id ? "cancelled" : "scheduled", r.due_at]))
+
+    // Connected again before the time, the account sends nothing.
+    await connectFake(request, leaves.handle)
+    await tick(request, later(300))
+    await expect.poll(() => fakePosts(request, stays.handle)).toHaveLength(1)
+    expect(await fakePosts(request, leaves.handle)).toEqual([])
+  })
+}
+
+for (const kind of ["create", "edit"] as const) {
+  test(`${kind}: an account disconnected after it was checked and before the post commits refuses the save whole`, async ({ request }) => {
+    const handle = unique("leaves")
+    const stays = await connectFake(request, unique("stays"))
+    const channelId = await connectVia(request, "tiktok", handle)
+    const clip = await uploadVideo(request, CLIP_MP4, { width: 640, height: 360, durationMs: 3000 })
+    const content = { body: "Checked", media: [{ assetId: clip.id, alt: "A clip" }], variants: [{ channelId, body: null, tiktok: { privacy: "SELF_ONLY" as const } }] }
+    const draft = await json(await request.post("/v1/posts", { data: content }), Post)
+    const id = kind === "edit" ? draft.id : clientId()
+    const data = { ...content, body: "Half saved", schedule: { channelIds: [stays.id, channelId], dueAt: later(60) } }
+    const hold = unique("creator")
+    // PostJr asks TikTok about the account after it has read the accounts, so the save waits there.
+    await fakeFor(request, handle, { readsHold: hold })
+
+    try {
+      const saving = kind === "edit" ? request.patch(`/v1/posts/${id}`, { data: { ...data, expectedRevision: draft.revision } }) : request.post("/v1/posts", { data: { ...data, id } })
+      await readArrived(request, hold)
+      expect((await request.delete(`/v1/channels/${channelId}`)).ok()).toBe(true)
+      await releaseRead(request, hold)
+      const refused = await saving
+      expect(refused.status(), await refused.text()).toBe(409)
+    } finally {
+      await releaseRead(request, hold)
+      await fakeFor(request, handle, { readsHold: "" })
+    }
+
+    expect(rowsOf(id)).toEqual([])
+    const left = await request.get(`/v1/posts/${id}`)
+
+    if (kind === "edit") expect(await json(left, Post)).toMatchObject({ body: "Checked", revision: draft.revision })
+    else expect(left.status()).toBe(404)
+  })
+}
+
+for (const by of ["the series' own cancel", "a schedule of its next occurrence"] as const) {
+  test(`an occurrence being saved while ${by} stops the series stays cancelled`, async ({ request }) => {
+    const channel = await connectFake(request, unique("stopped"))
+    const image = await uploadImage(request, SQUARE_JPG, "image/jpeg")
+    const at = Date.parse("2030-05-06T09:00:00Z")
+    const repeat = { frequency: "daily", time: "09:00", timeZone: "UTC" } as const
+
+    const post = await json(await request.post("/v1/posts", {
+      data: { body: "Held", media: [{ assetId: image.id, alt: "Alt" }], needsApproval: true, schedule: { channelIds: [channel.id], dueAt: at, repeat } },
+    }), Post)
+
+    // Not approved in time, the first occurrence waits on while the series goes on to its second.
+    await tick(request, at + MINUTE)
+    const next = (await json(await request.get("/v1/series"), Schema.Array(Series))).find((s) => s.id === post.seriesId)!
+    expect(next.postId).not.toBe(post.id)
+    forgetAlt(post.id, image.id)
+
+    const refused = await whileSaving(
+      request,
+      () => request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id], dueAt: at + 240 * MINUTE } }),
+      async () => {
+        const stopped = by === "the series' own cancel"
+          ? await request.post(`/v1/series/${next.id}/cancel`)
+          : await request.post(`/v1/posts/${next.postId}/schedule`, { data: { channelIds: [channel.id], dueAt: at + 300 * MINUTE, endSeries: next.id } })
+
+        expect(stopped.ok(), await stopped.text()).toBe(true)
+      },
+    )
+
+    expect(refused.status(), await refused.text()).toBe(409)
+    expect(rowsOf(post.id).map((r) => [r.state, r.due_at])).toEqual([["cancelled", at]])
   })
 }
 

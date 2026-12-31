@@ -430,6 +430,8 @@ export const disconnectStatements = (channelId: string, now: number, forget = fa
       stmt("DELETE FROM channel_daily WHERE channel_id = ?1", channelId),
       stmt("DELETE FROM publication_metric WHERE publication_id IN (SELECT id FROM publication WHERE channel_id = ?1)", channelId),
     ] : []),
+    // A save under way that read these copies before they are cancelled must lose, as it does to a claim.
+    stmt("UPDATE post SET mutation_token = ?2 WHERE id IN (SELECT post_id FROM publication WHERE channel_id = ?1 AND state = 'scheduled')", channelId, ulid()),
     stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", channelId, now),
     stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
     // Parked work with nothing public yet stops too; a later reconnect must not publish it.
