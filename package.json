@@ -74,5 +74,8 @@
     "live": "bun run --cwd e2e live",
     "cli": "bun apps/cli/src/main.ts",
     "plugin:chatgpt": "bun tools/pack-chatgpt-plugin.ts"
+  },
+  "patchedDependencies": {
+    "@solidjs/signals@2.0.4": "patches/@solidjs%2Fsignals@2.0.4.patch"
   }
 }

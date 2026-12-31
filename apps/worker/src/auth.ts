@@ -193,6 +193,9 @@ export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>, mail: MailL
       enabled: true,
       storage: "database",
       customRules: {
+        // Every page load checks its session, so people behind one office or carrier address would use up a shared limit. The check takes
+        // no secret a person could guess, /v1 reads the same session without this limit, and each counted check writes to D1.
+        "/get-session": false,
         "/delete-user": { window: 10, max: 3 },
         "/oauth2/register": { window: 3600, max: 10 },
         "/sign-up/email": { window: 3600, max: mail.signUpsPerHour },

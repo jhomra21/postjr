@@ -117,7 +117,7 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 |---|---|---|
 | bun | 1.4.4 | Runtime for scripts and the fake provider |
 | typescript | 7.0.2 | Native compiler; `baseUrl` is removed in 7, use package `exports` |
-| solid-js, @solidjs/web | 2.0.4 | Stable since 2.0.0 (2026-11-17); stores live in `solid-js`; JSX types come from `@solidjs/web` |
+| solid-js, @solidjs/web | 2.0.4 | Stable since 2.0.0 (2026-11-17); stores live in `solid-js`; JSX types come from `@solidjs/web`. `patches/` adds one fix to `@solidjs/signals` 2.0.4 from Solid's main branch (solidjs/solid#5657): without it a page can keep its first, empty lists for good. 2.0.6 does not have the fix; drop the patch when upgrading to a release that does, with `e2e/specs/live.spec.ts` passing |
 | @solidjs/vite-plugin | 3.0.1 | Replaces `vite-plugin-solid` |
 | @solidjs/router | 2.0.1 | Config routes, plain `<a>` links, `query` with async `createMemo` |
 | vite | 8.3.5 | |
@@ -420,7 +420,7 @@ Better Auth runs with `database: env.DB`. It detects the D1 binding and uses its
 - Malformed sign-up keys return 400 `PASSWORD_KEY_REQUIRED`. A before hook makes malformed sign-ins return the normal 401 `INVALID_EMAIL_OR_PASSWORD`, including missing accounts. The hash callback also throws a readable `APIError` on malformed input. Verification returns false for malformed keys or old hashes. Better Auth 1.7.17 calls `password.hash` before user creation in `src/api/routes/sign-up.ts`; `src/api/routes/sign-in.ts` calls `hash` for missing accounts and maps a false `verify` result to 401. These are the installed package's `dist/api/routes/sign-up.mjs` and `sign-in.mjs`.
 - The official `@better-auth/passkey` 1.7.17 plugin uses `rpID: new URL(APP_URL).hostname`, `rpName: "PostJr"` and `origin: APP_URL`. Signed-in users add, list and delete passkeys in Settings. Sign-in has a separate passkey button. Registration requires a fresh session by the plugin's default. Passkeys are tied to the hostname; use `localhost`, not `127.0.0.1`, for local testing.
 - Email and password, GitHub and Google all allow sign-up. Account linking trusts GitHub and Google and keeps Better Auth's default requirement that the existing local email be verified. This prevents account pre-hijacking through password sign-up. Verification mail (when `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD` are set) only verifies when its link is opened while signed in to that account, and a password reset on an unverified account removes its passkeys and API keys before verifying it. Social sign-in to an unverified password account is refused with `account_not_linked`, shown on the sign-in page.
-- `rateLimit: { enabled: true, storage: "database" }`, with the client IP read from `cf-connecting-ip`.
+- `rateLimit: { enabled: true, storage: "database" }`, with the client IP read from `cf-connecting-ip`. `/get-session` is exempt: it takes no guessable secret, and every page load asks it.
 - `advanced.database.validateSchema: false`, to avoid a known hang in Workers isolates (Better Auth issues 11651 and 10315). Upgrade and drop the setting once fixes ship.
 - Every user creation also creates a private workspace and its owner membership.
 

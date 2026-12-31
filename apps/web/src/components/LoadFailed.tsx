@@ -5,7 +5,8 @@ import { friendlyError } from "../form.ts"
 import { refresh } from "../freshness.ts"
 import { Button } from "../ui/button.tsx"
 
-const Failure = (props: { error: unknown; reset: () => void; compact: boolean }) => {
+/** The message and Retry on their own, for a failure that no read throws (the session check). `reset` tries again. */
+export const Failure = (props: { error: unknown; reset: () => void; compact?: boolean }) => {
   const location = useLocation()
   // The error belongs to the page that failed: going to another one starts clean.
   createEffect(
@@ -40,5 +41,5 @@ const Failure = (props: { error: unknown; reset: () => void; compact: boolean })
 
 /** Shows a plain message and Retry when what it holds fails to load, so a failed request never leaves a skeleton or a blank page. */
 export const LoadFailed = (props: { compact?: boolean; children: JSX.Element }) => (
-  <Errored fallback={(error, reset) => <Failure error={error()} reset={reset} compact={props.compact ?? false} />}>{props.children}</Errored>
+  <Errored fallback={(error, reset) => <Failure error={error()} reset={reset} compact={props.compact} />}>{props.children}</Errored>
 )

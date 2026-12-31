@@ -1,8 +1,8 @@
 import { createAuthClient } from "better-auth/client"
 import { passkeyClient } from "@better-auth/passkey/client"
 import { oauthProviderClient } from "@better-auth/oauth-provider/client"
-import { createSignal, onCleanup } from "solid-js"
-import { retryRead, retryableStatus } from "./retry.ts"
+import { createMemo, createSignal, onCleanup } from "solid-js"
+import { retryAfterMs, retryRead, retryableStatus } from "./retry.ts"
 
 export const authClient = createAuthClient({
   plugins: [passkeyClient(), oauthProviderClient()],
@@ -11,7 +11,12 @@ export const authClient = createAuthClient({
       const method = init?.method ?? (input instanceof Request ? input.method : "GET")
 
       return method.toUpperCase() === "GET"
-        ? retryRead(() => fetch(input, init), (response) => retryableStatus(response.status), init?.signal ?? (input instanceof Request ? input.signal : undefined))
+        ? retryRead(
+            () => fetch(input, init),
+            (response) => response.status === 429 || retryableStatus(response.status),
+            init?.signal ?? (input instanceof Request ? input.signal : undefined),
+            retryAfterMs,
+          )
         : fetch(input, init)
     },
   },
@@ -44,12 +49,26 @@ type SessionState = ReturnType<typeof authClient.useSession.get>
 /**
  * Better Auth's Solid package targets Solid 1, so read the framework-neutral
  * session atom instead. Call inside a component; the subscription ends with it.
+ *
+ * `data` is null both for "no session" and for a check that got no usable
+ * answer (a 429, a 5xx, no connection), so read it only once `known`; until
+ * then `failure` holds what went wrong with the last check.
  */
 export const useSession = () => {
   const [session, setSession] = createSignal<SessionState>(authClient.useSession.get())
   onCleanup(authClient.useSession.subscribe((value) => setSession(() => value)))
 
-  return session
+  const failure = () => {
+    const { data, error } = session()
+
+    return data === null && error !== null && error.status !== 401 ? error : null
+  }
+
+  // Passkey attempts and a return to the tab check again even while signed out. The first answer stays known, so the form and its errors
+  // are not taken away by a later check that is still out or that fails.
+  const known = createMemo((before = false) => before || (!session().isPending && failure() === null))
+
+  return { session, known, failure }
 }
 
 /** Codes that auth links (OAuth, email verification) send back as ?error=, in words. */
