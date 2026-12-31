@@ -14,6 +14,8 @@
  * - stopping a series from its own post cancels the copy the same save keeps
  * - a wait on the id ends at the edit, or REST, MCP and CLI answer different ids
  * - the second post.scheduled event for the same id is dropped as a repeat, or names the old time
+ * - an event names the time a later move gave the copy, or events of moves close together cannot be put in the order they happened
+ * - a save that committed answers 409 because another save or a cancel followed before it answered
  * - History shows a cancelled copy after an edit
  * - a file the edit took out is never collected, or one it kept is
  * - an approval already given holds for the edited text
@@ -326,13 +328,19 @@ test("one id answers across edits over REST, MCP and the CLI, and a wait on it e
   await client.close()
 })
 
-test("post.scheduled names the same id again with its new time, and the publish event follows once", async ({ request }) => {
+/** Registers a webhook endpoint and returns how to read the events it got. */
+const listen = async (request: APIRequestContext) => {
   const name = unique("hook")
   const hook = await request.post("/v1/webhooks", { data: { url: `${FAKE()}/__webhook/${name}` } })
   expect(hook.ok(), await hook.text()).toBe(true)
   await json(hook, WebhookEndpoint)
   const Hits = Schema.Struct({ hits: Schema.Array(Schema.Struct({ body: Schema.String })) })
-  const events = async () => (await json(await request.get(`${FAKE()}/__webhook-hits/${name}`), Hits)).hits.map((h) => JSON.parse(h.body))
+
+  return async () => (await json(await request.get(`${FAKE()}/__webhook-hits/${name}`), Hits)).hits.map((h) => JSON.parse(h.body))
+}
+
+test("post.scheduled names the same id again with its new time, and the publish event follows once", async ({ request }) => {
+  const events = await listen(request)
   const channel = await connectFake(request, unique("hooked"))
   const post = await createPost(request, "Hooked")
   const [first, second] = [later(60), later(120)]
@@ -346,6 +354,42 @@ test("post.scheduled names the same id again with its new time, and the publish 
   expect([one, two].map((e) => e.data.publications.map((p: { id: string; dueAt: number }) => [p.id, p.dueAt]))).toEqual([[[id, first]], [[id, second]]])
   expect(one.id).not.toBe(two.id)
   expect(published.data.publicationId).toBe(id)
+})
+
+test("moves sent at once each get an event with their own time, and the events sort into the order the moves happened", async ({ request }) => {
+  const events = await listen(request)
+  const channel = await connectFake(request, unique("burst"))
+  const post = await createPost(request, "Moved often")
+  const times = Array.from({ length: 12 }, (_, i) => later(60 + i))
+
+  const move = async (dueAt: number): Promise<void> => {
+    const { status } = await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id], dueAt } }).then((r) => ({ status: r.status() }))
+
+    if (status === 409) return move(dueAt)
+    expect(status).toBe(200)
+  }
+
+  await Promise.all(times.map(move))
+  await expect.poll(async () => (await events()).length).toBe(times.length)
+  const sorted = (await events()).toSorted((a, b) => a.created - b.created || (a.id < b.id ? -1 : 1)).map((e) => e.data.publications[0].dueAt)
+  expect(sorted.toSorted((a, b) => a - b)).toEqual(times)
+  expect(rowsOf(post.id).map((r) => r.due_at)).toEqual([sorted.at(-1)])
+})
+
+test("every save that committed says so, however closely another follows", async ({ request }) => {
+  const channel = await connectFake(request, unique("close"))
+  const post = await createPost(request, "Start")
+  await schedule(request, post.id, [channel.id], later(60))
+
+  const answers = await Promise.all(Array.from({ length: 24 }, async (_, i) => {
+    await new Promise((resolve) => setTimeout(resolve, i * 10))
+
+    return (await request.patch(`/v1/posts/${post.id}`, { data: { body: `Save ${i}` } })).status()
+  }))
+
+  expect(answers.filter((status) => status !== 200 && status !== 409)).toEqual([])
+  const { revision } = await json(await request.get(`/v1/posts/${post.id}`), Post)
+  expect(answers.filter((status) => status === 200)).toHaveLength(revision - post.revision)
 })
 
 test("History shows no cancelled copy after an edit and a reschedule", async ({ page, request }) => {

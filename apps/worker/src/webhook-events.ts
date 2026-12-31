@@ -1,6 +1,6 @@
 import type { Publication } from "@postjr/domain/api"
 import { Effect } from "effect"
-import { ulid } from "ulid"
+import { decodeTime, ulid } from "ulid"
 import { isEntitled } from "./billing.ts"
 import { all } from "./db.ts"
 import { env } from "./env.ts"
@@ -52,9 +52,10 @@ const FACTS = `p.id, p.workspace_id, p.post_id, p.channel_id, p.state, p.inbox, 
 
 /**
  * Writes the event for each of the workspace's endpoints, once: `dedupe` names it, and the same name again
- * (the publisher announces after every message) changes nothing. A workspace that may not schedule gets no new events.
+ * (the publisher announces after every message) changes nothing. `at` is when it happened: `created` and the event's id sort by it.
+ * A workspace that may not schedule gets no new events.
  */
-const emit = (workspaceId: string, type: string, dedupe: string, data: Effect.Effect<unknown>) =>
+const emit = (workspaceId: string, type: string, dedupe: string, data: Effect.Effect<unknown>, at = Date.now()) =>
   Effect.gen(function* () {
     const endpoints = yield* all<{ id: string; status: "active" | "disabled" }>("SELECT id, status FROM webhook_endpoint WHERE workspace_id = ?1", workspaceId)
 
@@ -70,7 +71,7 @@ const emit = (workspaceId: string, type: string, dedupe: string, data: Effect.Ef
             `INSERT OR IGNORE INTO webhook_delivery (id, endpoint_id, workspace_id, type, dedupe_key, body, state, fail_reason, last_error, next_attempt_at, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?9, ?10, ?11, ?7, ?8) RETURNING id`,
           ).bind(
-            ulid(), endpoint.id, workspaceId, type, dedupe, JSON.stringify({ id: `evt_${ulid()}`, type, created: Math.floor(now / 1000), data: payload }), now + SEND_GRACE_MS, now,
+            ulid(), endpoint.id, workspaceId, type, dedupe, JSON.stringify({ id: `evt_${ulid(at)}`, type, created: Math.floor(at / 1000), data: payload }), now + SEND_GRACE_MS, now,
             ...(endpoint.status === "active" ? ["pending", null, null] : ["failed", "endpoint_disabled", "The endpoint is disabled."]),
           ),
         ),
@@ -122,20 +123,24 @@ export const emitPublications = (ids: ReadonlyArray<string>) =>
         )
       }).pipe(Effect.catchCause((cause) => Effect.sync(() => console.warn("webhook events failed", cause))))
 
-/** post.scheduled, after a save, schedule or create committed the copies `publicationIds`. `token` names that commit. */
-export const emitScheduled = (workspaceId: string, postId: string, publicationIds: ReadonlyArray<string>, token: string) =>
+/**
+ * post.scheduled, after a save, schedule or create committed `copies`. Their times come from that commit, not from the rows, which the
+ * next one may already have moved. `token` names the commit: each is made after the one before it committed, so its time orders them.
+ */
+export const emitScheduled = (workspaceId: string, postId: string, copies: ReadonlyArray<{ readonly id: string; readonly dueAt: number }>, token: string) =>
   emit(
     workspaceId,
     "post.scheduled",
     `scheduled:${token}`,
     Effect.map(
       all<{ id: string; channel_id: string; due_at: number; network: string; handle: string }>(
-        `SELECT p.id, p.channel_id, p.due_at, c.network, c.handle FROM publication p JOIN channel c ON c.id = p.channel_id
-         WHERE p.id IN (SELECT value FROM json_each(?1)) ORDER BY p.due_at, p.id`,
-        JSON.stringify(publicationIds),
+        `SELECT p.id, p.channel_id, t.value ->> 'dueAt' AS due_at, c.network, c.handle FROM json_each(?1) t JOIN publication p ON p.id = t.value ->> 'id' JOIN channel c ON c.id = p.channel_id
+         ORDER BY due_at, p.id`,
+        JSON.stringify(copies),
       ),
       (rows) => ({ postId, publications: rows.map((r) => ({ id: r.id, channelId: r.channel_id, network: r.network, handle: r.handle, dueAt: r.due_at })) }),
     ),
+    decodeTime(token),
   )
 
 /** post.deleted, once for each post that is gone. */

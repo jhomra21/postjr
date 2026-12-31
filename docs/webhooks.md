@@ -32,7 +32,7 @@ The list is short on purpose. `data` is a fixed list of fields: it never holds p
 Notes:
 
 - `post.scheduled` is sent for scheduling you do, not for each next occurrence of a recurring series.
-- A waiting copy keeps its id when you reschedule it, so `post.scheduled` can name the same publication `id` again with a new `dueAt`. Treat it as a move: keep the `dueAt` of the event with the latest `created`. Each event still has its own `id`. A copy that was already tried, that failed, or that has sent part of a thread is replaced by one with a new id.
+- A waiting copy keeps its id when you reschedule it, so `post.scheduled` can name the same publication `id` again with a new `dueAt`. Treat it as a move: keep the `dueAt` of the event with the latest `created` and, between two made in the same second, of the one whose `id` sorts last. Each event still has its own `id`. A copy that was already tried, that failed, or that has sent part of a thread is replaced by one with a new id.
 - Events for one post arrive in the order they happened when your endpoint answers promptly. After a retry, an older event can arrive after a newer one: use `created` and the ids, and do not assume order.
 - A delivery is sent at least once. Use the event `id` to ignore a repeat. A retry carries the same `id`.
 
@@ -65,7 +65,7 @@ postjr-signature: t=1767225600,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56
 }
 ```
 
-`created` is when the event was made, in Unix seconds. The `t` in the signature is when this attempt was sent.
+`created` is when the change happened, in Unix seconds. For `post.scheduled` that is when PostJr began to save it. The `t` in the signature is when this attempt was sent.
 
 ## Verify the signature
 
