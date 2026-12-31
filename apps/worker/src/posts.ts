@@ -19,7 +19,7 @@ import { type AssetRow, factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { requirePostRoom, scheduleLimits } from "./post-limits.ts"
 import { claim } from "./publisher/cron.ts"
 import { LIVE_SQL } from "./publisher/held.ts"
-import { HAS_SENT_PARTS, IN_FLIGHT_SQL, partsOf, readCopiesOfPosts, snapshotOf as readSnapshot, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
+import { HAS_SENT_PARTS, partsOf, readCopiesOfPosts, snapshotOf as readSnapshot, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
 import { advanceSeries, endSeries } from "./series.ts"
 import { shortLinksOf, toShortLink } from "./short-links.ts"
 
@@ -804,18 +804,13 @@ const openCopies = (postId: string) =>
 const allConnected = (workspace: string, list: string) => `NOT EXISTS (SELECT 1 FROM channel WHERE workspace_id = ${workspace} AND status = 'disconnected' AND id IN (SELECT value FROM json_each(${list})))`
 
 /**
- * For the post's own update: every copy the save changes in place still qualifies. A claim changes the post's token, but an account that
- * is disconnected cancels its copies without touching the post; the save is then refused whole, not left half done.
- */
-const allUntried = (param: string) => `NOT EXISTS (SELECT 1 FROM json_each(${param}) kept WHERE NOT EXISTS (SELECT 1 FROM publication WHERE id = kept.value AND ${UNTRIED}))`
-
-/**
  * Gives waiting copies that send the same thing their new content, and their new time when it changed: only then are the indexes on it
- * written. The `+` seeks each copy by its id, instead of reading every copy the post ever had.
+ * written. The post's token is the whole fence: whatever takes a waiting copy away from a save changes the token in the same batch (a
+ * claim, a cancel, the end of its series, its account's disconnect), so the copies are still as the save read them.
  */
 const updateInPlace = (o: { readonly postId: string; readonly ids: ReadonlyArray<string>; readonly revision: number; readonly snapshot: string; readonly dueAt: number | undefined; readonly now: number; readonly token: string }) =>
   stmt(`UPDATE publication SET revision = ?3, snapshot_json = ?4, updated_at = ?5${o.dueAt === undefined ? "" : ", due_at = ?7"}
-        WHERE id IN (SELECT value FROM json_each(?2)) AND +post_id = ?1 AND ${UNTRIED} AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?6)`,
+        FROM json_each(?2) kept WHERE publication.id = kept.value AND state = 'scheduled' AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?6)`,
     o.postId, JSON.stringify(o.ids), o.revision, o.snapshot, o.now, o.token, ...(o.dueAt === undefined ? [] : [o.dueAt]))
 
 /** Cancels the waiting and failed copies a save replaces or drops, in one statement before any new copy goes in. The save read them, and the token says none was claimed since. */
@@ -831,8 +826,8 @@ const failuresIn = (replaced: ReadonlyArray<OpenCopy>) => replaced.flatMap((copy
 
 /**
  * Validates the content for each target and returns the statements that plan its copy (`copies`): a waiting copy that was never tried is
- * updated in place (`inPlace`), and any other target gets a new one. The caller's post update requires allUntried(inPlace), and it
- * cancels the targets' other waiting and failed copies (`replaced`) first. Media is checked against each network's limits as stored:
+ * updated in place (`inPlace`), and any other target gets a new one. The caller's post update requires allConnected of the targets, and
+ * it cancels the targets' other waiting and failed copies (`replaced`) first. Media is checked against each network's limits as stored:
  * PostJr never resizes it.
  */
 const planPublications = (o: {
@@ -960,8 +955,8 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const [won] = yield* batch([
       // Scheduling again means the owner no longer wants a pending "delete everywhere". Alt text found on the way is kept with the post.
       stmt(
-        `UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6 AND ${allUntried("?8")} AND ${allConnected("?2", "?9")}`,
-        postId, workspaceId, row.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)), JSON.stringify(inPlace), JSON.stringify(unique),
+        `UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6 AND ${allConnected("?2", "?8")}`,
+        postId, workspaceId, row.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)), JSON.stringify(unique),
       ),
       ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, at: due, now, token }) : []),
       ...endNamedSeries({ workspaceId, postId, endSeries: schedule.endSeries, keep: inPlace, now, token }),
@@ -1042,12 +1037,13 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
 
-    const [won] = yield* batch([
+    // A copy on its way with an older revision has no handle to name above, but it stops the edit too. One that leaves after the read changes the token.
+    const [won] = open.some((copy) => InFlightStates.has(copy.state)) ? [0] : yield* batch([
       stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16, shorten_links = ?17,
               review_state = CASE WHEN review_state IN ('approved', 'changes_requested') THEN 'waiting' ELSE review_state END
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
-            AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND ${LIVE_SQL} AND state IN (${IN_FLIGHT_SQL})) AND ${allUntried("?18")} AND ${allConnected("?6", "?19")}`,
-        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0, JSON.stringify(inPlace), JSON.stringify([...chosen])),
+              AND ${allConnected("?6", "?18")}`,
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0, JSON.stringify([...chosen])),
       ...variantStatements(postId, content.variants, media, token),
       ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, at: scheduledDue!, now, token }) : []),
       ...endNamedSeries({ workspaceId, postId, endSeries: content.schedule?.endSeries, keep: inPlace, now, token }),

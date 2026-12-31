@@ -47,21 +47,21 @@ Still growing with the number of workspaces: the token cleanup (1.77 million row
 
 The dimensions: copies of one post (40 to 160 on two accounts: one waiting copy each, and older cancelled copies written straight to the database, because a reschedule no longer makes them), published history (1,000 to 4,000), waiting copies (200 to 800), the parts of one thread with four images each (6 to 24, the cap) and accounts one post goes to (25 to 100, the cap). It uses ports 7440 and 7441 and the folder `e2e/.state-cost-growth`, with billing off. The receipt is `e2e/cost/results/<date>-growth.json`.
 
-Rescheduling or editing a post updates its waiting copies in place. Until 2026-12-31 it cancelled each one and inserted another, so older posts still hold many cancelled copies, and an Agency plan sends one post to 100 accounts. Rows read, measured on 2026-12-30 before and after migration 0065 and the once-per-post drafts answer (`2026-12-30-growth-before.json`, `2026-12-30-growth.json`), on 2026-12-31 once the post requests stopped reading the same rows twice (`2026-12-31-growth-before.json`), and again with the updates in place (`2026-12-31-growth.json`):
+Rescheduling or editing a post updates its waiting copies in place. Until 2026-12-31 it cancelled each one and inserted another, so older posts still hold many cancelled copies, and an Agency plan sends one post to 100 accounts. Rows read, measured on 2026-12-30 before and after migration 0065 and the once-per-post drafts answer (`2026-12-30-growth-before.json`, `2026-12-30-growth.json`), on 2026-12-31 once the post requests stopped reading the same rows twice (`2026-12-31-growth-before.json`), with the updates in place (`2026-12-31-growth.json`), and with the post's token as the only check on the copies (`2026-12-31-growth-2.json`):
 
-| | Before | After 0065 | Read once | In place, now |
-|---|---|---|---|---|
-| Read a post with 40 / 80 / 160 copies | 1,018 / 3,618 / 13,618 | 299 / 579 / 1,139 | 93 / 173 / 333 | 94 / 174 / 334 |
-| List its cancelled copies | 465 / 1,725 / 6,645 | 123 / 243 / 483 | 122 / 242 / 482 | 122 / 242 / 482 |
-| Reschedule it | 2,415 / 7,940 / 28,586 | 899 / 1,704 / 3,310 | 218 / 383 / 709 | 170 / 293 / 537 |
-| Read a post to 25 / 50 / 100 accounts | 766 / 2,766 / 10,516 | 194 / 369 / 719 | 64 / 114 / 214 | 63 / 113 / 213 |
-| List its waiting copies | 862 / 2,962 / 10,912 | 291 / 566 / 1,116 | 266 / 516 / 1,016 | 265 / 515 / 1,015 |
-| Edit it | 5,714 / 20,139 / 75,239 | 1,569 / 3,094 / 6,144 | 675 / 1,325 / 2,625 | 424 / 821 / 1,621 |
-| Reschedule it | | 1,266 / 2,485 / 4,935 | 575 / 1,125 / 2,225 | 424 / 822 / 1,622 |
-| Schedule it the first time | | 632 / 1,234 / 2,434 | 370 / 720 / 1,421 | 369 / 720 / 1,420 |
-| Cancel it | | 698 / 1,370 / 2,720 | 269 / 519 / 1,019 | 219 / 417 / 817 |
-| Analytics for its accounts | | 292 / 567 / 1,117 | 240 / 465 / 915 | 240 / 465 / 915 |
-| List its accounts | | 55 / 105 / 205 | 29 / 54 / 104 | 29 / 54 / 104 |
+| | Before | After 0065 | Read once | In place | One check, now |
+|---|---|---|---|---|---|
+| Read a post with 40 / 80 / 160 copies | 1,018 / 3,618 / 13,618 | 299 / 579 / 1,139 | 93 / 173 / 333 | 94 / 174 / 334 | 93 / 174 / 334 |
+| List its cancelled copies | 465 / 1,725 / 6,645 | 123 / 243 / 483 | 122 / 242 / 482 | 122 / 242 / 482 | 122 / 242 / 482 |
+| Reschedule it | 2,415 / 7,940 / 28,586 | 899 / 1,704 / 3,310 | 218 / 383 / 709 | 170 / 293 / 537 | 164 / 287 / 531 |
+| Read a post to 25 / 50 / 100 accounts | 766 / 2,766 / 10,516 | 194 / 369 / 719 | 64 / 114 / 214 | 63 / 113 / 213 | 63 / 114 / 214 |
+| List its waiting copies | 862 / 2,962 / 10,912 | 291 / 566 / 1,116 | 266 / 516 / 1,016 | 265 / 515 / 1,015 | 265 / 516 / 1,016 |
+| Edit it | 5,714 / 20,139 / 75,239 | 1,569 / 3,094 / 6,144 | 675 / 1,325 / 2,625 | 424 / 821 / 1,621 | 320 / 622 / 1,222 |
+| Reschedule it | | 1,266 / 2,485 / 4,935 | 575 / 1,125 / 2,225 | 424 / 822 / 1,622 | 347 / 674 / 1,324 |
+| Schedule it the first time | | 632 / 1,234 / 2,434 | 370 / 720 / 1,421 | 369 / 720 / 1,420 | 370 / 719 / 1,419 |
+| Cancel it | | 698 / 1,370 / 2,720 | 269 / 519 / 1,019 | 219 / 417 / 817 | 217 / 419 / 819 |
+| Analytics for its accounts | | 292 / 567 / 1,117 | 240 / 465 / 915 | 240 / 465 / 915 | 240 / 465 / 915 |
+| List its accounts | | 55 / 105 / 205 | 29 / 54 / 104 | 29 / 54 / 104 | 29 / 54 / 104 |
 
 Rows written changed only with the updates in place. D1 charges 1,000 times more for a row written than for one read, so this is most of what an edit costs:
 
@@ -80,7 +80,9 @@ What made the difference when the post requests began to read each row once:
 - A save, schedule or cancel reads the post's open copies once. It used to read the whole post first, look up failures and cancel copies account by account, and read the copies again to announce them.
 - Accounts are looked up by id from the list of ids. `id IN (SELECT value FROM json_each(...))` reads three rows for each id, `json_each` joined to the table reads two.
 
-Of the 1,621 rows an edit to 100 accounts still reads, 804 belong to the writes: 501 for updating the 100 copies (finding each by its id, and checking that it was never tried and that this save won) and 303 in the post's own update (that no copy is on its way, and that every copy to be updated still qualifies). Those reads guard the writes, so they stay in the same batch. The answer reads 203 for the copies it returns, the limits 302 (the other waiting copies and those due within a day), the accounts 200, and the open copies 101.
+Until that last step the post's own update looked at every copy again, 303 rows for an edit to 100 accounts and 201 for a reschedule. Now everything that takes a waiting copy away from a save changes the post's token (docs/state-machines/publishing.md, section 9), and migration 0066 answers in one row whether an account was disconnected.
+
+Of the 1,222 rows an edit to 100 accounts still reads, 401 update the 100 copies: four each, for the list of ids, the copy, and SQLite writing in a second pass because the statement looks at another table. A new time makes it six. The answer reads 203 for the copies it returns, the limits 302 (every waiting copy of the workspace, and those due within a day), the accounts 200, and the open copies 101. Counting the waiting copies from the index alone reads as many rows: D1 counts a row once, whether or not the table is read for it.
 
 An index on `post_id` for failed copies only would let a save skip the cancelled copies an older post has piled up, about one row each. It would write one more row when a copy fails and one more when that copy is retried, and none for a copy that publishes. It is not built.
 

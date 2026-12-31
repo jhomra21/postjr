@@ -51,7 +51,7 @@ Every writer of `publication.state`:
 | `publishing/unconfirmed -> scheduled` (retry) | `consume.ts:126-130` | CAS on `state = fromState` only |
 | `publishing/unconfirmed -> published or next part` (`landed`) | `consume.ts:216-234` | CAS on `state = from` only |
 | `unconfirmed -> published / scheduled / cancelled` (owner) | `W/http.ts` `resolve` | CAS through `PublicationEvents`; URL resolution also stamps `published_at` and the first metrics deadline |
-| `scheduled -> scheduled`: edit or reschedule of a copy that was never tried (new snapshot, time, revision; same id) | `posts.ts` `updateInPlace` | state, `attempt_id IS NULL`, no parts, no deletion, and `post.mutation_token`; the post's own update requires the same of every such copy (`allUntried`) |
+| `scheduled -> scheduled`: edit or reschedule of a copy that was never tried (new snapshot, time, revision; same id) | `posts.ts` `updateInPlace` | state and `post.mutation_token`: whatever takes a waiting copy that was never tried away from a save changes the token (section 9), so `openCopies` alone checks `attempt_id IS NULL`, no parts and no deletion |
 | `scheduled -> cancelled`: edit or reschedule of a copy that was tried, account removed, cancel, series, disconnect, thread delete | `posts.ts` `cancelReplaced`, `cancelPost`; `post-deletion.ts:207`; `series.ts:133`; `series-api.ts:50`; `channels.ts:313`; `publications.ts:331` | CAS on `state='scheduled'` |
 | `processing(media) -> failed` (disconnect) | `channels.ts:316-320` | CAS on `state='processing' AND processing_phase='media'`; no attempt closed, no announce in the statement |
 | insert `scheduled` | `posts.ts:733`, `series.ts:56` | n/a, fenced on `post.mutation_token` / series insert |
@@ -98,7 +98,7 @@ States the UI cannot display. `shownState` maps `betweenParts` to "publishing" e
 | From | Event | To | Guard | Writer | Side effects |
 |---|---|---|---|---|---|
 | (new) | create/schedule/save with schedule | scheduled | token fence on `post.mutation_token` | `posts.ts:733` | `armBefore`, `emitScheduled`, `claim()` if due |
-| scheduled, never tried | edit or reschedule | (stays) new snapshot and `due_at` | token fence, `attempt_id IS NULL`, no parts | `posts.ts` `updateInPlace` | `armBefore`; `emitScheduled` and `claim()` if due, when a schedule was sent |
+| scheduled, never tried | edit or reschedule | (stays) new snapshot and `due_at` | token fence; never tried and no parts, as read | `posts.ts` `updateInPlace` | `armBefore`; `emitScheduled` and `claim()` if due, when a schedule was sent |
 | scheduled | alarm / cron / post-now claims | claimed | due, H | `due.ts:89` | Q publish; trigger `M/0017` rotates `post.mutation_token` |
 | claimed | lease ran out (message lost) | scheduled | `lease_until<now` | `due.ts:116` | none; A on alarm path |
 | claimed | channel busy x6 | scheduled | token match | `consume.ts:668` | none |
@@ -466,7 +466,14 @@ One `ApprovalHold = "none" | "open" | "approved" | "changes"` derived function `
 
 ## 9. Post mutation fence
 
-State: `post.revision`, `mutation_key` (replay id for the same intent, `posts.ts:311-332`), `mutation_token` (rotated by every save, schedule, cancel, claim, `deletePosts`, an account's disconnect and the end of a series, the last two for each post that loses a waiting copy; `posts.ts:778`, `846`, `878`; `M/0017:4-9`; `post-deletion.ts:206`). Writers fence their children on the token (`posts.ts:730`, `736`, `855`, `859`), and the post update on revision plus in-flight absence (`posts.ts:846-849`).
+State: `post.revision`, `mutation_key` (replay id for the same intent, `posts.ts:311-332`), `mutation_token` (rotated by every save, schedule, cancel, claim, `deletePosts`, an account's disconnect and the end of a series, the last two for each post that loses a waiting copy; `posts.ts:778`, `846`, `878`; `M/0017:4-9`; `post-deletion.ts:206`). Writers fence their children on the token (`posts.ts:730`, `736`, `855`, `859`), and the post update on revision and on accounts still connected (`allConnected`).
+
+The token is the only fence on a copy a save changes in place, so every write that takes an untried `scheduled` copy away must change it in the same batch. These write `publication` or `publication_part` without changing it, and cannot touch such a copy:
+
+- `requestDeletions` cancels only `scheduled` copies with sent parts, and `markDeleted`, `deletePosts` and the end of a deletion mark only copies that are live on their network or being deleted.
+- The publisher's moves after a claim, the sweeps' `release`, `unconfirm` and `expire`, and the owner's answers for an `unconfirmed` copy start from states a save does not update. The claim before them changed the token, and an attempt leaves `attempt_id`, so a copy that comes back to `scheduled` after a send counts as tried.
+- Metrics and gate reads write columns no save reads.
+- Removing a post, or its owner's account, deletes the post itself, so the save finds no row to win.
 
 This is the only machine here with a deliberate CAS design. Gaps:
 
