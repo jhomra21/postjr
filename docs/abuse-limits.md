@@ -21,7 +21,7 @@ A refusal is never only logged. It is a `429 TooManyRequests` (`message` in plai
 | Sign-up check | Cloudflare Turnstile, managed mode | 400 without a token, 403 when refused | Better Auth `captcha` plugin in `auth.ts`; widget in `apps/web/src/components/Captcha.tsx` |
 | Free trial per card | one | the second workspace pays from the start | `docs/billing.md` |
 | Different accounts connected during the free trial | the plan's account limit, counted over the whole trial: disconnecting one frees no place; reconnecting the same account is always allowed | 402 `trial_limit` | `requireTrialRoom` in `billing.ts`, called from `upsertChannel` |
-| Copies per UTC day during the free trial | 20 per workspace (`TRIAL_POSTS_PER_DAY`), counted for days before the trial ends only | 422 on the schedule | `scheduleLimits` in `post-limits.ts`; recurring series occurrences are not checked (open gap) |
+| Copies per UTC day during the free trial | 20 per workspace (`TRIAL_POSTS_PER_DAY`), counted for days before the trial ends only | 422 on the schedule | `scheduleLimits` in `post-limits.ts`; an occurrence of a repeating post that would pass it stops its series (`series.ts`) |
 | X numbers during the free trial | none read (post metrics, follower counts, the daily account check, manual refresh) | refresh answers 422; the sweep skips the account | `metrics.ts`, `checkChannel` in `channels.ts`; they resume with the plan |
 | AI alt text during the free trial | 20 descriptions in 24 hours (`TRIAL_DESCRIPTIONS_PER_DAY`); alt text the person types is never limited | 422, beside the missing-alt-text message when scheduling | `requireDescriptionRoom` in `apps/worker/src/describe.ts`, counted from `media_asset.described_at` |
 

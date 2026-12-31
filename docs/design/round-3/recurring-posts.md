@@ -6,10 +6,10 @@ A post can repeat daily, weekly on chosen weekdays, or monthly on a day of the m
 
 Each occurrence is an ordinary post with an ordinary publication per account. The unique index `publication_live (post_id, channel_id)` allows one live copy per post and account, so occurrences cannot share a post. A `series` row ties them together:
 
-- `series(id, workspace_id, rule_json, state, created_count, last_at, last_post_id, stop_reason)`
+- `series(id, workspace_id, rule_json, state, created_count, last_at, last_post_id, stop_reason, channel_ids_json)`
 - `post.series_id`, `post.series_index` (unique per series)
 
-`state` is `active`, `ended` (count or end date reached), `cancelled` or `stopped` (the template post was deleted). `last_post_id` is the newest occurrence post and the template for the next one. `last_at` is that occurrence's nominal time, which a move of one copy does not change.
+`state` is `active`, `ended` (count or end date reached), `cancelled` or `stopped` (the template post was deleted). `last_post_id` is the newest occurrence post and the template for the next one. `last_at` is that occurrence's nominal time, which a move of one copy does not change. `channel_ids_json` is the accounts the next occurrence goes to: the ones the repeat named, then the ones an edit that schedules names; `POST /v1/posts/:id/schedule` leaves the other copies waiting, so it only adds accounts. What became of a copy (published, failed, cancelled by a skip) changes nothing. Once an occurrence is made the list is the accounts that got a copy, so a disconnected account is left out and does not return by itself.
 
 ## Rule (packages/domain/src/recurrence.ts)
 

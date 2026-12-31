@@ -52,7 +52,7 @@ Every writer of `publication.state`:
 | `publishing/unconfirmed -> published or next part` (`landed`) | `consume.ts:216-234` | CAS on `state = from` only |
 | `unconfirmed -> published / scheduled / cancelled` (owner) | `W/http.ts` `resolve` | CAS through `PublicationEvents`; URL resolution also stamps `published_at` and the first metrics deadline |
 | `scheduled -> scheduled`: edit or reschedule of a copy that was never tried (new snapshot, time, revision; same id) | `posts.ts` `updateInPlace` | state and `post.mutation_token`: whatever takes a waiting copy that was never tried away from a save changes the token (section 9), so `openCopies` alone checks `attempt_id IS NULL`, no parts and no deletion |
-| `scheduled -> cancelled`: edit or reschedule of a copy that was tried, account removed, cancel, series, disconnect, thread delete | `posts.ts` `cancelReplaced`, `cancelPost`; `post-deletion.ts:207`; `series.ts:133`; `series-api.ts:50`; `channels.ts:313`; `publications.ts:331` | CAS on `state='scheduled'` |
+| `scheduled -> cancelled`: edit or reschedule of a copy that was tried, account removed, cancel, series, disconnect, thread delete | `posts.ts` `cancelReplaced`, `cancelPost`; `post-deletion.ts:207`; `series.ts:133`; `series-api.ts:50`; `channels.ts:313`; `publications.ts:331` | CAS on `state='scheduled'`; `cancelPost`, the two series cancels and the disconnect also take a `claimed` copy (`NOT_STARTED_SQL`) and clear its claim |
 | `processing(media) -> failed` (disconnect) | `channels.ts:316-320` | CAS on `state='processing' AND processing_phase='media'`; no attempt closed, no announce in the statement |
 | insert `scheduled` | `posts.ts:733`, `series.ts:56` | n/a, fenced on `post.mutation_token` / series insert |
 | delete rows | `post-deletion.ts:68-70`, `accounts.ts:52-53` | by `KEEPS_POST`, by workspace |
@@ -126,7 +126,8 @@ States the UI cannot display. `shownState` maps `betweenParts` to "publishing" e
 | unconfirmed | reconcile Absent | scheduled or failed | state | `consume.ts:573-579` | `armBefore` |
 | unconfirmed | reconcile Unknown / no credentials | unconfirmed (`updated_at` moved) | | `consume.ts:549` | |
 | unconfirmed | owner: url / retry / cancel | published / scheduled / cancelled | state | `http.ts:444-447` | `claim()` for retry |
-| scheduled | owner cancel, account removed, series end, disconnect; edit or reschedule after an attempt or a sent part | cancelled | state | see 1.1 | A |
+| scheduled | account removed; edit or reschedule after an attempt or a sent part | cancelled | state | see 1.1 | A |
+| scheduled, claimed | owner cancel, series end, disconnect | cancelled | state | see 1.1 | A |
 | processing (media) | channel disconnected | failed | phase | `channels.ts:316` | none |
 | published/failed/cancelled | none | (terminal) | | | |
 
@@ -138,7 +139,8 @@ Terminal rows never move again. A retry of `failed` is a new row (`posts.ts:733`
 - Edit in place vs messages already queued: a `publish` message acts only on a `claimed` row with its own claim token, and a copy that is edited in place is `scheduled` with none. A copy whose claim ran out before its attempt goes back to `scheduled`, may be edited, and gets a new token with its next claim, so the old message finds nothing.
 - Save vs disconnect: a disconnect changes the token of every post with a copy waiting on the account, before it cancels those copies, so a save that read them loses whole. An account that had no waiting copy leaves no such trace, so the post's own write also requires that none of the accounts it schedules to is disconnected (`allConnected`, from the partial index of migration 0066). `e2e/tear/publisher.tear.ts` interleaves the real saves with claims, messages, evictions and a disconnect.
 - Claim vs `deletePosts` marking `deletion='deleted'` for undeletable copies: the marking write has no state guard (`post-deletion.ts:191-197`).
-- Two queue deliveries of one `publish`: the read at `consume.ts:383-386` fences, then the batch at `:395-405`. The ownership test is `inserted === 1` (`:407`), but the insert's `EXISTS (state='publishing' AND claim_token=?)` is also true after another delivery already moved the row (P1.4).
+- Two queue deliveries of one `publish`: only one inserts an attempt. `publish` (`consume.ts`) moves the row with a CAS on its claim token, which that move clears, and writes its own new `attempt_id`; the insert in the same batch asks for a `publishing` row with that `attempt_id`. The second delivery moves nothing, so it finds another attempt's id and inserts nothing. `inserted === 1` is therefore the ownership test (P1.4, fixed).
+- Cancel vs a claim: the owner's cancel, a series' end and a disconnect take a `claimed` copy as well as a waiting one, and clear its claim token. If its message is on the way it finds no claim and stops; if it was lost, the lease sweep finds nothing to give back. A copy whose attempt has started (`publishing` on) is never cancelled.
 - `record`, `landed`, `retryOrFail`, `failPublication`, `toUnconfirmed` fence on `state` only. No `attempt_id` or `claim_token` on the row. A late writer from attempt N lands on attempt N+1's `publishing` row. Safe today only because `MESSAGE_BUDGET_MS` (90 s, `D/publication.ts:32`) < `CHANNEL_LEASE_MS` (120 s, `:35`) < `LEASE_MS` (5 min, `:24`), so the channel lease serializes consumers and a row's lease outlives its message.
 - Cron vs alarm vs post-now: all use the same `claimStatement`; one winner.
 - Reconcile Absent -> `retryOrFail` vs owner "retry": both CAS on `unconfirmed`; one wins.
@@ -579,7 +581,7 @@ E2E for each lives in the existing suite (`e2e/`): the fake network at `P/fake.t
 - **Retry and deletion (P2.4).** A copy anyone has asked to delete (pending, done or failed part way) is never resumed by a retry. A retry after a part-way deletion starts the thread again from its first part. This can leave a duplicate of parts that were not deleted; the owner asked for them gone, so it was chosen over replying to a deleted post.
 - **Webhook key (P11.1).** `unconfirmed` and `failed` events are keyed by the attempt, not the per-part attempt count.
 - **Owner resolution (P1.13).** Resolving an unconfirmed copy uses the publication event table and its state compare-and-set. Marking it published also stamps the publication time and its first metrics deadline, so Analytics counts the copy; a URL-resolved copy has no external id, so its first scheduled read ends without asking the network.
-- **Cancel racing a claim.** Cancelling an already-cancelled copy remains successful. If the scheduled-state compare-and-set loses to a claim or a later publication state, the API returns 409 rather than telling the owner the post moved back to drafts.
+- **Cancel racing a claim.** Cancelling an already-cancelled copy remains successful. A copy that is claimed with no attempt started is cancelled too. If the compare-and-set loses to an attempt or a later publication state, the API returns 409 rather than telling the owner the post moved back to drafts.
 - **Dropped reconcile messages (P6.1).** An unconfirmed copy has a deadline in the same union as every other deadline (`publicationDeadlines`), so a lost look is sent again by the workspace alarm. The daily cron no longer reconciles.
 - **Dropped:** none. P1.2/P1.4/P3.1 were not reproducible as races on the local queue (its consumer runs one message per channel at a time), so they are guarded by the table's CHECKs and attempt fences rather than by a race test; `e2e/check-migrations.ts` covers the CHECKs.
 

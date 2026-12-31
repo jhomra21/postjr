@@ -10,6 +10,7 @@ import { accountLimit, accountLimitRefusal, COUNTED_ACCOUNTS_SQL, onTrial, requi
 import { decrypt, encrypt } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
+import { CANCEL_SQL, NOT_STARTED_SQL } from "./publisher/held.ts"
 import { withChannelLease } from "./publisher/lease.ts"
 import { transition } from "./publisher/transitions.ts"
 import { testTimings } from "./test-timings.ts"
@@ -432,7 +433,7 @@ export const disconnectStatements = (channelId: string, now: number, forget = fa
     ] : []),
     // A save under way that read these copies before they are cancelled must lose, as it does to a claim.
     stmt("UPDATE post SET mutation_token = ?2 WHERE id IN (SELECT post_id FROM publication WHERE channel_id = ?1 AND state = 'scheduled')", channelId, ulid()),
-    stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", channelId, now),
+    stmt(`${CANCEL_SQL}, updated_at = ?2 WHERE channel_id = ?1 AND ${NOT_STARTED_SQL}`, channelId, now),
     stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
     // Parked work with nothing public yet stops too; a later reconnect must not publish it.
     stmt(`UPDATE publish_attempt SET finished_at = ?2, outcome = 'rejected', provider_code = 'channel_disconnected' WHERE finished_at IS NULL AND id IN (${MEDIA_PHASE_ATTEMPTS})`, channelId, now),

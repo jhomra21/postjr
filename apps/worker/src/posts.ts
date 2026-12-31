@@ -18,9 +18,9 @@ import { emitScheduled } from "./webhook-events.ts"
 import { type AssetRow, factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { requirePostRoom, scheduleLimits } from "./post-limits.ts"
 import { claim } from "./publisher/cron.ts"
-import { LIVE_SQL } from "./publisher/held.ts"
+import { CANCEL_SQL, LIVE_SQL, NOT_STARTED_SQL } from "./publisher/held.ts"
 import { HAS_SENT_PARTS, partsOf, readCopiesOfPosts, snapshotOf as readSnapshot, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
-import { advanceSeries, endSeries } from "./series.ts"
+import { advanceSeries, endSeries, setSeriesAccounts } from "./series.ts"
 import { shortLinksOf, toShortLink } from "./short-links.ts"
 
 interface PostRow {
@@ -396,20 +396,20 @@ const firstDue = (schedule: { readonly dueAt?: number | undefined; readonly repe
 }
 
 /** The series row for a post that has just taken `series_id`; it is a no-op unless the post did, so a lost race leaves none behind. */
-const insertSeries = (o: { readonly id: string; readonly workspaceId: string; readonly postId: string; readonly rule: RepeatRule; readonly at: number; readonly now: number }) =>
+const insertSeries = (o: { readonly id: string; readonly workspaceId: string; readonly postId: string; readonly rule: RepeatRule; readonly channelIds: ReadonlyArray<string>; readonly at: number; readonly now: number }) =>
   stmt(
-    `INSERT INTO series (id, workspace_id, rule_json, state, created_count, last_at, last_post_id, created_at, updated_at)
-     SELECT ?1, ?2, ?3, 'active', 1, ?4, ?5, ?6, ?6 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?5 AND series_id = ?1)`,
-    o.id, o.workspaceId, JSON.stringify(o.rule), o.at, o.postId, o.now,
+    `INSERT INTO series (id, workspace_id, rule_json, state, created_count, last_at, last_post_id, created_at, updated_at, channel_ids_json)
+     SELECT ?1, ?2, ?3, 'active', 1, ?4, ?5, ?6, ?6, ?7 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?5 AND series_id = ?1)`,
+    o.id, o.workspaceId, JSON.stringify(o.rule), o.at, o.postId, o.now, JSON.stringify(o.channelIds),
   )
 
 /**
  * Makes an existing post the first occurrence of a new series and ends the series it was in. Run right
  * after the post's own update: its token is the fence, and the old series' cancel must not reach this post's copies, kept or new.
  */
-const restartSeries = (o: { readonly id: string; readonly workspaceId: string; readonly post: PostRow; readonly rule: RepeatRule; readonly at: number; readonly now: number; readonly token: string }) => [
+const restartSeries = (o: { readonly id: string; readonly workspaceId: string; readonly post: PostRow; readonly rule: RepeatRule; readonly channelIds: ReadonlyArray<string>; readonly at: number; readonly now: number; readonly token: string }) => [
   stmt("UPDATE post SET series_id = ?1, series_index = 0 WHERE id = ?2 AND mutation_token = ?3", o.id, o.post.id, o.token),
-  insertSeries({ id: o.id, workspaceId: o.workspaceId, postId: o.post.id, rule: o.rule, at: o.at, now: o.now }),
+  insertSeries({ id: o.id, workspaceId: o.workspaceId, postId: o.post.id, rule: o.rule, channelIds: o.channelIds, at: o.at, now: o.now }),
   ...(o.post.series_id ? endSeries(o.post.series_id, o.now, { postId: o.post.id, token: o.token, workspaceId: o.workspaceId, keep: [] }) : []),
 ]
 
@@ -470,7 +470,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval, series_id, series_index, thread_json, shorten_links)
             SELECT ?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17 WHERE ${allConnected("?2", "?18")} ON CONFLICT (id) DO NOTHING`,
         id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0, JSON.stringify(content.schedule?.channelIds ?? [])),
-      ...(repeat && seriesId ? [insertSeries({ id: seriesId, workspaceId, postId: id, rule: repeat, at: dueAt, now })] : []),
+      ...(repeat && seriesId ? [insertSeries({ id: seriesId, workspaceId, postId: id, rule: repeat, channelIds: [...new Set(content.schedule!.channelIds)], at: dueAt, now })] : []),
       ...variantStatements(id, content.variants, media, token),
       ...plan.statements,
     ])
@@ -958,7 +958,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
         `UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6 AND ${allConnected("?2", "?8")}`,
         postId, workspaceId, row.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)), JSON.stringify(unique),
       ),
-      ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, at: due, now, token }) : []),
+      ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, channelIds: unique, at: due, now, token }) : setSeriesAccounts({ seriesId: row.series_id, postId, token, channelIds: unique, replace: false })),
       ...endNamedSeries({ workspaceId, postId, endSeries: schedule.endSeries, keep: inPlace, now, token }),
       ...cancelReplaced({ postId, copies: replaced, now, token }),
       ...statements,
@@ -1045,7 +1045,8 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
               AND ${allConnected("?6", "?18")}`,
         content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0, JSON.stringify([...chosen])),
       ...variantStatements(postId, content.variants, media, token),
-      ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, at: scheduledDue!, now, token }) : []),
+      ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, channelIds: [...chosen], at: scheduledDue!, now, token }) : []),
+      ...(content.schedule && !content.schedule.repeat ? setSeriesAccounts({ seriesId: row.series_id, postId, token, channelIds: [...chosen], replace: true }) : []),
       ...endNamedSeries({ workspaceId, postId, endSeries: content.schedule?.endSeries, keep: inPlace, now, token }),
       ...cancelReplaced({ postId, copies: replaced, now, token }),
       ...plans.flatMap((p) => p.statements),
@@ -1083,7 +1084,7 @@ export const cancelPost = (workspaceId: string, postId: string, dueAt?: number) 
     const [, cancelled] = yield* batch([
       // A new token makes a save or schedule that read the post before this cancel lose its commit.
       stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?3 WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId, ulid()),
-      stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND ${LIVE_SQL} AND state = 'scheduled' AND (?3 IS NULL OR due_at = ?3)`, postId, Date.now(), dueAt ?? null),
+      stmt(`${CANCEL_SQL}, updated_at = ?2 WHERE post_id = ?1 AND ${LIVE_SQL} AND ${NOT_STARTED_SQL} AND (?3 IS NULL OR due_at = ?3)`, postId, Date.now(), dueAt ?? null),
     ])
 
     if (cancelled === 0) {

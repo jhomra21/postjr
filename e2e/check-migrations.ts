@@ -7,7 +7,7 @@
 import { Database } from "bun:sqlite"
 import { readdirSync, readFileSync } from "node:fs"
 import { ORPHAN_ASSETS_SQL } from "../apps/worker/src/media-sweep.ts"
-import { BY_STATE_SQL, LIVE_SQL } from "../apps/worker/src/publisher/held.ts"
+import { BY_STATE_SQL, LIVE_SQL, NOT_STARTED_SQL } from "../apps/worker/src/publisher/held.ts"
 
 const dir = `${import.meta.dirname}/../apps/worker/migrations`
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()
@@ -115,12 +115,12 @@ const seeks = {
   "accounts by id": ["SELECT c.id FROM json_each('[]') j CROSS JOIN channel c ON c.id = j.value WHERE c.workspace_id = 'w1'", "sqlite_autoindex_channel_1 (id=?)"],
   "accounts' follower days": ["SELECT d.followers FROM json_each('[]') j CROSS JOIN channel_daily d ON d.channel_id = j.value WHERE d.day >= 'a' AND d.day <= 'b'", "(channel_id=? AND day>? AND day<?)"],
   "the copies of a page's posts, each post read once": ["SELECT p.id FROM json_each('[]') j CROSS JOIN post o ON o.id = j.value CROSS JOIN publication p ON p.post_id = o.id WHERE p.revision = o.revision", "publication_post (post_id=?)"],
-  "a post's waiting copies": [`UPDATE publication SET state = 'cancelled' WHERE post_id = 'p1' AND ${LIVE_SQL} AND state = 'scheduled'`, "publication_live (post_id=?)"],
+  "a post's waiting copies": [`UPDATE publication SET state = 'cancelled' WHERE post_id = 'p1' AND ${LIVE_SQL} AND ${NOT_STARTED_SQL}`, "publication_live (post_id=?)"],
   "the copies a save replaces": ["UPDATE publication SET state = 'cancelled' WHERE id IN (SELECT value FROM json_each('[]')) AND state IN ('scheduled', 'failed')", "sqlite_autoindex_publication_1 (id=?)"],
   "the copies a save updates in place": ["UPDATE publication SET revision = 2 FROM json_each('[]') kept WHERE publication.id = kept.value AND state = 'scheduled'", "sqlite_autoindex_publication_1 (id=?)"],
   "whether an account of a save was disconnected": ["SELECT NOT EXISTS (SELECT 1 FROM channel WHERE workspace_id = 'w1' AND status = 'disconnected' AND id IN (SELECT value FROM json_each('[]')))", "channel_disconnected (workspace_id=?)"],
   "the posts with a copy waiting on an account": ["UPDATE post SET mutation_token = 't' WHERE id IN (SELECT post_id FROM publication WHERE channel_id = 'c1' AND state = 'scheduled')", "publication_channel_metrics (channel_id=?)"],
-  "the posts of a series with a waiting copy": ["UPDATE post SET mutation_token = 't' WHERE id IN (SELECT post_id FROM publication WHERE state = 'scheduled' AND post_id IN (SELECT id FROM post WHERE series_id = 's1'))", "post_series_index (series_id=?)"],
+  "the posts of a series with a waiting copy": [`UPDATE post SET mutation_token = 't' WHERE id IN (SELECT post_id FROM publication WHERE ${NOT_STARTED_SQL} AND post_id IN (SELECT id FROM post WHERE series_id = 's1'))`, "post_series_index (series_id=?)"],
   "a workspace's API keys": ["SELECT id FROM api_key WHERE workspace_id = 'w1' AND revoked_at IS NULL ORDER BY created_at DESC", "api_key_workspace (workspace_id=?)"],
 } as const
 

@@ -10,6 +10,12 @@
  */
 export const HELD_SQL = "EXISTS (SELECT 1 FROM post WHERE post.id = publication.post_id AND post.needs_approval = 1 AND post.review_state != 'approved')"
 
+/** A copy nothing is being sent for: waiting, or claimed with no attempt begun. A cancel takes both, because a claim whose message was lost goes back to scheduled. */
+export const NOT_STARTED_SQL = "state IN ('scheduled', 'claimed')"
+
+/** The start of an UPDATE that cancels copies that are NOT_STARTED_SQL: a claim it takes back leaves its message nothing to act on. */
+export const CANCEL_SQL = "UPDATE publication SET state = 'cancelled', claim_token = NULL, lease_until = NULL"
+
 /** The publication_workspace_state index's own predicate: SQLite uses a partial index only for a query that repeats it. */
 export const BY_STATE_SQL = "state NOT IN ('claimed', 'publishing', 'published')"
 
