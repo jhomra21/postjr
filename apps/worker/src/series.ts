@@ -97,24 +97,24 @@ const accountsOf = (row: SeriesRow) =>
   )
 
 /**
- * Keeps the accounts of the series whose newest occurrence a save has just scheduled in step with it, in the save's batch; a no-op for any
+ * Keeps the accounts of the series whose newest occurrence a save schedules in step with it, in the save's commit; a no-op for any
  * other post. An edit names every account the post is for (`replace`). A schedule names only the copies it plans and leaves the others
  * waiting, so it adds accounts and takes none out.
  */
-export const setSeriesAccounts = (save: { readonly seriesId: string | null; readonly postId: string; readonly token: string; readonly channelIds: ReadonlyArray<string>; readonly replace: boolean }) => {
+export const setSeriesAccounts = (save: { readonly seriesId: string | null; readonly postId: string; readonly channelIds: ReadonlyArray<string>; readonly replace: boolean }) => {
   if (save.seriesId === null) return []
 
   const [list, changes] = save.replace
-    ? ["?4", "channel_ids_json IS NOT ?4"]
+    ? ["?3", "channel_ids_json IS NOT ?3"]
     : [
-        "(SELECT json_group_array(value) FROM (SELECT value FROM json_each(channel_ids_json) UNION SELECT value FROM json_each(?4)))",
+        "(SELECT json_group_array(value) FROM (SELECT value FROM json_each(channel_ids_json) UNION SELECT value FROM json_each(?3)))",
         // A row without the list already goes to every account the post has a copy for.
-        "channel_ids_json IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(?4) WHERE value NOT IN (SELECT value FROM json_each(channel_ids_json)))",
+        "channel_ids_json IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(?3) WHERE value NOT IN (SELECT value FROM json_each(channel_ids_json)))",
       ]
 
   return [stmt(
-    `UPDATE series SET channel_ids_json = ${list} WHERE id = ?1 AND last_post_id = ?2 AND state = 'active' AND ${changes} AND EXISTS (SELECT 1 FROM post WHERE id = ?2 AND mutation_token = ?3)`,
-    save.seriesId, save.postId, save.token, JSON.stringify(save.channelIds),
+    `UPDATE series SET channel_ids_json = ${list} WHERE id = ?1 AND last_post_id = ?2 AND state = 'active' AND ${changes}`,
+    save.seriesId, save.postId, JSON.stringify(save.channelIds),
   )]
 }
 
@@ -189,18 +189,17 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
 export const WAITING_POSTS = `SELECT post_id FROM publication WHERE ${NOT_STARTED_SQL} AND post_id IN (SELECT id FROM post WHERE series_id = ?1)`
 
 /**
- * Ends a series and cancels its copies that have not started, in a post's save: a no-op unless the save still holds its token and the
- * series belongs to that workspace. It spares the copies in `keep`, which the save updates in place.
+ * Ends a series and cancels its copies that have not started, in a post's save: a no-op unless the series belongs to that workspace. It
+ * spares the copies in `keep`, which the save updates in place.
  */
-export const endSeries = (seriesId: string, now: number, save: { readonly postId: string; readonly token: string; readonly workspaceId: string; readonly keep: ReadonlyArray<string> }) => {
-  const fence = "EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?4) AND EXISTS (SELECT 1 FROM series WHERE id = ?1 AND workspace_id = ?5)"
-  const args = [save.postId, save.token, save.workspaceId]
+export const endSeries = (seriesId: string, now: number, save: { readonly postId: string; readonly workspaceId: string; readonly keep: ReadonlyArray<string> }) => {
+  const owned = "EXISTS (SELECT 1 FROM series WHERE id = ?1 AND workspace_id = ?3)"
 
   return [
     // A save of another of the series' posts that read the copies cancelled below must lose.
-    stmt(`UPDATE post SET mutation_token = ?2 WHERE id <> ?3 AND id IN (${WAITING_POSTS}) AND ${fence}`, seriesId, ulid(), ...args),
-    stmt(`${CANCEL_SQL}, updated_at = ?2 WHERE ${NOT_STARTED_SQL} AND post_id IN (SELECT id FROM post WHERE series_id = ?1) AND ${fence} AND +id NOT IN (SELECT value FROM json_each(?6))`, seriesId, now, ...args, JSON.stringify(save.keep)),
-    stmt(`UPDATE series SET state = 'cancelled', updated_at = ?2 WHERE id = ?1 AND state = 'active' AND ${fence}`, seriesId, now, ...args),
+    stmt(`UPDATE post SET mutation_token = ?2 WHERE id <> ?4 AND id IN (${WAITING_POSTS}) AND ${owned}`, seriesId, ulid(), save.workspaceId, save.postId),
+    stmt(`${CANCEL_SQL}, updated_at = ?2 WHERE ${NOT_STARTED_SQL} AND post_id IN (SELECT id FROM post WHERE series_id = ?1) AND ${owned} AND +id NOT IN (SELECT value FROM json_each(?4))`, seriesId, now, save.workspaceId, JSON.stringify(save.keep)),
+    stmt(`UPDATE series SET state = 'cancelled', updated_at = ?2 WHERE id = ?1 AND state = 'active' AND workspace_id = ?3`, seriesId, now, save.workspaceId),
   ]
 }
 

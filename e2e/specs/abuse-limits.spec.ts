@@ -20,9 +20,10 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
 import { mkdir, writeFile } from "node:fs/promises"
-import { Health, Invalid, Me, Post } from "../../packages/domain/src/api.ts"
+import { Health, Invalid, Me, type PatchPostInput, Post } from "../../packages/domain/src/api.ts"
 import { LANDSCAPE_PNG, LOCATION_GIF, LOCATION_JPG, LOCATION_PNG, SQUARE_JPG } from "../fixtures.ts"
 import { type Instance, instance } from "../instance.ts"
+import { localState } from "../local-state.ts"
 import { connectVia } from "../oauth.ts"
 import { change, setupStripe, startsTrial } from "../stripe.ts"
 import { addAccounts, type APIRequestContext, type APIResponse, type Browser, clientId, connectFake, CreatedKey, expect, FAKE, json, jsonLine, later, OWNER, parallelIndex, passwordAccount, type Playwright, runCli, scheduleAt, SIGNED_OUT, test, unique } from "../support.ts"
@@ -256,6 +257,51 @@ test.describe.serial("abuse limits on instances with lowered numbers", () => {
     expect((await json(await api.get(`/v1/posts/${posts[5]!.id}`), Post)).publications).toHaveLength(0)
 
     expect((await scheduleIn(api, posts[0]!.id, [account.id], at(0) + 60_000)).ok()).toBe(true)
+  })
+
+  test("a workspace past its waiting posts may still edit and move them, but not add one or fill an account's day", async ({ playwright, request }) => {
+    const { api } = await trialUser(playwright, request, "over")
+    const [account, other, x] = [await connectFake(api, unique("over")), await connectFake(api, unique("over-other")), await connectVia(api, "x", unique("overx"))]
+    const [post, draft, onX] = [await json(await draftIn(api, "Over the number"), Post), await json(await draftIn(api, "One more"), Post), await json(await draftIn(api, "On X"), Post)]
+    const due = later(300)
+    const step = 50 * 60 * 60_000
+    expect((await scheduleIn(api, post.id, [account.id], due)).ok()).toBe(true)
+    expect((await scheduleIn(api, onX.id, [x], due)).ok()).toBe(true)
+    // Schedules made at the same moment can pass the number together, and so can a number that was lowered.
+    localState(abuse.state).clonePosts({ template: post.id, count: 7, prefix: "Over", due: { first: due + step, step } })
+
+    const patch = async (id: string, data: Omit<typeof PatchPostInput.Encoded, "expectedRevision">) =>
+      api.post(`/v1/posts/${id}/patch`, { data: { expectedRevision: (await json(await api.get(`/v1/posts/${id}`), Post)).revision, ...data } })
+
+    const edited = await patch(post.id, { body: "New words" })
+    expect(edited.status(), await edited.text()).toBe(200)
+    expect((await json(edited, Post)).publications).toMatchObject([{ state: "scheduled", dueAt: due, text: "New words" }])
+    const moved = await scheduleIn(api, post.id, [account.id], due + 60_000)
+    expect(moved.status(), await moved.text()).toBe(200)
+    expect((await json(moved, Post)).publications).toMatchObject([{ state: "scheduled", dueAt: due + 60_000 }])
+
+    for (const [what, response] of [
+      ["one more post", await scheduleIn(api, draft.id, [account.id], due + 20 * step)],
+      ["one more account by a schedule", await scheduleIn(api, post.id, [other.id], due + 60_000)],
+      ["one more account by an edit", await patch(post.id, { schedule: { channelIds: [account.id, other.id], dueAt: due + 60_000 } })],
+    ] as const) {
+      const text = await response.text()
+      expect(response.status(), `${what}: ${text}`).toBe(422)
+      expect(text).toMatch(/has \d+ posts waiting to go out/)
+    }
+
+    // An edit that sends more than the copy did counts against the day.
+    const longer = await patch(onX.id, { thread: [{ body: "Two" }, { body: "Three" }] })
+    expect(longer.status()).toBe(422)
+    expect(await longer.text()).toContain("can send 2 to X accounts in a day")
+    expect((await patch(onX.id, { thread: [{ body: "Two" }] })).status()).toBe(200)
+
+    // Two others go out at the time it would move to, which is all the account takes in a day.
+    localState(abuse.state).clonePosts({ template: post.id, count: 2, prefix: "Full day", due: { first: due + 30 * step, step: 60_000 } })
+    const full = await scheduleIn(api, post.id, [account.id], due + 30 * step)
+    expect(full.status()).toBe(422)
+    expect(await full.text()).toContain("already has 2 posts in the 24 hours around this time")
+    expect((await json(await api.get(`/v1/posts/${post.id}`), Post)).publications).toMatchObject([{ channelId: account.id, dueAt: due + 60_000, text: "New words" }])
   })
 
   test("a workspace holds 2 API keys; two keys made at once cannot pass the number, and revoking one makes room", async ({ playwright }) => {

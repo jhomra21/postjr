@@ -86,14 +86,17 @@ const bindings = {
       batch: async (statements: Parameters<typeof db.batch>[0]) => {
         job.read?.()
         const how = await job.commit
-        const results = await trial().db.batch(statements)
 
-        // The post's own update comes first in both saves; its change count says whether the save won.
-        if (results[0]!.meta.changes === 1) job.won?.()
+        try {
+          const results = await trial().db.batch(statements)
 
-        if (how === "cut") job.dead = true
+          // The post's own update comes first in both saves; its change count says whether the save won. A save that lost fails its batch.
+          if (results[0]!.meta.changes === 1) job.won?.()
 
-        return results
+          return results
+        } finally {
+          if (how === "cut") job.dead = true
+        }
       },
     }
   },

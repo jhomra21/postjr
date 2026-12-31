@@ -94,7 +94,7 @@ const savedContent = (r: PostRow) =>
   }))
 
 /** The posts as the API answers them, with their copies as read: the copies come last, so what is announced from them is as fresh as it can be. */
-const hydrate = (rows: ReadonlyArray<PostRow>) =>
+const hydrate = (rows: ReadonlyArray<PostRow>, accounts?: ReadonlyMap<string, ChannelRow>) =>
   Effect.gen(function* () {
     const ids = rows.map((r) => r.id)
     const variants = yield* variantsOf(ids)
@@ -106,7 +106,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
 
     const links = yield* shortLinksOf(ids)
     const openComments = new Map(open.map((o) => [o.post_id, o.n]))
-    const copies = yield* readCopiesOfPosts(ids)
+    const copies = yield* readCopiesOfPosts(ids, accounts)
 
     const posts = rows.map(
       (r): Post => ({
@@ -140,11 +140,11 @@ export const getPost = (workspaceId: string, id: string) =>
     Effect.map(({ posts }) => posts[0]!),
   )
 
-/** The post after a change to it, with its copies announced from the same read. */
-const changedPost = (workspaceId: string, id: string) =>
+/** The post after a change to it, with its copies announced from the same read. `accounts` are those the change has already read. */
+const changedPost = (workspaceId: string, id: string, accounts?: ReadonlyMap<string, ChannelRow>) =>
   Effect.gen(function* () {
     const row = yield* postRow(workspaceId, id)
-    const { posts, copies } = yield* hydrate([row])
+    const { posts, copies } = yield* hydrate([row], accounts)
     yield* announceRows((copies.get(id) ?? []).map((copy) => copy.changed))
 
     return posts[0]!
@@ -286,13 +286,12 @@ const settingsOf = (v: NonNullable<PostContent["variants"]>[number]): PostSettin
 })
 
 /** `media` holds each account's own media as checked, so the alt text saved is the resolved one. */
-const variantStatements = (postId: string, variants: PostContent["variants"], media: CheckedMedia, token: string) => [
-  stmt("DELETE FROM post_variant WHERE post_id = ?1 AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?2)", postId, token),
+const variantStatements = (postId: string, variants: PostContent["variants"], media: CheckedMedia) => [
+  stmt("DELETE FROM post_variant WHERE post_id = ?1", postId),
   ...kept(variants).map((v) =>
     stmt(
-      "INSERT INTO post_variant (post_id, channel_id, body, media_json, settings_json) SELECT ?1, ?2, ?3, ?6, ?4 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?5)",
-      postId, v.channelId, v.body, JSON.stringify(settingsOf(v)), token,
-      media.variants.has(v.channelId) ? JSON.stringify(media.variants.get(v.channelId)) : null,
+      "INSERT INTO post_variant (post_id, channel_id, body, media_json, settings_json) VALUES (?1, ?2, ?3, ?4, ?5)",
+      postId, v.channelId, v.body, media.variants.has(v.channelId) ? JSON.stringify(media.variants.get(v.channelId)) : null, JSON.stringify(settingsOf(v)),
     )),
 ]
 
@@ -395,33 +394,51 @@ const firstDue = (schedule: { readonly dueAt?: number | undefined; readonly repe
   return Effect.fail(new Invalid({ message, problems: { repeat: [message] } }))
 }
 
-/** The series row for a post that has just taken `series_id`; it is a no-op unless the post did, so a lost race leaves none behind. */
+/** The series row for a post that has just taken `series_id`. */
 const insertSeries = (o: { readonly id: string; readonly workspaceId: string; readonly postId: string; readonly rule: RepeatRule; readonly channelIds: ReadonlyArray<string>; readonly at: number; readonly now: number }) =>
   stmt(
     `INSERT INTO series (id, workspace_id, rule_json, state, created_count, last_at, last_post_id, created_at, updated_at, channel_ids_json)
-     SELECT ?1, ?2, ?3, 'active', 1, ?4, ?5, ?6, ?6, ?7 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?5 AND series_id = ?1)`,
+     VALUES (?1, ?2, ?3, 'active', 1, ?4, ?5, ?6, ?6, ?7)`,
     o.id, o.workspaceId, JSON.stringify(o.rule), o.at, o.postId, o.now, JSON.stringify(o.channelIds),
   )
 
 /**
  * Makes an existing post the first occurrence of a new series and ends the series it was in. Run right
- * after the post's own update: its token is the fence, and the old series' cancel must not reach this post's copies, kept or new.
+ * after the post's own update: the old series' cancel must not reach this post's copies, kept or new.
  */
-const restartSeries = (o: { readonly id: string; readonly workspaceId: string; readonly post: PostRow; readonly rule: RepeatRule; readonly channelIds: ReadonlyArray<string>; readonly at: number; readonly now: number; readonly token: string }) => [
-  stmt("UPDATE post SET series_id = ?1, series_index = 0 WHERE id = ?2 AND mutation_token = ?3", o.id, o.post.id, o.token),
+const restartSeries = (o: { readonly id: string; readonly workspaceId: string; readonly post: PostRow; readonly rule: RepeatRule; readonly channelIds: ReadonlyArray<string>; readonly at: number; readonly now: number }) => [
+  stmt("UPDATE post SET series_id = ?1, series_index = 0 WHERE id = ?2", o.id, o.post.id),
   insertSeries({ id: o.id, workspaceId: o.workspaceId, postId: o.post.id, rule: o.rule, channelIds: o.channelIds, at: o.at, now: o.now }),
-  ...(o.post.series_id ? endSeries(o.post.series_id, o.now, { postId: o.post.id, token: o.token, workspaceId: o.workspaceId, keep: [] }) : []),
+  ...(o.post.series_id ? endSeries(o.post.series_id, o.now, { postId: o.post.id, workspaceId: o.workspaceId, keep: [] }) : []),
 ]
 
 /**
- * Ends the series the schedule names in the post's own write: it is a no-op unless the series is this workspace's and still active, and
- * unless the post's update won. Run before the new copies go in, so the cancel cannot reach them; the series is often the post's own, so
- * the copies the write keeps are named in `keep`.
+ * Ends the series the schedule names in the post's own write: it is a no-op unless the series is this workspace's and still active. Run
+ * before the new copies go in, so the cancel cannot reach them; the series is often the post's own, so the copies the write keeps are
+ * named in `keep`.
  */
-const endNamedSeries = (o: { readonly workspaceId: string; readonly postId: string; readonly endSeries?: string | undefined; readonly keep: ReadonlyArray<string>; readonly now: number; readonly token: string }) =>
+const endNamedSeries = (o: { readonly workspaceId: string; readonly postId: string; readonly endSeries?: string | undefined; readonly keep: ReadonlyArray<string>; readonly now: number }) =>
   o.endSeries ? endSeries(o.endSeries, o.now, o) : []
 
 const conflict = () => new Conflict({ message: "The post changed or this request cannot be replayed. Reload it before editing." })
+
+const LOST_SAVE = "a save lost its post"
+
+/**
+ * Commits a save whole or not at all, and answers whether it won the post. `update` is the post's own write, and the only one that gives the
+ * post `token`: it finds no row when the post changed since the save read it. The next statement then fails, which makes D1 undo the whole
+ * batch, so the statements in `rest` need not ask whether the save won. SQL raises an error of its own only inside a trigger, so the error is
+ * a JSON path that cannot be read, which D1's message quotes.
+ */
+const commitSave = (o: { readonly postId: string; readonly token: string; readonly update: D1PreparedStatement; readonly rest: ReadonlyArray<D1PreparedStatement> }) =>
+  batch([
+    o.update,
+    stmt("SELECT CASE WHEN EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?2) THEN 1 ELSE json_extract('{}', ?3) END", o.postId, o.token, LOST_SAVE),
+    ...o.rest,
+  ]).pipe(
+    Effect.as(true),
+    Effect.catchDefect((defect) => (defect instanceof Error && defect.message.includes(LOST_SAVE) ? Effect.succeed(false) : Effect.die(defect))),
+  )
 
 export const createPost = (workspaceId: string, input: typeof CreatePostInput.Type) =>
   Effect.gen(function* () {
@@ -461,22 +478,26 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     const plan = content.schedule
       ? yield* planPublications({ workspaceId, postId: id, revision: 1, content, media,
-          targets: yield* targetsOf(channels, [...new Set(content.schedule.channelIds)]), open: [], stopped: Effect.succeed([]), dueAt, token })
+          targets: yield* targetsOf(channels, [...new Set(content.schedule.channelIds)]), open: [], stopped: Effect.succeed([]), dueAt })
       : { copies: [], statements: [] }
 
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
 
-    const [won] = yield* batch([
-      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval, series_id, series_index, thread_json, shorten_links)
+    const won = yield* commitSave({
+      postId: id,
+      token,
+      update: stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval, series_id, series_index, thread_json, shorten_links)
             SELECT ?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17 WHERE ${allConnected("?2", "?18")} ON CONFLICT (id) DO NOTHING`,
         id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0, JSON.stringify(content.schedule?.channelIds ?? [])),
-      ...(repeat && seriesId ? [insertSeries({ id: seriesId, workspaceId, postId: id, rule: repeat, channelIds: [...new Set(content.schedule!.channelIds)], at: dueAt, now })] : []),
-      ...variantStatements(id, content.variants, media, token),
-      ...plan.statements,
-    ])
+      rest: [
+        ...(repeat && seriesId ? [insertSeries({ id: seriesId, workspaceId, postId: id, rule: repeat, channelIds: [...new Set(content.schedule!.channelIds)], at: dueAt, now })] : []),
+        ...variantStatements(id, content.variants, media),
+        ...plan.statements,
+      ],
+    })
 
     // Another request made this id first, and the same one sent twice gets the post it made; or an account was disconnected, and nothing was made.
-    if (won === 0) {
+    if (!won) {
       const saved = yield* first<PostRow>("SELECT * FROM post WHERE id = ?1", id)
 
       return yield* saved?.workspace_id === workspaceId && saved.mutation_key === key ? getPost(workspaceId, id) : conflict()
@@ -486,7 +507,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     if (content.schedule && dueAt <= now) yield* claim(now, plan.copies.map((copy) => copy.id))
 
-    return yield* changedPost(workspaceId, id)
+    return yield* changedPost(workspaceId, id, channels)
   }).pipe(Effect.catchTag("NotFound", Effect.die))
 
 /** The channels to publish to, or why some cannot. */
@@ -804,22 +825,29 @@ const openCopies = (postId: string) =>
 const allConnected = (workspace: string, list: string) => `NOT EXISTS (SELECT 1 FROM channel WHERE workspace_id = ${workspace} AND status = 'disconnected' AND id IN (SELECT value FROM json_each(${list})))`
 
 /**
+ * The waiting copies of post ?1 in the JSON list ?2, of the `open` copies the save read. An UPDATE that names no other table writes as it
+ * reads, so walking the post's live copies costs a row for each of them, and finding each by its id four. The walk is for a list that holds
+ * over a quarter of them: with a text for each account, one walk for each text would read the square of the copies.
+ */
+const waitingCopies = (ids: ReadonlyArray<string>, open: ReadonlyArray<OpenCopy>) =>
+  ids.length * 4 > open.length
+    ? `WHERE post_id = ?1 AND ${LIVE_SQL} AND state = 'scheduled' AND instr(?2, id) > 0`
+    : "FROM json_each(?2) kept WHERE publication.id = kept.value AND +post_id = ?1 AND state = 'scheduled'"
+
+/**
  * Gives waiting copies that send the same thing their new content, and their new time when it changed: only then are the indexes on it
  * written. The post's token is the whole fence: whatever takes a waiting copy away from a save changes the token in the same batch (a
  * claim, a cancel, the end of its series, its account's disconnect), so the copies are still as the save read them.
  */
-const updateInPlace = (o: { readonly postId: string; readonly ids: ReadonlyArray<string>; readonly revision: number; readonly snapshot: string; readonly dueAt: number | undefined; readonly now: number; readonly token: string }) =>
-  stmt(`UPDATE publication SET revision = ?3, snapshot_json = ?4, updated_at = ?5${o.dueAt === undefined ? "" : ", due_at = ?7"}
-        FROM json_each(?2) kept WHERE publication.id = kept.value AND state = 'scheduled' AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?6)`,
-    o.postId, JSON.stringify(o.ids), o.revision, o.snapshot, o.now, o.token, ...(o.dueAt === undefined ? [] : [o.dueAt]))
+const updateInPlace = (o: { readonly postId: string; readonly ids: ReadonlyArray<string>; readonly open: ReadonlyArray<OpenCopy>; readonly revision: number; readonly snapshot: string; readonly dueAt: number | undefined; readonly now: number }) =>
+  stmt(`UPDATE publication SET revision = ?3, snapshot_json = ?4, updated_at = ?5${o.dueAt === undefined ? "" : ", due_at = ?6"} ${waitingCopies(o.ids, o.open)}`,
+    o.postId, JSON.stringify(o.ids), o.revision, o.snapshot, o.now, ...(o.dueAt === undefined ? [] : [o.dueAt]))
 
-/** Cancels the waiting and failed copies a save replaces or drops, in one statement before any new copy goes in. The save read them, and the token says none was claimed since. */
-const cancelReplaced = (o: { readonly postId: string; readonly copies: ReadonlyArray<OpenCopy>; readonly now: number; readonly token: string }) =>
-  o.copies.length === 0
+/** Cancels the waiting and failed copies a save replaces or drops, in one statement before any new copy goes in. The save read them, and winning the post says none was claimed since. */
+const cancelReplaced = (copies: ReadonlyArray<OpenCopy>, now: number) =>
+  copies.length === 0
     ? []
-    : [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?3 WHERE id IN (SELECT value FROM json_each(?2)) AND state IN ('scheduled', 'failed')
-        AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?4)`,
-      o.postId, JSON.stringify(o.copies.map((copy) => copy.id)), o.now, o.token)]
+    : [stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE id IN (SELECT value FROM json_each(?1)) AND state IN ('scheduled', 'failed')", JSON.stringify(copies.map((copy) => copy.id)), now)]
 
 /** The failed copies among those a save replaced, for its caller to announce: they leave Needs attention. */
 const failuresIn = (replaced: ReadonlyArray<OpenCopy>) => replaced.flatMap((copy) => (copy.state === "failed" ? [copy.id] : []))
@@ -840,7 +868,6 @@ const planPublications = (o: {
   open: ReadonlyArray<OpenCopy>
   stopped: ReturnType<typeof stoppedCopies>
   dueAt: number
-  token: string
 }) =>
   Effect.gen(function* () {
     const snapshotOf = snapshotter(o.content, o.media)
@@ -853,7 +880,8 @@ const planPublications = (o: {
       if (found.length > 0) problems[target.id] = found
     }
 
-    const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, postId: o.postId, targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length, gated: gatedTargets(o.targets, o.content), inbox: inboxTargets(o.targets, o.content) })
+    const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, postId: o.postId, targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length, gated: gatedTargets(o.targets, o.content),
+      waiting: new Map(o.open.flatMap((copy) => (copy.state === "scheduled" ? [[copy.channel_id, { dueAt: copy.due_at, parts: partsOf(readSnapshot(copy)).length }] as const] : []))) })
 
     if (limited.schedule) return yield* new Invalid({ message: limited.schedule, problems: { schedule: [limited.schedule] } })
 
@@ -888,21 +916,19 @@ const planPublications = (o: {
       statements.push(
         stmt(
           `INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
-           SELECT ?1, ?2, ?3, ?4, ?5, ?6,
-                  CASE WHEN ?10 IS NOT NULL AND EXISTS (SELECT 1 FROM publication WHERE id = ?10 AND ${RESUMABLE}) THEN ?7 ELSE ?11 END,
-                  'scheduled', ?8, ?8
-           WHERE EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?9)`,
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+                   CASE WHEN ?9 IS NOT NULL AND EXISTS (SELECT 1 FROM publication WHERE id = ?9 AND ${RESUMABLE}) THEN ?7 ELSE ?10 END,
+                   'scheduled', ?8, ?8)`,
           // One whose source was asked to be deleted since the read resumes nothing (below) and so starts at the time the owner chose.
-          id, o.workspaceId, o.postId, channelId, o.revision, JSON.stringify(snapshot), dueAt, now, o.token, resume?.from ?? null, o.dueAt,
+          id, o.workspaceId, o.postId, channelId, o.revision, JSON.stringify(snapshot), dueAt, now, resume?.from ?? null, o.dueAt,
         ),
       )
 
-      // The earlier copy's parts move to this one, but only once it exists and only while nobody has asked to delete the earlier copy,
-      // so a lost race moves nothing and the new copy starts again from its first part.
+      // The earlier copy's parts move to this one, but only while nobody has asked to delete the earlier copy: otherwise the new copy
+      // starts again from its first part.
       if (resume) {
         statements.push(stmt(
-          `UPDATE publication_part SET publication_id = ?1 WHERE publication_id = ?2 AND idx < ?3 AND EXISTS (SELECT 1 FROM publication WHERE id = ?1)
-             AND EXISTS (SELECT 1 FROM publication WHERE id = ?2 AND ${RESUMABLE})`,
+          `UPDATE publication_part SET publication_id = ?1 WHERE publication_id = ?2 AND idx < ?3 AND EXISTS (SELECT 1 FROM publication WHERE id = ?2 AND ${RESUMABLE})`,
           id, resume.from, resume.count,
         ))
       }
@@ -911,7 +937,7 @@ const planPublications = (o: {
     // Most accounts send the same thing, so this is usually one statement; each holds one snapshot, as an insert does.
     for (const same of Map.groupBy(inPlace, (copy) => `${copy.dueAt}:${copy.snapshot}`).values()) {
       const { snapshot, dueAt } = same[0]!
-      statements.push(updateInPlace({ postId: o.postId, ids: same.map((copy) => copy.id), revision: o.revision, snapshot, dueAt, now, token: o.token }))
+      statements.push(updateInPlace({ postId: o.postId, ids: same.map((copy) => copy.id), open: o.open, revision: o.revision, snapshot, dueAt, now }))
     }
 
     const kept = new Set(inPlace.map((copy) => copy.id))
@@ -943,34 +969,39 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const busy = yield* busyHandle(workspaceId, row.revision, open, new Set(unique))
 
     if (busy !== undefined) return yield* new Invalid({ message: `${busy} is already publishing this post.` })
-    const targets = yield* targetsOf(yield* channelsNamed(workspaceId, unique), unique)
+    const channels = yield* channelsNamed(workspaceId, unique)
+    const targets = yield* targetsOf(channels, unique)
     const due = yield* firstDue({ dueAt, repeat: schedule.repeat }, now)
     const media = yield* checkMedia(workspaceId, post.media, [], true, post.thread.map((part) => part.media), post.variants)
     // Validation took time: a save, schedule or cancel may have committed since the read. The copies are
-    // planned for the post as read, so they must be no-ops unless this batch's update still wins its token.
+    // planned for the post as read, so nothing is written unless this batch's update still wins the post.
     const token = ulid()
-    const { copies, inPlace, replaced, statements } = yield* planPublications({ workspaceId, postId, revision: row.revision, content: post, media, targets, open, stopped: stoppedCopies(postId), dueAt: due, token })
+    const { copies, inPlace, replaced, statements } = yield* planPublications({ workspaceId, postId, revision: row.revision, content: post, media, targets, open, stopped: stoppedCopies(postId), dueAt: due })
     yield* armBefore(workspaceId, due)
 
-    const [won] = yield* batch([
+    const won = yield* commitSave({
+      postId,
+      token,
       // Scheduling again means the owner no longer wants a pending "delete everywhere". Alt text found on the way is kept with the post.
-      stmt(
+      update: stmt(
         `UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6 AND ${allConnected("?2", "?8")}`,
         postId, workspaceId, row.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)), JSON.stringify(unique),
       ),
-      ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, channelIds: unique, at: due, now, token }) : setSeriesAccounts({ seriesId: row.series_id, postId, token, channelIds: unique, replace: false })),
-      ...endNamedSeries({ workspaceId, postId, endSeries: schedule.endSeries, keep: inPlace, now, token }),
-      ...cancelReplaced({ postId, copies: replaced, now, token }),
-      ...statements,
-    ])
+      rest: [
+        ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, channelIds: unique, at: due, now }) : setSeriesAccounts({ seriesId: row.series_id, postId, channelIds: unique, replace: false })),
+        ...endNamedSeries({ workspaceId, postId, endSeries: schedule.endSeries, keep: inPlace, now }),
+        ...cancelReplaced(replaced, now),
+        ...statements,
+      ],
+    })
 
-    if (won === 0) return yield* conflict()
+    if (!won) return yield* conflict()
     yield* announce(failuresIn(replaced))
     yield* emitScheduled(workspaceId, postId, copies, token)
 
     if (due <= now) yield* claim(now, copies.map((copy) => copy.id))
 
-    return yield* changedPost(workspaceId, postId)
+    return yield* changedPost(workspaceId, postId, channels)
   })
 
 export const updatePost = (workspaceId: string, postId: string, input: typeof UpdatePostInput.Type) =>
@@ -1015,8 +1046,6 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const unchanged = content.schedule ? [] : scheduled.filter((p) => JSON.stringify(snapshotOf(channels.get(p.channel_id)!)) === p.snapshot_json)
     const keptIds = new Set(unchanged.map((p) => p.id))
 
-    // Child statements must be no-ops if a concurrent save wins the revision
-    // check. The unique token is written only by this batch's winning update.
     const scheduledDue = content.schedule ? yield* firstDue(content.schedule, now) : undefined
 
     const byDue = content.schedule
@@ -1026,7 +1055,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const stopped = yield* Effect.cached(stoppedCopies(postId))
 
     const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
-      Effect.flatMap(targetsOf(channels, pubs.map((p) => p.channel_id)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, open, stopped, dueAt, token })),
+      Effect.flatMap(targetsOf(channels, pubs.map((p) => p.channel_id)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, open, stopped, dueAt })),
     )
 
     const inPlace = plans.flatMap((plan) => plan.inPlace)
@@ -1038,26 +1067,27 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
 
     // A copy on its way with an older revision has no handle to name above, but it stops the edit too. One that leaves after the read changes the token.
-    const [won] = open.some((copy) => InFlightStates.has(copy.state)) ? [0] : yield* batch([
-      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16, shorten_links = ?17,
+    const won = !open.some((copy) => InFlightStates.has(copy.state)) && (yield* commitSave({
+      postId,
+      token,
+      update: stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16, shorten_links = ?17,
               review_state = CASE WHEN review_state IN ('approved', 'changes_requested') THEN 'waiting' ELSE review_state END
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
               AND ${allConnected("?6", "?18")}`,
         content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0, JSON.stringify([...chosen])),
-      ...variantStatements(postId, content.variants, media, token),
-      ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, channelIds: [...chosen], at: scheduledDue!, now, token }) : []),
-      ...(content.schedule && !content.schedule.repeat ? setSeriesAccounts({ seriesId: row.series_id, postId, token, channelIds: [...chosen], replace: true }) : []),
-      ...endNamedSeries({ workspaceId, postId, endSeries: content.schedule?.endSeries, keep: inPlace, now, token }),
-      ...cancelReplaced({ postId, copies: replaced, now, token }),
-      ...plans.flatMap((p) => p.statements),
-      ...(unchanged.length > 0
-        ? [stmt(`UPDATE publication SET revision = ?2 WHERE state = 'scheduled' AND id IN (SELECT value FROM json_each(?1))
-            AND EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?4)`, JSON.stringify([...keptIds]), revision, postId, token)]
-        : []),
-    ])
+      rest: [
+        ...variantStatements(postId, content.variants, media),
+        ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, channelIds: [...chosen], at: scheduledDue!, now }) : []),
+        ...(content.schedule && !content.schedule.repeat ? setSeriesAccounts({ seriesId: row.series_id, postId, channelIds: [...chosen], replace: true }) : []),
+        ...endNamedSeries({ workspaceId, postId, endSeries: content.schedule?.endSeries, keep: inPlace, now }),
+        ...cancelReplaced(replaced, now),
+        ...plans.flatMap((p) => p.statements),
+        ...(unchanged.length > 0 ? [stmt(`UPDATE publication SET revision = ?3 ${waitingCopies([...keptIds], open)}`, postId, JSON.stringify([...keptIds]), revision)] : []),
+      ],
+    }))
 
     // The same save sent twice at once: the one that lost answers what the other saved.
-    if (won === 0) return yield* (yield* postRow(workspaceId, postId)).mutation_key === key ? getPost(workspaceId, postId) : conflict()
+    if (!won) return yield* (yield* postRow(workspaceId, postId)).mutation_key === key ? getPost(workspaceId, postId) : conflict()
 
     yield* announce(failuresIn(replaced))
     const copies = plans.flatMap((p) => p.copies)
@@ -1066,7 +1096,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     if (content.schedule && scheduledDue! <= now) yield* claim(now, copies.map((copy) => copy.id))
 
-    return yield* changedPost(workspaceId, postId)
+    return yield* changedPost(workspaceId, postId, channels)
   })
 
 /** The fields sent replace those fields of the post; the rest are read from the post itself, and the save is an edit at `expectedRevision`, so a change that lands in between answers 409. */

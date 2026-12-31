@@ -54,7 +54,7 @@ Every writer of `publication.state`:
 | `scheduled -> scheduled`: edit or reschedule of a copy that was never tried (new snapshot, time, revision; same id) | `posts.ts` `updateInPlace` | state and `post.mutation_token`: whatever takes a waiting copy that was never tried away from a save changes the token (section 9), so `openCopies` alone checks `attempt_id IS NULL`, no parts and no deletion |
 | `scheduled -> cancelled`: edit or reschedule of a copy that was tried, account removed, cancel, series, disconnect, thread delete | `posts.ts` `cancelReplaced`, `cancelPost`; `post-deletion.ts:207`; `series.ts:133`; `series-api.ts:50`; `channels.ts:313`; `publications.ts:331` | CAS on `state='scheduled'`; `cancelPost`, the two series cancels and the disconnect also take a `claimed` copy (`NOT_STARTED_SQL`) and clear its claim |
 | `processing(media) -> failed` (disconnect) | `channels.ts:316-320` | CAS on `state='processing' AND processing_phase='media'`; no attempt closed, no announce in the statement |
-| insert `scheduled` | `posts.ts:733`, `series.ts:56` | n/a, fenced on `post.mutation_token` / series insert |
+| insert `scheduled` | `posts.ts` `planPublications`, `series.ts` `occurrence` | n/a, in the save's batch (`commitSave`) / fenced on the series' post insert |
 | delete rows | `post-deletion.ts:68-70`, `accounts.ts:52-53` | by `KEEPS_POST`, by workspace |
 
 ### 1.2 States as represented today
@@ -97,7 +97,7 @@ States the UI cannot display. `shownState` maps `betweenParts` to "publishing" e
 
 | From | Event | To | Guard | Writer | Side effects |
 |---|---|---|---|---|---|
-| (new) | create/schedule/save with schedule | scheduled | token fence on `post.mutation_token` | `posts.ts:733` | `armBefore`, `emitScheduled`, `claim()` if due |
+| (new) | create/schedule/save with schedule | scheduled | the save won the post (`commitSave`) | `posts.ts` `planPublications` | `armBefore`, `emitScheduled`, `claim()` if due |
 | scheduled, never tried | edit or reschedule | (stays) new snapshot and `due_at` | token fence; never tried and no parts, as read | `posts.ts` `updateInPlace` | `armBefore`; `emitScheduled` and `claim()` if due, when a schedule was sent |
 | scheduled | alarm / cron / post-now claims | claimed | due, H | `due.ts:89` | Q publish; trigger `M/0017` rotates `post.mutation_token` |
 | claimed | lease ran out (message lost) | scheduled | `lease_until<now` | `due.ts:116` | none; A on alarm path |
@@ -234,7 +234,7 @@ Per copy: `part k of n` with the next part in one of:
 
 - The part insert is `ON CONFLICT DO NOTHING` guarded by `EXISTS (state=from)` and runs in the same batch as the state change (`consume.ts:236`). One atomic step. Good.
 - `row.part` is read before the provider call and used in `landed` (`consume.ts:196`). A concurrent retry that moves parts (`posts.ts:744`) cannot run while the row is in flight (edits refuse in-flight), but it can run while the row is `scheduled` (between parts), which is the intended case.
-- Edit between parts vs claim: the claim rotates `mutation_token`, so a plan made from an older read is a no-op (`posts.ts:730-736`). The part-move statement relies on the new row existing (`posts.ts:744`).
+- Edit between parts vs claim: the claim rotates `mutation_token`, so a plan made from an older read is undone whole (`commitSave`). The part move runs in the same batch, after the new row's insert.
 - Two thread parts that wait on the same X account share one counts read (`consume.ts:318`, `326-331`). The cache is written blind (`:348`).
 
 ### 2.5 Problems
@@ -468,7 +468,9 @@ One `ApprovalHold = "none" | "open" | "approved" | "changes"` derived function `
 
 ## 9. Post mutation fence
 
-State: `post.revision`, `mutation_key` (replay id for the same intent, `posts.ts:311-332`), `mutation_token` (rotated by every save, schedule, cancel, claim, `deletePosts`, an account's disconnect and the end of a series, the last two for each post that loses a waiting copy; `posts.ts:778`, `846`, `878`; `M/0017:4-9`; `post-deletion.ts:206`). Writers fence their children on the token (`posts.ts:730`, `736`, `855`, `859`), and the post update on revision and on accounts still connected (`allConnected`).
+State: `post.revision`, `mutation_key` (replay id for the same intent, `posts.ts:311-332`), `mutation_token` (rotated by every save, schedule, cancel, claim, `deletePosts`, an account's disconnect and the end of a series, the last two for each post that loses a waiting copy; `posts.ts:778`, `846`, `878`; `M/0017:4-9`; `post-deletion.ts:206`). The post's own update asks for the revision and token the save read and for accounts still connected (`allConnected`), and writes the save's new token.
+
+A save commits through `commitSave` (`posts.ts`): the post's update, then a statement that fails unless the post now holds the save's token, then everything else. D1 runs a batch as one transaction and undoes all of it when a statement fails (developers.cloudflare.com/d1/worker-api/d1-database, `batch()`), so a save that lost writes nothing, and the statements after the check do not ask for the token again. `commitSave` knows its own failure by the text the statement puts in the error, and the caller answers 409 or the replay. Any other error stays an error: if D1 ever worded this one without that text, a lost save would answer 500 and still write nothing. A new statement of a save goes in `rest`, after the check; one sent in a batch of its own has no fence. Until 2026-12-31 every statement asked for the token itself.
 
 The token is the only fence on a copy a save changes in place, so every write that takes an untried `scheduled` copy away must change it in the same batch. These write `publication` or `publication_part` without changing it, and cannot touch such a copy:
 

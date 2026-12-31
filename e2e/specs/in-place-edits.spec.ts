@@ -6,6 +6,7 @@
  * - an edit or a reschedule gives an account's waiting copy a new id, or leaves the old one behind as cancelled
  * - the kept copy publishes the old text, goes out at the old time, twice, or never (its alarm is not armed for an earlier time)
  * - an account removed by the edit still publishes, or one it adds does not
+ * - a save gives an account the text or the time of another, or moves an account of the post it did not name
  * - a tried copy is updated in place, so its attempts carry over to other content; a failed one is not cancelled, or loses its reason
  * - a thread with a part out starts again from part 1
  * - a copy with nothing out is kept although an older copy of its account has a part out that the new text resumes from
@@ -18,6 +19,7 @@
  * - a wait on the id ends at the edit, or REST, MCP and CLI answer different ids
  * - the second post.scheduled event for the same id is dropped as a repeat, or names the old time
  * - an event names the time a later move gave the copy, or events of moves close together cannot be put in the order they happened
+ * - a storage error part way through a save is taken for a lost save (409), or leaves half of it written
  * - a save that committed answers 409 because another save or a cancel followed before it answered
  * - History shows a cancelled copy after an edit
  * - a file the edit took out is never collected, or one it kept is
@@ -129,6 +131,33 @@ test("a save that changes the accounts keeps the ones that stay, cancels the one
   await tick(request, due)
   await Promise.all([stay, added].map((c) => untilState(request, copyFor(after, c!.id).id, ["published"])))
   expect((await Promise.all(handles.map((handle) => fakePosts(request, handle)))).map((posts) => posts.map((p) => p.text))).toEqual([["Two others"], [], ["Two others"]])
+})
+
+test("a save changes each account's copy to its own text, and a schedule moves only the accounts it names", async ({ request }) => {
+  const channels = await Promise.all(Array.from({ length: 6 }, (_, i) => connectFake(request, unique(`own-${i}`))))
+  const ids = channels.map((c) => c.id)
+  const [due, moved] = [later(60), later(180)]
+  const post = await createPost(request, "Shared")
+  const before = await schedule(request, post.id, ids, due)
+  const variants = [{ channelId: ids[4]!, body: "Fifth's own" }, { channelId: ids[5]!, body: "Sixth's own" }]
+  const edited = await edit(request, post.id, { body: "Shared again", variants })
+  const textsOf = (answer: Post) => ids.map((id) => copyFor(answer, id).text)
+  const texts = ["Shared again", "Shared again", "Shared again", "Shared again", "Fifth's own", "Sixth's own"]
+  expect(textsOf(edited)).toEqual(texts)
+  expect(ids.map((id) => copyFor(edited, id).id)).toEqual(ids.map((id) => copyFor(before, id).id))
+
+  // All but one of them, then one alone.
+  const most = await schedule(request, post.id, ids.slice(1), moved)
+  expect(ids.map((id) => copyFor(most, id).dueAt)).toEqual([due, moved, moved, moved, moved, moved])
+  expect(textsOf(most)).toEqual(texts)
+  const one = await schedule(request, post.id, [ids[2]!], due)
+  expect(ids.map((id) => copyFor(one, id).dueAt)).toEqual([due, moved, due, moved, moved, moved])
+
+  // Only the account whose own text changed differs from what it held.
+  const last = await edit(request, post.id, { variants: [variants[0]!, { channelId: ids[5]!, body: "Sixth's new" }] })
+  expect(textsOf(last)).toEqual([...texts.slice(0, 5), "Sixth's new"])
+  expect(ids.map((id) => copyFor(last, id).dueAt)).toEqual([due, moved, due, moved, moved, moved])
+  expect(rowsOf(post.id)).toHaveLength(6)
 })
 
 test("untouched, tried and failed copies in one reschedule: only the untouched one keeps its id", async ({ request }) => {
@@ -263,6 +292,32 @@ for (const kind of ["edit", "reschedule"] as const) {
     expect(rowsOf(post.id)).toHaveLength(2)
   })
 }
+
+test("a save the database fails part way answers 500, not 409, and leaves the post and every copy as they were", async ({ request }) => {
+  const [first, second] = [await connectFake(request, unique("fails")), await connectFake(request, unique("fails-too"))]
+  const [due, moved] = [later(60), later(180)]
+  const post = await createPost(request, "Before")
+  const before = await schedule(request, post.id, [first.id, second.id], due)
+  const name = `e2e_fail_save_${post.id}`
+  // The save has written the post, its variants and the first copy when the second copy fails.
+  localDb().sql(`CREATE TRIGGER ${name} BEFORE UPDATE ON publication WHEN OLD.id = '${copyFor(before, second.id).id}' BEGIN SELECT RAISE(ABORT, 'e2e: storage failure'); END`)
+  const saveEdit = () => request.post(`/v1/posts/${post.id}/patch`, { data: { body: "After", variants: [{ channelId: second.id, body: "Its own" }], expectedRevision: post.revision } })
+
+  try {
+    expect((await saveEdit()).status()).toBe(500)
+    expect((await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [first.id, second.id], dueAt: moved } })).status()).toBe(500)
+  } finally {
+    localDb().sql(`DROP TRIGGER ${name}`)
+  }
+
+  expect(await json(await request.get(`/v1/posts/${post.id}`), Post)).toEqual(before)
+  // Nothing was committed, so the same save goes through as if it were the first.
+  const saved = await json(await saveEdit(), Post)
+  expect([first, second].map((c) => copyFor(saved, c.id))).toMatchObject([
+    { id: copyFor(before, first.id).id, text: "After", dueAt: due },
+    { id: copyFor(before, second.id).id, text: "Its own", dueAt: due },
+  ])
+})
 
 for (const kind of ["tried", "new", "reconnected"] as const) {
   test(`a schedule whose ${{ tried: "account's copy was tried and", new: "account had no copy yet and", reconnected: "account was connected again after it" }[kind]} was disconnected meanwhile is refused whole`, async ({ request }) => {

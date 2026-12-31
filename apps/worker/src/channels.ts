@@ -140,9 +140,17 @@ export const toChannel = (row: ChannelRow): Channel => ({
 export const listChannels = (workspaceId: string) =>
   Effect.map(all<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.status != 'disconnected'`, workspaceId), (rows) => rows.toSorted((a, b) => a.created_at - b.created_at))
 
-/** The workspace's channels among `ids` (each once), whatever their status, in no order. */
+/**
+ * The workspace's channels among `ids` (each once), whatever their status, in no order. The list of ids costs a row for each beside its
+ * channel, so a list of half the most accounts a post may have, or more, reads the workspace's channels instead.
+ */
 export const channelsByIds = (workspaceId: string, ids: ReadonlyArray<string>) =>
-  all<ChannelRow>("SELECT c.*, m.config_json FROM json_each(?2) j CROSS JOIN channel c ON c.id = j.value LEFT JOIN mastodon_instance m ON m.domain = c.instance_domain WHERE c.workspace_id = ?1", workspaceId, JSON.stringify(ids))
+  all<ChannelRow>(
+    ids.length < LIMITS.channels / 2
+      ? "SELECT c.*, m.config_json FROM json_each(?2) j CROSS JOIN channel c ON c.id = j.value LEFT JOIN mastodon_instance m ON m.domain = c.instance_domain WHERE c.workspace_id = ?1"
+      : `${SELECT} WHERE c.workspace_id = ?1 AND instr(?2, c.id) > 0`,
+    workspaceId, JSON.stringify(ids),
+  )
 
 export const getChannel = (workspaceId: string, id: string) =>
   first<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.id = ?2`, workspaceId, id)

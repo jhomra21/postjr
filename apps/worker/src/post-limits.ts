@@ -87,27 +87,42 @@ const inboxDrafts = (workspaceId: string, postId: string, ids: ReadonlyArray<str
 /**
  * Checks a schedule against the 24 hours on both sides of its time: a steady poster reaches an account's cap at about
  * half of it a day, which is what makes "no more than N in any 24 hours" true when posts are scheduled out of order.
- * `postId` is left out of every count, because its old copies are cancelled by the same batch. A thread counts each part.
+ * `postId` is left out of every count, because the same batch moves or cancels its old copies. A thread counts each part.
+ *
+ * `waiting` holds the post's own waiting copies by account. A copy that keeps its time and gets no more parts adds nothing to a day, and
+ * an account that has one waiting adds nothing to what waits, so neither is counted again: a workspace already past a number (it was
+ * lowered, or schedules passed it together) can still edit its posts, and move them where a day has room.
  * It is a read before the write, so schedules in flight at once can pass the cap together by that many calls.
  */
-export const scheduleLimits = (o: { readonly workspaceId: string; readonly postId?: string; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number; readonly gated?: ReadonlyArray<string>; readonly inbox?: ReadonlyArray<string> }) =>
+export const scheduleLimits = (o: { readonly workspaceId: string; readonly postId?: string; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number; readonly gated?: ReadonlyArray<string>; readonly inbox?: ReadonlyArray<string>; readonly waiting?: ReadonlyMap<string, { readonly dueAt: number; readonly parts: number }> }) =>
   Effect.gen(function* () {
     const own = o.postId ?? ""
-
-    const used = yield* all<{ channel_id: string; network: Network; units: number }>(
-      `SELECT p.channel_id, c.network, SUM(1 + coalesce(json_array_length(p.snapshot_json, '$.thread'), 0)) AS units
-       FROM publication p JOIN channel c ON c.id = p.channel_id
-       WHERE p.workspace_id = ?1 AND p.post_id <> ?2 AND p.state NOT IN ('cancelled', 'failed') AND p.due_at > ?3 AND p.due_at < ?4
-       GROUP BY p.channel_id`,
-      o.workspaceId, own, o.dueAt - DAY_MS, o.dueAt + DAY_MS,
-    )
-
-    const perChannel = new Map(used.map((row) => [row.channel_id, row.units]))
     const channels: Record<string, Array<string>> = {}
     const problem = (id: string, message: string) => (channels[id] ??= []).push(message)
     const unitsOf = (network: Network) => 1 + (sendsParts(network) ? o.threadParts : 0)
 
-    for (const target of o.targets) {
+    const changesDay = o.targets.some((target) => {
+      const copy = o.waiting?.get(target.id)
+
+      return copy?.dueAt !== o.dueAt || copy.parts < unitsOf(target.network)
+    })
+
+    const counted = changesDay ? o.targets : []
+
+    // Summed here: a join to the accounts and a GROUP BY in SQL would each count every row once more.
+    const used = changesDay
+      ? yield* all<{ channel_id: string; units: number }>(
+          `SELECT channel_id, 1 + coalesce(json_array_length(snapshot_json, '$.thread'), 0) AS units FROM publication
+           WHERE workspace_id = ?1 AND post_id <> ?2 AND state NOT IN ('cancelled', 'failed') AND due_at > ?3 AND due_at < ?4`,
+          o.workspaceId, own, o.dueAt - DAY_MS, o.dueAt + DAY_MS,
+        )
+      : []
+
+    const perChannel = new Map<string, number>()
+
+    for (const row of used) perChannel.set(row.channel_id, (perChannel.get(row.channel_id) ?? 0) + row.units)
+
+    for (const target of counted) {
       const cap = postsPerDayFor(target.network)
       const existing = perChannel.get(target.id) ?? 0
 
@@ -119,7 +134,7 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
     const trial = yield* trialOf(o.workspaceId)
 
     // The trial's UTC day: copies due that day, counted up to the trial's end, so a copy due after it is never counted and never refused.
-    const trialDay = trial && o.dueAt < trial.end ? yield* trialDayCopies(o.workspaceId, o.dueAt, trial.end, own) : null
+    const trialDay = changesDay && trial && o.dueAt < trial.end ? yield* trialDayCopies(o.workspaceId, o.dueAt, trial.end, own) : null
 
     // X is not read during the trial, and a part that waits for likes or replies is a read: it starts with the plan.
     if (trial && o.dueAt < trial.end) {
@@ -133,12 +148,19 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
       { network: "pinterest", noun: "Pins", to: "Pinterest accounts", cap: limits.pinterestPerDay, trialCap: limits.pinterestPerDayTrial },
     ] as const
 
+    const networks = new Map<string, Network>(counted.map((target) => [target.id, target.network]))
+    const others = [...perChannel.keys()].filter((id) => !networks.has(id))
+
+    if (others.length > 0 && workspaceCaps.some((capped) => counted.some((target) => target.network === capped.network))) {
+      for (const row of yield* all<{ id: string; network: Network }>("SELECT c.id, c.network FROM json_each(?1) j CROSS JOIN channel c ON c.id = j.value", JSON.stringify(others))) networks.set(row.id, row.network)
+    }
+
     for (const capped of workspaceCaps) {
-      const cappedTargets = o.targets.filter((t) => t.network === capped.network)
+      const cappedTargets = counted.filter((t) => t.network === capped.network)
 
       if (cappedTargets.length === 0) continue
       const cap = trial ? capped.trialCap : capped.cap
-      const existing = used.filter((row) => row.network === capped.network).reduce((sum, row) => sum + row.units, 0)
+      const existing = [...perChannel].reduce((sum, [id, units]) => sum + (networks.get(id) === capped.network ? units : 0), 0)
 
       if (existing + cappedTargets.length * unitsOf(capped.network) > cap) {
         const message = `This workspace already has ${count(existing)} ${capped.noun} in the 24 hours around this time, and ${trial ? "during the free trial it" : "it"} can send ${count(cap)} to ${capped.to} in a day. Choose another time.`
@@ -159,14 +181,15 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
       }
     }
 
-    const waiting = (yield* first<{ n: number }>(`SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND ${BY_STATE_SQL} AND state = 'scheduled' AND post_id <> ?2`, o.workspaceId, own))!.n
+    const adds = o.targets.some((target) => !o.waiting?.has(target.id))
+    const waiting = !adds ? 0 : (yield* first<{ n: number }>(`SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND ${BY_STATE_SQL} AND state = 'scheduled' AND post_id <> ?2`, o.workspaceId, own))!.n
 
     return {
       channels,
       notes,
       schedule: trialDay !== null && trialDay + o.targets.length > TRIAL_POSTS_PER_DAY
         ? TRIAL_POSTS_MESSAGE
-        : waiting + o.targets.length > limits.postsWaiting
+        : adds && waiting + o.targets.length > limits.postsWaiting
           ? `This workspace has ${count(waiting)} posts waiting to go out. Cancel some, or wait for some to publish, then schedule more.`
           : null,
     } satisfies ScheduleLimits

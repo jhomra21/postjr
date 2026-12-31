@@ -248,18 +248,23 @@ interface PostCopy {
 /**
  * The copies of each post's current revision, by post. The posts lead the join, so a post, its series and its media are read once, not once per
  * copy. Whether a copy returns to drafts depends on every copy of the post (`readPublications` asks the same in SQL), so copies of earlier
- * revisions are read too, but only those that can change the answer come back: the ended ones, which pile up, cannot.
+ * revisions are read too, but only those that can change the answer come back: the ended ones, which pile up, cannot. An account the caller
+ * has just read (`accounts`) is not read again.
  */
-export const readCopiesOfPosts = (postIds: ReadonlyArray<string>) =>
+export const readCopiesOfPosts = (postIds: ReadonlyArray<string>, accounts: ReadonlyMap<string, Pick<PublicationRow, "network" | "handle">> = new Map()) =>
   Effect.map(
     all<AnswerRow & { readonly is_current: number }>(
       `SELECT ${ANSWER_COLUMNS}, p.revision = o.revision AS is_current
        FROM json_each(?1) j CROSS JOIN post o ON o.id = j.value ${POST_FACTS}
-       CROSS JOIN publication p ON p.post_id = o.id CROSS JOIN channel c ON c.id = p.channel_id
+       CROSS JOIN publication p ON p.post_id = o.id LEFT JOIN channel c ON c.id = CASE WHEN instr(?2, p.channel_id) = 0 THEN p.channel_id END
        WHERE p.revision = o.revision OR NOT ${ended("p.")}`,
-      JSON.stringify(postIds),
+      JSON.stringify(postIds), JSON.stringify([...accounts.keys()]),
     ),
-    (rows) => new Map([...Map.groupBy(rows, (r) => r.post_id)].map(([postId, copies]): [string, ReadonlyArray<PostCopy>] => {
+    (rows) => new Map([...Map.groupBy(rows.map((r) => {
+      const { network, handle } = accounts.get(r.channel_id) ?? r
+
+      return { ...r, network, handle }
+    }), (r) => r.post_id)].map(([postId, copies]): [string, ReadonlyArray<PostCopy>] => {
       const times = new Set(copies.flatMap((r) => (r.state === "scheduled" ? [r.due_at] : [])))
       const leavesDraft = times.size <= 1 && copies.every((r) => r.series_id === null && (r.state === "scheduled" || ((r.state === "failed" || r.state === "cancelled") && r.deletion === null)))
 

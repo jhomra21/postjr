@@ -13,7 +13,7 @@ A refusal is never only logged. It is a `429 TooManyRequests` (`message` in plai
 | X posts per workspace in 24 hours | 100; 20 during the free trial | 422 on each X account | same |
 | YouTube Shorts per workspace in 24 hours | 50; 10 during the free trial | 422 on each YouTube account | same |
 | Pinterest Pins per workspace in 24 hours | 20; 5 during the free trial | 422 on each Pinterest account | same; Pinterest's Trial access gives the whole app 300 writes a day (`docs/networks/pinterest.md`) |
-| Posts waiting to go out per workspace | 3,000 | 422 | same |
+| Posts waiting to go out per workspace | 3,000 | 422 | same; asked only of a save that gives an account a waiting copy it did not have |
 | Uploads per workspace | 500 files and 5 GB in 24 hours; 250 MB with no plan | 429, before the body is read | `requireUploadRoom` in `apps/worker/src/media-upload.ts` |
 | API keys per workspace | 25 | 422 | `createKey` in `http.ts`, in the same insert |
 | Sign-ups per address | 5 an hour | 429 | Better Auth `customRules` in `apps/worker/src/auth.ts` |
@@ -25,7 +25,7 @@ A refusal is never only logged. It is a `429 TooManyRequests` (`message` in plai
 | X numbers during the free trial | none read (post metrics, follower counts, the daily account check, manual refresh) | refresh answers 422; the sweep skips the account | `metrics.ts`, `checkChannel` in `channels.ts`; they resume with the plan |
 | AI alt text during the free trial | 20 descriptions in 24 hours (`TRIAL_DESCRIPTIONS_PER_DAY`); alt text the person types is never limited | 422, beside the missing-alt-text message when scheduling | `requireDescriptionRoom` in `apps/worker/src/describe.ts`, counted from `media_asset.described_at` |
 
-The 24 hours are counted on both sides of a post's time, so a steady poster reaches an account's number at about half of it a day. A post's own copies are left out when it is rescheduled, a retry of a post id that exists is never counted twice, and the same bytes uploaded again are stored once.
+The 24 hours are counted on both sides of a post's time, so a steady poster reaches an account's number at about half of it a day. A post's own copies are left out when it is rescheduled. A save that leaves every copy at its time and gives none more parts is not counted against a day, and one that adds no waiting copy is not counted against the posts waiting. So a workspace already past a number, because the number was lowered or schedules passed it together, can still edit its scheduled posts, and move them to a day with room. A retry of a post id that exists is never counted twice, and the same bytes uploaded again are stored once.
 
 Counting is a read before a write, so calls made at the same instant can pass a daily number by that many calls; API keys are exact because the count is inside the insert.
 
