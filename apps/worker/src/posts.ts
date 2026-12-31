@@ -93,7 +93,8 @@ const savedContent = (r: PostRow) =>
     variants: variants.get(r.id) ?? [],
   }))
 
-const withCopies = (rows: ReadonlyArray<PostRow>, copies: Effect.Success<ReturnType<typeof readCopiesOfPosts>>) =>
+/** The posts as the API answers them, with their copies as read: the copies come last, so what is announced from them is as fresh as it can be. */
+const hydrate = (rows: ReadonlyArray<PostRow>) =>
   Effect.gen(function* () {
     const ids = rows.map((r) => r.id)
     const variants = yield* variantsOf(ids)
@@ -105,8 +106,9 @@ const withCopies = (rows: ReadonlyArray<PostRow>, copies: Effect.Success<ReturnT
 
     const links = yield* shortLinksOf(ids)
     const openComments = new Map(open.map((o) => [o.post_id, o.n]))
+    const copies = yield* readCopiesOfPosts(ids)
 
-    return rows.map(
+    const posts = rows.map(
       (r): Post => ({
         id: r.id,
         body: r.body,
@@ -123,9 +125,9 @@ const withCopies = (rows: ReadonlyArray<PostRow>, copies: Effect.Success<ReturnT
         updatedAt: r.updated_at,
       }),
     )
-  })
 
-const hydrate = (rows: ReadonlyArray<PostRow>) => Effect.flatMap(readCopiesOfPosts(rows.map((r) => r.id)), (copies) => withCopies(rows, copies))
+    return { posts, copies }
+  })
 
 const postRow = (workspaceId: string, id: string) =>
   first<PostRow>("SELECT * FROM post WHERE workspace_id = ?1 AND id = ?2", workspaceId, id).pipe(
@@ -135,18 +137,17 @@ const postRow = (workspaceId: string, id: string) =>
 export const getPost = (workspaceId: string, id: string) =>
   postRow(workspaceId, id).pipe(
     Effect.flatMap((row) => hydrate([row])),
-    Effect.map((posts) => posts[0]!),
+    Effect.map(({ posts }) => posts[0]!),
   )
 
 /** The post after a change to it, with its copies announced from the same read. */
 const changedPost = (workspaceId: string, id: string) =>
   Effect.gen(function* () {
     const row = yield* postRow(workspaceId, id)
-    const copies = yield* readCopiesOfPosts([id])
-    const [post] = yield* withCopies([row], copies)
+    const { posts, copies } = yield* hydrate([row])
     yield* announceRows((copies.get(id) ?? []).map((copy) => copy.changed))
 
-    return post!
+    return posts[0]!
   })
 
 /** One page of a workspace's posts, most recently edited first; `q` keeps posts whose body holds it, ignoring ASCII case (SQLite's lower() folds A to Z only). */
@@ -167,7 +168,7 @@ export const listPosts = (workspaceId: string, q: { readonly limit?: number | un
     const { page, announce } = pageOf(rows, limit, (row) => row.updated_at)
     yield* announce
 
-    return yield* hydrate(page)
+    return (yield* hydrate(page)).posts
   })
 
 /**
