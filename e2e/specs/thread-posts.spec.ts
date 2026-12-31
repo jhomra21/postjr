@@ -6,6 +6,7 @@
  * Failure modes guarded against:
  * - the parts go out of order, or a part is not a reply to the one before it (a thread of three loose posts)
  * - a retry after part 2 failed posts part 1 again, or restarts the thread, or skips part 2
+ * - a retry of several accounts at once mixes up where each one stopped
  * - a part's remote id is not kept, so a partial failure is invisible
  * - deleting a thread leaves a part on the network
  * - a part over its network's limit is only found at publish time, or check_post does not name the part
@@ -146,6 +147,42 @@ for (const [label, connect] of NETWORKS) {
     expect(await sentBy(request, account.handle)).toHaveLength(0)
   })
 }
+
+test("one retry of several accounts resumes each where its own thread stopped, and starts a new account from part 1", async ({ request }) => {
+  const [second, third, fresh] = [await connectBluesky(request), await connectMastodon(request), await connectX(request)]
+  const tag = unique("t")
+  const texts = [`One ${tag}`, `Two ${tag}`, `Three ${tag}`]
+  await fakeFor(request, second.handle, { rejectNth: 2 })
+  await fakeFor(request, third.handle, { rejectNth: 3 })
+  const post = await createThread(request, texts[0]!, texts.slice(1))
+
+  const publishTo = async (accounts: ReadonlyArray<Account>) => {
+    const response = await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: accounts.map((a) => a.channelId) } })
+    expect(response.ok(), await response.text()).toBe(true)
+    const { publications } = await json(response, Post)
+
+    return accounts.map((a) => publications.filter((p) => p.channelId === a.channelId && p.state !== "cancelled").at(-1)!.id)
+  }
+
+  const failed = await Promise.all((await publishTo([second, third])).map((id) => untilState(request, id, ["failed"], 30_000)))
+  expect(failed.map((copy) => copy.parts.length)).toEqual([1, 2])
+
+  await fakeFor(request, second.handle, { rejectNth: 0 })
+  await fakeFor(request, third.handle, { rejectNth: 0 })
+  const retried = await Promise.all((await publishTo([second, third, fresh])).map((id) => untilState(request, id, ["published", "failed"], 30_000)))
+  expect(retried.map((copy) => copy.state)).toEqual(["published", "published", "published"])
+
+  for (const [i, account] of [second, third, fresh].entries()) {
+    const posts = await sentBy(request, account.handle)
+    expect(posts.map((p) => p.text)).toEqual(texts)
+    expect(posts.map((p) => p.replyTo)).toEqual([null, posts[0]!.id, posts[1]!.id])
+    expect(retried[i]!.parts.map((p) => p.externalId)).toEqual(posts.map((p) => p.id))
+  }
+
+  // Both failed copies were replaced, and their parts moved to the copies that went on.
+  const replaced = await Promise.all(failed.map((copy) => publication(request, copy.id)))
+  expect(replaced.map((copy) => [copy.state, copy.parts.length])).toEqual([["cancelled", 0], ["cancelled", 0]])
+})
 
 test("check_post names the part with a problem, and says plainly that a network without threads posts part 1 only", async ({ request }) => {
   const x = await connectX(request)

@@ -8,8 +8,8 @@ import { all, run } from "./db.ts"
 import { announce, armBefore } from "./events.ts"
 import { env } from "./env.ts"
 import { ruleOf } from "./series.ts"
-import { DELETION_GRACE_MS } from "@postjr/domain/deadline"
-import { send } from "./publisher/due.ts"
+import { type DeadlineRow, DELETION_GRACE_MS } from "@postjr/domain/deadline"
+import { type ChangedRow, send } from "./publisher/due.ts"
 import { BY_STATE_SQL } from "./publisher/held.ts"
 import { QUEUE_BATCH } from "./publisher/messages.ts"
 import type { SnapshotImage, SnapshotItem, SnapshotVideo } from "./media.ts"
@@ -21,10 +21,6 @@ export interface PublicationRow {
   readonly channel_id: string
   readonly network: Publication["network"]
   readonly handle: string
-  /** The series of the publication's post, when it is an occurrence of one. */
-  readonly series_id: string | null
-  readonly series_state: Series["state"] | null
-  readonly series_rule_json: string | null
   readonly revision: number
   readonly snapshot_json: string
   readonly due_at: number
@@ -63,32 +59,11 @@ export interface PublicationRow {
   readonly updated_at: number
   /** When the copy went out; NULL until it has. */
   readonly published_at: number | null
-  readonly needs_approval: number
-  readonly review_state: Publication["review"]
-  /** The first newer copy of this draft's post and account that is published or on its way (see PUBLICATION_SELECT); NULL for any other copy. */
-  readonly replaced_by: string | null
-  /** The post's first media asset; NULL when it has none. */
-  readonly media_id: string | null
-  readonly media_kind: "image" | "video" | null
-  /** The post's short links as `[{url, code}]`, read only for a copy that shortens links and goes to TikTok's inbox (see PUBLICATION_SELECT); NULL for any other. */
-  readonly short_json: string | null
   /** Parts already on the network: the index of the part to send next. */
   readonly part: number
-  /** The sent parts as JSON, in order: `[{index, externalId, externalUrl}]`, index from 1. */
-  readonly parts_json: string
   /** When the copy's numbers are next read; null once reads have ended or before the first is scheduled. */
   readonly metrics_due_at: number | null
-  /** The latest read as JSON (`metricsOf`), or null when the copy was never read. */
-  readonly metrics_json: string | null
 }
-
-/** The latest read of a copy: the SELECT's column, which PUBLICATION_SELECT and the analytics queries share. */
-export const LATEST_METRIC_JSON = `(SELECT json_object('readAt', m.read_at, 'views', m.views, 'likes', m.likes, 'replies', m.replies, 'reposts', m.reposts, 'quotes', m.quotes, 'saves', m.saves)
-     FROM publication_metric m WHERE m.publication_id = p.id ORDER BY m.read_at DESC LIMIT 1)`
-
-export const metricsOf = (r: Pick<PublicationRow, "metrics_due_at" | "metrics_json">): Publication["metrics"] =>
-  // SAFETY: metrics_json is LATEST_METRIC_JSON's json_object of the publication_metric columns.
-  r.metrics_json === null ? null : { ...(JSON.parse(r.metrics_json) as Omit<NonNullable<Publication["metrics"]>, "nextReadAt">), nextReadAt: r.metrics_due_at }
 
 /** One part of a thread as the publisher sends it. */
 export interface SnapshotPart {
@@ -124,46 +99,76 @@ export const partsOf = (snapshot: Snapshot): ReadonlyArray<SnapshotPart> => [sna
 /** InFlightStates as the list inside `state IN (...)`. */
 export const IN_FLIGHT_SQL = [...InFlightStates].map((s) => `'${s}'`).join(", ")
 
-const PUBLICATION_COLUMNS =
+/** A copy with its account and how many of its parts are out: what the publisher works from. */
+export const PUBLICATION_SELECT =
+  `SELECT p.*, c.network, c.handle, (SELECT COUNT(*) FROM publication_part t WHERE t.publication_id = p.id) AS part
+   FROM publication p JOIN channel c ON c.id = p.channel_id`
+
+/** A copy with everything its answer needs: its account, its post's approval, series and first media, its parts and its latest numbers. */
+interface AnswerRow extends Omit<PublicationRow, "part"> {
+  readonly created_at: number
+  readonly deletion_requested_at: number | null
+  readonly needs_approval: number
+  readonly review_state: Publication["review"]
+  /** The series of the publication's post, when it is an occurrence of one. */
+  readonly series_id: string | null
+  readonly series_state: Series["state"] | null
+  readonly series_rule_json: string | null
+  /** The post's first media asset; NULL when it has none. */
+  readonly media_id: string | null
+  readonly media_kind: "image" | "video" | null
+  /** The first newer copy of this draft's post and account that is published or on its way; NULL for any copy but a TikTok inbox draft. */
+  readonly replaced_by: string | null
+  /** The post's short links as `[{url, code}]`, read only for a copy that shortens links and goes to TikTok's inbox; NULL for any other. */
+  readonly short_json: string | null
+  /** The sent parts as JSON: `[{index, externalId, externalUrl}]`, index from 1. */
+  readonly parts_json: string
+  /** The latest read as JSON, or null when the copy was never read. */
+  readonly metrics_json: string | null
+}
+
+const ANSWER_COLUMNS =
   `p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.state AS series_state, s.rule_json AS series_rule_json,
      m.id AS media_id, m.kind AS media_kind,
      (SELECT n.id FROM publication n WHERE p.state = 'published' AND p.inbox = 1 AND n.post_id = p.post_id AND n.channel_id = p.channel_id
         AND (n.created_at, n.id) > (p.created_at, p.id) AND n.state IN ('published', ${IN_FLIGHT_SQL}) ORDER BY n.created_at, n.id LIMIT 1) AS replaced_by,
      CASE WHEN json_extract(p.snapshot_json, '$.shorten') IS NOT NULL AND json_extract(p.snapshot_json, '$.settings.tiktok.mode') = 'inbox'
        THEN (SELECT json_group_array(json_object('url', k.url, 'code', k.code)) FROM short_link k WHERE k.post_id = p.post_id) END AS short_json,
-     (SELECT COUNT(*) FROM publication_part t WHERE t.publication_id = p.id) AS part,
-     (SELECT json_group_array(json_object('index', n.idx + 1, 'externalId', n.external_id, 'externalUrl', n.external_url))
-        FROM (SELECT idx, external_id, external_url FROM publication_part WHERE publication_id = p.id ORDER BY idx) n) AS parts_json,
-     ${LATEST_METRIC_JSON} AS metrics_json`
+     (SELECT json_group_array(json_object('index', t.idx + 1, 'externalId', t.external_id, 'externalUrl', t.external_url)) FROM publication_part t WHERE t.publication_id = p.id) AS parts_json,
+     (SELECT json_object('readAt', r.read_at, 'views', r.views, 'likes', r.likes, 'replies', r.replies, 'reposts', r.reposts, 'quotes', r.quotes, 'saves', r.saves)
+        FROM publication_metric r WHERE r.publication_id = p.id ORDER BY r.read_at DESC LIMIT 1) AS metrics_json`
 
-const PUBLICATION_FROM =
-  `FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id LEFT JOIN series s ON s.id = o.series_id
+/** What a copy's answer takes from its post `o` beside the post's own columns. */
+const POST_FACTS =
+  `LEFT JOIN series s ON s.id = o.series_id
    LEFT JOIN media_asset m ON m.id = json_extract(o.media_json, '$[0].assetId') AND m.workspace_id = o.workspace_id`
-
-export const PUBLICATION_SELECT = `SELECT ${PUBLICATION_COLUMNS} ${PUBLICATION_FROM}`
 
 /**
  * TikTok takes no text with a video sent to the inbox, so the person pastes it from here: the copy's words as the network would have received
  * them, with the post's short links when it shortens links (a link not shortened yet stays as written). Null for any other copy.
  */
-const captionToPaste = (r: PublicationRow, snapshot: Snapshot) => {
+const captionToPaste = (r: AnswerRow, snapshot: Snapshot) => {
   const video = snapshot.video !== undefined || snapshot.items?.some((item) => item.kind === "video") === true
 
   if (r.network !== "tiktok" || snapshot.settings?.tiktok?.mode !== "inbox" || !video || snapshot.text.trim() === "") return null
-  // SAFETY: short_json is PUBLICATION_SELECT's json_group_array of the short_link columns.
+  // SAFETY: short_json is ANSWER_COLUMNS' json_group_array of the short_link columns.
   const codes = new Map((JSON.parse(r.short_json ?? "[]") as ReadonlyArray<{ url: string; code: string }>).map((l) => [l.url, l.code]))
 
   return mapLinks(snapshot.text, (url) => (codes.has(url) ? shortUrl(env.APP_URL, codes.get(url)!) : url))
 }
 
-/** A copy as the API answers it: only `readPublications` reads one. */
-interface AnswerRow extends PublicationRow {
-  /** 1 when cancelling the copies due at this copy's time leaves its post nothing sent, scheduled or repeating: a draft. */
-  readonly to_drafts: number
-}
+const metricsOf = (r: AnswerRow): Publication["metrics"] =>
+  // SAFETY: metrics_json is ANSWER_COLUMNS' json_object of the publication_metric columns.
+  r.metrics_json === null ? null : { ...(JSON.parse(r.metrics_json) as Omit<NonNullable<Publication["metrics"]>, "nextReadAt">), nextReadAt: r.metrics_due_at }
 
-const toPublication = (r: AnswerRow): Publication => {
+/** Whether the post asks for approval and has none, which holds its scheduled copies back (HELD_SQL is the same rule in SQL). */
+const unapproved = (r: AnswerRow) => r.needs_approval === 1 && r.review_state !== "approved"
+
+/** `returnsToDrafts`: whether cancelling the copies due at this copy's time leaves its post nothing sent, scheduled or repeating. */
+const toPublication = (r: AnswerRow, returnsToDrafts: boolean): Publication => {
   const snapshot = snapshotOf(r)
+  // SAFETY: parts_json is ANSWER_COLUMNS' json_object of the publication_part columns.
+  const parts = (JSON.parse(r.parts_json) as ReadonlyArray<Publication["parts"][number]>).toSorted((a, b) => a.index - b.index)
 
   return {
     id: r.id,
@@ -175,8 +180,7 @@ const toPublication = (r: AnswerRow): Publication => {
     revision: r.revision,
     text: snapshot.text,
     partCount: partsOf(snapshot).length,
-    // SAFETY: parts_json is built by PUBLICATION_SELECT's json_object of the publication_part columns.
-    parts: JSON.parse(r.parts_json) as Publication["parts"],
+    parts,
     partPlan: partsOf(snapshot).map((p) => ({ delayMinutes: p.delayMinutes ?? 0, minLikes: p.minLikes ?? null, minReplies: p.minReplies ?? null })),
     comments: snapshot.comments === true,
     gateChecks: r.gate_checks,
@@ -184,7 +188,7 @@ const toPublication = (r: AnswerRow): Publication => {
     dueAt: r.due_at,
     state: r.state,
     inbox: r.inbox === 1,
-    betweenParts: r.state === "scheduled" && r.part > 0,
+    betweenParts: r.state === "scheduled" && parts.length > 0,
     deletion: r.deletion,
     attemptCount: r.attempt_count,
     externalId: r.external_id,
@@ -192,11 +196,11 @@ const toPublication = (r: AnswerRow): Publication => {
     errorCode: r.error_code,
     errorMessage: r.error_message,
     contentRejected: r.content_rejected === 1,
-    held: r.state === "scheduled" && r.needs_approval === 1 && r.review_state !== "approved",
+    held: r.state === "scheduled" && unapproved(r),
     review: r.review_state,
     sendsAsDraft: snapshot.settings?.tiktok?.mode === "inbox" || snapshot.settings?.youtube?.privacy === "private",
     captionToPaste: captionToPaste(r, snapshot),
-    returnsToDrafts: r.to_drafts === 1,
+    returnsToDrafts,
     replacedBy: r.replaced_by,
     media: r.media_id === null ? null : { id: r.media_id, kind: r.media_kind! },
     metrics: metricsOf(r),
@@ -205,27 +209,66 @@ const toPublication = (r: AnswerRow): Publication => {
   }
 }
 
-/** Whether a copy leaves nothing sent or on its way once its time is cancelled; `t` is the row's alias with its dot. */
-const leavesNothing = (t: string) => `(${t}state = 'scheduled' OR (${t}state IN ('failed', 'cancelled') AND ${t}deletion IS NULL))`
+/** A failed or cancelled copy nobody asked to delete: nothing of it is waiting or on its way. `t` is the row's alias with its dot. */
+const ended = (t: string) => `(${t}state IN ('failed', 'cancelled') AND ${t}deletion IS NULL)`
+
+/** Whether a copy leaves nothing sent or on its way once its time is cancelled. */
+const leavesNothing = (t: string) => `(${t}state = 'scheduled' OR ${ended(t)})`
 
 const SCHEDULED_DUE = "CASE WHEN state = 'scheduled' THEN due_at END"
 
 /**
- * Copies as the API answers them. `rest` follows PUBLICATION_SELECT and picks them, `posts` selects the ids of their posts, and `page` is a
- * select both may read by that name. Whether a copy returns to drafts depends on every copy of its post. Asked by each copy that costs the
- * square of a post's copies, so `drafts` works it out once per post. It sits inside the CASE because SQLite fills it only when a row gets
- * there: a published copy never does, nor does the only copy of its post.
+ * The copies `page` selects (whole `publication` rows), as the API answers them, in no order. Whether a copy returns to drafts depends on
+ * every copy of its post. Asked by each copy that costs the square of a post's copies, so `drafts` works it out once per post. It sits
+ * inside the CASE because SQLite fills it only when a row gets there: a published copy never does, nor does the only copy of its post.
  */
-export const readPublications = ({ page, posts, rest }: { readonly page?: string; readonly posts: string; readonly rest: string }, ...params: ReadonlyArray<unknown>) =>
-  all<AnswerRow>(
-    `${page === undefined ? "" : `WITH page AS MATERIALIZED (${page})`} SELECT ${PUBLICATION_COLUMNS},
+const readPublications = (page: string, ...params: ReadonlyArray<unknown>) =>
+  all<AnswerRow & { readonly to_drafts: number }>(
+    `WITH page AS MATERIALIZED (${page}) SELECT ${ANSWER_COLUMNS},
        CASE WHEN o.series_id IS NULL AND ${leavesNothing("p.")} THEN NOT EXISTS (SELECT 1 FROM publication n WHERE n.post_id = p.post_id AND n.id <> p.id) OR EXISTS (
-         WITH drafts AS MATERIALIZED (SELECT post_id, MIN(${SCHEDULED_DUE}) AS due_at FROM publication WHERE post_id IN (${posts})
+         WITH drafts AS MATERIALIZED (SELECT post_id, MIN(${SCHEDULED_DUE}) AS due_at FROM publication WHERE post_id IN (SELECT post_id FROM page WHERE ${leavesNothing("")})
            GROUP BY post_id HAVING MIN(${leavesNothing("")}) AND MIN(${SCHEDULED_DUE}) IS MAX(${SCHEDULED_DUE}))
          SELECT 1 FROM drafts d WHERE d.post_id = p.post_id AND IFNULL(d.due_at, p.due_at) = p.due_at) ELSE 0 END AS to_drafts
-     ${PUBLICATION_FROM} ${rest}`,
+     FROM page p CROSS JOIN channel c ON c.id = p.channel_id CROSS JOIN post o ON o.id = p.post_id ${POST_FACTS}`,
     ...params,
-  ).pipe(Effect.map((rows) => rows.map(toPublication)))
+  ).pipe(Effect.map((rows) => rows.map((r) => toPublication(r, r.to_drafts === 1))))
+
+/** SQLite's order of two ids: they are ASCII, so comparing them as text is the same. */
+const compareIds = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** The order a post lists its copies in. */
+const byDueTime = (a: AnswerRow, b: AnswerRow) => a.due_at - b.due_at || compareIds(a.channel_id, b.channel_id) || a.created_at - b.created_at || compareIds(a.id, b.id)
+
+/** A copy as its post answers it, and as `announceRows` tells of it. */
+interface PostCopy {
+  readonly publication: Publication
+  readonly changed: ChangedRow & DeadlineRow
+}
+
+/**
+ * The copies of each post's current revision, by post. The posts lead the join, so a post, its series and its media are read once, not once per
+ * copy. Whether a copy returns to drafts depends on every copy of the post (`readPublications` asks the same in SQL), so copies of earlier
+ * revisions are read too, but only those that can change the answer come back: the ended ones, which pile up, cannot.
+ */
+export const readCopiesOfPosts = (postIds: ReadonlyArray<string>) =>
+  Effect.map(
+    all<AnswerRow & { readonly is_current: number }>(
+      `SELECT ${ANSWER_COLUMNS}, p.revision = o.revision AS is_current
+       FROM json_each(?1) j CROSS JOIN post o ON o.id = j.value ${POST_FACTS}
+       CROSS JOIN publication p ON p.post_id = o.id CROSS JOIN channel c ON c.id = p.channel_id
+       WHERE p.revision = o.revision OR NOT ${ended("p.")}`,
+      JSON.stringify(postIds),
+    ),
+    (rows) => new Map([...Map.groupBy(rows, (r) => r.post_id)].map(([postId, copies]): [string, ReadonlyArray<PostCopy>] => {
+      const times = new Set(copies.flatMap((r) => (r.state === "scheduled" ? [r.due_at] : [])))
+      const leavesDraft = times.size <= 1 && copies.every((r) => r.series_id === null && (r.state === "scheduled" || ((r.state === "failed" || r.state === "cancelled") && r.deletion === null)))
+
+      return [postId, copies.filter((r) => r.is_current === 1).toSorted(byDueTime).map((r) => ({
+        publication: toPublication(r, leavesDraft && (times.size === 0 || times.has(r.due_at))),
+        changed: { ...r, held: Number(unapproved(r)) },
+      }))]
+    })),
+  )
 
 /**
  * A copy that rescheduling or editing cancelled before it was ever tried, because a newer copy of the same post and account
@@ -261,17 +304,17 @@ export const listPublications = (
 
     // One row more than the page shows whether another follows.
     const slice = `LIMIT ${bind(limit + 1)} OFFSET ${bind(Math.max(0, q.offset ?? 0))}`
-    const few = (rows: string) => `SELECT p.id, p.post_id, p.state, p.deletion, +p.due_at AS due FROM publication p WHERE ${rows} = ?1 AND ${filters}`
+    const few = (rows: string) => `SELECT p.id, +p.due_at AS due FROM publication p WHERE ${rows} = ?1 AND ${filters}`
 
     // Walking the due order fills a page of published copies at once, but would read a whole history for the few in any other state. Those
     // come from the partial indexes that hold only them (the `+` keeps SQLite on each), and only the page's rows are then read in full.
     const picked = !states || states.includes("published")
-      ? `SELECT p.id, p.post_id, p.state, p.deletion FROM publication p WHERE p.workspace_id = ?1 AND ${filters} ORDER BY p.due_at DESC, p.id DESC ${slice}`
-      : `SELECT id, post_id, state, deletion FROM (${few(`${BY_STATE_SQL} AND p.workspace_id`)}
+      ? `SELECT p.* FROM publication p WHERE p.workspace_id = ?1 AND ${filters} ORDER BY p.due_at DESC, p.id DESC ${slice}`
+      : `SELECT p.* FROM (SELECT id FROM (${few(`${BY_STATE_SQL} AND p.workspace_id`)}
            ${states.includes("claimed") || states.includes("publishing") ? `UNION ALL ${few("state IN ('claimed', 'publishing') AND +p.workspace_id")}` : ""}
-         ) ORDER BY due DESC, id DESC ${slice}`
+         ) ORDER BY due DESC, id DESC ${slice}) i CROSS JOIN publication p ON p.id = i.id`
 
-    const rows = yield* readPublications({ page: picked, posts: `SELECT post_id FROM page WHERE ${leavesNothing("")}`, rest: "JOIN page ON page.id = p.id ORDER BY p.due_at DESC, p.id DESC" }, ...params)
+    const rows = (yield* readPublications(picked, ...params)).toSorted((a, b) => b.dueAt - a.dueAt || compareIds(b.id, a.id))
 
     const { page, announce } = pageOf(rows, limit, (row) => row.dueAt)
     yield* announce
@@ -280,7 +323,7 @@ export const listPublications = (
   })
 
 const getPublication = (workspaceId: string, id: string) =>
-  readPublications({ posts: "SELECT post_id FROM publication WHERE id = ?2", rest: "WHERE p.workspace_id = ?1 AND p.id = ?2" }, workspaceId, id).pipe(
+  readPublications("SELECT * FROM publication WHERE workspace_id = ?1 AND id = ?2", workspaceId, id).pipe(
     Effect.flatMap(([publication]) => publication ? Effect.succeed(publication) : Effect.fail(new NotFound({ message: "Publication not found." }))),
   )
 
@@ -296,12 +339,13 @@ export const waitForPublications = (workspaceId: string, input: typeof WaitForPu
     const deadline = Date.now() + timeoutMs
     const object = env.EVENTS.getByName(workspaceId)
 
-    const read = () => all<PublicationRow>(
-      `${PUBLICATION_SELECT} WHERE +p.workspace_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))`,
+    const read = () => all<Pick<PublicationRow, "id" | "post_id" | "channel_id" | "state" | "inbox" | "external_url" | "error_message">>(
+      `SELECT p.id, p.post_id, p.channel_id, p.state, p.inbox, p.external_url, p.error_message
+       FROM json_each(?2) j CROSS JOIN publication p ON p.id = j.value WHERE p.workspace_id = ?1`,
       workspaceId, JSON.stringify(ids),
     )
 
-    const current = (rows: ReadonlyArray<PublicationRow>) => {
+    const current = (rows: Effect.Success<ReturnType<typeof read>>) => {
       const byId = new Map(rows.map((row) => [row.id, row]))
 
       return ids.map((id) => {

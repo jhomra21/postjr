@@ -12,3 +12,6 @@ export const HELD_SQL = "EXISTS (SELECT 1 FROM post WHERE post.id = publication.
 
 /** The publication_workspace_state index's own predicate: SQLite uses a partial index only for a query that repeats it. */
 export const BY_STATE_SQL = "state NOT IN ('claimed', 'publishing', 'published')"
+
+/** The publication_live index's own predicate, for the same reason: it holds a post's copies that are waiting or on their way, at most one per account. */
+export const LIVE_SQL = "state IN ('scheduled','claimed','publishing','processing','unconfirmed')"

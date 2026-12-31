@@ -307,17 +307,21 @@ export const announce = (publicationIds: ReadonlyArray<string>) =>
           JSON.stringify([...new Set(publicationIds)]),
         )
 
-        // The publisher announces after every message, so this sees the same state again; an event is made once (webhook-events.ts).
-        yield* emitEndings(rows)
-
-        yield* Effect.forEach(
-          Map.groupBy(rows, (r) => r.workspace_id),
-          ([workspaceId, items]) => {
-            return notify(workspaceId, items.map(toEvent), earliest(items.map(deadlineOf)) ?? undefined)
-          },
-          { concurrency: "unbounded", discard: true },
-        )
+        yield* announceRows(rows)
       }).pipe(Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))))
+
+/** `announce` for a caller that has just read the rows. */
+export const announceRows = (rows: ReadonlyArray<ChangedRow & DeadlineRow>) =>
+  Effect.gen(function* () {
+    // The publisher announces after every message, so this sees the same state again; an event is made once (webhook-events.ts).
+    yield* emitEndings(rows)
+
+    yield* Effect.forEach(
+      Map.groupBy(rows, (r) => r.workspace_id),
+      ([workspaceId, items]) => notify(workspaceId, items.map(toEvent), earliest(items.map(deadlineOf)) ?? undefined),
+      { concurrency: "unbounded", discard: true },
+    )
+  }).pipe(Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))))
 
 /** Arms a workspace's alarm without telling its tabs anything; a failure is only logged. */
 export const arm = (workspaceId: string, at: number) => notify(workspaceId, [], at)

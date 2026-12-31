@@ -1,4 +1,4 @@
-import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type PatchPostInput, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
+import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type PatchPostInput, type Post, type PostInput, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
 import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, pinterestProblems, type PostSettings, rulesFor, sendsParts, TIKTOK_PUBLIC_UNAUDITED, tiktokProblems, type TikTokSettings, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf, youtubeProblems } from "@postjr/domain/networks"
 import { TRIAL_UNREAD_NETWORKS } from "@postjr/domain/billing"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
@@ -7,18 +7,19 @@ import { InFlightStates, partDelayMs } from "@postjr/domain/publication"
 import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
 import { requireEntitled, requirePostAccounts } from "./billing.ts"
-import { channelsByIds, type ChannelRow, limitsOf, tiktokAppAudited, tiktokCreatorFor } from "./channels.ts"
+import { channelsByIds, type ChannelRow, getChannel, limitsOf, tiktokAppAudited, tiktokCreatorFor } from "./channels.ts"
 import { sha256Hex } from "./crypto.ts"
 import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { describeAsset } from "./describe.ts"
 import { env } from "./env.ts"
-import { announce, armBefore } from "./events.ts"
+import { announce, announceRows, armBefore } from "./events.ts"
 import { emitScheduled } from "./webhook-events.ts"
 import { type AssetRow, factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { requirePostRoom, scheduleLimits } from "./post-limits.ts"
 import { claim } from "./publisher/cron.ts"
-import { HAS_SENT_PARTS, IN_FLIGHT_SQL, partsOf, PUBLICATION_SELECT, readPublications, snapshotOf as readSnapshot, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
+import { LIVE_SQL } from "./publisher/held.ts"
+import { HAS_SENT_PARTS, IN_FLIGHT_SQL, partsOf, readCopiesOfPosts, snapshotOf as readSnapshot, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
 import { advanceSeries, endSeries } from "./series.ts"
 import { shortLinksOf, toShortLink } from "./short-links.ts"
 
@@ -68,28 +69,41 @@ const storedJson = (r: PostRow) => ({
   channelIds: JSON.parse(r.channel_ids_json) as Array<string>,
 })
 
-const hydrate = (rows: ReadonlyArray<PostRow>) =>
-  Effect.gen(function* () {
-    const ids = JSON.stringify(rows.map((r) => r.id))
-
-    const variants = yield* all<{ post_id: string; channel_id: string; body: string | null; media_json: string | null; settings_json: string }>(
+/** Each post's variants, as its content names them. */
+const variantsOf = (postIds: ReadonlyArray<string>) =>
+  Effect.map(
+    all<{ post_id: string; channel_id: string; body: string | null; media_json: string | null; settings_json: string }>(
       "SELECT post_id, channel_id, body, media_json, settings_json FROM post_variant WHERE post_id IN (SELECT value FROM json_each(?1))",
-      ids,
-    )
+      JSON.stringify(postIds),
+    ),
+    // SAFETY: settings_json holds what createPost and updatePost wrote with JSON.stringify of a variant's schema-checked PostSettings.
+    // media_json holds the account's own media as checked, and is NULL while the account uses the post's.
+    (rows) => new Map([...Map.groupBy(rows, (r) => r.post_id)].map(([postId, variants]) => [
+      postId, variants.map((x) => ({ channelId: x.channel_id, body: x.body, ...(x.media_json !== null && { media: JSON.parse(x.media_json) as Array<MediaRef> }), ...(JSON.parse(x.settings_json) as PostSettings) })),
+    ])),
+  )
 
-    const pubs = yield* readPublications(
-      { posts: "SELECT value FROM json_each(?1)", rest: "WHERE p.revision = o.revision AND p.post_id IN (SELECT value FROM json_each(?1)) ORDER BY p.due_at, p.channel_id, p.created_at, p.id" },
-      ids,
-    )
+/** What a post says, without its copies: all that an edit or a schedule starts from. */
+const savedContent = (r: PostRow) =>
+  Effect.map(variantsOf([r.id]), (variants) => ({
+    body: r.body,
+    ...storedJson(r),
+    plannedAt: r.planned_at,
+    shortenLinks: r.shorten_links === 1,
+    variants: variants.get(r.id) ?? [],
+  }))
+
+const withCopies = (rows: ReadonlyArray<PostRow>, copies: Effect.Success<ReturnType<typeof readCopiesOfPosts>>) =>
+  Effect.gen(function* () {
+    const ids = rows.map((r) => r.id)
+    const variants = yield* variantsOf(ids)
 
     const open = yield* all<{ post_id: string; n: number }>(
       "SELECT post_id, COUNT(*) AS n FROM review_comment WHERE kind = 'comment' AND resolved_at IS NULL AND post_id IN (SELECT value FROM json_each(?1)) GROUP BY post_id",
-      ids,
+      JSON.stringify(ids),
     )
 
-    const links = yield* shortLinksOf(rows.map((r) => r.id))
-    const v = Map.groupBy(variants, (v) => v.post_id)
-    const p = Map.groupBy(pubs, (p) => p.postId)
+    const links = yield* shortLinksOf(ids)
     const openComments = new Map(open.map((o) => [o.post_id, o.n]))
 
     return rows.map(
@@ -102,16 +116,16 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         seriesId: r.series_id,
         shortenLinks: r.shorten_links === 1,
         shortLinks: (links.get(r.id) ?? []).map(toShortLink),
-        // SAFETY: settings_json holds what createPost and updatePost wrote with JSON.stringify of a variant's schema-checked PostSettings.
-        // media_json holds the account's own media as checked, and is NULL while the account uses the post's.
-        variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(x.media_json !== null && { media: JSON.parse(x.media_json) as Array<MediaRef> }), ...(JSON.parse(x.settings_json) as PostSettings) })),
-        publications: p.get(r.id) ?? [],
+        variants: variants.get(r.id) ?? [],
+        publications: (copies.get(r.id) ?? []).map((copy) => copy.publication),
         review: { state: r.review_state, needsApproval: r.needs_approval === 1, openComments: openComments.get(r.id) ?? 0 },
         createdAt: r.created_at,
         updatedAt: r.updated_at,
       }),
     )
   })
+
+const hydrate = (rows: ReadonlyArray<PostRow>) => Effect.flatMap(readCopiesOfPosts(rows.map((r) => r.id)), (copies) => withCopies(rows, copies))
 
 const postRow = (workspaceId: string, id: string) =>
   first<PostRow>("SELECT * FROM post WHERE workspace_id = ?1 AND id = ?2", workspaceId, id).pipe(
@@ -124,8 +138,16 @@ export const getPost = (workspaceId: string, id: string) =>
     Effect.map((posts) => posts[0]!),
   )
 
+/** The post after a change to it, with its copies announced from the same read. */
 const changedPost = (workspaceId: string, id: string) =>
-  getPost(workspaceId, id).pipe(Effect.tap((post) => announce(post.publications.map((p) => p.id))))
+  Effect.gen(function* () {
+    const row = yield* postRow(workspaceId, id)
+    const copies = yield* readCopiesOfPosts([id])
+    const [post] = yield* withCopies([row], copies)
+    yield* announceRows((copies.get(id) ?? []).map((copy) => copy.changed))
+
+    return post!
+  })
 
 /** One page of a workspace's posts, most recently edited first; `q` keeps posts whose body holds it, ignoring ASCII case (SQLite's lower() folds A to Z only). */
 export const listPosts = (workspaceId: string, q: { readonly limit?: number | undefined; readonly offset?: number | undefined; readonly cursor?: string | undefined; readonly q?: string | undefined }) =>
@@ -273,33 +295,25 @@ const variantStatements = (postId: string, variants: PostContent["variants"], me
     )),
 ]
 
-/** The ids among `ids` that are not channels of the workspace, whatever their status. */
-const unknownChannels = (workspaceId: string, ids: ReadonlyArray<string>) =>
-  ids.length === 0
-    ? Effect.succeed([])
-    : all<{ id: string }>("SELECT id FROM channel WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, JSON.stringify(ids)).pipe(
-        Effect.map((rows) => {
-          const known = new Set(rows.map((r) => r.id))
+/** The workspace's channels among `ids`, by id, whatever their status. */
+const channelsNamed = (workspaceId: string, ids: ReadonlyArray<string>) =>
+  ids.length === 0 ? Effect.succeed(new Map<string, ChannelRow>()) : Effect.map(channelsByIds(workspaceId, [...new Set(ids)]), (rows) => new Map(rows.map((r) => [r.id, r])))
 
-          return ids.filter((id) => !known.has(id))
-        }),
-      )
+const variantChannelIds = (content: PostContent) => (content.variants ?? []).map((v) => v.channelId)
 
 /**
- * Variants and the chosen channels must name the workspace's channels. A
+ * Variants and the chosen channels must be among the workspace's `channels`. A
  * channel that needs reconnecting may stay chosen on a draft, so the choice
- * survives the reconnect; loadTargets refuses it when the post is scheduled.
+ * survives the reconnect; targetsOf refuses it when the post is scheduled.
  */
-const checkChannels = (workspaceId: string, content: PostContent) =>
-  Effect.gen(function* () {
-    if ((yield* unknownChannels(workspaceId, [...new Set((content.variants ?? []).map((v) => v.channelId))])).length > 0) {
-      return yield* new Invalid({ message: "Unknown variant channel." })
-    }
+const checkChannels = (content: PostContent, channels: ReadonlyMap<string, ChannelRow>) => {
+  if (variantChannelIds(content).some((id) => !channels.has(id))) return Effect.fail(new Invalid({ message: "Unknown variant channel." }))
+  const unknown = channelIdsOf(content).filter((id) => !channels.has(id))
 
-    const unknown = yield* unknownChannels(workspaceId, channelIdsOf(content))
-
-    if (unknown.length > 0) return yield* new Invalid({ message: "Unknown channel.", problems: { channelIds: unknown.map((id) => `Unknown channel ${id}.`) } })
-  })
+  return unknown.length > 0
+    ? Effect.fail(new Invalid({ message: "Unknown channel.", problems: { channelIds: unknown.map((id) => `Unknown channel ${id}.`) } }))
+    : Effect.void
+}
 
 /** The canvas as saved: the fields of the contract, in the order sent. */
 const canvasOf = (content: PostContent) => (content.canvas ?? []).map((item) => "assetId" in item
@@ -432,7 +446,8 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
     // After the replay above: a retry of a post that exists is not a new post.
     yield* requirePostRoom(workspaceId, 1)
     const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined, threadOf(content).map((part) => part.media), content.variants)
-    yield* checkChannels(workspaceId, content)
+    const channels = yield* channelsNamed(workspaceId, [...variantChannelIds(content), ...channelIdsOf(content), ...(content.schedule?.channelIds ?? [])])
+    yield* checkChannels(content, channels)
     const now = Date.now()
     const token = ulid()
     const dueAt = content.schedule ? yield* firstDue(content.schedule, now) : now
@@ -441,7 +456,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     const plan = content.schedule
       ? yield* planPublications({ workspaceId, postId: id, revision: 1, content, media,
-          targets: yield* loadTargets(workspaceId, [...new Set(content.schedule.channelIds)]), dueAt, token })
+          targets: yield* targetsOf(channels, [...new Set(content.schedule.channelIds)]), open: [], stopped: Effect.succeed([]), dueAt, token })
       : { ids: [], statements: [], replacedFailures: [] }
 
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
@@ -466,23 +481,21 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
     return yield* changedPost(workspaceId, id)
   }).pipe(Effect.catchTag("NotFound", Effect.die))
 
-const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const rows = yield* channelsByIds(workspaceId, channelIds)
-    const byId = new Map(rows.map((r) => [r.id, r]))
-    const problems: Record<string, Array<string>> = {}
+/** The channels to publish to, or why some cannot. */
+const targetsOf = (channels: ReadonlyMap<string, ChannelRow>, channelIds: ReadonlyArray<string>) => {
+  const problems: Record<string, Array<string>> = {}
 
-    for (const id of channelIds) {
-      const row = byId.get(id)
+  for (const id of channelIds) {
+    const row = channels.get(id)
 
-      if (!row) problems[id] = ["Unknown channel."]
-      else if (row.status !== "active") problems[id] = [`${row.handle} needs reconnecting before it can publish.`]
-    }
+    if (!row) problems[id] = ["Unknown channel."]
+    else if (row.status !== "active") problems[id] = [`${row.handle} needs reconnecting before it can publish.`]
+  }
 
-    if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Some channels cannot publish.", problems })
-
-    return channelIds.map((id) => byId.get(id)!)
-  })
+  return Object.keys(problems).length > 0
+    ? Effect.fail(new Invalid({ message: "Some channels cannot publish.", problems }))
+    : Effect.succeed(channelIds.map((id) => channels.get(id)!))
+}
 
 type CheckedMedia = Effect.Success<ReturnType<typeof checkMedia>>
 
@@ -641,6 +654,8 @@ const snapshotter = (content: PostContent, media: CheckedMedia) => {
   }
 }
 
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
 /** A read-only validation pass. It deliberately never calls planPublications, which creates D1 statements. */
 export const checkPost = (workspaceId: string, input: PostContent) =>
   Effect.gen(function* () {
@@ -674,7 +689,8 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
     const channelIds = [...new Set(input.schedule?.channelIds ?? input.channelIds ?? [])]
 
     const channelContent = input.schedule ? { ...input, channelIds: input.schedule.channelIds } : input
-    const channelCheck = yield* Effect.result(checkChannels(workspaceId, channelContent))
+    const channels = yield* channelsNamed(workspaceId, [...variantChannelIds(input), ...channelIds])
+    const channelCheck = yield* Effect.result(checkChannels(channelContent, channels))
 
     if (Result.isFailure(channelCheck)) {
       for (const [field, messages] of Object.entries(channelCheck.failure.problems ?? { channels: [channelCheck.failure.message] })) add(field, messages)
@@ -683,12 +699,13 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
     let targets: ReadonlyArray<ChannelRow> = []
 
     if (publishing && input.schedule && !invalidTime) {
-      const loaded = yield* Effect.result(loadTargets(workspaceId, channelIds))
+      const loaded = yield* Effect.result(targetsOf(channels, channelIds))
 
       if (Result.isSuccess(loaded)) targets = loaded.success
       else for (const [field, messages] of Object.entries(loaded.failure.problems ?? { channels: [loaded.failure.message] })) add(field, messages)
-    } else if (channelIds.length) {
-      targets = yield* channelsByIds(workspaceId, channelIds)
+    } else {
+      // The order the answer has always listed them in: the (workspace, network, external id) index's.
+      targets = channelIds.flatMap((id) => channels.get(id) ?? []).toSorted((a, b) => compareText(a.network, b.network) || compareText(a.external_id, b.external_id))
     }
 
     const variants = new Map((input.variants ?? []).map((variant) => [variant.channelId, variant]))
@@ -718,38 +735,67 @@ const sameContent = (a: SnapshotPart | undefined, b: SnapshotPart | undefined) =
 /** What a copy must still hold, at the moment its parts are taken, for a retry to resume from it (publication unaliased). */
 const RESUMABLE = "deletion IS NULL"
 
+/** The post's copies a retry may resume from, oldest first. */
+const stoppedCopies = (postId: string) =>
+  all<{ id: string; channel_id: string; snapshot_json: string }>(
+    `SELECT id, channel_id, snapshot_json FROM publication WHERE post_id = ?1 AND state IN ('failed', 'cancelled', 'scheduled') AND ${RESUMABLE}
+       AND ${HAS_SENT_PARTS} ORDER BY created_at, id`,
+    postId,
+  )
+
 /**
- * Where a retry of a thread that stopped part way picks up: the latest failed, cancelled or waiting (scheduled) copy of
- * this post on this channel that has parts on the network, and how many of them (from the first) the new copy sends unchanged. An edited
+ * Where a retry of a thread that stopped part way picks up, per channel: the latest failed, cancelled or waiting (scheduled) copy of
+ * this post on the channel that has parts on the network, and how many of them (from the first) the new copy sends unchanged. An edited
  * part and everything after it is sent again, so the parts before it are never. `readyAt` is the earliest the next part
  * may go: the last kept part's sent time plus that part's delay. A copy anyone has asked to delete is never resumed, whether the
  * deletion is under way, done, or failed part way: some of its parts may already be gone from the network.
  */
-const sentBefore = (postId: string, channelId: string, snapshot: Snapshot) =>
+const sentBefore = (stopped: ReturnType<typeof stoppedCopies>, snapshots: ReadonlyMap<string, Snapshot>) =>
   Effect.gen(function* () {
-    if (!snapshot.thread) return null
+    const resumes = new Map<string, { readonly from: string; readonly count: number; readonly readyAt: number }>()
 
-    const failed = yield* first<{ id: string; snapshot_json: string }>(
-      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('failed', 'cancelled', 'scheduled') AND ${RESUMABLE}
-         AND ${HAS_SENT_PARTS} ORDER BY created_at DESC, id DESC LIMIT 1`,
-      postId, channelId,
-    )
+    if (![...snapshots.values()].some((snapshot) => snapshot.thread)) return resumes
 
-    if (!failed) return null
-    const earlier = partsOf(readSnapshot(failed))
-    const parts = partsOf(snapshot)
-    const sent = yield* all<{ idx: number; created_at: number }>("SELECT idx, created_at FROM publication_part WHERE publication_id = ?1 ORDER BY idx", failed.id)
-    // The last part always stays to send: a copy with nothing left to send would never finish.
-    const unchanged = sent.findIndex((row, i) => row.idx !== i || i >= parts.length - 1 || !sameContent(earlier[i], parts[i]))
-    const count = unchanged === -1 ? sent.length : unchanged
+    const copies = yield* stopped
 
-    return count === 0 ? null : { from: failed.id, count, readyAt: sent[count - 1]!.created_at + partDelayMs(parts[count]?.delayMinutes) }
+    // The latest copy of each channel is the last one set.
+    for (const [channelId, copy] of new Map(copies.map((c) => [c.channel_id, c]))) {
+      const snapshot = snapshots.get(channelId)
+
+      if (!snapshot?.thread) continue
+      const earlier = partsOf(readSnapshot(copy))
+      const parts = partsOf(snapshot)
+      const sent = yield* all<{ idx: number; created_at: number }>("SELECT idx, created_at FROM publication_part WHERE publication_id = ?1 ORDER BY idx", copy.id)
+      // The last part always stays to send: a copy with nothing left to send would never finish.
+      const unchanged = sent.findIndex((row, i) => row.idx !== i || i >= parts.length - 1 || !sameContent(earlier[i], parts[i]))
+      const count = unchanged === -1 ? sent.length : unchanged
+
+      if (count > 0) resumes.set(channelId, { from: copy.id, count, readyAt: sent[count - 1]!.created_at + partDelayMs(parts[count]?.delayMinutes) })
+    }
+
+    return resumes
   })
 
+/** A copy that is waiting, on its way or failed: what a save or a schedule of its post looks at before it replaces any. */
+type OpenCopy = Pick<PublicationRow, "id" | "channel_id" | "revision" | "state" | "due_at" | "snapshot_json">
+
+const openCopies = (postId: string) =>
+  all<OpenCopy>("SELECT id, channel_id, revision, state, due_at, snapshot_json FROM publication WHERE post_id = ?1 AND state NOT IN ('published', 'cancelled')", postId)
+
 /**
- * Validates the content for each target and returns the statements that
- * replace the targets' scheduled publications with new ones. Media is checked
- * against each network's limits as stored: PostJr never resizes it.
+ * Cancels the copies that new ones replace: the targets' waiting and failed ones, and with `all` every waiting one. One statement for the whole
+ * save, before any new copy goes in; the `+` reads the post's copies once, instead of seeking each account's.
+ */
+const cancelReplaced = (o: { readonly postId: string; readonly channelIds: ReadonlyArray<string>; readonly all: boolean; readonly now: number; readonly token: string }) =>
+  stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?3 WHERE post_id = ?1 AND state IN ('scheduled', 'failed')
+        AND (${o.all ? "state = 'scheduled' OR " : ""}+channel_id IN (SELECT value FROM json_each(?2)))
+        AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?4)`,
+    o.postId, JSON.stringify(o.channelIds), o.now, o.token)
+
+/**
+ * Validates the content for each target and returns the statements that add
+ * its new publication; the caller cancels the ones they replace first. Media is
+ * checked against each network's limits as stored: PostJr never resizes it.
  */
 const planPublications = (o: {
   workspaceId: string
@@ -758,8 +804,10 @@ const planPublications = (o: {
   content: PostContent
   media: CheckedMedia
   targets: ReadonlyArray<ChannelRow>
+  open: ReadonlyArray<OpenCopy>
+  stopped: ReturnType<typeof stoppedCopies>
   dueAt: number
-  token?: string
+  token: string
 }) =>
   Effect.gen(function* () {
     const snapshotOf = snapshotter(o.content, o.media)
@@ -782,36 +830,27 @@ const planPublications = (o: {
 
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
     const now = Date.now()
+    const targetIds = new Set(o.targets.map((target) => target.id))
+    const replacedFailures = o.open.filter((copy) => copy.state === "failed" && targetIds.has(copy.channel_id)).map((copy) => copy.id)
+    const snapshots = new Map(o.targets.map((target) => [target.id, snapshotOf(target)]))
+    const resumes = yield* sentBefore(o.stopped, snapshots)
     const ids: Array<string> = []
-    const replacedFailures: Array<string> = []
     const statements: Array<D1PreparedStatement> = []
 
-    for (const target of o.targets) {
-      const snapshot = snapshotOf(target)
-      const resume = yield* sentBefore(o.postId, target.id, snapshot)
-
-      const failures = yield* all<{ id: string }>(
-        "SELECT id FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state = 'failed'",
-        o.postId, target.id,
-      )
-
-      replacedFailures.push(...failures.map((failure) => failure.id))
-
+    for (const [channelId, snapshot] of snapshots) {
+      const resume = resumes.get(channelId)
       const id = ulid()
       ids.push(id)
       statements.push(
-        stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?3 WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('scheduled', 'failed')
-              AND (?4 IS NULL OR EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?4))`,
-          o.postId, target.id, now, o.token ?? null),
         stmt(
           `INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
            SELECT ?1, ?2, ?3, ?4, ?5, ?6,
                   CASE WHEN ?10 IS NOT NULL AND EXISTS (SELECT 1 FROM publication WHERE id = ?10 AND ${RESUMABLE}) THEN ?7 ELSE ?11 END,
                   'scheduled', ?8, ?8
-           WHERE ?9 IS NULL OR EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?9)`,
+           WHERE EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?9)`,
           // A retry waits out the delay of the part it resumes at, counted from when the part before it went out; one whose source was
           // asked to be deleted since the read resumes nothing (below) and so starts at the time the owner chose.
-          id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), Math.max(o.dueAt, resume?.readyAt ?? 0), now, o.token ?? null, resume?.from ?? null, o.dueAt,
+          id, o.workspaceId, o.postId, channelId, o.revision, JSON.stringify(snapshot), Math.max(o.dueAt, resume?.readyAt ?? 0), now, o.token, resume?.from ?? null, o.dueAt,
         ),
       )
 
@@ -829,8 +868,14 @@ const planPublications = (o: {
     return { ids, statements, replacedFailures }
   })
 
-const busy = (pubs: ReadonlyArray<Publication>, channelIds?: ReadonlySet<string>) =>
-  pubs.find((p) => (!channelIds || channelIds.has(p.channelId)) && InFlightStates.has(p.state))
+/** The handle of a copy that is on its way, the first in the order the post lists them, or undefined. Only copies of the post's current `revision` count. */
+const busyHandle = (workspaceId: string, revision: number, open: ReadonlyArray<OpenCopy>, channelIds?: ReadonlySet<string>) => {
+  const [first] = open
+    .filter((copy) => copy.revision === revision && InFlightStates.has(copy.state) && (!channelIds || channelIds.has(copy.channel_id)))
+    .toSorted((a, b) => a.due_at - b.due_at || compareText(a.channel_id, b.channel_id))
+
+  return first ? Effect.map(getChannel(workspaceId, first.channel_id), (channel) => channel!.handle) : Effect.undefined
+}
 
 export const schedulePost = (workspaceId: string, postId: string, schedule: typeof ScheduleInput.Type) =>
   Effect.gen(function* () {
@@ -840,28 +885,30 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const channelIds = schedule.channelIds
     const now = Date.now()
     const row = yield* postRow(workspaceId, postId)
-    const post = (yield* hydrate([row]))[0]!
+    const post = yield* savedContent(row)
+    const open = yield* openCopies(postId)
     const unique = [...new Set(channelIds)]
-    const inFlight = busy(post.publications, new Set(unique))
+    const busy = yield* busyHandle(workspaceId, row.revision, open, new Set(unique))
 
-    if (inFlight) return yield* new Invalid({ message: `${inFlight.handle} is already publishing this post.` })
-    const targets = yield* loadTargets(workspaceId, unique)
+    if (busy !== undefined) return yield* new Invalid({ message: `${busy} is already publishing this post.` })
+    const targets = yield* targetsOf(yield* channelsNamed(workspaceId, unique), unique)
     const due = yield* firstDue({ dueAt, repeat: schedule.repeat }, now)
     const media = yield* checkMedia(workspaceId, post.media, [], true, post.thread.map((part) => part.media), post.variants)
     // Validation took time: a save, schedule or cancel may have committed since the read. The copies are
     // planned for the post as read, so they must be no-ops unless this batch's update still wins its token.
     const token = ulid()
-    const { ids, statements, replacedFailures } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due, token })
+    const { ids, statements, replacedFailures } = yield* planPublications({ workspaceId, postId, revision: row.revision, content: post, media, targets, open, stopped: stoppedCopies(postId), dueAt: due, token })
     yield* armBefore(workspaceId, due)
 
     const [won] = yield* batch([
       // Scheduling again means the owner no longer wants a pending "delete everywhere". Alt text found on the way is kept with the post.
       stmt(
         "UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6",
-        postId, workspaceId, post.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)),
+        postId, workspaceId, row.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)),
       ),
       ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, at: due, now, token }) : []),
       ...endNamedSeries({ workspaceId, postId, endSeries: schedule.endSeries, now, token }),
+      cancelReplaced({ postId, channelIds: unique, all: false, now, token }),
       ...statements,
     ])
 
@@ -896,15 +943,16 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
       return yield* conflict()
     }
 
-    const post = (yield* hydrate([row]))[0]!
-    const inFlight = busy(post.publications)
+    const open = yield* openCopies(postId)
+    const busy = yield* busyHandle(workspaceId, row.revision, open)
 
-    if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
-    const scheduled = yield* all<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.post_id = ?1 AND p.state = 'scheduled'`, postId)
+    if (busy !== undefined) return yield* new Invalid({ message: `Wait for ${busy} to finish publishing, or resolve it, before editing.` })
+    const scheduled = open.filter((copy) => copy.state === "scheduled")
     // Scheduled copies are replanned from this save's media, so they need alt text like a schedule does.
     const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined || scheduled.length > 0, threadOf(content).map((part) => part.media), content.variants)
-    yield* checkChannels(workspaceId, content)
-    const revision = post.revision + 1
+    const channels = yield* channelsNamed(workspaceId, [...variantChannelIds(content), ...channelIdsOf(content), ...(content.schedule?.channelIds ?? scheduled.map((copy) => copy.channel_id))])
+    yield* checkChannels(content, channels)
+    const revision = row.revision + 1
     const now = Date.now()
     const token = ulid()
     const snapshotOf = snapshotter(content, media)
@@ -912,7 +960,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     // A save without a schedule keeps each copy that would publish exactly what it already holds: a new
     // copy would change its id and re-arm the alarm for nothing, and a channel that needs reconnecting
     // could not take one. A kept copy only moves to the post's new revision, which getPost shows.
-    const unchanged = content.schedule ? [] : scheduled.filter((p) => JSON.stringify(snapshotOf({ id: p.channel_id, network: p.network })) === p.snapshot_json)
+    const unchanged = content.schedule ? [] : scheduled.filter((p) => JSON.stringify(snapshotOf(channels.get(p.channel_id)!)) === p.snapshot_json)
     const keptIds = new Set(unchanged.map((p) => p.id))
 
     // Child statements must be no-ops if a concurrent save wins the revision
@@ -923,8 +971,10 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
       ? new Map([[scheduledDue!, [...new Set(content.schedule.channelIds)].map((channel_id) => ({ channel_id }))]])
       : Map.groupBy(scheduled.filter((p) => !keptIds.has(p.id)), (p) => p.due_at)
 
+    const stopped = yield* Effect.cached(stoppedCopies(postId))
+
     const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
-      Effect.flatMap(loadTargets(workspaceId, pubs.map((p) => p.channel_id)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, dueAt, token })),
+      Effect.flatMap(targetsOf(channels, pubs.map((p) => p.channel_id)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, open, stopped, dueAt, token })),
     )
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
@@ -932,14 +982,13 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
       stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16, shorten_links = ?17,
               review_state = CASE WHEN review_state IN ('approved', 'changes_requested') THEN 'waiting' ELSE review_state END
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
-            AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN (${IN_FLIGHT_SQL}))`,
+            AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND ${LIVE_SQL} AND state IN (${IN_FLIGHT_SQL}))`,
         content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0),
       ...variantStatements(postId, content.variants, media, token),
       ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, at: scheduledDue!, now, token }) : []),
       ...endNamedSeries({ workspaceId, postId, endSeries: content.schedule?.endSeries, now, token }),
       // Replacing a schedule also cancels targets removed by the edit.
-      ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'
-        AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?3)`, postId, now, token)] : []),
+      ...(plans.length > 0 ? [cancelReplaced({ postId, channelIds: [...byDue.values()].flatMap((copies) => copies.map((copy) => copy.channel_id)), all: content.schedule !== undefined, now, token })] : []),
       ...plans.flatMap((p) => p.statements),
       ...(unchanged.length > 0
         ? [stmt(`UPDATE publication SET revision = ?2 WHERE state = 'scheduled' AND id IN (SELECT value FROM json_each(?1))
@@ -962,21 +1011,9 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 /** The fields sent replace those fields of the post; the rest are read from the post itself, and the save is an edit at `expectedRevision`, so a change that lands in between answers 409. */
 export const patchPost = (workspaceId: string, postId: string, input: typeof PatchPostInput.Type) =>
   Effect.gen(function* () {
-    const post = yield* getPost(workspaceId, postId)
+    const row = yield* postRow(workspaceId, postId)
 
-    return yield* updatePost(workspaceId, postId, {
-      body: post.body,
-      media: post.media,
-      canvas: post.canvas,
-      notes: post.notes,
-      attachedNotes: post.attachedNotes,
-      thread: post.thread,
-      channelIds: post.channelIds,
-      plannedAt: post.plannedAt,
-      variants: post.variants,
-      shortenLinks: post.shortenLinks,
-      ...input,
-    })
+    return yield* updatePost(workspaceId, postId, { ...(yield* savedContent(row)), ...input })
   })
 
 export const cancelPost = (workspaceId: string, postId: string, dueAt?: number) =>
@@ -986,7 +1023,7 @@ export const cancelPost = (workspaceId: string, postId: string, dueAt?: number) 
     const [, cancelled] = yield* batch([
       // A new token makes a save or schedule that read the post before this cancel lose its commit.
       stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?3 WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId, ulid()),
-      stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled' AND (?3 IS NULL OR due_at = ?3)", postId, Date.now(), dueAt ?? null),
+      stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND ${LIVE_SQL} AND state = 'scheduled' AND (?3 IS NULL OR due_at = ?3)`, postId, Date.now(), dueAt ?? null),
     ])
 
     if (cancelled === 0) {

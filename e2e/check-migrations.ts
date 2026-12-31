@@ -7,7 +7,7 @@
 import { Database } from "bun:sqlite"
 import { readdirSync, readFileSync } from "node:fs"
 import { ORPHAN_ASSETS_SQL } from "../apps/worker/src/media-sweep.ts"
-import { BY_STATE_SQL } from "../apps/worker/src/publisher/held.ts"
+import { BY_STATE_SQL, LIVE_SQL } from "../apps/worker/src/publisher/held.ts"
 
 const dir = `${import.meta.dirname}/../apps/worker/migrations`
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()
@@ -111,7 +111,13 @@ const seeks = {
   "whether a newer copy replaced one": ["SELECT EXISTS (SELECT 1 FROM publication n WHERE n.post_id = p.post_id AND n.channel_id = p.channel_id AND (n.created_at, n.id) > (p.created_at, p.id)) FROM publication p", "COVERING INDEX publication_post (post_id=? AND channel_id=? AND created_at>?)"],
   "the newer copy that replaced an inbox draft": ["SELECT (SELECT n.id FROM publication n WHERE p.state = 'published' AND p.inbox = 1 AND n.post_id = p.post_id AND n.channel_id = p.channel_id AND (n.created_at, n.id) > (p.created_at, p.id) AND n.state IN ('published', 'scheduled') ORDER BY n.created_at, n.id LIMIT 1) FROM publication p", "publication_post (post_id=? AND channel_id=? AND created_at>?)"],
   "a workspace's copies in a few states": [`SELECT id, +due_at AS due FROM publication WHERE ${BY_STATE_SQL} AND workspace_id = 'w1' AND state IN (SELECT value FROM json_each('["failed"]')) ORDER BY due DESC, id DESC LIMIT 101`, "publication_workspace_state (workspace_id=? AND state=?)"],
-  "copies by id": ["SELECT id FROM publication WHERE +workspace_id = 'w1' AND id IN (SELECT value FROM json_each('[]'))", "sqlite_autoindex_publication_1 (id=?)"],
+  "copies by id": ["SELECT p.id FROM json_each('[]') j CROSS JOIN publication p ON p.id = j.value WHERE p.workspace_id = 'w1'", "sqlite_autoindex_publication_1 (id=?)"],
+  "accounts by id": ["SELECT c.id FROM json_each('[]') j CROSS JOIN channel c ON c.id = j.value WHERE c.workspace_id = 'w1'", "sqlite_autoindex_channel_1 (id=?)"],
+  "accounts' follower days": ["SELECT d.followers FROM json_each('[]') j CROSS JOIN channel_daily d ON d.channel_id = j.value WHERE d.day >= 'a' AND d.day <= 'b'", "(channel_id=? AND day>? AND day<?)"],
+  "the copies of a page's posts, each post read once": ["SELECT p.id FROM json_each('[]') j CROSS JOIN post o ON o.id = j.value CROSS JOIN publication p ON p.post_id = o.id WHERE p.revision = o.revision", "publication_post (post_id=?)"],
+  "a post's waiting copies": [`UPDATE publication SET state = 'cancelled' WHERE post_id = 'p1' AND ${LIVE_SQL} AND state = 'scheduled'`, "publication_live (post_id=?)"],
+  "a post's copies on their way": [`SELECT 1 FROM publication WHERE post_id = 'p1' AND ${LIVE_SQL} AND state IN ('claimed', 'publishing')`, "publication_live (post_id=?)"],
+  "the copies a save replaces": ["UPDATE publication SET state = 'cancelled' WHERE post_id = 'p1' AND state IN ('scheduled', 'failed') AND (+channel_id IN (SELECT value FROM json_each('[]')))", "publication_post (post_id=?)"],
   "a workspace's API keys": ["SELECT id FROM api_key WHERE workspace_id = 'w1' AND revoked_at IS NULL ORDER BY created_at DESC", "api_key_workspace (workspace_id=?)"],
 } as const
 

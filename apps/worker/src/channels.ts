@@ -91,6 +91,7 @@ export interface ChannelRow {
   readonly status: Channel["status"]
   readonly last_checked_at: number | null
   readonly last_error: string | null
+  readonly created_at: number
   readonly updated_at: number
   /** Counts every write to the credentials or status: a verdict on the credentials read at one count is stale once it moves. */
   readonly credential_version: number
@@ -134,11 +135,13 @@ export const toChannel = (row: ChannelRow): Channel => ({
   limits: limitsOf(row),
 })
 
+/** Sorted here: in SQL the sort would read every channel twice. */
 export const listChannels = (workspaceId: string) =>
-  all<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.status != 'disconnected' ORDER BY c.created_at`, workspaceId)
+  Effect.map(all<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.status != 'disconnected'`, workspaceId), (rows) => rows.toSorted((a, b) => a.created_at - b.created_at))
 
+/** The workspace's channels among `ids` (each once), whatever their status, in no order. */
 export const channelsByIds = (workspaceId: string, ids: ReadonlyArray<string>) =>
-  all<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.id IN (SELECT value FROM json_each(?2))`, workspaceId, JSON.stringify(ids))
+  all<ChannelRow>("SELECT c.*, m.config_json FROM json_each(?2) j CROSS JOIN channel c ON c.id = j.value LEFT JOIN mastodon_instance m ON m.domain = c.instance_domain WHERE c.workspace_id = ?1", workspaceId, JSON.stringify(ids))
 
 export const getChannel = (workspaceId: string, id: string) =>
   first<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.id = ?2`, workspaceId, id)

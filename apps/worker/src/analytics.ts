@@ -79,7 +79,7 @@ export const getAnalytics = (workspaceId: string, q: { readonly from?: number | 
       top("likes"),
       top("views"),
       stmt(
-        "SELECT channel_id, day, followers FROM channel_daily WHERE channel_id IN (SELECT value FROM json_each(?1)) AND day >= ?2 AND day <= ?3 ORDER BY channel_id, day",
+        "SELECT d.channel_id, d.day, d.followers FROM json_each(?1) j CROSS JOIN channel_daily d ON d.channel_id = j.value WHERE d.day >= ?2 AND d.day <= ?3",
         ids, new Date(from).toISOString().slice(0, 10), new Date(to).toISOString().slice(0, 10),
       ),
     ]))).map((r) => r.results)
@@ -111,6 +111,6 @@ export const getAnalytics = (workspaceId: string, q: { readonly from?: number | 
       }),
       topByLikes: topPosts(byLikes!),
       topByViews: topPosts(byViews!),
-      followers: chosen.map((c) => ({ channelId: c.id, points: (followersBy.get(c.id) ?? []).map((f) => ({ day: f.day, followers: f.followers })) })),
+      followers: chosen.map((c) => ({ channelId: c.id, points: (followersBy.get(c.id) ?? []).toSorted((a, b) => (a.day < b.day ? -1 : 1)).map((f) => ({ day: f.day, followers: f.followers })) })),
     } satisfies typeof Analytics.Type
   })

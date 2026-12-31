@@ -47,22 +47,37 @@ Still growing with the number of workspaces: the token cleanup (1.77 million row
 
 The dimensions: copies of one post (40 to 160, all made by real reschedules on two accounts), published history (1,000 to 4,000), waiting copies (200 to 800), the parts of one thread with four images each (6 to 24, the cap) and accounts one post goes to (25 to 100, the cap). It uses ports 7440 and 7441 and the folder `e2e/.state-cost-growth`, with billing off. The receipt is `e2e/cost/results/<date>-growth.json`.
 
-Every reschedule cancels a post's copy and inserts another, so the copies of one post only accumulate, and an Agency plan sends one post to 100 accounts. Rows read, measured on 2026-12-30 before and after migration 0065 and the once-per-post drafts answer (`2026-12-30-growth-before.json`, `2026-12-30-growth.json`):
+Every reschedule cancels a post's copy and inserts another, so the copies of one post only accumulate, and an Agency plan sends one post to 100 accounts. Rows read, measured on 2026-12-30 before and after migration 0065 and the once-per-post drafts answer (`2026-12-30-growth-before.json`, `2026-12-30-growth.json`), and again once the post requests stopped reading the same rows twice (`2026-12-31-growth.json`):
 
-| | Before | After |
-|---|---|---|
-| Read a post with 40 / 80 / 160 copies | 1,018 / 3,618 / 13,618 | 299 / 579 / 1,139 |
-| List its cancelled copies | 465 / 1,725 / 6,645 | 123 / 243 / 483 |
-| Reschedule it | 2,415 / 7,940 / 28,586 | 899 / 1,704 / 3,310 |
-| Read a post to 25 / 50 / 100 accounts | 766 / 2,766 / 10,516 | 194 / 369 / 719 |
-| List its waiting copies | 862 / 2,962 / 10,912 | 291 / 566 / 1,116 |
-| Edit it | 5,714 / 20,139 / 75,239 | 1,569 / 3,094 / 6,144 |
+| | Before | After 0065 | Now |
+|---|---|---|---|
+| Read a post with 40 / 80 / 160 copies | 1,018 / 3,618 / 13,618 | 299 / 579 / 1,139 | 93 / 173 / 333 |
+| List its cancelled copies | 465 / 1,725 / 6,645 | 123 / 243 / 483 | 122 / 242 / 482 |
+| Reschedule it | 2,415 / 7,940 / 28,586 | 899 / 1,704 / 3,310 | 218 / 383 / 709 |
+| Read a post to 25 / 50 / 100 accounts | 766 / 2,766 / 10,516 | 194 / 369 / 719 | 64 / 114 / 214 |
+| List its waiting copies | 862 / 2,962 / 10,912 | 291 / 566 / 1,116 | 266 / 516 / 1,016 |
+| Edit it | 5,714 / 20,139 / 75,239 | 1,569 / 3,094 / 6,144 | 675 / 1,325 / 2,625 |
+| Reschedule it | | 1,266 / 2,485 / 4,935 | 575 / 1,125 / 2,225 |
+| Schedule it the first time | | 632 / 1,234 / 2,434 | 370 / 720 / 1,421 |
+| Cancel it | | 698 / 1,370 / 2,720 | 269 / 519 / 1,019 |
+| Analytics for its accounts | | 292 / 567 / 1,117 | 240 / 465 / 915 |
+| List its accounts | | 55 / 105 / 205 | 29 / 54 / 104 |
+
+Rows written did not change for any request. What made the difference in the last step:
+
+- `readCopiesOfPosts` leads with the post, so the post, its series and its first media are read once instead of once per copy, and the copies are sorted in the Worker: a sort in SQL counts every row a second time.
+- A save, schedule or cancel reads the post's open copies once. It used to read the whole post first, look up failures and cancel copies account by account, and read the copies again to announce them.
+- Accounts are looked up by id from the list of ids. `id IN (SELECT value FROM json_each(...))` reads three rows for each id, `json_each` joined to the table reads two.
+
+Of the 2,625 rows an edit to 100 accounts still reads, 1,402 belong to the writes: 600 for inserting 100 copies (six each: the foreign keys, the unique index and the check that this save won) and 802 for cancelling the 100 they replace (the scan of the post's copies, the list of accounts and the index entries that move). The check that no copy is on its way reads 103 in the post's own update. Those reads guard the writes, so they stay in the same batch. The answer reads 403, two for each copy it returns and one for each earlier copy of the post. The limits read 302 (the other waiting copies and those due within a day), the accounts 200, and the open copies 201.
+
+An index on `post_id` for failed copies only would let a save skip the cancelled copies a post has piled up, an estimated 200 of those rows. It would write one more row when a copy fails and one more when that copy is retried, and none for a copy that publishes. It is not built.
 
 No dimension grows faster than its data any more. The queue work for one published copy still writes 12 rows (this run has no webhook endpoint, whose deliveries add the rest of the 28 above).
 
 `returnsToDrafts` depends on every copy of a post, and each copy used to ask it of all the others. `readPublications` (`publications.ts`) now works it out once per post, in the statement that reads the copies, so the answer comes from one snapshot and costs no extra round trip. Two shortcuts keep small reads at their old cost: a published copy and the only copy of a post never need it. Indexes for each copy to seek by were tried first; they cost up to three more rows written per published copy, and D1 charges 1,000 times more for a row written than for one read.
 
-The price is more rows in some reads: 3 for a post with two waiting copies, 4 for a single waiting copy of a post with six, one per copy in a list of published copies (1,231 instead of 1,030 for 200), and twice as many for one waiting or cancelled copy of a post with a long past (172 instead of 87 at 160 copies). A list of one-account posts costs the same as before until it also holds a waiting or cancelled copy of a post with several copies; then the whole page is worked out, up to about twice the rows (5,257 instead of 2,438 for 400 copies, all states). All of these stay linear.
+The price of that step was more rows in some reads: 3 for a post with two waiting copies, 4 for a single waiting copy of a post with six, one per copy in a list of published copies (1,231 instead of 1,030 for 200), and twice as many for one waiting or cancelled copy of a post with a long past (172 instead of 87 at 160 copies). A list of one-account posts costs the same as before until it also holds a waiting or cancelled copy of a post with several copies; then the whole page is worked out, up to about twice the rows (5,257 instead of 2,438 for 400 copies, all states). All of these stay linear.
 
 **Analytics reads an account's whole published history.** It is linear: 58,179 rows at 16,000 published copies. An index on (workspace_id, published_at) would cost one more row written per published copy, and at that size pays for itself only after about 275 views, so it waits until an account passes about 20,000 published copies. `due_at` cannot stand in for it, because a copy can be published any time after it is due.
 
