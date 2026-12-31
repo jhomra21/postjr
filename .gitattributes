@@ -1,3 +1,6 @@
 # Alchemy fingerprints each migration from its exact bytes, and a deploy refuses a migration whose bytes differ from the
 # ones production applied. Keep them LF on every checkout, whatever core.autocrlf says.
 apps/worker/migrations/*.sql text eol=lf
+
+# Bun applies a patch by its exact bytes, and the package files it patches are LF.
+patches/*.patch text eol=lf

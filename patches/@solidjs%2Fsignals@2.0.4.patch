@@ -1,0 +1,40 @@
+diff --git a/dist/dev-shared.js b/dist/dev-shared.js
+index 1b88dd0f75386db5f47407751793d9fd81dc971b..c64039f3ed4d5cd2a62b031a8ec815d16d27a6f3 100644
+--- a/dist/dev-shared.js
++++ b/dist/dev-shared.js
+@@ -6151,10 +6151,12 @@ function recompute(el, create = false) {
+     }
+     // Silent recovery to an unchanged value: re-run dependents still holding the
+     // propagated error (#2949).
+-    if (!valueChanged && !el._x?._error) {
+-      if (outgoingError) settleErroredDependents(el, outgoingError);
++    if (!el._x?._error) {
++      if (!valueChanged && outgoingError) settleErroredDependents(el, outgoingError);
++      // A source this pass dropped no longer reaches the dependents through here,
++      // so its landing walk would miss them, re-run or not (#5547).
+       // Self-registration is the #3181 sweep's below.
+-      if (outgoingPendingSources)
++      if (outgoingPendingSources && !(valueChanged && (lane || isEffect)))
+         for (const source of outgoingPendingSources)
+           if (source !== el) settlePendingSource(el, source);
+     }
+diff --git a/dist/prod/core/core.js b/dist/prod/core/core.js
+index d00171dda6fe40c6779dfcb63cffaa5354d89d11..3dbaf89bf3feb99289f5e0c696e3a841d40f6cb9 100644
+--- a/dist/prod/core/core.js
++++ b/dist/prod/core/core.js
+@@ -397,10 +397,12 @@ function recompute(e, t = false) {
+         }
+         // Silent recovery to an unchanged value: re-run dependents still holding the
+         // propagated error (#2949).
+-                if (!l && !e.T?.U) {
+-            if (_) settleErroredDependents(e, _);
++                if (!e.T?.U) {
++            if (!l && _) settleErroredDependents(e, _);
++            // A source this pass dropped no longer reaches the dependents through here,
++            // so its landing walk would miss them, re-run or not (#5547).
+             // Self-registration is the #3181 sweep's below.
+-                        if (u) for (const t of u) if (t !== e) settlePendingSource(e, t);
++                        if (u && !(l && (p || n))) for (const t of u) if (t !== e) settlePendingSource(e, t);
+         }
+         // A synchronous settle supersedes the old landing callback, so this pass
+         // sweeps (#3181). An uninitialized node with no replacement stays parked.

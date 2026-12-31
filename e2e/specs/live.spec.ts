@@ -2,9 +2,13 @@
  * Live updates. Failure modes covered:
  * - the events socket opens without a session, or from another site
  * - the queue only changes after a reload or navigation
+ * - an event that lands during the first load refetches every list, all answer, and the page and sidebar still draw the old ones
  */
+import type { Response, WebSocketRoute } from "@playwright/test"
 import { expect, test } from "../support.ts"
-import { connectFake, createPost, later, schedule, SIGNED_OUT, tick, unique } from "../support.ts"
+import { connectFake, createPost, holdRequests, later, schedule, SIGNED_OUT, tick, unique } from "../support.ts"
+
+const isUpcoming = (response: Response) => new URL(response.url()).searchParams.get("state") === "scheduled,claimed,publishing,processing"
 
 test("the events endpoint needs a session, our origin and a WebSocket upgrade", async ({ playwright, request, baseURL }) => {
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
@@ -56,4 +60,35 @@ test("live updates do not throw away unsaved edits in the editor", async ({ page
   await expect.poll(async () => (await (await request.get(`/v1/publications/${publications[0]!.id}`)).json()).state).toBe("published")
   await (await refetched).finished()
   await expect(text).toHaveValue("Unsaved draft text")
+})
+
+test("an event during the first load shows once its lists answer, whichever answers first", async ({ page, request }) => {
+  const channel = await connectFake(request, unique("early"))
+  const post = await createPost(request, "Scheduled while the Agenda loads")
+  let socket: WebSocketRoute | undefined
+  await page.routeWebSocket("**/v1/events", (ws) => void (socket = ws))
+
+  // The sidebar reads the upcoming list while the plan is still loading, and the Agenda under it mounts after the post was scheduled:
+  // the page starts from the old upcoming list beside new posts, so it says "Nothing scheduled".
+  const plan = await holdRequests(page, (_method, path) => path === "/v1/billing")
+  const firstUpcoming = page.waitForResponse(isUpcoming)
+  await page.goto("/agenda")
+  await (await firstUpcoming).finished()
+  await expect(page.getByTestId("next-departure")).toContainText("Nothing scheduled")
+  await schedule(request, post.id, [channel.id], later())
+  plan.release()
+  const main = page.getByRole("main")
+  await expect(main.getByText("Nothing scheduled.")).toBeVisible()
+
+  // The event refetches the upcoming copies and both posts lists. The copies answer first, while the posts are still out.
+  const posts = await holdRequests(page, (method, path) => method === "GET" && path === "/v1/posts")
+  const upcoming = page.waitForResponse(isUpcoming)
+  socket!.send(JSON.stringify([{ type: "publication", state: "claimed", publicationId: "any" }]))
+  await (await upcoming).finished()
+  await expect.poll(() => posts.seen.length).toBe(2)
+  posts.release()
+
+  await expect(main.getByText("1 post in the next 14 days")).toBeVisible()
+  await expect(main.getByText("Nothing scheduled.")).toHaveCount(0)
+  await expect(page.getByTestId("next-departure")).toContainText("Scheduled while the Agenda loads")
 })

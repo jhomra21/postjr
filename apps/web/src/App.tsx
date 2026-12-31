@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js"
 import { BillingGate } from "./components/Billing.tsx"
 import { CommandPalette } from "./components/CommandPalette.tsx"
 import { Icon } from "./components/Icons.tsx"
-import { LoadFailed } from "./components/LoadFailed.tsx"
+import { Failure, LoadFailed } from "./components/LoadFailed.tsx"
 import { FerryMark } from "./components/Marks.tsx"
 import { PageSkeleton } from "./components/PageHeader.tsx"
 import { Sidebar, SidebarToggle } from "./components/Sidebar.tsx"
@@ -125,13 +125,13 @@ export const App = (props: { children?: JSX.Element }) => {
 
 const Private = (props: { children?: JSX.Element }) => {
   const route = useLocation()
-  const session = useSession()
-  // Passkey attempts refetch even a signed-out session. Keep the form and its
-  // errors mounted after the initial load instead of resetting them on refetch.
-  const ready = createMemo((loaded = false) => loaded || !session().isPending)
+  const { session, known, failure } = useSession()
 
   return (
-    <Show when={ready()} fallback={<PageSkeleton />}>
+    <Show
+      when={known()}
+      fallback={<Show when={failure()} fallback={<PageSkeleton />}>{(error) => <Failure error={error()} reset={() => void session().refetch()} />}</Show>}
+    >
       {/* A reset link works even in a browser signed in to some account; the reset signs every session out. */}
       <Show when={session().data && !resetLink()} fallback={<Loading><SignIn /></Loading>}>
         <Show when={route.pathname === "/agent-consent"} fallback={<SignedIn>{props.children}</SignedIn>}>

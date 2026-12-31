@@ -133,6 +133,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "@solidjs/signals@2.0.4": "patches/@solidjs%2Fsignals@2.0.4.patch",
+  },
   "catalog": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
     "@anomaly/tear": "0.4.0",
