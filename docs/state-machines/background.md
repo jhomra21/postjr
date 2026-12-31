@@ -72,7 +72,7 @@ Hidden sub-states, derived and not stored: "waiting for the next occurrence" (ac
 | active | advance, `count` reached or `nextOccurrence` is null (`until` passed, or none in 800 days) | ended | CAS on `created_count` | series.ts:108-111 | none |
 | active | advance, no connected channel left | stopped | same CAS | series.ts:115-118 | none |
 | active | user cancels series | cancelled | `state='active'` on the series update only | series-api.ts:41-58 | cancels scheduled copies; announce |
-| active | user reschedules the newest post with a new rule | cancelled (old) + active (new series) | post token | posts.ts:391-395 | cancels old copies |
+| active | user reschedules the newest post with a new rule | cancelled (old) + active (new series) | post token | posts.ts `restartSeries` | the post's waiting copies move to the new rule's first time under the same ids |
 | active | newest post deleted | stopped | `last_post_id IN posts` | post-deletion.ts:67 | none |
 | ended, cancelled, stopped | any | no exit; only a new series via `restartSeries` | | | |
 

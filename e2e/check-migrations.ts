@@ -117,7 +117,8 @@ const seeks = {
   "the copies of a page's posts, each post read once": ["SELECT p.id FROM json_each('[]') j CROSS JOIN post o ON o.id = j.value CROSS JOIN publication p ON p.post_id = o.id WHERE p.revision = o.revision", "publication_post (post_id=?)"],
   "a post's waiting copies": [`UPDATE publication SET state = 'cancelled' WHERE post_id = 'p1' AND ${LIVE_SQL} AND state = 'scheduled'`, "publication_live (post_id=?)"],
   "a post's copies on their way": [`SELECT 1 FROM publication WHERE post_id = 'p1' AND ${LIVE_SQL} AND state IN ('claimed', 'publishing')`, "publication_live (post_id=?)"],
-  "the copies a save replaces": ["UPDATE publication SET state = 'cancelled' WHERE post_id = 'p1' AND state IN ('scheduled', 'failed') AND (+channel_id IN (SELECT value FROM json_each('[]')))", "publication_post (post_id=?)"],
+  "the copies a save replaces": ["UPDATE publication SET state = 'cancelled' WHERE id IN (SELECT value FROM json_each('[]')) AND state IN ('scheduled', 'failed')", "sqlite_autoindex_publication_1 (id=?)"],
+  "the copies a save updates in place": ["UPDATE publication SET revision = 2 WHERE id IN (SELECT value FROM json_each('[]')) AND +post_id = 'p1' AND state = 'scheduled' AND attempt_id IS NULL", "sqlite_autoindex_publication_1 (id=?)"],
   "a workspace's API keys": ["SELECT id FROM api_key WHERE workspace_id = 'w1' AND revoked_at IS NULL ORDER BY created_at DESC", "api_key_workspace (workspace_id=?)"],
 } as const
 

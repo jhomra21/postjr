@@ -65,6 +65,7 @@ export const cliPage = (): Page => ({
         ${code('postjr media upload ./screenshot.png\npostjr posts create "New look" --media <asset id> --channel <id>')}
         <p>Wait for a post to finish publishing, or list what failed:</p>
         ${code("postjr publications wait <publication id>\npostjr publications list --state failed")}
+        <p>The publication id stays the same when you edit or reschedule a waiting post, so a script can keep it. If a copy was already tried or failed, you get a new one with a new id.</p>
         <p>Every command has <code>--help</code>. Other commands cover posts that repeat, client review links, analytics, webhooks and RSS feeds.</p>
       </section>
 

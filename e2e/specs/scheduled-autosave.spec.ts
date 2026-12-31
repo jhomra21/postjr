@@ -1,9 +1,9 @@
 /**
- * Saving a post that has scheduled copies (the composer autosaves) replans a
- * channel's copy only when what that copy publishes changed.
+ * Saving a post that has scheduled copies (the composer autosaves) changes a
+ * channel's copy only when what that copy publishes changed, and keeps its id either way.
  *
  * Failure modes guarded against:
- * - a save that changes nothing a copy publishes (canvas, chosen channels, another channel's text) cancels and re-inserts the copy: new id, new snapshot, alarm re-armed
+ * - a save that changes nothing a copy publishes (canvas, chosen channels, another channel's text) touches the copy: new id, new snapshot, alarm re-armed
  * - a save that changes a copy's text, media or alt leaves the old snapshot scheduled, so the old text publishes
  * - a kept copy drops out of the post (its revision is not moved with the post), so the owner can no longer see or cancel it
  * - a kept copy changes its due time
@@ -11,7 +11,7 @@
  * - a channel that needs reconnecting accepts a change to its own copy, which could never be planned
  */
 import { Channel, Media, Post, type UpdatePostInput } from "../../packages/domain/src/api.ts"
-import { connectFake, expect, fakeFor, json, later, test, unique, type APIRequestContext } from "../support.ts"
+import { connectFake, expect, fakeFor, json, later, localDb, test, unique, type APIRequestContext } from "../support.ts"
 import { CLIP_MP4, LOCATION_PNG, uploadVideo } from "../fixtures.ts"
 
 const copies = (post: Post) => new Map(post.publications.filter((p) => p.state === "scheduled").map((p) => [p.handle, p]))
@@ -22,7 +22,7 @@ const save = async (request: APIRequestContext, post: Post, data: Partial<typeof
   return { response, post: response.ok() ? await json(response, Post) : post }
 }
 
-test("a save replans only the copies whose published content changed", async ({ request }) => {
+test("a save changes only the copies whose published content changed", async ({ request }) => {
   const [a, b] = [unique("auto-a"), unique("auto-b")]
   const [channelA, channelB] = await Promise.all([connectFake(request, a), connectFake(request, b)])
   const due = later(180)
@@ -49,28 +49,32 @@ test("a save replans only the copies whose published content changed", async ({ 
   expect(bEdited.response.status(), await bEdited.response.text()).toBe(200)
   const afterB = copies(bEdited.post)
   expect(afterB.get(a)!.id).toBe(initial.get(a)!.id)
-  expect(afterB.get(b)!.id).not.toBe(initial.get(b)!.id)
+  expect(afterB.get(b)!.id).toBe(initial.get(b)!.id)
   expect(afterB.get(b)!.text).toBe("B text, edited")
   expect(afterB.get(b)!.dueAt).toBe(due)
 
   // The shared text reaches only the channel without its own.
   const bodyEdited = await save(request, bEdited.post, { body: "Shared text, edited", variants: [{ channelId: channelB.id, body: "B text, edited" }] })
   const afterBody = copies(bodyEdited.post)
-  expect(afterBody.get(a)!.id).not.toBe(afterB.get(a)!.id)
+  expect(afterBody.get(a)!.id).toBe(afterB.get(a)!.id)
   expect(afterBody.get(a)!.text).toBe("Shared text, edited")
   expect(afterBody.get(b)!.id).toBe(afterB.get(b)!.id)
+  expect(afterBody.get(b)!.text).toBe("B text, edited")
 
   // Media (or its alt text) changes what every copy publishes.
   const image = await json(await request.post("/v1/media", { data: LOCATION_PNG, headers: { "content-type": "image/png" } }), Media)
   const withImage = await save(request, bodyEdited.post, { body: "Shared text, edited", variants: [{ channelId: channelB.id, body: "B text, edited" }], media: [{ assetId: image.id, alt: "A picture" }] })
   expect(withImage.response.status(), await withImage.response.text()).toBe(200)
   const afterImage = copies(withImage.post)
-  expect(afterImage.get(a)!.id).not.toBe(afterBody.get(a)!.id)
-  expect(afterImage.get(b)!.id).not.toBe(afterBody.get(b)!.id)
+  expect([...afterImage.values()].map((p) => p.media?.id)).toEqual([image.id, image.id])
 
   const withAlt = await save(request, withImage.post, { body: "Shared text, edited", variants: [{ channelId: channelB.id, body: "B text, edited" }], media: [{ assetId: image.id, alt: "A different alt" }] })
   const afterAlt = copies(withAlt.post)
-  expect(afterAlt.get(a)!.id).not.toBe(afterImage.get(a)!.id)
+  const alts = localDb().sql<{ alt: string }>(`SELECT json_extract(snapshot_json, '$.images[0].alt') AS alt FROM publication WHERE post_id = '${first.id}'`)
+  expect(alts.map((row) => row.alt)).toEqual(["A different alt", "A different alt"])
+
+  // The first two copies throughout.
+  for (const [handle, copy] of initial) expect([afterImage.get(handle)!.id, afterAlt.get(handle)!.id]).toEqual([copy.id, copy.id])
 
   // The scheduled copies are the post's current ones, and none was left behind in another state.
   expect(withAlt.post.publications.map((p) => p.state)).toEqual(["scheduled", "scheduled"])
@@ -90,7 +94,7 @@ test("a channel that needs reconnecting does not block a save that leaves its co
     const aEdited = await save(request, first, { body: "Shared text, edited", variants })
     expect(aEdited.response.status(), await aEdited.response.text()).toBe(200)
     const afterA = copies(aEdited.post)
-    expect(afterA.get(a)!.id).not.toBe(initial.get(a)!.id)
+    expect(afterA.get(a)).toMatchObject({ id: initial.get(a)!.id, text: "Shared text, edited" })
     expect(afterA.get(b)!.id).toBe(initial.get(b)!.id)
 
     // Its own text cannot be replanned while the channel cannot publish.

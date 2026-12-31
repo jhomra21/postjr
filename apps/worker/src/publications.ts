@@ -271,9 +271,10 @@ export const readCopiesOfPosts = (postIds: ReadonlyArray<string>) =>
   )
 
 /**
- * A copy that rescheduling or editing cancelled before it was ever tried, because a newer copy of the same post and account
- * took its place: it never reached a network and the person did not cancel it. A copy the person cancelled with nothing
- * after it, and a failed copy that Retry cancelled (it was attempted and keeps its reason), are not superseded.
+ * A copy cancelled before it was ever tried, with a newer copy of the same post and account: it never reached a network and is not
+ * the post's last word there. A save now changes a waiting copy in place, so these are the copies saves cancelled before it did, and
+ * ones the person cancelled and then scheduled again. A copy cancelled with nothing after it, and a failed copy that Retry
+ * cancelled (it was attempted and keeps its reason), are not superseded.
  */
 const SUPERSEDED = `(p.state = 'cancelled' AND p.attempt_count = 0 AND p.error_message IS NULL AND p.deletion IS NULL
   AND EXISTS (SELECT 1 FROM publication n WHERE n.post_id = p.post_id AND n.channel_id = p.channel_id AND (n.created_at, n.id) > (p.created_at, p.id)))`

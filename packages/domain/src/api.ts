@@ -1049,6 +1049,8 @@ const doc = (summary: string, description?: string) => OpenApi.annotations({ sum
 /** What a plan refuses, for every endpoint that adds an account or schedules a post. */
 const PLAN_GATE = `A workspace without a plan (no subscription, a payment failed more than ${GRACE_DAYS} days ago, or cancelled), or one at its plan's account limit, or a post to more accounts than its plan allows (Starter ${PLANS.starter.accounts}, Pro ${PLANS.pro.accounts}, Agency ${PLANS.agency.accounts}), is refused with 402 PlanRequired and nothing changes. In the free trial, connecting more different accounts than the plan's limit over the whole trial (disconnecting one frees no place; reconnecting the same account is fine) is refused the same way with reason trial_limit, and a schedule that would put more than ${TRIAL_POSTS_PER_DAY} copies on one UTC day before the trial ends is refused with 422. See GET /v1/billing.`
 
+const KEEPS_ID = "A waiting copy keeps its publication id when its text or time changes, so an id you hold stays good. A new id is made for an account that had no waiting copy, and in place of a copy that was already tried, that failed, or that has sent part of a thread: that copy is cancelled."
+
 /** What a plan means for webhooks: they follow the same entitlement as scheduling. */
 const PLAN_GATE_DELIVERY = "Deliveries follow the plan: a workspace that may not schedule (402 PlanRequired) gets no new events, and cannot add an endpoint or send a test. Events already queued are still delivered."
 
@@ -1453,19 +1455,19 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Edit a post",
-      `Replaces its body, media, thread, canvas, notes, attachedNotes, variants and channelIds. Notes named by \`attachedNotes\` join each account's own text in tile order. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409, and so does a schedule, cancel or other save that lands while this one validates: reload the post and save again.`,
+      `Replaces its body, media, thread, canvas, notes, attachedNotes, variants and channelIds. Notes named by \`attachedNotes\` join each account's own text in tile order. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409, and so does a schedule, cancel or other save that lands while this one validates: reload the post and save again. ${KEEPS_ID}`,
     )),
   )
   .add(
     HttpApiEndpoint.post("patch", "/posts/:id/patch", { params: Id, payload: PatchPostInput, success: Post, error: [NotFound, Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Change some fields of a post",
-      `Changes only the fields sent, each replaced whole (\`media: []\` clears the media; \`variants\` replaces every variant, so a copy's TikTok settings are sent again with it). Fields left out, and the times of scheduled copies, stay as they are; a copy whose content changes is replanned for the same time. \`expectedRevision\` is required: a stale one answers 409 and writes nothing. It is checked like an edit (PATCH /v1/posts/:id), which replaces the whole post.`,
+      `Changes only the fields sent, each replaced whole (\`media: []\` clears the media; \`variants\` replaces every variant, so a copy's TikTok settings are sent again with it). Fields left out, and the times of scheduled copies, stay as they are. ${KEEPS_ID} \`expectedRevision\` is required: a stale one answers 409 and writes nothing. It is checked like an edit (PATCH /v1/posts/:id), which replaces the whole post.`,
     )),
   )
   .add(
     HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: Schema.Struct({ ...ScheduleInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [NotFound, Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Schedule a post",
-      `Schedules the post to \`channelIds\` at ${WHEN} ${PLAN_GATE} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had. A save, schedule or cancel that lands while it validates answers 409: reload the post and schedule again. The post's revision does not change when it is scheduled. \`view: "brief"\` returns only ids, states, due times, URLs and errors; full is the default.`,
+      `Schedules the post to \`channelIds\` at ${WHEN} ${PLAN_GATE} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had. A save, schedule or cancel that lands while it validates answers 409: reload the post and schedule again. ${KEEPS_ID} The post's revision does not change when it is scheduled. \`view: "brief"\` returns only ids, states, due times, URLs and errors; full is the default.`,
     )),
   )
   .add(
@@ -1497,7 +1499,7 @@ export class Publications extends HttpApiGroup.make("publications")
       error: BadRequest,
     }).annotateMerge(doc(
       "List publications",
-      `Newest due time first (ties by id), ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`). Set \`view=brief\` to return only ids, states, due times, URLs and errors. ${PAGING} \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. A failed-only query (\`state=failed\`) is the attention queue; scheduling a replacement cancels the failed copy, which remains in multi-state history. A cancelled copy is left out when it was only replaced: rescheduling or editing a scheduled post cancels its old copy before any attempt and creates a new one, so the old copy (cancelled, never attempted, no error) is not listed once a newer copy of the same post and channel exists. Copies you cancelled with nothing after them, and failed copies cancelled by a retry, are listed. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,
+      `Newest due time first (ties by id), ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`). Set \`view=brief\` to return only ids, states, due times, URLs and errors. ${PAGING} \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. A failed-only query (\`state=failed\`) is the attention queue; scheduling a replacement cancels the failed copy, which remains in multi-state history. Editing or rescheduling a post changes its waiting copies in place, under the same ids. A cancelled copy that was never attempted and has no error is left out once a newer copy of the same post and channel exists. Copies you cancelled with nothing after them, and failed copies cancelled by a retry, are listed. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,
     )),
   )
   .add(
@@ -1509,7 +1511,7 @@ export class Publications extends HttpApiGroup.make("publications")
   .add(
     HttpApiEndpoint.post("wait", "/publications/wait", { payload: Schema.Struct({ ...WaitForPublicationsInput.fields, view: View }), success: Schema.Union([WaitForPublicationsResult, WaitForPublicationsBrief]), error: [Invalid, NotFound] }).annotateMerge(doc(
       "Wait for publications",
-      "Waits for 1 to 50 workspace publications to finish, returning immediately when all are published, failed, cancelled, or need review (`unconfirmed`). Defaults to 20 seconds and accepts at most 25 seconds. Uses publication events rather than repeated reads. Set `view: \"brief\"` to return only ids, states, URLs and errors.",
+      "Waits for 1 to 50 workspace publications to finish, returning immediately when all are published, failed, cancelled, or need review (`unconfirmed`). A waiting copy keeps its id when its post is edited or rescheduled, so the wait goes on across the change. Defaults to 20 seconds and accepts at most 25 seconds. Uses publication events rather than repeated reads. Set `view: \"brief\"` to return only ids, states, URLs and errors.",
     )),
   )
   .add(

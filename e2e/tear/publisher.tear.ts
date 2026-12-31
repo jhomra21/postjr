@@ -1,5 +1,6 @@
 /**
- * The real publisher under many orders of sweeps, deliveries, duplicate deliveries, lost answers and clock jumps.
+ * The real publisher under many orders of sweeps, deliveries, duplicate deliveries, lost answers and clock jumps, while the real
+ * edits and reschedules of its posts read, wait and commit between them.
  * The test chooses what happens next, including what the fake network does with each call it holds. Every assertion reads the
  * database or that network.
  *
@@ -10,7 +11,7 @@ import type { PublicationState } from "../../packages/domain/src/publication.ts"
 import { assert, choice, expect, host, test, type Choice } from "@anomaly/tear/mbt"
 import { stat } from "node:fs/promises"
 import { fakeNetwork, type Outcome } from "./network.ts"
-import { openPublisher, PUBLICATIONS, type Publisher } from "./worker.ts"
+import { type Commit, openPublisher, postOf, POSTS, type Publisher, type Save } from "./worker.ts"
 
 type Act =
   | { readonly op: "sweep" }
@@ -22,6 +23,10 @@ type Act =
   | { readonly op: "evict" }
   /** A queued message never arrives. */
   | { readonly op: "lose"; readonly message: number }
+  /** Someone edits or reschedules a post: it reads the post now, and commits in a later step. */
+  | { readonly op: "save"; readonly save: Save }
+  | { readonly op: "commit"; readonly save: number; readonly how: Commit }
+  | { readonly op: "disconnect" }
   /** Faults stop: from here everything has to finish. */
   | { readonly op: "heal" }
   | { readonly op: "advance"; readonly ms: number }
@@ -38,7 +43,7 @@ const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
 
 /** The most steps of faults. */
-const FAULT_STEPS = 30
+const FAULT_STEPS = 36
 
 /** How long the publisher gets once faults stop: every publication has to have ended: two of the six hours between looks at an unconfirmed copy. */
 const SETTLES_WITHIN_MS = 12 * HOUR
@@ -52,7 +57,7 @@ const publisherHost = host<App, Act>({
   clock: "virtual",
   async open() {
     const publisher = await openPublisher()
-    const network = fakeNetwork()
+    const network = fakeNetwork(publisher.sending)
     const { fetch } = globalThis
     const { error } = console
     const { random } = Math
@@ -110,19 +115,28 @@ const publisherHost = host<App, Act>({
       case "lose":
         app.lose(action.message)
         break
+      case "save":
+        app.save(action.save)
+        break
+      case "commit":
+        app.commit(action.save, action.how)
+        break
+      case "disconnect":
+        app.disconnect()
+        break
       case "advance":
         // Time cannot pass the point by which a late post shows. Landing after the move also covers a post taken in during this step.
         return ctx.clock!.advanceMs(action.ms).then(() => app.network.land({ until: Date.now() }))
     }
   },
-  /** Quiet once every started piece of work has finished or is waiting for the network. */
+  /** Quiet once every started piece of work has finished, is waiting for the network, or is a save waiting to commit. */
   async settle(app) {
-    for (let turns = 0; app.jobs.size > app.network.open().length; turns++) {
+    for (let turns = 0; app.jobs.size > app.network.open().length + app.held().length; turns++) {
       if (turns > 20_000) throw new Error(`the publisher never went quiet: ${app.jobs.size} jobs, ${app.network.open().length} calls`)
       await turn()
     }
   },
-  observe: (app) => ({ publications: app.publications(), queued: app.queued.map((m) => m.body.kind), posts: [...app.network.posts] }),
+  observe: (app) => ({ publications: app.publications(), queued: app.queued.map((m) => m.body.kind), posts: [...app.network.posts], held: app.held() }),
   close: (app) => app.restore(),
 })
 
@@ -148,7 +162,9 @@ export default test<{ readonly publisher: Act }, undefined, { publisher: typeof 
       if (done) return []
 
       // No more faults, one step at a time: answer, show late posts, deliver, sweep, then let time pass.
-      const next: Act = calls[0]
+      const next: Act = app.held()[0] !== undefined
+        ? { op: "commit", save: app.held()[0]!, how: "land" }
+        : calls[0]
         ? { op: "network", call: calls[0].id, outcome: "answer" }
         : late[0]
           ? { op: "land", post: late[0] }
@@ -188,6 +204,22 @@ export default test<{ readonly publisher: Act }, undefined, { publisher: typeof 
     for (const message of app.delivered.slice(-3)) offer({ op: "redeliver", message: message.id }, 2)
 
     for (const post of late) offer({ op: "land", post }, 4)
+
+    for (const save of app.held()) {
+      offer({ op: "commit", save, how: "land" }, 6)
+      offer({ op: "commit", save, how: "cut" }, 1)
+    }
+
+    if (app.held().length > 0) offer({ op: "disconnect" }, 1)
+
+    // Only while a copy is open: scheduling a post that went out, or failed and may be live, sends it again because the person asked.
+    for (const post of POSTS) {
+      if (!app.publications().some((p) => p.post_id === post && !TERMINAL.has(p.state))) continue
+      offer({ op: "save", save: { post, kind: "edit" } }, 3)
+
+      for (const dueInMs of [0, 3 * MINUTE, 8 * HOUR]) offer({ op: "save", save: { post, kind: "reschedule", dueInMs } }, 1)
+    }
+
     // Past a provider timeout, a channel lease, a publication lease or settle wait, a look's interval, and the patience.
     offer({ op: "advance", ms: 5 * SECOND }, 2)
     offer({ op: "advance", ms: 2 * MINUTE + SECOND }, 2)
@@ -203,17 +235,23 @@ export default test<{ readonly publisher: Act }, undefined, { publisher: typeof 
     // A clock jump can pass a message's time budget; the queue retrying it is what production does.
     expect(app.errors.filter((error) => !error.includes("TimeoutError")), "no-defects").toEqual([])
 
-    for (const id of PUBLICATIONS) {
-      const live = app.network.posts.filter((post) => post.text === id)
-      assert(live.length <= 1, "never-posted-twice", `${id} has ${live.length} live posts on the network`)
-    }
+    // A save that wins leaves one waiting copy with its text and time, a save that loses says so, and only what was accepted last is sent.
+    expect(app.wrong, "the-last-accepted-save-is-sent").toEqual([])
 
     const publications = app.publications()
 
+    // One network post for each copy, and none for a copy a save replaced while it waited (cancelled with no error code). A post has a
+    // second copy that counts only when the person schedules one that was published, or that failed saying it may be live.
+    for (const id of POSTS) {
+      const live = app.network.posts.filter((post) => postOf(post.text) === id)
+      const copies = publications.filter((p) => p.post_id === id && (p.state !== "cancelled" || p.error_code !== null))
+      assert(live.length <= Math.max(1, copies.length), "never-posted-twice", `${id} has ${live.length} live posts on the network for ${copies.length} copies`)
+    }
+
     for (const p of publications.filter((p) => p.state === "published")) {
-      const live = app.network.posts.filter((post) => post.text === p.id)
+      const live = app.network.posts.filter((post) => postOf(post.text) === p.post_id)
       assert(
-        live.length === 1 && live[0]!.id === p.external_id,
+        live.some((post) => post.id === p.external_id),
         "published-is-on-the-network",
         `${p.id} is published as ${p.external_id}; the network has ${live.map((post) => post.id).join(", ") || "nothing"}`,
       )
@@ -223,7 +261,8 @@ export default test<{ readonly publisher: Act }, undefined, { publisher: typeof 
     const idle = app.jobs.size === 0 && app.queued.every((message) => message.visibleAt > Date.now())
 
     if (app.drain?.since !== undefined && app.drain.swept && idle && Date.now() - app.drain.since >= SETTLES_WITHIN_MS) {
-      const open = publications.filter((p) => !TERMINAL.has(p.state)).map((p) => `${p.id} is ${p.state}`)
+      // Without its account an unconfirmed copy cannot be looked at: it waits for the owner until its patience ends.
+      const open = publications.filter((p) => !TERMINAL.has(p.state) && (p.state !== "unconfirmed" || app.connected())).map((p) => `${p.id} is ${p.state}`)
       expect(open, "every-publication-ends").toEqual([])
     }
   },

@@ -308,20 +308,20 @@ CREATE TABLE api_key (
 );
 ```
 
-A post holds content. A publication is one post revision going to one channel at one time. Editing a scheduled post bumps `post.revision`, cancels the live publications for that post, and inserts new ones with a fresh snapshot, all in one `db.batch()`. The partial unique index `publication_live` makes a second live publication for the same post and channel impossible.
+A post holds content. A publication is one post revision going to one channel at one time. Editing or rescheduling a scheduled post writes the new snapshot, time and revision into its waiting publications, which keep their ids, in the same `db.batch()` as the post's own update. Only a publication that was never tried changes in place: one with an attempt, a sent part or a failure is cancelled and a new one is inserted. The partial unique index `publication_live` makes a second live publication for the same post and channel impossible.
 
 ### Publication states
 
 | State | Meaning | Next states |
 |---|---|---|
-| `scheduled` | Waiting for `due_at` | `claimed`, `cancelled` |
+| `scheduled` | Waiting for `due_at`; an edit or a reschedule changes it in place until its first attempt | `claimed`, `cancelled` |
 | `claimed` | The workspace alarm (or a post-now request) took it and sent a queue message | `publishing`, `scheduled` (lease expired before any attempt) |
 | `publishing` | An attempt row exists and the provider call may have happened | `published`, `failed`, `scheduled` (retryable), `processing`, `unconfirmed` |
 | `processing` | The network accepted the work and finishes it later; a check is queued | `publishing` (a check takes it), `failed` (processing error or gave up on media), `unconfirmed` (gave up after the network committed the post) |
 | `published` | The provider confirmed; `external_id` and `external_url` are set | none |
 | `failed` | The provider rejected it permanently, or attempts ran out | none (the owner can duplicate the post) |
 | `unconfirmed` | The outcome is unknown and reconciliation could not settle it | `published`, `scheduled`, `cancelled` by the owner or by reconciliation |
-| `cancelled` | The owner cancelled it, or an edit replaced it | none |
+| `cancelled` | The owner cancelled it or removed its account from the post, or a save replaced it after it was tried or failed | none |
 
 Every SQL update that changes `state` checks the current state, and the claim token where there is one, in its `WHERE` clause. A late or duplicate message therefore cannot move a row it no longer owns. The SQL is the only place transitions are enforced; a second copy in TypeScript would drift.
 

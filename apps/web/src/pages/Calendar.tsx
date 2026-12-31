@@ -397,7 +397,7 @@ const CalendarPage = () => {
 
   const all = createMemo(() => (ready() ? toBlocks(publications()!) : []))
   // A move is drawn where it was last dropped until no request for it is in flight and the posts read back show it there (or show it gone).
-  // Only waiting blocks count: the copy a move cancels stays behind, at the old time, as history.
+  // Only waiting blocks count: a copy of the post that went out stays at its own time.
   const waiting = (id: string) => all().filter((b) => b.drag === "move" && moveKey(b) === id)
 
   createEffect(

@@ -197,10 +197,9 @@ test("dragging a post to another day reschedules it through the API, and the fak
   await page.screenshot({ path: test.info().outputPath("calendar-dragged.png") })
 
   const moved = await json(await request.get(`/v1/posts/${post.id}`), Post)
-  const byState = (a: Array<unknown>, b: Array<unknown>) => String(a[0]).localeCompare(String(b[0]))
-  expect(moved.publications.map((p) => [p.state, p.dueAt]).sort(byState)).toEqual([["cancelled", due], ["scheduled", expected]])
-  expect((await publication(request, publications[0]!.id)).state).toBe("cancelled")
-  const current = moved.publications.find((p) => p.state === "scheduled")!
+  // The same copy, at the new time: a move leaves nothing behind.
+  expect(moved.publications.map((p) => [p.id, p.state, p.dueAt])).toEqual([[publications[0]!.id, "scheduled", expected]])
+  const current = moved.publications[0]!
   await tick(request, due + 60_000)
   expect((await publication(request, current.id)).state).toBe("scheduled")
   expect(await fakePosts(request, handle)).toHaveLength(0)

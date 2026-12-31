@@ -239,9 +239,9 @@ test("a block's menu opens from the keyboard, Move to moves only that block's co
   expect((await sent).postDataJSON()).toEqual({ channelIds: [chA.id], dueAt: local(moved) })
   await expect(dialog).toBeHidden()
   await expect.poll(async () => (await copiesOf(request, post.id)).map((c) => `${c.channelId === chA.id ? "a" : "b"}:${c.state}:${c.dueAt}`).sort(), { timeout: 20_000 })
-    .toEqual([`a:cancelled:${dueA}`, `a:scheduled:${local(moved)}`, `b:scheduled:${dueB}`])
+    .toEqual([`a:scheduled:${local(moved)}`, `b:scheduled:${dueB}`])
   expect((await publication(request, copyB!.id)).state).toBe("scheduled")
-  expect((await publication(request, copyA!.id)).state).toBe("cancelled")
+  expect(await publication(request, copyA!.id)).toMatchObject({ state: "scheduled", dueAt: local(moved) })
   await designShot(page, "phase-5", "calendar-rescheduled.png")
 
   // Cancel, by mouse, on the other post.

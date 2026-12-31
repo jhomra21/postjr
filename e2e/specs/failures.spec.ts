@@ -220,7 +220,7 @@ test("cancel refuses after the publisher claims the due copy, including in the b
   await expect(page.getByText("Moved to drafts")).toHaveCount(0)
 })
 
-test("editing a scheduled post replaces every due-time group with the new content", async ({ request }) => {
+test("editing a scheduled post gives every due-time group the new content", async ({ request }) => {
   const { handle, channel, post } = await setup(request, "edit")
   const otherHandle = unique("edit-variant")
   const otherChannel = await connectFake(request, otherHandle)
@@ -249,13 +249,12 @@ test("editing a scheduled post replaces every due-time group with the new conten
   expect(body.media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])
   expect(body.publications.map((p) => [p.channelId, p.dueAt])).toEqual([[channel.id, due], [otherChannel.id, otherDue]])
 
-  for (const original of [...first.publications, ...second.publications]) {
-    expect((await publication(request, original.id)).state).toBe("cancelled")
-  }
+  // The copies are the ones first scheduled, each still at its own time.
+  expect(body.publications.map((p) => p.id)).toEqual([first.publications[0]!.id, second.publications.find((p) => p.channelId === otherChannel.id)!.id])
 
   await tick(request, otherDue)
 
-  for (const replacement of body.publications) await untilState(request, replacement.id, ["published"])
+  for (const copy of body.publications) await untilState(request, copy.id, ["published"])
   expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual(["edited text"])
   expect((await fakePosts(request, otherHandle)).map((p) => p.text)).toEqual(["edited variant"])
 

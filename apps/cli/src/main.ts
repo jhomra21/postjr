@@ -502,7 +502,7 @@ const posts = Command.make("posts").pipe(
           ),
           Effect.catch(failed),
         ),
-    ).pipe(Command.withDescription("Change a post's text, keeping its media, canvas, variants and chosen channels; a post edited since --expected-revision (by default, the one just read) is refused. With --file, replace the whole post from JSON")),
+    ).pipe(Command.withDescription("Change a post's text, keeping its media, canvas, variants and chosen channels; a post edited since --expected-revision (by default, the one just read) is refused. A waiting copy keeps its publication id. With --file, replace the whole post from JSON")),
     Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at, ...repeatFlags, endSeries: endSeriesFlag, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, channel, at, brief, endSeries, ...repeat }) =>
       // The parser took at least one --channel, which is what the contract wants of a schedule's channels.
       Arr.isReadonlyArrayNonEmpty(channel)
@@ -511,7 +511,7 @@ const posts = Command.make("posts").pipe(
             Effect.catch(failed),
           )
         : failed(new BadUsage({ message: "--channel is needed at least once." })),
-    ).pipe(Command.withDescription("Schedule a post; --repeat makes it a series")),
+    ).pipe(Command.withDescription("Schedule a post, or move a scheduled one: a waiting copy keeps its publication id. --repeat makes it a series")),
     Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id }, query: {} }))).pipe(Command.withDescription("Move a scheduled post to drafts: cancels its scheduled copies and nothing is sent; the post keeps its text and media. For a repeating post, skips only this occurrence")),
     Command.make("delete", { ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })), fromNetworks: Flag.Boolean("from-networks").pipe(Flag.withDefault(false)), thenRemove: Flag.Boolean("then-remove").pipe(Flag.withDefault(false)) }, ({ ids, fromNetworks, thenRemove }) =>
       out((c) => c.posts.deleteMany({ payload: { postIds: ids, fromNetworks, thenRemove } })),
@@ -576,7 +576,7 @@ const publications = Command.make("publications").pipe(
       ({ ids, timeout, brief }) => Arr.isReadonlyArrayNonEmpty(ids)
         ? out((c) => c.publications.wait({ payload: { ids, timeoutMs: opt(timeout), view: brief ? "brief" : undefined } }))
         : failed(new BadUsage({ message: "At least one publication id is required." })),
-    ).pipe(Command.withDescription("Wait for publications to finish using publication events")),
+    ).pipe(Command.withDescription("Wait for publications to finish using publication events; an id stays good when its waiting post is edited or rescheduled")),
     Command.make(
       "resolve",
       { id, url: Flag.String("url").pipe(Flag.optional), retry: Flag.Boolean("retry").pipe(Flag.withDefault(false)), cancel: Flag.Boolean("cancel").pipe(Flag.withDefault(false)) },

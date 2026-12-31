@@ -23,7 +23,7 @@ export type Outcome =
 interface Post {
   readonly id: string
   readonly key: string
-  /** The publication id: the text of its post. */
+  /** Which post it is, and which of its texts (worker.ts, textOf). */
   readonly text: string
 }
 
@@ -36,7 +36,8 @@ interface Call {
   readonly reject: (reason: Error) => void
 }
 
-export const fakeNetwork = () => {
+/** `onPost` hears the text of every post the moment the publisher sends it, whatever becomes of the call. */
+export const fakeNetwork = (onPost: (text: string) => void) => {
   /** What is live on the network. */
   const posts: Array<Post> = []
   /** Posts taken in but not yet shown, and when they show at the latest. */
@@ -52,6 +53,8 @@ export const fakeNetwork = () => {
     const body = await request.text()
     const id = ++count
 
+    if (request.method === "POST") onPost(textIn(body))
+
     return new Promise<Response>((resolve, reject) => {
       const abort = () => {
         calls.delete(id)
@@ -63,6 +66,9 @@ export const fakeNetwork = () => {
       calls.set(id, { method: request.method, url, key: request.headers.get("idempotency-key") ?? "", body, resolve, reject })
     })
   }
+
+  // SAFETY: the fake adapter sends JSON with the post's text.
+  const textIn = (body: string) => (JSON.parse(body) as { readonly text: string }).text
 
   const listed = (post: Post) => ({ id: post.id, url: `${NETWORK_URL}/p/${post.id}` })
 
@@ -82,9 +88,7 @@ export const fakeNetwork = () => {
     }
 
     if (call.method !== "POST" || call.url.pathname !== "/posts") throw new Error(`the fake network has no answer for ${call.method} ${call.url.pathname}`)
-    // SAFETY: the fake adapter sends JSON with the post's text.
-    const { text } = JSON.parse(call.body) as { readonly text: string }
-    const post = { id: `n${id}`, key: call.key, text }
+    const post = { id: `n${id}`, key: call.key, text: textIn(call.body) }
 
     // The publisher's promise (RECONCILE_SETTLE_MS): a write still committing shows before the first look.
     if (outcome === "late") pending.push({ ...post, landsBy: Date.now() + RECONCILE_SETTLE_MS - 1 })

@@ -194,7 +194,7 @@ const UPCOMING_STATES = "scheduled,claimed,publishing,processing"
 
 /**
  * Every copy due in [from, to) that a calendar draws. Cancelled copies are left
- * out: each move cancels the old ones. Its key starts with the publication
+ * out: nothing of them goes out. Its key starts with the publication
  * prefix, so live events refetch it too.
  */
 export const getPublicationsBetween = kept(

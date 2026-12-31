@@ -64,6 +64,8 @@ postjr posts schedule <post-id> --channel <channel-id> --channel <other-id> --at
 postjr publications wait <publication-id>
 ```
 
+The publication id stays the same when you edit or reschedule a waiting post. A copy that was already tried or failed is replaced by one with a new id.
+
 ## More
 
 - CLI guide: https://postjr.com/cli

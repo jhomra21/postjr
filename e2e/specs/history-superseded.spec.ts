@@ -2,13 +2,13 @@
  * History leaves out a copy that a newer copy replaced; copies the person cancelled, or that Retry cancelled, stay.
  *
  * Failure modes, listed before the checks were written:
- * - rescheduling or editing leaves its old cancelled copies in History's All and Cancelled tabs, or in their counts
- * - the rule hides a copy the person cancelled with nothing after it, or only the latest of a rescheduled-then-cancelled post
+ * - the cancelled copies that rescheduling and editing used to leave (production still holds them) show in History's All and Cancelled tabs, or in their counts
+ * - the rule hides a copy the person cancelled with nothing after it, or only the latest of a post cancelled twice
  * - the rule hides a failed copy that Retry cancelled, so its reason is lost
  * - the list endpoint and History disagree (MCP list_publications, REST), or paging counts hidden rows
  * - the header or the tab still says "deliveries", or the tab is not called "All"
  *
- * `returnsToDrafts` answers the same everywhere it appears, for every copy of a post rescheduled many times:
+ * `returnsToDrafts` answers the same everywhere it appears, for every copy of a post with many of them:
  * - it is true while another time is still scheduled, or false because of the copies due at the same time as this one
  * - on a post to many accounts, one account moved to another time changes the answer only for its own copy
  * - an old cancelled or failed copy counts as something sent, or a copy deleted from its network counts as nothing sent
@@ -19,31 +19,42 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
 import { Post, Publication } from "../../packages/domain/src/api.ts"
-import { type APIRequestContext, connectFake, CreatedKey, createPost, expect, fake, fakeFor, json, later, localDb, publication, schedule, test, unique, untilState } from "../support.ts"
+import { type APIRequestContext, clientId, connectFake, CreatedKey, createPost, expect, fake, fakeFor, json, later, localDb, MINUTE, publication, schedule, test, unique, untilState } from "../support.ts"
 
 const ToolResult = Schema.Struct({ isError: Schema.optional(Schema.Boolean), content: Schema.Array(Schema.Struct({ text: Schema.String })) })
 const Listed = Schema.Array(Schema.Struct({ id: Schema.String, state: Schema.String }))
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
+/**
+ * The rows a reschedule used to leave behind, one per time in `dues`: cancelled, never tried, and older than the account's waiting copy
+ * that replaced them. A save now changes the waiting copy itself, so they are written straight to the database.
+ */
+const leaveReplaced = (postId: string, channelId: string, dues: ReadonlyArray<number>) => {
+  const rows = dues.map((due, n) => ({ id: clientId(), due, age: (dues.length - n) * MINUTE }))
+  localDb().sql(`INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
+    SELECT r.value ->> 'id', workspace_id, post_id, channel_id, revision, snapshot_json, r.value ->> 'due', 'cancelled', created_at - (r.value ->> 'age'), created_at - (r.value ->> 'age')
+    FROM json_each('${JSON.stringify(rows)}') r JOIN publication ON post_id = '${postId}' AND channel_id = '${channelId}' AND state = 'scheduled'`)
+}
+
 test("History and list_publications skip replaced copies, and keep user-cancelled and retried ones", async ({ page, request, baseURL }) => {
   const [handle, marker] = [unique("super"), unique("hist-super")]
   const channel = await connectFake(request, handle)
 
-  // Rescheduled twice: three copies, two replaced.
+  // Rescheduled twice before copies were changed in place: three copies, two replaced.
   const moved = await createPost(request, `Moved ${marker}`)
-  await schedule(request, moved.id, [channel.id], later(120))
-  await schedule(request, moved.id, [channel.id], later(180))
   await schedule(request, moved.id, [channel.id], later(240))
+  leaveReplaced(moved.id, channel.id, [later(120), later(180)])
 
   // Cancelled by the person with nothing after it.
   const called = await createPost(request, `Dropped ${marker}`)
   await schedule(request, called.id, [channel.id], later())
   expect((await request.post(`/v1/posts/${called.id}/cancel`)).ok()).toBe(true)
 
-  // Rescheduled, then cancelled: the last copy is the one the person cancelled, so it alone stays.
+  // Cancelled, scheduled again and cancelled again: the last copy is the post's last word, so it alone stays.
   const both = await createPost(request, `Shifted then withdrawn ${marker}`)
   await schedule(request, both.id, [channel.id], later(120))
+  expect((await request.post(`/v1/posts/${both.id}/cancel`)).ok()).toBe(true)
   await schedule(request, both.id, [channel.id], later(180))
   expect((await request.post(`/v1/posts/${both.id}/cancel`)).ok()).toBe(true)
 
@@ -149,17 +160,18 @@ const checkCopies = async (request: APIRequestContext, stage: string, postId: st
   return { stage, toDrafts: of(true), stays: of(false), listed: listed.length, copies: copies.map((c) => ({ ...c, returnsToDrafts: expected.get(c.id) })) }
 }
 
-test("returnsToDrafts says the same for every copy on every endpoint, after thirty reschedules and in every state", async ({ request }) => {
+test("returnsToDrafts says the same for every copy on every endpoint, with many replaced copies and in every state", async ({ request }) => {
   const [first, second] = [unique("drafts-a"), unique("drafts-b")]
   const [a, b] = [(await connectFake(request, first)).id, (await connectFake(request, second)).id]
   const [soon, late] = [later(120), later(240)]
   const stages: Array<Awaited<ReturnType<typeof checkCopies>>> = []
   const check = async (stage: string, postId: string, repeats?: boolean) => stages.push(await checkCopies(request, stage, postId, repeats))
 
-  const moved = await createPost(request, "Moved thirty times")
+  const moved = await createPost(request, "Moved many times")
+  await schedule(request, moved.id, [a, b], soon)
 
-  // The last one puts both accounts at `soon`.
-  for (let i = 0; i < 30; i++) await schedule(request, moved.id, [[a], [b], [a, b]][i % 3]!, i % 2 === 1 ? soon : late)
+  // With the two waiting ones, 40 copies: 20 at each time.
+  for (const channelId of [a, b]) leaveReplaced(moved.id, channelId, Array.from({ length: 19 }, (_, i) => (i % 2 === 0 ? late : soon)))
   await check("both accounts at one time", moved.id)
   await schedule(request, moved.id, [b], late)
   await check("one account at each time", moved.id)
@@ -200,12 +212,12 @@ test("returnsToDrafts says the same for every copy on every endpoint, after thir
   // The reference itself, by hand: 40 copies, of which the 20 at `soon` go back to drafts; then none, all, and none again.
   expect(stages.map((s) => [s.stage, s.toDrafts, s.stays])).toEqual([
     ["both accounts at one time", 20, 20],
-    ["one account at each time", 0, 41],
-    ["every copy cancelled", 41, 0],
-    ["one published, one scheduled", 0, 43],
-    ["one deleted from its network, the rest cancelled", 0, 43],
+    ["one account at each time", 0, 40],
+    ["every copy cancelled", 40, 0],
+    ["one published, one scheduled", 0, 42],
+    ["one deleted from its network, the rest cancelled", 0, 42],
     ["twelve accounts at one time", 12, 0],
-    ["one of twelve accounts moved", 0, 13],
+    ["one of twelve accounts moved", 0, 12],
     ["one failed", 1, 0],
     ["one failed, one scheduled", 1, 1],
     ["an occurrence of a repeating post", 0, 1],

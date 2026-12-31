@@ -1,7 +1,7 @@
 {
-  "commit": "ebdf3bc4+dirty",
+  "commit": "4567a973+dirty",
   "date": "2026-12-31",
-  "seconds": 21,
+  "seconds": 20,
   "maxExponent": 1.3,
   "minGrowth": 200,
   "queueRowsWrittenPerPublishedCopy": 12,
@@ -15,16 +15,16 @@
         160
       ],
       "rowsRead": [
-        93,
-        173,
-        333
+        94,
+        174,
+        334
       ],
       "rowsWritten": [
         0,
         0,
         0
       ],
-      "exponent": 0.92,
+      "exponent": 0.91,
       "fails": false
     },
     {
@@ -78,7 +78,7 @@
         160
       ],
       "rowsRead": [
-        72,
+        73,
         136,
         240
       ],
@@ -87,7 +87,7 @@
         0,
         0
       ],
-      "exponent": 0.87,
+      "exponent": 0.86,
       "fails": false
     },
     {
@@ -141,7 +141,7 @@
         160
       ],
       "rowsRead": [
-        178,
+        179,
         358,
         698
       ],
@@ -150,7 +150,7 @@
         0,
         0
       ],
-      "exponent": 0.99,
+      "exponent": 0.98,
       "fails": false
     },
     {
@@ -267,16 +267,16 @@
         160
       ],
       "rowsRead": [
-        87,
-        135,
-        223
+        43,
+        51,
+        61
       ],
       "rowsWritten": [
         17,
         17,
         17
       ],
-      "exponent": 0.68,
+      "exponent": 0.25,
       "fails": false
     },
     {
@@ -288,16 +288,16 @@
         160
       ],
       "rowsRead": [
-        218,
-        383,
-        709
+        170,
+        293,
+        537
       ],
       "rowsWritten": [
-        21,
-        21,
-        21
+        9,
+        9,
+        9
       ],
-      "exponent": 0.85,
+      "exponent": 0.83,
       "fails": false
     },
     {
@@ -309,16 +309,16 @@
         160
       ],
       "rowsRead": [
-        187,
-        313,
-        559
+        132,
+        216,
+        380
       ],
       "rowsWritten": [
-        22,
-        22,
-        22
+        4,
+        4,
+        4
       ],
-      "exponent": 0.79,
+      "exponent": 0.76,
       "fails": false
     },
     {
@@ -330,16 +330,16 @@
         160
       ],
       "rowsRead": [
-        75,
-        115,
-        195
+        73,
+        113,
+        193
       ],
       "rowsWritten": [
         5,
         5,
         5
       ],
-      "exponent": 0.69,
+      "exponent": 0.7,
       "fails": false
     },
     {
@@ -373,8 +373,8 @@
       ],
       "rowsRead": [
         2603,
-        2603,
-        2603
+        2601,
+        2599
       ],
       "rowsWritten": [
         0,
@@ -436,15 +436,15 @@
       ],
       "rowsRead": [
         1009,
-        1013,
-        1017
+        1011,
+        1013
       ],
       "rowsWritten": [
         0,
         0,
         0
       ],
-      "exponent": 0.01,
+      "exponent": 0,
       "fails": false
     },
     {
@@ -457,15 +457,15 @@
       ],
       "rowsRead": [
         7,
-        29,
-        52
+        16,
+        26
       ],
       "rowsWritten": [
         0,
         0,
         0
       ],
-      "exponent": 1.45,
+      "exponent": 0.95,
       "fails": false
     },
     {
@@ -478,15 +478,15 @@
       ],
       "rowsRead": [
         2508,
-        3033,
-        3053
+        2512,
+        2516
       ],
       "rowsWritten": [
         0,
         0,
         0
       ],
-      "exponent": 0.14,
+      "exponent": 0,
       "fails": false
     },
     {
@@ -499,15 +499,15 @@
       ],
       "rowsRead": [
         36,
-        58,
-        74
+        40,
+        44
       ],
       "rowsWritten": [
         0,
         0,
         0
       ],
-      "exponent": 0.52,
+      "exponent": 0.14,
       "fails": false
     },
     {
@@ -562,8 +562,8 @@
       ],
       "rowsRead": [
         11018,
-        22030,
-        44042
+        22024,
+        44030
       ],
       "rowsWritten": [
         0,
@@ -603,16 +603,16 @@
         4000
       ],
       "rowsRead": [
-        35,
-        42,
-        49
+        34,
+        39,
+        44
       ],
       "rowsWritten": [
         9,
         9,
         9
       ],
-      "exponent": 0.24,
+      "exponent": 0.19,
       "fails": false
     },
     {
@@ -624,16 +624,16 @@
         4000
       ],
       "rowsRead": [
-        47,
-        49,
-        52
+        40,
+        41,
+        43
       ],
       "rowsWritten": [
-        11,
-        11,
-        11
+        5,
+        5,
+        5
       ],
-      "exponent": 0.07,
+      "exponent": 0.05,
       "fails": false
     },
     {
@@ -645,14 +645,14 @@
         4000
       ],
       "rowsRead": [
-        50,
-        54,
-        57
+        39,
+        41,
+        44
       ],
       "rowsWritten": [
-        12,
-        12,
-        12
+        3,
+        3,
+        3
       ],
       "exponent": 0.09,
       "fails": false
@@ -666,9 +666,9 @@
         4000
       ],
       "rowsRead": [
-        28,
-        29,
-        29
+        26,
+        26,
+        27
       ],
       "rowsWritten": [
         3,
@@ -772,8 +772,8 @@
       ],
       "rowsRead": [
         209,
-        413,
-        817
+        411,
+        813
       ],
       "rowsWritten": [
         0,
@@ -793,15 +793,15 @@
       ],
       "rowsRead": [
         7,
-        29,
-        52
+        16,
+        26
       ],
       "rowsWritten": [
         0,
         0,
         0
       ],
-      "exponent": 1.45,
+      "exponent": 0.95,
       "fails": false
     },
     {
@@ -814,7 +814,7 @@
       ],
       "rowsRead": [
         1212,
-        4449,
+        2426,
         3008
       ],
       "rowsWritten": [
@@ -835,15 +835,15 @@
       ],
       "rowsRead": [
         211,
-        434,
-        856
+        420,
+        829
       ],
       "rowsWritten": [
         0,
         0,
         0
       ],
-      "exponent": 1.01,
+      "exponent": 0.99,
       "fails": false
     },
     {
@@ -898,8 +898,8 @@
       ],
       "rowsRead": [
         630,
-        1242,
-        2454
+        1236,
+        2442
       ],
       "rowsWritten": [
         0,
@@ -939,16 +939,16 @@
         800
       ],
       "rowsRead": [
-        332,
-        635,
-        1231
+        331,
+        632,
+        1226
       ],
       "rowsWritten": [
         9,
         9,
         9
       ],
-      "exponent": 0.95,
+      "exponent": 0.94,
       "fails": false
     },
     {
@@ -960,16 +960,16 @@
         800
       ],
       "rowsRead": [
-        339,
-        635,
-        1224
+        332,
+        627,
+        1215
       ],
       "rowsWritten": [
-        11,
-        11,
-        11
+        5,
+        5,
+        5
       ],
-      "exponent": 0.93,
+      "exponent": 0.94,
       "fails": false
     },
     {
@@ -981,16 +981,16 @@
         800
       ],
       "rowsRead": [
-        344,
-        640,
-        1229
+        333,
+        628,
+        1216
       ],
       "rowsWritten": [
-        12,
-        12,
-        12
+        3,
+        3,
+        3
       ],
-      "exponent": 0.92,
+      "exponent": 0.93,
       "fails": false
     },
     {
@@ -1002,9 +1002,9 @@
         800
       ],
       "rowsRead": [
-        29,
-        29,
-        29
+        27,
+        27,
+        27
       ],
       "rowsWritten": [
         3,
@@ -1024,7 +1024,7 @@
       ],
       "rowsRead": [
         16,
-        16,
+        17,
         16
       ],
       "rowsWritten": [
@@ -1087,7 +1087,7 @@
       ],
       "rowsRead": [
         20,
-        20,
+        21,
         20
       ],
       "rowsWritten": [
@@ -1150,7 +1150,7 @@
       ],
       "rowsRead": [
         25,
-        31,
+        32,
         43
       ],
       "rowsWritten": [
@@ -1275,9 +1275,9 @@
         24
       ],
       "rowsRead": [
-        120,
-        192,
-        336
+        119,
+        190,
+        334
       ],
       "rowsWritten": [
         9,
@@ -1296,16 +1296,16 @@
         24
       ],
       "rowsRead": [
-        130,
-        202,
-        346
+        124,
+        199,
+        343
       ],
       "rowsWritten": [
-        11,
-        11,
-        11
+        5,
+        5,
+        5
       ],
-      "exponent": 0.71,
+      "exponent": 0.73,
       "fails": false
     },
     {
@@ -1317,16 +1317,16 @@
         24
       ],
       "rowsRead": [
-        47,
-        47,
-        47
+        37,
+        40,
+        40
       ],
       "rowsWritten": [
-        12,
-        12,
-        12
+        3,
+        3,
+        3
       ],
-      "exponent": 0,
+      "exponent": 0.06,
       "fails": false
     },
     {
@@ -1338,7 +1338,7 @@
         24
       ],
       "rowsRead": [
-        27,
+        25,
         27,
         27
       ],
@@ -1347,7 +1347,7 @@
         3,
         3
       ],
-      "exponent": 0,
+      "exponent": 0.06,
       "fails": false
     },
     {
@@ -1359,16 +1359,16 @@
         100
       ],
       "rowsRead": [
-        64,
-        114,
-        214
+        63,
+        113,
+        213
       ],
       "rowsWritten": [
         0,
         0,
         0
       ],
-      "exponent": 0.87,
+      "exponent": 0.88,
       "fails": false
     },
     {
@@ -1422,9 +1422,9 @@
         100
       ],
       "rowsRead": [
-        266,
-        516,
-        1016
+        265,
+        515,
+        1015
       ],
       "rowsWritten": [
         0,
@@ -1485,9 +1485,9 @@
         100
       ],
       "rowsRead": [
-        212,
-        412,
-        812
+        211,
+        411,
+        811
       ],
       "rowsWritten": [
         0,
@@ -1611,9 +1611,9 @@
         100
       ],
       "rowsRead": [
-        370,
+        369,
         720,
-        1421
+        1420
       ],
       "rowsWritten": [
         201,
@@ -1632,16 +1632,16 @@
         100
       ],
       "rowsRead": [
-        575,
-        1125,
-        2225
+        424,
+        822,
+        1622
       ],
       "rowsWritten": [
-        251,
-        501,
-        1001
+        101,
+        201,
+        401
       ],
-      "exponent": 0.98,
+      "exponent": 0.97,
       "fails": false
     },
     {
@@ -1653,16 +1653,16 @@
         100
       ],
       "rowsRead": [
-        675,
-        1325,
-        2625
+        424,
+        821,
+        1621
       ],
       "rowsWritten": [
-        252,
-        502,
-        1002
+        27,
+        52,
+        102
       ],
-      "exponent": 0.98,
+      "exponent": 0.97,
       "fails": false
     },
     {
@@ -1674,16 +1674,16 @@
         100
       ],
       "rowsRead": [
-        269,
-        519,
-        1019
+        219,
+        417,
+        817
       ],
       "rowsWritten": [
         51,
         101,
         201
       ],
-      "exponent": 0.96,
+      "exponent": 0.95,
       "fails": false
     }
   ]

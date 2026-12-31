@@ -51,7 +51,8 @@ Every writer of `publication.state`:
 | `publishing/unconfirmed -> scheduled` (retry) | `consume.ts:126-130` | CAS on `state = fromState` only |
 | `publishing/unconfirmed -> published or next part` (`landed`) | `consume.ts:216-234` | CAS on `state = from` only |
 | `unconfirmed -> published / scheduled / cancelled` (owner) | `W/http.ts` `resolve` | CAS through `PublicationEvents`; URL resolution also stamps `published_at` and the first metrics deadline |
-| `scheduled -> cancelled`: replan, edit, cancel, series, disconnect, thread delete | `posts.ts:730`, `854`, `879`; `post-deletion.ts:207`; `series.ts:133`; `series-api.ts:50`; `channels.ts:313`; `publications.ts:331` | CAS on `state='scheduled'` |
+| `scheduled -> scheduled`: edit or reschedule of a copy that was never tried (new snapshot, time, revision; same id) | `posts.ts` `updateInPlace` | state, `attempt_id IS NULL`, no parts, no deletion, and `post.mutation_token`; the post's own update requires the same of every such copy (`allUntried`) |
+| `scheduled -> cancelled`: edit or reschedule of a copy that was tried, account removed, cancel, series, disconnect, thread delete | `posts.ts` `cancelReplaced`, `cancelPost`; `post-deletion.ts:207`; `series.ts:133`; `series-api.ts:50`; `channels.ts:313`; `publications.ts:331` | CAS on `state='scheduled'` |
 | `processing(media) -> failed` (disconnect) | `channels.ts:316-320` | CAS on `state='processing' AND processing_phase='media'`; no attempt closed, no announce in the statement |
 | insert `scheduled` | `posts.ts:733`, `series.ts:56` | n/a, fenced on `post.mutation_token` / series insert |
 | delete rows | `post-deletion.ts:68-70`, `accounts.ts:52-53` | by `KEEPS_POST`, by workspace |
@@ -97,6 +98,7 @@ States the UI cannot display. `shownState` maps `betweenParts` to "publishing" e
 | From | Event | To | Guard | Writer | Side effects |
 |---|---|---|---|---|---|
 | (new) | create/schedule/save with schedule | scheduled | token fence on `post.mutation_token` | `posts.ts:733` | `armBefore`, `emitScheduled`, `claim()` if due |
+| scheduled, never tried | edit or reschedule | (stays) new snapshot and `due_at` | token fence, `attempt_id IS NULL`, no parts | `posts.ts` `updateInPlace` | `armBefore`; `emitScheduled` and `claim()` if due, when a schedule was sent |
 | scheduled | alarm / cron / post-now claims | claimed | due, H | `due.ts:89` | Q publish; trigger `M/0017` rotates `post.mutation_token` |
 | claimed | lease ran out (message lost) | scheduled | `lease_until<now` | `due.ts:116` | none; A on alarm path |
 | claimed | channel busy x6 | scheduled | token match | `consume.ts:668` | none |
@@ -124,7 +126,7 @@ States the UI cannot display. `shownState` maps `betweenParts` to "publishing" e
 | unconfirmed | reconcile Absent | scheduled or failed | state | `consume.ts:573-579` | `armBefore` |
 | unconfirmed | reconcile Unknown / no credentials | unconfirmed (`updated_at` moved) | | `consume.ts:549` | |
 | unconfirmed | owner: url / retry / cancel | published / scheduled / cancelled | state | `http.ts:444-447` | `claim()` for retry |
-| scheduled | owner cancel, edit, replan, series end, disconnect | cancelled | state | see 1.1 | A |
+| scheduled | owner cancel, account removed, series end, disconnect; edit or reschedule after an attempt or a sent part | cancelled | state | see 1.1 | A |
 | processing (media) | channel disconnected | failed | phase | `channels.ts:316` | none |
 | published/failed/cancelled | none | (terminal) | | | |
 
@@ -133,6 +135,8 @@ Terminal rows never move again. A retry of `failed` is a new row (`posts.ts:733`
 ### 1.4 Concurrency
 
 - Claim vs cancel, edit, replan: both CAS on `state='scheduled'`; the trigger `M/0017:4-9` rotates `post.mutation_token` inside the claim, so a save that read the post earlier loses (`posts.ts:778`). Good.
+- Edit in place vs messages already queued: a `publish` message acts only on a `claimed` row with its own claim token, and a copy that is edited in place is `scheduled` with none. A copy whose claim ran out before its attempt goes back to `scheduled`, may be edited, and gets a new token with its next claim, so the old message finds nothing.
+- Edit in place vs disconnect: a disconnect cancels the account's copies without touching the post's token, so the token alone would let a save win while its copy stayed cancelled. `allUntried` in the post's update refuses that save whole. `e2e/tear/publisher.tear.ts` interleaves the real saves with claims, messages, evictions and a disconnect.
 - Claim vs `deletePosts` marking `deletion='deleted'` for undeletable copies: the marking write has no state guard (`post-deletion.ts:191-197`).
 - Two queue deliveries of one `publish`: the read at `consume.ts:383-386` fences, then the batch at `:395-405`. The ownership test is `inserted === 1` (`:407`), but the insert's `EXISTS (state='publishing' AND claim_token=?)` is also true after another delivery already moved the row (P1.4).
 - `record`, `landed`, `retryOrFail`, `failPublication`, `toUnconfirmed` fence on `state` only. No `attempt_id` or `claim_token` on the row. A late writer from attempt N lands on attempt N+1's `publishing` row. Safe today only because `MESSAGE_BUDGET_MS` (90 s, `D/publication.ts:32`) < `CHANNEL_LEASE_MS` (120 s, `:35`) < `LEASE_MS` (5 min, `:24`), so the channel lease serializes consumers and a row's lease outlives its message.
@@ -190,7 +194,7 @@ Replace the three `HELD` predicates with one function exported from `D`. Delete 
 
 ### 2.1 State
 
-A thread copy is one `publication` row. "Which part is next" is not stored: it is `COUNT(*) FROM publication_part` (`publications.ts:100`, `PublicationRow.part`). `publication_part (publication_id, idx, external_id, external_url, created_at)` has PK `(publication_id, idx)` (`M/0028:6-13`). The plan is `snapshot_json` (`Snapshot.thread`, `publications.ts:80-89`), written once in `planPublications` (`posts.ts:703-730`). Wait kind for the next part: `due_at` (delay), `gate_since/gate_checks/gate_likes/gate_replies/gate_look_at` (gate, `M/0034`). `parts_note` records an early end.
+A thread copy is one `publication` row. "Which part is next" is not stored: it is `COUNT(*) FROM publication_part` (`publications.ts:100`, `PublicationRow.part`). `publication_part (publication_id, idx, external_id, external_url, created_at)` has PK `(publication_id, idx)` (`M/0028:6-13`). The plan is `snapshot_json` (`Snapshot.thread`, `publications.ts:80-89`), written in `planPublications` and rewritten only by a save before the first attempt (`updateInPlace`). Wait kind for the next part: `due_at` (delay), `gate_since/gate_checks/gate_likes/gate_replies/gate_look_at` (gate, `M/0034`). `parts_note` records an early end.
 
 Writers of `publication_part`: insert in `landed` (`consume.ts:203-205`), move on retry (`posts.ts:744`), delete (`post-deletion.ts:69`, `accounts.ts:52`).
 
@@ -221,7 +225,7 @@ Per copy: `part k of n` with the next part in one of:
 | | reconnect needed, no counts API, `Rejected/Unauthorized` read, 7 days | `published` (ended) | | `consume.ts:313-315`, `357-366` |
 | comment refused (Instagram) | Rejected on part>0 | `published` + note | | `consume.ts:260-262` |
 | other network, part>0 | Rejected | `failed` with parts | | `consume.ts:263` |
-| edit or re-schedule | `sentBefore` | new `scheduled` row; `publication_part` moved | | `posts.ts:666-685`, `743-745` |
+| edit or re-schedule | `sentBefore` | with parts to resume: new `scheduled` row, `publication_part` moved; nothing out and never tried: same row | | `posts.ts` `sentBefore`, `planPublications` |
 | delete request | thread between parts | `cancelled` | | `publications.ts:330-334` |
 
 ### 2.4 Concurrency

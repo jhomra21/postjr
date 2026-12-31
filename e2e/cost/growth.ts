@@ -108,10 +108,16 @@ const main = async () => {
         sizes: [40, 80, 160],
         grow: async (size) => {
           rescheduled ||= await scheduled(plain, [first, second])
+          // The cancel measured at the last size left nothing waiting.
+          await schedule(rescheduled, [first, second], Date.now() + 2 * DAY)
           const rows = db.sql<{ id: string }>(`SELECT id FROM publication WHERE post_id = '${rescheduled}'`).length
 
-          // Every copy is made by a real reschedule, two at a time, so ids and times are in the order the product writes them.
-          for (let n = rows; n < size; n += 2) await schedule(rescheduled, [first, second], Date.now() + 2 * DAY + n * 60_000)
+          // A reschedule used to cancel an account's waiting copy and add another, and production keeps those rows: cancelled, never tried
+          // and older than the copy that replaced them.
+          const replaced = Array.from({ length: size - rows }, (_, n) => ({ id: postId(), channel: n % 2 ? second : first, age: (rows + n) * 60_000 }))
+          db.sql(`INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
+            SELECT r.value ->> 'id', p.workspace_id, p.post_id, p.channel_id, p.revision, p.snapshot_json, p.due_at - (r.value ->> 'age'), 'cancelled', p.created_at - (r.value ->> 'age'), p.created_at - (r.value ->> 'age') + 60000
+            FROM json_each('${JSON.stringify(replaced)}') r JOIN publication p ON p.post_id = '${rescheduled}' AND p.channel_id = r.value ->> 'channel' AND p.state = 'scheduled'`)
           // The edit measured at the last size began a revision, and a post lists only the copies of its own.
           db.sql(`UPDATE publication SET revision = (SELECT revision FROM post WHERE id = post_id) WHERE post_id = '${rescheduled}'`)
           const [oldest] = db.sql<{ id: string }>(`SELECT id FROM publication WHERE post_id = '${rescheduled}' ORDER BY created_at, id LIMIT 1`)
