@@ -40,6 +40,7 @@ const stop = (row: SeriesRow, state: "ended" | "stopped", reason: string | null)
  * `due`. Every one after the post insert is fenced on that insert having won the
  * unique (series_id, series_index), so two advances that race create one occurrence.
  * The snapshots are read here, with the post: an edit may have changed both since the accounts were read, and a disconnect the accounts.
+ * With no account left nothing is made, and the next pass stops the series.
  */
 const occurrence = (row: SeriesRow, due: number, channelIds: ReadonlyArray<string>) => {
   const postId = ulid()
@@ -51,8 +52,9 @@ const occurrence = (row: SeriesRow, due: number, channelIds: ReadonlyArray<strin
       // The approval gate and the decision carry over: an approved series stays approved until it is edited.
       `INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, thread_json, needs_approval, review_state, series_id, series_index, shorten_links)
        SELECT ?1, workspace_id, body, media_json, canvas_json, channel_ids_json, 1, ?2, ?2, NULL, ?3, notes_json, attached_notes_json, thread_json, needs_approval, review_state, ?4, ?5, shorten_links FROM post
-       WHERE id = ?6 AND EXISTS (SELECT 1 FROM series WHERE id = ?4 AND state = 'active' AND created_count = ?5) ON CONFLICT DO NOTHING`,
-      postId, now, ulid(), row.id, row.created_count, row.last_post_id,
+       WHERE id = ?6 AND EXISTS (SELECT 1 FROM series WHERE id = ?4 AND state = 'active' AND created_count = ?5)
+         AND EXISTS (SELECT 1 FROM channel WHERE id IN (SELECT value FROM json_each(?7)) AND status <> 'disconnected') ON CONFLICT DO NOTHING`,
+      postId, now, ulid(), row.id, row.created_count, row.last_post_id, JSON.stringify(channelIds),
     ),
     stmt(`INSERT INTO post_variant (post_id, channel_id, body, media_json, settings_json) SELECT ?1, channel_id, body, media_json, settings_json FROM post_variant WHERE post_id = ?2 AND ${created}`, postId, row.last_post_id),
     ...channelIds.map((channelId) =>

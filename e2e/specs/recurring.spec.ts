@@ -20,6 +20,7 @@
  * - an edit rewrites an occurrence that already published, or does not reach the next one
  * - an edit that lands while the next occurrence is being made: it shows the new text and publishes the old
  * - an account disconnected while the next occurrence is being made gets a copy of it, which goes out once it is connected again
+ * - that account was the series' only one: the series counts an occurrence nobody gets, and goes on from a post without copies
  * - deleting the post that carries the next occurrence leaves a series that creates occurrences from nothing
  * - a bad rule is accepted (unknown zone, weekly with no days, a count over the limit, until with count, a rule with no occurrence), or a retry with the same id creates a second series
  * - the alarm is not armed at an occurrence's time, so only a real wait would publish it (the alarm is moved there with fireAlarm)
@@ -246,13 +247,15 @@ test("an occurrence made while its source is being edited publishes the text it 
 
 test("an account disconnected while its next occurrence is being made gets no copy of it", async ({ request }) => {
   const at = Date.parse("2030-09-03T09:00:00Z")
-  const channelIds = (await heldSeries(request, at)).map((s) => s.channelId)
+  const series = await heldSeries(request, at)
+  const channelIds = series.map((s) => s.channelId)
   const run = tick(request, at + 1000)
 
   // One after another, so they are spread over the run.
   for (const id of channelIds) expect((await request.delete(`/v1/channels/${id}`)).ok()).toBe(true)
   await run
   expect(localDb().sql(`SELECT id, due_at FROM publication WHERE state = 'scheduled' AND channel_id IN (${channelIds.map((id) => `'${id}'`).join()})`)).toEqual([])
+  expect(localDb().sql(`SELECT id FROM post WHERE series_id IN (${series.map((s) => `'${s.id}'`).join()}) AND id NOT IN (SELECT post_id FROM publication)`)).toEqual([])
 })
 
 test("cancelling this occurrence moves the series on; cancelling the series ends it, and does so again safely", async ({ request }) => {
