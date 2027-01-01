@@ -887,6 +887,7 @@ const planPublications = (o: {
 
     const targetIds = new Set(o.targets.map((target) => target.id))
     const leaving = [...o.open.filter((copy) => copy.state === "scheduled" && targetIds.has(copy.channel_id)), ...(o.removed ?? [])]
+
     const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, except: leaving.map((copy) => copy.id), targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length, gated: gatedTargets(o.targets, o.content),
       waiting: new Map(o.open.flatMap((copy) => (copy.state === "scheduled" ? [[copy.channel_id, { dueAt: copy.due_at, parts: partsOf(readSnapshot(copy)).length }] as const] : []))) })
 

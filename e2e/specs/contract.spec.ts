@@ -13,11 +13,12 @@
  *   or omitting it on an edit keeps the old one (it must clear, like media)
  * - the channels a draft is addressed to are not read back as sent, a stale revision still writes them, another workspace's channel is accepted,
  *   an account that needs reconnecting cannot stay chosen on a draft, or one can be scheduled to
+ * - a save answers the name an account had before it was disconnected under it, so an erased name is shown again
  */
 import { Schema } from "effect"
 import { BulkCreateResult, Invalid, Post } from "@postjr/domain/api"
 import { expect, test, type APIRequestContext } from "../support.ts"
-import { clientId, connectFake, createPost, fake, json, unique, untilState } from "../support.ts"
+import { clientId, connectFake, createPost, fake, json, localDb, unique, untilState } from "../support.ts"
 import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, uploadImage } from "../fixtures.ts"
 
 const HOUR = 60 * 60_000
@@ -93,6 +94,28 @@ test("a create retried with the same time written as at replays instead of confl
   expect(await json(again, Post)).toMatchObject({ id, revision: 1 })
   const later = await request.post("/v1/posts", { data: { id, body: "Same save", schedule: { channelIds: [channel.id], at: new Date(due + HOUR).toISOString() } } })
   expect(later.status()).toBe(409)
+})
+
+test("an account disconnected right after a save is answered as it is now", async ({ request }) => {
+  const channel = await connectFake(request, unique("erased"))
+  const post = await createPost(request, "Disconnected under the save")
+  const dueAt = Date.now() + 2 * HOUR
+  const scheduled = await json(await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id], dueAt } }), Post)
+  const copy = scheduled.publications[0]!.id
+  const name = `e2e_disconnect_${copy}`
+
+  // What a disconnect that erases the account's name commits, landing after the save's own write of the copy and before its answer is read.
+  localDb().sql(`CREATE TRIGGER ${name} AFTER UPDATE ON publication WHEN NEW.id = '${copy}' AND NEW.state = 'scheduled' BEGIN
+    UPDATE channel SET status = 'disconnected', handle = 'Deleted account' WHERE id = '${channel.id}';
+    UPDATE publication SET state = 'cancelled' WHERE id = NEW.id;
+  END`)
+
+  try {
+    const moved = await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id], dueAt: dueAt + HOUR } })
+    expect((await json(moved, Post)).publications).toMatchObject([{ id: copy, state: "cancelled", handle: "Deleted account" }])
+  } finally {
+    localDb().sql(`DROP TRIGGER ${name}`)
+  }
 })
 
 test("a negative limit answers one row, not every row", async ({ request }) => {
