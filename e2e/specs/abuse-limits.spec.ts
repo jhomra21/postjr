@@ -16,6 +16,8 @@
  * - a sign-up with no Turnstile token, or a refused one, that creates an account; a token that is spent twice
  * - a page that shows a raw error instead of the plain words, in the composer (per account) or on the sign-up form
  * - the composer's refusal or the sign-up form's message overlaps or overflows at 390px
+ * - a schedule naming one account leaves the post's waiting or published copy for another out of the waiting limit, the trial's day or a
+ *   network's total; or an edit that swaps one account for another counts the copy it cancels and is refused
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
@@ -302,6 +304,59 @@ test.describe.serial("abuse limits on instances with lowered numbers", () => {
     expect(full.status()).toBe(422)
     expect(await full.text()).toContain("already has 2 posts in the 24 hours around this time")
     expect((await json(await api.get(`/v1/posts/${post.id}`), Post)).publications).toMatchObject([{ channelId: account.id, dueAt: due + 60_000, text: "New words" }])
+  })
+
+  /** Noon two days from now, UTC: inside the trial, with room on the day either side of it. */
+  const trialNoon = () => (Math.floor(Date.now() / DAY) + 2) * DAY + DAY / 2
+
+  /** A refused save's answer holds `words`. */
+  const expectWords = async (response: APIResponse, words: string, step: string) => {
+    const text = await response.text()
+    expect.soft(response.status(), `${step}: ${text}`).toBe(422)
+    expect.soft(text, step).toContain(words)
+    seen.push({ test: test.info().title, step, status: response.status(), retryAfterHeader: null, body: JSON.parse(text) })
+  }
+
+  test("a schedule naming one account still counts the copies the post keeps for others", async ({ playwright, request }) => {
+    const due = trialNoon()
+
+    // The waiting limit: the post's copy for `a` stays when a schedule names only `b`.
+    const waiting = await trialUser(playwright, request, "keptwait")
+    const [a, b] = [await connectFake(waiting.api, unique("keptwa")), await connectFake(waiting.api, unique("keptwb"))]
+    const [post, swapped] = [await json(await draftIn(waiting.api, "Kept waiting"), Post), await json(await draftIn(waiting.api, "Swapped"), Post)]
+    expect((await scheduleIn(waiting.api, post.id, [a.id], due)).ok()).toBe(true)
+    expect((await scheduleIn(waiting.api, swapped.id, [a.id], due + 3 * DAY)).ok()).toBe(true)
+    localState(abuse.state).clonePosts({ template: post.id, count: 2, prefix: "Kept", due: { first: due + 6 * DAY, step: 3 * DAY } })
+    const repeating = await json(await draftIn(waiting.api, "Repeating"), Post)
+    const repeat = { frequency: "daily", time: "12:00", timeZone: "UTC" }
+    const started = await json(await waiting.api.post(`/v1/posts/${repeating.id}/schedule`, { data: { channelIds: [a.id], dueAt: due + 12 * DAY, repeat } }), Post)
+    await expectWords(await scheduleIn(waiting.api, post.id, [b.id], due), "5 posts waiting to go out", "a second account for a waiting post")
+
+    // An edit that swaps the account cancels the old copy, so it adds nothing to what waits.
+    const { revision } = await json(await waiting.api.get(`/v1/posts/${swapped.id}`), Post)
+    const swap = await waiting.api.post(`/v1/posts/${swapped.id}/patch`, { data: { expectedRevision: revision, schedule: { channelIds: [b.id], dueAt: due + 3 * DAY } } })
+    expect.soft(swap.status(), await swap.text()).toBe(200)
+
+    // So does a schedule that ends the post's own series, which cancels the copy it does not name.
+    const ended = await waiting.api.post(`/v1/posts/${repeating.id}/schedule`, { data: { channelIds: [b.id], dueAt: due + 12 * DAY, endSeries: started.seriesId } })
+    expect.soft(ended.status(), await ended.text()).toBe(200)
+
+    // The trial's day: a published copy for `a` and 19 others are 20, so one for `b` is the 21st.
+    const day = await trialUser(playwright, request, "keptday")
+    const [c, d] = [await connectFake(day.api, unique("keptda")), await connectFake(day.api, unique("keptdb"))]
+    const sent = await json(await draftIn(day.api, "Kept on the day"), Post)
+    expect((await scheduleIn(day.api, sent.id, [c.id], due)).ok()).toBe(true)
+    localState(abuse.state).sql(`UPDATE publication SET state = 'published' WHERE post_id = '${sent.id}'`)
+    localState(abuse.state).clonePosts({ template: sent.id, count: 19, prefix: "Day", due: { first: due + 60_000, step: 60_000 } })
+    await expectWords(await scheduleIn(day.api, sent.id, [d.id], due), "up to 20 posts go out a day", "the 21st copy of a trial day")
+
+    // X's total: the post's copy for `x1` stays when a schedule names only `x2`.
+    const onX = await trialUser(playwright, request, "keptx")
+    const [x1, x2] = [await connectVia(onX.api, "x", unique("keptxa")), await connectVia(onX.api, "x", unique("keptxb"))]
+    const [kept, other] = [await json(await draftIn(onX.api, "Kept on X"), Post), await json(await draftIn(onX.api, "Other on X"), Post)]
+    expect((await scheduleIn(onX.api, kept.id, [x1], due)).ok()).toBe(true)
+    expect((await scheduleIn(onX.api, other.id, [x1], due + 60_000)).ok()).toBe(true)
+    await expectWords(await scheduleIn(onX.api, kept.id, [x2], due), "can send 2 to X accounts in a day", "a third X copy")
   })
 
   test("a workspace holds 2 API keys; two keys made at once cannot pass the number, and revoking one makes room", async ({ playwright }) => {

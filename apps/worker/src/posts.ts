@@ -868,6 +868,8 @@ const planPublications = (o: {
   open: ReadonlyArray<OpenCopy>
   stopped: ReturnType<typeof stoppedCopies>
   dueAt: number
+  /** Waiting copies the save cancels for accounts that are not among `targets`. */
+  removed?: ReadonlyArray<OpenCopy>
 }) =>
   Effect.gen(function* () {
     const snapshotOf = snapshotter(o.content, o.media)
@@ -880,7 +882,9 @@ const planPublications = (o: {
       if (found.length > 0) problems[target.id] = found
     }
 
-    const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, postId: o.postId, targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length, gated: gatedTargets(o.targets, o.content),
+    const targetIds = new Set(o.targets.map((target) => target.id))
+    const leaving = [...o.open.filter((copy) => copy.state === "scheduled" && targetIds.has(copy.channel_id)), ...(o.removed ?? [])]
+    const limited = yield* scheduleLimits({ workspaceId: o.workspaceId, except: leaving.map((copy) => copy.id), targets: o.targets, dueAt: o.dueAt, threadParts: threadOf(o.content).length, gated: gatedTargets(o.targets, o.content),
       waiting: new Map(o.open.flatMap((copy) => (copy.state === "scheduled" ? [[copy.channel_id, { dueAt: copy.due_at, parts: partsOf(readSnapshot(copy)).length }] as const] : []))) })
 
     if (limited.schedule) return yield* new Invalid({ message: limited.schedule, problems: { schedule: [limited.schedule] } })
@@ -976,7 +980,9 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     // Validation took time: a save, schedule or cancel may have committed since the read. The copies are
     // planned for the post as read, so nothing is written unless this batch's update still wins the post.
     const token = ulid()
-    const { copies, inPlace, replaced, statements } = yield* planPublications({ workspaceId, postId, revision: row.revision, content: post, media, targets, open, stopped: stoppedCopies(postId), dueAt: due })
+    // Ending the post's own series cancels its waiting copies for the accounts this schedule does not name; a new repeat moves the post out of that series first.
+    const removed = !schedule.repeat && row.series_id !== null && schedule.endSeries === row.series_id ? open.filter((copy) => copy.state === "scheduled") : []
+    const { copies, inPlace, replaced, statements } = yield* planPublications({ workspaceId, postId, revision: row.revision, content: post, media, targets, open, stopped: stoppedCopies(postId), dueAt: due, removed })
     yield* armBefore(workspaceId, due)
 
     const won = yield* commitSave({
@@ -1053,15 +1059,15 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
       : Map.groupBy(scheduled.filter((p) => !keptIds.has(p.id)), (p) => p.due_at)
 
     const stopped = yield* Effect.cached(stoppedCopies(postId))
-
-    const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
-      Effect.flatMap(targetsOf(channels, pubs.map((p) => p.channel_id)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, open, stopped, dueAt })),
-    )
-
-    const inPlace = plans.flatMap((plan) => plan.inPlace)
     // Replacing a schedule also cancels targets removed by the edit.
     const chosen = new Set(content.schedule?.channelIds)
     const removed = content.schedule ? scheduled.filter((copy) => !chosen.has(copy.channel_id)) : []
+
+    const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
+      Effect.flatMap(targetsOf(channels, pubs.map((p) => p.channel_id)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, open, stopped, dueAt, removed })),
+    )
+
+    const inPlace = plans.flatMap((plan) => plan.inPlace)
     const replaced = [...plans.flatMap((plan) => plan.replaced), ...removed]
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))

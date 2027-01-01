@@ -48,12 +48,12 @@ export const requirePostRoom = (workspaceId: string, adding: number) =>
 
 type Target = Pick<ChannelRow, "id" | "network" | "handle">
 
-/** The copies of other posts due on `dueAt`'s UTC day, counted up to the trial's end, so a copy due after it is never counted and never refused. */
-export const trialDayCopies = (workspaceId: string, dueAt: number, trialEnd: number, exceptPostId: string) =>
+/** The copies due on `dueAt`'s UTC day, but for those in `except`, counted up to the trial's end, so a copy due after it is never counted and never refused. */
+export const trialDayCopies = (workspaceId: string, dueAt: number, trialEnd: number, except: ReadonlyArray<string> = []) =>
   Effect.map(
     first<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND post_id <> ?2 AND state NOT IN ('cancelled', 'failed') AND due_at >= ?3 AND due_at < ?4",
-      workspaceId, exceptPostId, Math.floor(dueAt / DAY_MS) * DAY_MS, Math.min((Math.floor(dueAt / DAY_MS) + 1) * DAY_MS, trialEnd),
+      "SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND instr(?2, id) = 0 AND state NOT IN ('cancelled', 'failed') AND due_at >= ?3 AND due_at < ?4",
+      workspaceId, JSON.stringify(except), Math.floor(dueAt / DAY_MS) * DAY_MS, Math.min((Math.floor(dueAt / DAY_MS) + 1) * DAY_MS, trialEnd),
     ),
     (row) => row!.n,
   )
@@ -87,16 +87,18 @@ const inboxDrafts = (workspaceId: string, postId: string, ids: ReadonlyArray<str
 /**
  * Checks a schedule against the 24 hours on both sides of its time: a steady poster reaches an account's cap at about
  * half of it a day, which is what makes "no more than N in any 24 hours" true when posts are scheduled out of order.
- * `postId` is left out of every count, because the same batch moves or cancels its old copies. A thread counts each part.
+ * The copies in `except` are left out of every count, because the same batch moves or cancels them; the post's other copies, waiting
+ * or published, count like any. A thread counts each part.
  *
  * `waiting` holds the post's own waiting copies by account. A copy that keeps its time and gets no more parts adds nothing to a day, and
  * an account that has one waiting adds nothing to what waits, so neither is counted again: a workspace already past a number (it was
  * lowered, or schedules passed it together) can still edit its posts, and move them where a day has room.
  * It is a read before the write, so schedules in flight at once can pass the cap together by that many calls.
  */
-export const scheduleLimits = (o: { readonly workspaceId: string; readonly postId?: string; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number; readonly gated?: ReadonlyArray<string>; readonly inbox?: ReadonlyArray<string>; readonly waiting?: ReadonlyMap<string, { readonly dueAt: number; readonly parts: number }> }) =>
+export const scheduleLimits = (o: { readonly workspaceId: string; readonly except?: ReadonlyArray<string>; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number; readonly gated?: ReadonlyArray<string>; readonly inbox?: ReadonlyArray<string>; readonly waiting?: ReadonlyMap<string, { readonly dueAt: number; readonly parts: number }> }) =>
   Effect.gen(function* () {
-    const own = o.postId ?? ""
+    // A JSON list searched with instr, which reads no rows, where json_each would read one for each id.
+    const except = JSON.stringify(o.except ?? [])
     const channels: Record<string, Array<string>> = {}
     const problem = (id: string, message: string) => (channels[id] ??= []).push(message)
     const unitsOf = (network: Network) => 1 + (sendsParts(network) ? o.threadParts : 0)
@@ -113,8 +115,8 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
     const used = changesDay
       ? yield* all<{ channel_id: string; units: number }>(
           `SELECT channel_id, 1 + coalesce(json_array_length(snapshot_json, '$.thread'), 0) AS units FROM publication
-           WHERE workspace_id = ?1 AND post_id <> ?2 AND state NOT IN ('cancelled', 'failed') AND due_at > ?3 AND due_at < ?4`,
-          o.workspaceId, own, o.dueAt - DAY_MS, o.dueAt + DAY_MS,
+           WHERE workspace_id = ?1 AND instr(?2, id) = 0 AND state NOT IN ('cancelled', 'failed') AND due_at > ?3 AND due_at < ?4`,
+          o.workspaceId, except, o.dueAt - DAY_MS, o.dueAt + DAY_MS,
         )
       : []
 
@@ -134,7 +136,7 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
     const trial = yield* trialOf(o.workspaceId)
 
     // The trial's UTC day: copies due that day, counted up to the trial's end, so a copy due after it is never counted and never refused.
-    const trialDay = changesDay && trial && o.dueAt < trial.end ? yield* trialDayCopies(o.workspaceId, o.dueAt, trial.end, own) : null
+    const trialDay = changesDay && trial && o.dueAt < trial.end ? yield* trialDayCopies(o.workspaceId, o.dueAt, trial.end, o.except) : null
 
     // X is not read during the trial, and a part that waits for likes or replies is a read: it starts with the plan.
     if (trial && o.dueAt < trial.end) {
@@ -171,7 +173,7 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
 
     // A sixth draft is not refused: TikTok may still have room, and PostJr tries again by itself if it has none.
     const notes: Record<string, Array<string>> = {}
-    const drafts = o.inbox?.length ? yield* inboxDrafts(o.workspaceId, own, o.inbox, o.dueAt) : new Map<string, number>()
+    const drafts = o.inbox?.length ? yield* inboxDrafts(o.workspaceId, "", o.inbox, o.dueAt) : new Map<string, number>()
 
     for (const id of o.inbox ?? []) {
       const next = (drafts.get(id) ?? 0) + 1
@@ -182,7 +184,7 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly postI
     }
 
     const adds = o.targets.some((target) => !o.waiting?.has(target.id))
-    const waiting = !adds ? 0 : (yield* first<{ n: number }>(`SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND ${BY_STATE_SQL} AND state = 'scheduled' AND post_id <> ?2`, o.workspaceId, own))!.n
+    const waiting = !adds ? 0 : (yield* first<{ n: number }>(`SELECT COUNT(*) AS n FROM publication WHERE workspace_id = ?1 AND ${BY_STATE_SQL} AND state = 'scheduled' AND instr(?2, id) = 0`, o.workspaceId, except))!.n
 
     return {
       channels,

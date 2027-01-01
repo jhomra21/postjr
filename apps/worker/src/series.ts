@@ -177,7 +177,7 @@ export const advanceSeries = (now: number, workspaceId?: string) =>
       // The trial's daily cap holds for occurrences too. Scheduling refuses a full day; a series has nobody to refuse to, so it stops and says why.
       const trial = yield* trialOf(row.workspace_id)
 
-      if (trial && next < trial.end && (yield* trialDayCopies(row.workspace_id, next, trial.end, "")) + accounts.length > TRIAL_POSTS_PER_DAY) {
+      if (trial && next < trial.end && (yield* trialDayCopies(row.workspace_id, next, trial.end)) + accounts.length > TRIAL_POSTS_PER_DAY) {
         yield* Effect.promise(() => stop(row, ready, "stopped", `${TRIAL_POSTS_MESSAGE} The day of the next occurrence is full, so this series stopped. Repeat it again.`).run())
         continue
       }
