@@ -67,19 +67,19 @@ export interface ScheduleLimits {
 }
 
 /**
- * Per TikTok channel in `ids`, the drafts PostJr sent or has waiting to send to its inbox in the 24 hours ending at `dueAt`, except
- * those of `postId` (its copy is replaced). Failed and cancelled copies never reached the inbox, and a draft marked deleted is gone from it.
+ * Per TikTok channel in `ids`, the drafts PostJr sent or has waiting to send to its inbox in the 24 hours ending at `dueAt`.
+ * Failed and cancelled copies never reached the inbox, and a draft marked deleted is gone from it.
  * The rows come from the (workspace, due time) index; the published time is read from what that range holds.
  */
-const inboxDrafts = (workspaceId: string, postId: string, ids: ReadonlyArray<string>, dueAt: number) =>
+const inboxDrafts = (workspaceId: string, ids: ReadonlyArray<string>, dueAt: number) =>
   Effect.map(
     all<{ channel_id: string; n: number }>(
       `SELECT channel_id, COUNT(*) AS n FROM publication
-       WHERE workspace_id = ?1 AND post_id <> ?2 AND due_at > ?3 AND due_at < ?4 AND channel_id IN (SELECT value FROM json_each(?5))
-         AND ((state = 'published' AND inbox = 1 AND deletion IS NULL AND published_at > ?6 AND published_at <= ?7)
-           OR (state IN ('scheduled', 'claimed', 'publishing', 'processing') AND json_extract(snapshot_json, '$.settings.tiktok.mode') = 'inbox' AND due_at > ?6 AND due_at <= ?7))
+       WHERE workspace_id = ?1 AND due_at > ?2 AND due_at < ?3 AND channel_id IN (SELECT value FROM json_each(?4))
+         AND ((state = 'published' AND inbox = 1 AND deletion IS NULL AND published_at > ?5 AND published_at <= ?6)
+           OR (state IN ('scheduled', 'claimed', 'publishing', 'processing') AND json_extract(snapshot_json, '$.settings.tiktok.mode') = 'inbox' AND due_at > ?5 AND due_at <= ?6))
        GROUP BY channel_id`,
-      workspaceId, postId, dueAt - 3 * DAY_MS, dueAt + DAY_MS, JSON.stringify(ids), dueAt - DAY_MS, dueAt,
+      workspaceId, dueAt - 3 * DAY_MS, dueAt + DAY_MS, JSON.stringify(ids), dueAt - DAY_MS, dueAt,
     ),
     (rows) => new Map(rows.map((row) => [row.channel_id, row.n])),
   )
@@ -182,7 +182,7 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly excep
 
     // A sixth draft is not refused: TikTok may still have room, and PostJr tries again by itself if it has none.
     const notes: Record<string, Array<string>> = {}
-    const drafts = o.inbox?.length ? yield* inboxDrafts(o.workspaceId, "", o.inbox, o.dueAt) : new Map<string, number>()
+    const drafts = o.inbox?.length ? yield* inboxDrafts(o.workspaceId, o.inbox, o.dueAt) : new Map<string, number>()
 
     for (const id of o.inbox ?? []) {
       const next = (drafts.get(id) ?? 0) + 1
