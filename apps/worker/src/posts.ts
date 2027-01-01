@@ -985,8 +985,8 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     // Validation took time: a save, schedule or cancel may have committed since the read. The copies are
     // planned for the post as read, so nothing is written unless this batch's update still wins the post.
     const token = ulid()
-    // Ending the post's own series cancels its waiting copies for the accounts this schedule does not name; a new repeat moves the post out of that series first.
-    const removed = !schedule.repeat && row.series_id !== null && schedule.endSeries === row.series_id ? open.filter((copy) => copy.state === "scheduled") : []
+    // Ending the post's own series cancels its copies not started yet (NOT_STARTED_SQL) for the accounts this schedule does not name; a new repeat moves the post out of that series first.
+    const removed = !schedule.repeat && row.series_id !== null && schedule.endSeries === row.series_id ? open.filter((copy) => copy.state === "scheduled" || copy.state === "claimed") : []
     const { copies, inPlace, replaced, statements } = yield* planPublications({ workspaceId, postId, revision: row.revision, content: post, media, targets, open, stopped: stoppedCopies(postId), dueAt: due, removed })
     yield* armBefore(workspaceId, due)
 

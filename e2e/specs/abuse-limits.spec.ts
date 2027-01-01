@@ -352,6 +352,17 @@ test.describe.serial("abuse limits on instances with lowered numbers", () => {
     localState(abuse.state).clonePosts({ template: sent.id, count: 19, prefix: "Day", due: { first: due + 60_000, step: 60_000 } })
     await expectWords(await scheduleIn(day.api, sent.id, [d.id], due), "up to 20 posts go out a day", "the 21st copy of a trial day")
 
+    // A schedule that ends the post's own series also cancels a copy that was claimed but not started, so the day stays at 20.
+    const claimed = await trialUser(playwright, request, "keptclaim")
+    const [e, f] = [await connectFake(claimed.api, unique("keptca")), await connectFake(claimed.api, unique("keptcb"))]
+    const [daily, others] = [await json(await draftIn(claimed.api, "Daily"), Post), await json(await draftIn(claimed.api, "Others"), Post)]
+    const series = await json(await claimed.api.post(`/v1/posts/${daily.id}/schedule`, { data: { channelIds: [e.id], dueAt: due, repeat } }), Post)
+    expect((await scheduleIn(claimed.api, others.id, [e.id], due + 60_000)).ok()).toBe(true)
+    localState(abuse.state).clonePosts({ template: others.id, count: 18, prefix: "Other", due: { first: due + 120_000, step: 60_000 } })
+    localState(abuse.state).sql(`UPDATE publication SET state = 'claimed', claim_token = 'lost', lease_until = ${Date.now() + DAY} WHERE post_id = '${daily.id}'`)
+    const replacing = await claimed.api.post(`/v1/posts/${daily.id}/schedule`, { data: { channelIds: [f.id], dueAt: due, endSeries: series.seriesId } })
+    expect.soft(replacing.status(), await replacing.text()).toBe(200)
+
     // X's total: the post's copy for `x1` stays when a schedule names only `x2`.
     const onX = await trialUser(playwright, request, "keptx")
     const [x1, x2] = [await connectVia(onX.api, "x", unique("keptxa")), await connectVia(onX.api, "x", unique("keptxb"))]
