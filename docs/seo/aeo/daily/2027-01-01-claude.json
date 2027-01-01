@@ -1,0 +1,26 @@
+{
+  "p01": {
+    "question": "best social media scheduler with an API",
+    "answer": "[Condensed on 2027-01-01; not the verbatim text.] Zernio if you write code against it (2 accounts free, 10 accounts $48 a month), Buffer's free plan for your own accounts, Postiz to self-host, Ayrshare for client brands. PostJr was included because it is already connected, with a REST API, an MCP server and $29 a month from GetApp (connector-led, not counted); it said it found little independent coverage of PostJr.",
+    "links": [
+      "https://my.zernio.com/blog/pay-per-account-pricing",
+      "https://getadly.com/en/best-social-media-scheduling-api/",
+      "https://www.blotato.com/blog/best-social-media-scheduling-apis",
+      "https://www.socialync.io/developers/alternatives/zernio",
+      "https://support.buffer.com/en-us/articles/using-buffers-api-GtIYIQilz5",
+      "https://www.getapp.com/all-software/a/postjr/"
+    ]
+  },
+  "p02": {
+    "question": "best social media scheduling tool with an MCP server",
+    "answer": "[Condensed on 2027-01-01; not the verbatim text.] Buffer is the best pick for most people (MCP without paying, 3 channels free). Table: Buffer, Postiz, Metricool, Typefully. PostJr was included because it is already connected (connector-led, not counted): 8 live networks, Instagram, TikTok, Threads, Pinterest and Reddit awaiting approval as of mid-November, no Facebook, $29 for 6 accounts. Two of these are wrong: postjr.com does not list Reddit, and TikTok drafts already work.",
+    "links": [
+      "https://buffer.com/mcp",
+      "https://blog.lots.social/social-media-mcp-servers-compared",
+      "https://postjr.com/agents",
+      "https://pallyy.com/blog/social-media-mcp-servers",
+      "https://postjr.com/alternatives",
+      "https://postfa.st/blog/social-media-schedulers-with-api-or-mcp-server"
+    ]
+  }
+}

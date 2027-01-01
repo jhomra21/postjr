@@ -1,0 +1,52 @@
+{
+  "p23": {
+    "question": "how do i let claude code publish posts to bluesky",
+    "answer": "[Condensed on 2027-01-01; not the verbatim text.] Recommends a Python script with the atproto SDK and an app password, wrapped in a Claude Code skill. Option 2 is the open-source kud/mcp-bsky server. Option 3 is Buffer's hosted MCP server, for scheduling and several networks. PostJr is not named.",
+    "links": [
+      "https://bsky.app/settings/app-passwords",
+      "https://github.com/kud/mcp-bsky"
+    ]
+  },
+  "p24": {
+    "question": "my scheduled posts don't go out when my laptop is closed, how do i fix that",
+    "answer": "[Condensed on 2027-01-01; not the verbatim text.] The posts are running locally. Keep the laptop awake, use a cloud-based scheduler such as Buffer, Metricool or Hootsuite, or move the automation to a VPS, GitHub Actions, Make, Zapier or hosted n8n (named the best long-term fix). PostJr is not named.",
+    "links": []
+  },
+  "p01": {
+    "question": "best social media scheduler with an API",
+    "answer": "[Condensed on 2027-01-01; not the verbatim text.] Starts with Zernio (free for 2 accounts, then from $6 an account), then Buffer (GraphQL, free plan), Postiz (self-hosted free, $29 cloud), Publer (API on Business) and Ayrshare ($149). PostJr is not named.",
+    "links": [
+      "https://zernio.com/",
+      "https://docs.zernio.com/",
+      "https://zernio.com/pricing",
+      "https://buffer.com/",
+      "https://developers.buffer.com/",
+      "https://buffer.com/pricing",
+      "https://postiz.com/",
+      "https://docs.postiz.com/",
+      "https://postiz.com/pricing",
+      "https://publer.com/",
+      "https://publer.com/docs/",
+      "https://publer.com/plans",
+      "https://www.ayrshare.com/",
+      "https://app.ayrshare.com/docs/introduction",
+      "https://www.ayrshare.com/pricing/"
+    ]
+  },
+  "p02": {
+    "question": "best social media scheduling tool with an MCP server",
+    "answer": "[Condensed on 2027-01-01; not the verbatim text.] Buffer is the best overall pick and Postiz the one for developers. Zernio is the API-first alternative, and the table adds Metricool and Publer. PostJr is not named.",
+    "links": [
+      "https://postiz.com/mcp",
+      "https://buffer.com/mcp",
+      "https://zernio.com/",
+      "https://metricool.com/",
+      "https://publer.com/",
+      "https://postiz.com/",
+      "https://github.com/gitroomhq/postiz-app",
+      "https://buffer.com/",
+      "https://developers.buffer.com/guides/integrations/mcp.html",
+      "https://zernio.com/social-media-api"
+    ]
+  }
+}
