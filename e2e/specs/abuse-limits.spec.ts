@@ -18,6 +18,8 @@
  * - the composer's refusal or the sign-up form's message overlaps or overflows at 390px
  * - a schedule naming one account leaves the post's waiting or published copy for another out of the waiting limit, the trial's day or a
  *   network's total; or an edit that swaps one account for another counts the copy it cancels and is refused
+ * - a save that adds nothing to a number already passed is refused: a longer thread or a move within the day on a full trial day, or an
+ *   unchanged account rechecked because another account was added. And the other way: a copy that does add to the number gets through
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
@@ -357,6 +359,47 @@ test.describe.serial("abuse limits on instances with lowered numbers", () => {
     expect((await scheduleIn(onX.api, kept.id, [x1], due)).ok()).toBe(true)
     expect((await scheduleIn(onX.api, other.id, [x1], due + 60_000)).ok()).toBe(true)
     await expectWords(await scheduleIn(onX.api, kept.id, [x2], due), "can send 2 to X accounts in a day", "a third X copy")
+  })
+
+  test("a number already passed refuses only what adds to it", async ({ playwright, request }) => {
+    const due = trialNoon()
+    const patchIn = async (api: APIRequestContext, id: string, data: Omit<typeof PatchPostInput.Encoded, "expectedRevision">) =>
+      api.post(`/v1/posts/${id}/patch`, { data: { expectedRevision: (await json(await api.get(`/v1/posts/${id}`), Post)).revision, ...data } })
+
+    // 22 copies on one trial day, past its 20.
+    const day = await trialUser(playwright, request, "fullday")
+    // An X account, because the test network sends no threads.
+    const [a, b, c] = [await connectVia(day.api, "x", unique("fulla")), await connectFake(day.api, unique("fullb")), await connectFake(day.api, unique("fullc"))]
+    const [post, filler] = [await json(await draftIn(day.api, "On a full day"), Post), await json(await draftIn(day.api, "Filler"), Post)]
+    expect((await scheduleIn(day.api, post.id, [a], due)).ok()).toBe(true)
+    expect((await scheduleIn(day.api, filler.id, [c.id], due + 60_000)).ok()).toBe(true)
+    localState(abuse.state).clonePosts({ template: filler.id, count: 20, prefix: "Full", state: "published", due: { first: due + 120_000, step: 60_000 } })
+
+    const reply = await patchIn(day.api, post.id, { thread: [{ body: "Two" }] })
+    expect.soft(reply.status(), await reply.text()).toBe(200)
+    const moved = await scheduleIn(day.api, post.id, [a], due + 60_000)
+    expect.soft(moved.status(), await moved.text()).toBe(200)
+    await expectWords(await scheduleIn(day.api, post.id, [b.id], due), "up to 20 posts go out a day", "one more copy on a full day")
+
+    // Three X copies and three for one account, past the trial's 2 of each.
+    const over = await trialUser(playwright, request, "overx")
+    const [x1, x2] = [await connectVia(over.api, "x", unique("overxa")), await connectVia(over.api, "x", unique("overxb"))]
+    const [full, added] = [await connectFake(over.api, unique("overfa")), await connectFake(over.api, unique("overfb"))]
+    const [onBoth, onX, onFull] = [await json(await draftIn(over.api, "On both"), Post), await json(await draftIn(over.api, "Only X"), Post), await json(await draftIn(over.api, "Only the full one"), Post)]
+    expect((await scheduleIn(over.api, onBoth.id, [x1, full.id], due)).ok()).toBe(true)
+
+    for (const [template, account] of [[onX, x1], [onFull, full.id]] as const) {
+      expect((await scheduleIn(over.api, template.id, [account], due + 60_000)).ok()).toBe(true)
+      localState(abuse.state).clonePosts({ template: template.id, count: 1, prefix: template.body, state: "published", due: { first: due + 120_000, step: 60_000 } })
+    }
+
+    // Both were published, so neither waits.
+    localState(abuse.state).sql(`UPDATE publication SET state = 'published' WHERE post_id IN ('${onX.id}', '${onFull.id}')`)
+
+    const joined = await patchIn(over.api, onBoth.id, { schedule: { channelIds: [x1, full.id, added.id], dueAt: due } })
+    expect.soft(joined.status(), await joined.text()).toBe(200)
+    await expectWords(await scheduleIn(over.api, onBoth.id, [x1, x2], due), "can send 2 to X accounts in a day", "a second X account past the total")
+    await expectWords(await scheduleIn(over.api, onBoth.id, [full.id], due + 60_000), "already has 2 posts in the 24 hours", "a move of a full account's copy")
   })
 
   test("a workspace holds 2 API keys; two keys made at once cannot pass the number, and revoking one makes room", async ({ playwright }) => {

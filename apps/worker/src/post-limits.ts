@@ -90,9 +90,10 @@ const inboxDrafts = (workspaceId: string, postId: string, ids: ReadonlyArray<str
  * The copies in `except` are left out of every count, because the same batch moves or cancels them; the post's other copies, waiting
  * or published, count like any. A thread counts each part.
  *
- * `waiting` holds the post's own waiting copies by account. A copy that keeps its time and gets no more parts adds nothing to a day, and
- * an account that has one waiting adds nothing to what waits, so neither is counted again: a workspace already past a number (it was
- * lowered, or schedules passed it together) can still edit its posts, and move them where a day has room.
+ * `waiting` holds the post's own waiting copies by account, so that a save is refused only by a number it adds to, and a workspace
+ * already past one (it was lowered, or schedules passed it together) can still edit its posts, and move them where a day has room.
+ * An account whose copy keeps its time and gets no more parts is not checked again, and a network's total is checked only when one of
+ * its accounts changes. The trial's day is checked when a copy comes to it that was not on it, and the waiting number when a copy is added.
  * It is a read before the write, so schedules in flight at once can pass the cap together by that many calls.
  */
 export const scheduleLimits = (o: { readonly workspaceId: string; readonly except?: ReadonlyArray<string>; readonly targets: ReadonlyArray<Target>; readonly dueAt: number; readonly threadParts: number; readonly gated?: ReadonlyArray<string>; readonly inbox?: ReadonlyArray<string>; readonly waiting?: ReadonlyMap<string, { readonly dueAt: number; readonly parts: number }> }) =>
@@ -103,16 +104,14 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly excep
     const problem = (id: string, message: string) => (channels[id] ??= []).push(message)
     const unitsOf = (network: Network) => 1 + (sendsParts(network) ? o.threadParts : 0)
 
-    const changesDay = o.targets.some((target) => {
+    const changed = o.targets.filter((target) => {
       const copy = o.waiting?.get(target.id)
 
       return copy?.dueAt !== o.dueAt || copy.parts < unitsOf(target.network)
     })
 
-    const counted = changesDay ? o.targets : []
-
     // Summed here: a join to the accounts and a GROUP BY in SQL would each count every row once more.
-    const used = changesDay
+    const used = changed.length > 0
       ? yield* all<{ channel_id: string; units: number }>(
           `SELECT channel_id, 1 + coalesce(json_array_length(snapshot_json, '$.thread'), 0) AS units FROM publication
            WHERE workspace_id = ?1 AND instr(?2, id) = 0 AND state NOT IN ('cancelled', 'failed') AND due_at > ?3 AND due_at < ?4`,
@@ -124,7 +123,7 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly excep
 
     for (const row of used) perChannel.set(row.channel_id, (perChannel.get(row.channel_id) ?? 0) + row.units)
 
-    for (const target of counted) {
+    for (const target of changed) {
       const cap = postsPerDayFor(target.network)
       const existing = perChannel.get(target.id) ?? 0
 
@@ -135,8 +134,16 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly excep
 
     const trial = yield* trialOf(o.workspaceId)
 
+    const dayOf = (at: number) => Math.floor(at / DAY_MS)
+
     // The trial's UTC day: copies due that day, counted up to the trial's end, so a copy due after it is never counted and never refused.
-    const trialDay = changesDay && trial && o.dueAt < trial.end ? yield* trialDayCopies(o.workspaceId, o.dueAt, trial.end, o.except) : null
+    const joinsDay = trial !== null && o.dueAt < trial.end && o.targets.some((target) => {
+      const copy = o.waiting?.get(target.id)
+
+      return copy === undefined || copy.dueAt >= trial.end || dayOf(copy.dueAt) !== dayOf(o.dueAt)
+    })
+
+    const trialDay = joinsDay ? yield* trialDayCopies(o.workspaceId, o.dueAt, trial.end, o.except) : null
 
     // X is not read during the trial, and a part that waits for likes or replies is a read: it starts with the plan.
     if (trial && o.dueAt < trial.end) {
@@ -150,17 +157,19 @@ export const scheduleLimits = (o: { readonly workspaceId: string; readonly excep
       { network: "pinterest", noun: "Pins", to: "Pinterest accounts", cap: limits.pinterestPerDay, trialCap: limits.pinterestPerDayTrial },
     ] as const
 
-    const networks = new Map<string, Network>(counted.map((target) => [target.id, target.network]))
+    const networks = new Map<string, Network>(o.targets.map((target) => [target.id, target.network]))
     const others = [...perChannel.keys()].filter((id) => !networks.has(id))
 
-    if (others.length > 0 && workspaceCaps.some((capped) => counted.some((target) => target.network === capped.network))) {
+    const adding = new Set(changed.map((target) => target.network))
+
+    if (others.length > 0 && workspaceCaps.some((capped) => adding.has(capped.network))) {
       for (const row of yield* all<{ id: string; network: Network }>("SELECT c.id, c.network FROM json_each(?1) j CROSS JOIN channel c ON c.id = j.value", JSON.stringify(others))) networks.set(row.id, row.network)
     }
 
     for (const capped of workspaceCaps) {
-      const cappedTargets = counted.filter((t) => t.network === capped.network)
-
-      if (cappedTargets.length === 0) continue
+      if (!adding.has(capped.network)) continue
+      // Every account of the network, changed or not: the total left their copies out.
+      const cappedTargets = o.targets.filter((t) => t.network === capped.network)
       const cap = trial ? capped.trialCap : capped.cap
       const existing = [...perChannel].reduce((sum, [id, units]) => sum + (networks.get(id) === capped.network ? units : 0), 0)
 
