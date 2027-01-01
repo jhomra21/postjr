@@ -125,10 +125,10 @@ const COPY: Record<Id, Copy> = {
     ],
   },
   mastodon: {
-    title: "Mastodon Post Scheduler for Any Server, With Threads | PostJr",
-    description: "Mastodon's website and apps cannot schedule a post. PostJr schedules posts and threads on any server, checks your server's limits and publishes at the time you pick.",
-    headline: "Schedule Mastodon posts and threads",
-    lede: "Mastodon's own website and apps have no button to schedule a post. With PostJr you enter your server, sign in on it, write the post and pick a time, and PostJr publishes it at that time, with nothing left open on your side. It works with any Mastodon server and checks each post against the limits your server sets.",
+    title: "How to Schedule Posts on Mastodon, on Any Server | PostJr",
+    description: "Mastodon's website and apps have no schedule button. See which apps can schedule a post, and how PostJr schedules posts and threads on any server.",
+    headline: "How to schedule posts on Mastodon",
+    lede: "To schedule a post on Mastodon you need another app, because Mastodon's own website and apps have no schedule button. Phanpy and Elk on the web can do it, and so can Tusky and Fedilab on Android. PostJr does it from a calendar, for any Mastodon server: sign in on your server, write a post or a thread and pick a time. PostJr publishes it then, with nothing left open on your side.",
     counted: "The limit is your server's. The figures here are Mastodon's defaults, and every link counts as 23 characters.",
     does: [
       "Reads your server's own post length, image count and file size limits, and uses those once you connect.",
@@ -142,7 +142,9 @@ const COPY: Record<Id, Copy> = {
       "PostJr is built for Mastodon's own API. It does not promise support for Mastodon-compatible software such as Pleroma, Akkoma or GoToSocial.",
     ],
     faq: [
-      ["How do I schedule posts on Mastodon?", "Mastodon's website and official apps have no schedule button. Its API accepts a publish time at least 5 minutes ahead, and some third-party apps use it, such as Phanpy on the web and Tusky and Fedilab on Android. To schedule from a calendar, with threads and other networks, connect your server to PostJr and pick a time for each post."],
+      ["How do I schedule posts on Mastodon?", "Mastodon's website and official apps have no schedule button. Its API accepts a publish time at least 5 minutes ahead, and some third-party apps use it, such as Phanpy and Elk on the web and Tusky and Fedilab on Android. To schedule from a calendar, with threads and other networks, connect your server to PostJr and pick a time for each post."],
+      ["How many posts can I schedule on Mastodon?", `Mastodon's own scheduler holds up to 300 scheduled posts for an account, and up to 25 for the same day, in the code of version 5.0.4, read on 31 December 2026. A server that runs modified code can differ. PostJr keeps the post itself and sends it at its time, so those two limits do not apply to it. PostJr sends up to ${POSTS_PER_DAY.mastodon} posts a day to one Mastodon account.`],
+      ["Can I edit a scheduled Mastodon post?", "Mastodon's API can only move a scheduled post to another time or cancel it. To change the words, an app has to cancel the post and schedule a new one. In PostJr you can change the text, the media and the time until the post goes out."],
       ["Does PostJr work with any Mastodon server?", "You enter the address of your server and sign in on it. PostJr then reads that server's limits."],
       ["What is Mastodon's character limit?", "500 on a default server, and each server can change it. PostJr uses the limit your server reports."],
       ["Can I schedule a Mastodon thread?", "Yes. Each part is sent as a reply to the one before it."],
