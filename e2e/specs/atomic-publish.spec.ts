@@ -12,11 +12,13 @@
  * - a supplied id exposes or changes another workspace's post
  * - HTTP errors are retried, or network failures retry without a bound
  * - keepalive is omitted or the retry changes the captured payload
+ * - a retry of a create or edit that arrives after its scheduled time is refused as past instead of answering the saved post, or a new
+ *   request with a past time is accepted or writes something
  */
 import { Schema } from "effect"
 import { Post, Publication } from "../../packages/domain/src/api.ts"
 import { addAccounts, expect, test, type APIRequestContext, type Page, signUp, newAccount } from "../support.ts"
-import { attachReceipts, clientId, connectFake, fakePosts, json, later, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { attachReceipts, clientId, connectFake, fakePosts, json, later, pause, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const postId = clientId
 
@@ -227,6 +229,43 @@ test("edit and reschedule retries keep one current revision and cancel removed t
   expect(await fakePosts(request, handles[1]!)).toEqual([])
   await receipt("edit-replays", { original, a, b, c, publishedReplay })
   await attachReceipts(handles[0]!)
+})
+
+test("the same create or edit sent again after its time has passed answers the saved post", async ({ request }) => {
+  const channel = await connectFake(request, unique("atomic-late"))
+  const draft = await save(request, { body: "Draft" })
+  const dueAt = Date.now() + 5000
+  const created = { id: postId(), body: "Late create", schedule: { channelIds: [channel.id], dueAt } }
+  const edited = { body: "Late edit", expectedRevision: draft.revision, schedule: { channelIds: [channel.id], dueAt } }
+  const first = [await save(request, created), await save(request, edited, draft.id)]
+  await pause(dueAt - Date.now() + 500)
+
+  const replays = [await request.post("/v1/posts", { data: created }), await request.patch(`/v1/posts/${draft.id}`, { data: edited })]
+
+  for (const [i, replay] of replays.entries()) {
+    expect.soft(replay.status(), await replay.text()).toBe(200)
+
+    if (replay.ok()) expect.soft((await json(replay, Post)).publications.map((p) => p.id)).toEqual(first[i]!.publications.map((p) => p.id))
+  }
+
+  // Anything else with a past time is refused as before, and writes nothing.
+  const fresh = postId()
+
+  const refused = [
+    await request.post("/v1/posts", { data: { ...created, id: fresh } }),
+    await request.post("/v1/posts", { data: { ...created, body: "Another request, same id" } }),
+    await request.patch(`/v1/posts/${draft.id}`, { data: { ...edited, body: "Stale and different" } }),
+    await request.post(`/v1/posts/${draft.id}/schedule`, { data: edited.schedule }),
+  ]
+
+  for (const response of refused) {
+    expect(response.status()).toBe(422)
+    expect(await response.text()).toContain("Schedule time must be in the future.")
+  }
+
+  expect((await request.get(`/v1/posts/${fresh}`)).status()).toBe(404)
+  expect((await request.post("/v1/posts", { data: { ...created, body: "Another request, same id", schedule: { ...created.schedule, dueAt: later() } } })).status()).toBe(409)
+  await receipt("late-replays", { first, refused: refused.map((r) => r.status()) })
 })
 
 test("composer publishes an existing draft with one revision-checked update", async ({ page, request }) => {

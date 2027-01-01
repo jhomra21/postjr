@@ -361,25 +361,29 @@ const checkedScheduleTime = (schedule: typeof ScheduleInput.Type, now: number): 
 
   if (Predicate.hasProperty(due, "problem")) return { problem: due.problem }
 
-  if (due !== undefined && due < now) return { problem: "Schedule time must be in the future." }
+  if (due !== undefined && due < now) return { dueAt: due, problem: "Schedule time must be in the future." }
 
   return due === undefined ? {} : { dueAt: due }
 }
 
-/** A schedule's time in UTC milliseconds (undefined: now), or Invalid when its time is invalid or past. */
-const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
-  const checked = checkedScheduleTime(schedule, Date.now())
+/**
+ * A schedule's time in UTC milliseconds (undefined: now), or Invalid when it cannot be read. `refusePast` is Invalid for a time
+ * already gone: a save runs it only after it has answered a replay, which may arrive after the time it names.
+ */
+const readScheduleTime = (schedule: typeof ScheduleInput.Type) => {
+  const { dueAt, problem } = checkedScheduleTime(schedule, Date.now())
+  const refused = problem === undefined ? undefined : new Invalid({ message: problem, problems: { schedule: [problem] } })
 
-  return checked.problem
-    ? Effect.fail(new Invalid({ message: checked.problem, problems: { schedule: [checked.problem] } }))
-    : Effect.succeed(checked.dueAt)
+  return refused && dueAt === undefined
+    ? Effect.fail(refused)
+    : Effect.succeed({ dueAt, refusePast: refused ? Effect.fail(refused) : Effect.void })
 }
 
 /** The content with its schedule's time read into `dueAt`, so replay compares the time and not how it was written. */
-const withDueAt = <C extends { readonly schedule?: typeof ScheduleInput.Type | undefined }>(content: C) =>
-  content.schedule
-    ? Effect.map(scheduleDueAt(content.schedule), (dueAt) => ({ ...content, schedule: { channelIds: content.schedule!.channelIds, dueAt, repeat: content.schedule!.repeat, endSeries: content.schedule!.endSeries } }))
-    : Effect.succeed(content)
+const withDueAt = <C extends { readonly schedule?: typeof ScheduleInput.Type | undefined }>(input: C) =>
+  input.schedule
+    ? Effect.map(readScheduleTime(input.schedule), ({ dueAt, refusePast }) => ({ content: { ...input, schedule: { channelIds: input.schedule!.channelIds, dueAt, repeat: input.schedule!.repeat, endSeries: input.schedule!.endSeries } }, refusePast }))
+    : Effect.succeed({ content: input, refusePast: Effect.void })
 
 /** When a schedule's first copy departs: its time, never before now; with a repeat, the first match of the rule at or after it. */
 const firstDue = (schedule: { readonly dueAt?: number | undefined; readonly repeat?: RepeatRule | undefined }, now: number) => {
@@ -447,7 +451,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
     if (input.schedule) yield* requirePostAccounts(workspaceId, input.schedule.channelIds)
     yield* checkCanvasSize(input)
     yield* checkNotes(input)
-    const content = yield* withDueAt(input)
+    const { content, refusePast } = yield* withDueAt(input)
 
     if (content.schedule?.endSeries) return yield* new Invalid({ message: "A new post has no series to end. Send endSeries when scheduling an existing post.", problems: { schedule: ["endSeries needs an existing post."] } })
 
@@ -459,11 +463,10 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
     const key = yield* mutationKey(content)
     const existing = yield* first<PostRow>("SELECT * FROM post WHERE id = ?1", id)
 
-    if (existing) {
-      if (existing.workspace_id !== workspaceId || existing.mutation_key !== key) return yield* conflict()
+    if (existing?.workspace_id === workspaceId && existing.mutation_key === key) return yield* getPost(workspaceId, id)
+    yield* refusePast
 
-      return yield* getPost(workspaceId, id)
-    }
+    if (existing) return yield* conflict()
 
     // After the replay above: a retry of a post that exists is not a new post.
     yield* requirePostRoom(workspaceId, 1)
@@ -963,7 +966,8 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
   Effect.gen(function* () {
     yield* requireEntitled(workspaceId)
     yield* requirePostAccounts(workspaceId, schedule.channelIds)
-    const dueAt = yield* scheduleDueAt(schedule)
+    const { dueAt, refusePast } = yield* readScheduleTime(schedule)
+    yield* refusePast
     const channelIds = schedule.channelIds
     const now = Date.now()
     const row = yield* postRow(workspaceId, postId)
@@ -1017,7 +1021,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     if (input.schedule) yield* requirePostAccounts(workspaceId, input.schedule.channelIds)
     yield* checkCanvasSize(input)
     yield* checkNotes(input)
-    const content = yield* withDueAt(input)
+    const { content, refusePast } = yield* withDueAt(input)
 
     if (content.schedule && content.expectedRevision === undefined) {
       return yield* new Invalid({ message: "expectedRevision is required when saving and scheduling an existing post." })
@@ -1026,11 +1030,12 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const key = yield* mutationKey(content, content.expectedRevision)
     const row = yield* postRow(workspaceId, postId)
 
-    if (content.expectedRevision !== undefined && row.revision !== content.expectedRevision) {
-      if (content.schedule && row.mutation_key === key) return yield* getPost(workspaceId, postId)
+    const stale = content.expectedRevision !== undefined && row.revision !== content.expectedRevision
 
-      return yield* conflict()
-    }
+    if (stale && content.schedule && row.mutation_key === key) return yield* getPost(workspaceId, postId)
+    yield* refusePast
+
+    if (stale) return yield* conflict()
 
     const open = yield* openCopies(postId)
     const busy = yield* busyHandle(workspaceId, row.revision, open)
